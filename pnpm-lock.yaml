@@ -263,7 +263,11 @@ importers:
         specifier: ^8
         version: 8.4.1(@types/node@22.20.7)
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@groma/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/db:
     dependencies:

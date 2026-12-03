@@ -19,5 +19,15 @@ export type {
   PropertyReference,
   PropertyValue,
 } from "./feature.ts";
+export {
+  collectEdits,
+  type DomainOperation,
+  MAX_OBJECTIDS,
+  type NamedPropertyInput,
+  type OperationError,
+  type PropertyInput,
+  parseOperation,
+  type SetPropertyParams,
+} from "./operations.ts";
 export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";
 export { err, ok, type Result } from "./result.ts";

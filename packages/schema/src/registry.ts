@@ -45,6 +45,8 @@ export interface TypeDef {
   readonly ade?: string;
   /** PROPERTY column holding the main value (e.g. `val_string`). */
   readonly valueColumn?: string;
+  /** JSON type of that value in the mapping: `string`, `integer`, `double`, `boolean`, … */
+  readonly valueType?: string;
   /** Name of the nested property that holds the main value (e.g. `value` of a height). */
   readonly valueProperty?: string;
   /** Table referenced through `fromColumn` (feature, geometry_data, address, …). */
@@ -95,6 +97,12 @@ export function createRegistry(input: {
     : { ok: true, registry: { classes, types, codelists } };
 }
 
+/** True when `typeName` is `ancestor` or inherits from it. */
+export function isSubtype(registry: Registry, typeName: string, ancestor: string): boolean {
+  const chain = lineage(registry.types, typeName, (t) => t.supertype);
+  return chain?.some((t) => t.name === ancestor) ?? false;
+}
+
 /** The definition of a code in the codelist its code space names, if registered. */
 export function codeDefinition(
   registry: Registry,
@@ -123,12 +131,15 @@ export function effectiveType(registry: Registry, typeName: string): TypeDef | u
   if (chain === undefined) return undefined;
   const nearestFirst = [...chain].reverse();
   const own = nearestFirst[0] as TypeDef;
-  const valueColumn = nearestFirst.find((t) => t.valueColumn !== undefined)?.valueColumn;
+  const withValue = nearestFirst.find((t) => t.valueColumn !== undefined);
+  const valueColumn = withValue?.valueColumn;
+  const valueType = withValue?.valueType;
   const valueProperty = nearestFirst.find((t) => t.valueProperty !== undefined)?.valueProperty;
   const join = nearestFirst.find((t) => t.join !== undefined)?.join;
   return {
     ...own,
     ...(valueColumn === undefined ? {} : { valueColumn }),
+    ...(valueType === undefined ? {} : { valueType }),
     ...(valueProperty === undefined ? {} : { valueProperty }),
     ...(join === undefined ? {} : { join }),
     properties: mergeProperties(chain),

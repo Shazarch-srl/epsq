@@ -1,0 +1,396 @@
+/**
+ * Commit by termination (ADR-0003, ADR-0010): every edited top-level feature tree is copied
+ * as a new version, the edits are applied to the copy, and the old rows are terminated.
+ * The only code that writes to `citydb`. Runs inside the caller's transaction.
+ */
+import type { PropertyInput } from "@groma/core";
+import {
+  effectiveProperties,
+  type InputProblem,
+  type PropertyRowInput,
+  type Registry,
+  toPropertyRows,
+} from "@groma/schema";
+import type { Queryable } from "./queryable.ts";
+
+export interface CommitInput {
+  readonly changeSetId: string;
+  readonly intent: string;
+  readonly committer: { readonly id: string; readonly name: string };
+  /** objectid → qualified property → its new values (see `collectEdits`). */
+  readonly edits: ReadonlyMap<string, ReadonlyMap<string, readonly PropertyInput[]>>;
+  readonly now: Date;
+}
+
+export interface FeatureVersion {
+  readonly objectid: string;
+  readonly previousId: number;
+  readonly newId: number;
+}
+
+export type CommitError =
+  | { readonly code: "not-current"; readonly objectids: readonly string[] }
+  | { readonly code: "ambiguous"; readonly objectids: readonly string[] }
+  | { readonly code: "changed-meanwhile" }
+  | { readonly code: "not-validated" }
+  | {
+      readonly code: "invalid-edit";
+      readonly objectid: string;
+      readonly property: string;
+      readonly problems: readonly InputProblem[];
+    };
+
+export type CommitResult =
+  | { readonly ok: true; readonly versions: readonly FeatureVersion[] }
+  | { readonly ok: false; readonly error: CommitError };
+
+/**
+ * PROPERTY columns copied to a new version. A test compares this list with the live table,
+ * so a 3DCityDB upgrade that adds a column fails loudly instead of losing data.
+ */
+export const PROPERTY_COLUMNS = [
+  "datatype_id",
+  "namespace_id",
+  "name",
+  "val_int",
+  "val_double",
+  "val_string",
+  "val_timestamp",
+  "val_uri",
+  "val_codespace",
+  "val_uom",
+  "val_array",
+  "val_lod",
+  "val_geometry_id",
+  "val_implicitgeom_id",
+  "val_implicitgeom_refpoint",
+  "val_appearance_id",
+  "val_address_id",
+  "val_feature_id",
+  "val_relation_type",
+  "val_content",
+  "val_content_mime_type",
+] as const;
+
+/** Columns an edit may fill, with their SQL types for `jsonb_to_recordset`. */
+const VALUE_COLUMNS: Readonly<Record<string, string>> = {
+  val_int: "bigint",
+  val_double: "double precision",
+  val_string: "text",
+  val_timestamp: "timestamptz",
+  val_uri: "text",
+  val_codespace: "text",
+  val_uom: "text",
+  val_lod: "text",
+  val_content: "text",
+  val_content_mime_type: "text",
+};
+
+/**
+ * Write a validated change set's edits as new feature versions and mark it committed.
+ * On an error result some rows may already be written: the caller must roll back.
+ */
+export async function writeCommit(
+  tx: Queryable,
+  registry: Registry,
+  input: CommitInput,
+): Promise<CommitResult> {
+  const objectids = [...input.edits.keys()];
+
+  // 1. The current rows of the edited features, and their top-level roots, locked.
+  const { rows: targets } = await tx.query<{ id: string; objectid: string; class_name: string }>(
+    `select f.id::text, f.objectid, n.alias || ':' || o.classname as class_name
+       from citydb.feature f
+       join citydb.objectclass o on o.id = f.objectclass_id
+       join citydb.namespace n on n.id = o.namespace_id
+      where f.objectid = any($1) and f.termination_date is null`,
+    [objectids],
+  );
+  const found = Map.groupBy(targets, (t) => t.objectid);
+  const missing = objectids.filter((id) => !found.has(id));
+  if (missing.length > 0) return fail({ code: "not-current", objectids: missing });
+  const ambiguous = objectids.filter((id) => (found.get(id)?.length ?? 0) > 1);
+  if (ambiguous.length > 0) return fail({ code: "ambiguous", objectids: ambiguous });
+
+  const { rows: roots } = await tx.query<{ id: string }>(
+    `with recursive up (id, toplevel) as (
+       select f.id, o.is_toplevel = 1
+         from citydb.feature f join citydb.objectclass o on o.id = f.objectclass_id
+        where f.id = any($1::bigint[])
+       union
+       select parent.id, o.is_toplevel = 1
+         from up
+         join citydb.property p on p.val_feature_id = up.id and p.val_relation_type = 1
+         join citydb.feature parent on parent.id = p.feature_id and parent.termination_date is null
+         join citydb.objectclass o on o.id = parent.objectclass_id
+        where not up.toplevel)
+     select id::text from up where toplevel`,
+    [targets.map((t) => t.id)],
+  );
+  const rootIds = roots.map((r) => r.id);
+  const { rows: locked } = await tx.query<{ id: string }>(
+    `select id::text from citydb.feature
+      where id = any($1::bigint[]) and termination_date is null
+      order by id for update`,
+    [rootIds],
+  );
+  if (locked.length !== rootIds.length) return fail({ code: "changed-meanwhile" });
+
+  // 2. Copy each tree. Temporary maps old id → new id per table; dropped at commit.
+  const provenance = [
+    input.now.toISOString(),
+    input.committer.name,
+    input.intent,
+    `groma:change_set:${input.changeSetId}`,
+  ];
+  await tx.query("drop table if exists pg_temp.fmap, pg_temp.gmap, pg_temp.amap, pg_temp.pmap");
+  await tx.query(
+    `create temp table fmap on commit drop as
+     with recursive tree (id) as (
+       select unnest($1::bigint[])
+       union
+       select p.val_feature_id
+         from tree t
+         join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1
+         join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)
+     select id as old_id, nextval('citydb.feature_seq') as new_id from tree`,
+    [rootIds],
+  );
+  await tx.query(
+    `insert into citydb.feature (id, objectclass_id, objectid, identifier, identifier_codespace,
+            envelope, last_modification_date, updating_person, reason_for_update, lineage,
+            creation_date, termination_date, valid_from, valid_to)
+     select m.new_id, f.objectclass_id, f.objectid, f.identifier, f.identifier_codespace,
+            f.envelope, $1, $2, $3, $4, $1, null, f.valid_from, f.valid_to
+       from fmap m join citydb.feature f on f.id = m.old_id`,
+    provenance,
+  );
+  await tx.query(
+    `create temp table gmap on commit drop as
+     select g.id as old_id, nextval('citydb.geometry_data_seq') as new_id
+       from citydb.geometry_data g join fmap m on m.old_id = g.feature_id`,
+  );
+  await tx.query(
+    `insert into citydb.geometry_data (id, geometry, implicit_geometry, geometry_properties, feature_id)
+     select gm.new_id, g.geometry, g.implicit_geometry, g.geometry_properties, fm.new_id
+       from gmap gm
+       join citydb.geometry_data g on g.id = gm.old_id
+       join fmap fm on fm.old_id = g.feature_id`,
+  );
+  await tx.query(
+    `create temp table amap on commit drop as
+     select a.id as old_id, nextval('citydb.appearance_seq') as new_id
+       from citydb.appearance a join fmap m on m.old_id = a.feature_id`,
+  );
+  await tx.query(
+    `insert into citydb.appearance (id, objectid, identifier, identifier_codespace, theme,
+            is_global, feature_id, implicit_geometry_id)
+     select am.new_id, a.objectid, a.identifier, a.identifier_codespace, a.theme,
+            a.is_global, fm.new_id, a.implicit_geometry_id
+       from amap am
+       join citydb.appearance a on a.id = am.old_id
+       join fmap fm on fm.old_id = a.feature_id`,
+  );
+  await tx.query(
+    `insert into citydb.appear_to_surface_data (id, appearance_id, surface_data_id)
+     select nextval('citydb.appear_to_surface_data_seq'), am.new_id, x.surface_data_id
+       from citydb.appear_to_surface_data x join amap am on am.old_id = x.appearance_id`,
+  );
+  // Surface data is shared; the new geometries get the same materials and textures.
+  await tx.query(
+    `insert into citydb.surface_data_mapping (surface_data_id, geometry_data_id, material_mapping,
+            texture_mapping, world_to_texture_mapping, georeferenced_texture_mapping)
+     select s.surface_data_id, gm.new_id, s.material_mapping, s.texture_mapping,
+            s.world_to_texture_mapping, s.georeferenced_texture_mapping
+       from citydb.surface_data_mapping s join gmap gm on gm.old_id = s.geometry_data_id`,
+  );
+  await tx.query(
+    `create temp table pmap on commit drop as
+     select p.id as old_id, nextval('citydb.property_seq') as new_id
+       from citydb.property p join fmap m on m.old_id = p.feature_id`,
+  );
+  const copied = PROPERTY_COLUMNS.map((c) =>
+    c === "val_geometry_id"
+      ? "coalesce(gm.new_id, p.val_geometry_id)"
+      : c === "val_appearance_id"
+        ? "coalesce(am.new_id, p.val_appearance_id)"
+        : c === "val_feature_id"
+          ? "coalesce(vf.new_id, p.val_feature_id)"
+          : `p.${c}`,
+  );
+  await tx.query(
+    `insert into citydb.property (id, feature_id, parent_id, ${PROPERTY_COLUMNS.join(", ")})
+     select pm.new_id, fm.new_id, pp.new_id, ${copied.join(", ")}
+       from pmap pm
+       join citydb.property p on p.id = pm.old_id
+       join fmap fm on fm.old_id = p.feature_id
+       left join pmap pp on pp.old_id = p.parent_id
+       left join gmap gm on gm.old_id = p.val_geometry_id
+       left join amap am on am.old_id = p.val_appearance_id
+       left join fmap vf on vf.old_id = p.val_feature_id`,
+  );
+
+  // 3. Apply the edits to the new versions. Their rows were written above, in this
+  // transaction: replacing them changes no committed data (ADR-0010).
+  const { rows: mapped } = await tx.query<{ old_id: string; new_id: string }>(
+    "select old_id::text, new_id::text from fmap",
+  );
+  const newIdOf = new Map(mapped.map((m) => [m.old_id, m.new_id]));
+  const edited = await applyEdits(tx, registry, input.edits, targets, newIdOf);
+  if (!edited.ok) return edited;
+
+  // 4. Terminate the old rows: only termination_date changes (data-reliability.md).
+  await tx.query(
+    "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
+    [input.now.toISOString()],
+  );
+
+  // 5. Ledger.
+  const { rows: versions } = await tx.query<{
+    objectid: string;
+    previous_id: number;
+    new_id: number;
+  }>(
+    `insert into groma.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
+     select $1, f.objectid, 'modify', m.old_id, m.new_id
+       from fmap m join citydb.feature f on f.id = m.old_id
+     returning objectid, previous_feature_id::int as previous_id, new_feature_id::int as new_id`,
+    [input.changeSetId],
+  );
+  const { rows: committed } = await tx.query<{ id: string }>(
+    `update groma.change_set set status = 'committed', committed_by = $2, committed_at = $3
+      where id = $1 and status = 'validated' returning id`,
+    [input.changeSetId, input.committer.id, input.now.toISOString()],
+  );
+  if (committed.length !== 1) return fail({ code: "not-validated" });
+
+  return {
+    ok: true,
+    versions: versions.map((v) => ({
+      objectid: v.objectid,
+      previousId: v.previous_id,
+      newId: v.new_id,
+    })),
+  };
+}
+
+/** Replace the edited properties' rows on the new versions. */
+async function applyEdits(
+  tx: Queryable,
+  registry: Registry,
+  edits: CommitInput["edits"],
+  targets: readonly { id: string; objectid: string; class_name: string }[],
+  newIdOf: ReadonlyMap<string, string>,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: CommitError }> {
+  const ids = await idsByName(tx);
+  const removals = new Map<string, string[]>();
+  const trees: { featureId: string; row: PropertyRowInput }[] = [];
+
+  for (const target of targets) {
+    const featureId = newIdOf.get(target.id);
+    if (featureId === undefined) throw new Error(`Feature ${target.id} was not copied`);
+    const declared = effectiveProperties(registry, target.class_name) ?? [];
+    for (const [property, values] of edits.get(target.objectid) ?? []) {
+      const def = declared.find((p) => `${p.namespace}:${p.name}` === property);
+      const problems: InputProblem[] = [];
+      if (def === undefined) {
+        problems.push({
+          code: "not-editable",
+          path: property,
+          message: `${target.class_name} has no property ${property}.`,
+        });
+      }
+      for (const value of def === undefined ? [] : values) {
+        const built = toPropertyRows(registry, def, value);
+        problems.push(...built.problems);
+        trees.push({ featureId, row: built.rows });
+      }
+      if (problems.length > 0) {
+        return fail({ code: "invalid-edit", objectid: target.objectid, property, problems });
+      }
+      removals.set(property, [...(removals.get(property) ?? []), featureId]);
+    }
+  }
+
+  for (const [property, featureIds] of removals) {
+    const [alias, name] = property.split(":");
+    await tx.query(
+      `with recursive doomed (id) as (
+         select p.id from citydb.property p join citydb.namespace n on n.id = p.namespace_id
+          where p.feature_id = any($1::bigint[]) and p.parent_id is null
+            and n.alias = $2 and p.name = $3
+         union all
+         select p.id from citydb.property p join doomed d on p.parent_id = d.id)
+       delete from citydb.property where id in (select id from doomed)`,
+      [featureIds, alias, name],
+    );
+  }
+
+  const flat: Record<string, unknown>[] = [];
+  const count = (row: PropertyRowInput): number =>
+    1 + row.children.reduce((n, c) => n + count(c), 0);
+  const total = trees.reduce((n, t) => n + count(t.row), 0);
+  if (total === 0) return { ok: true };
+  const { rows: sequence } = await tx.query<{ id: string }>(
+    "select nextval('citydb.property_seq')::text as id from generate_series(1, $1)",
+    [total],
+  );
+  let next = 0;
+  const take = () => {
+    const id = sequence[next++]?.id;
+    if (id === undefined) throw new Error("Ran out of property ids");
+    return id;
+  };
+  const visit = (featureId: string, parentId: string | null, row: PropertyRowInput) => {
+    const id = take();
+    const namespaceId = ids.namespaces.get(row.namespace);
+    const datatypeId = ids.datatypes.get(row.type);
+    if (namespaceId === undefined || datatypeId === undefined) {
+      throw new Error(`Registry and database disagree on ${row.namespace} or ${row.type}`);
+    }
+    flat.push({
+      id,
+      feature_id: featureId,
+      parent_id: parentId,
+      namespace_id: namespaceId,
+      datatype_id: datatypeId,
+      name: row.name,
+      ...row.columns,
+    });
+    for (const child of row.children) visit(featureId, id, child);
+  };
+  for (const tree of trees) visit(tree.featureId, null, tree.row);
+
+  const valueColumns = Object.keys(VALUE_COLUMNS);
+  for (const row of flat) {
+    const unknown = Object.keys(row).find((k) => k.startsWith("val_") && !valueColumns.includes(k));
+    if (unknown !== undefined) throw new Error(`Edits cannot write ${unknown}`);
+  }
+  const recordColumns = Object.entries(VALUE_COLUMNS).map(([c, t]) => `${c} ${t}`);
+  await tx.query(
+    `insert into citydb.property (id, feature_id, parent_id, namespace_id, datatype_id, name,
+            ${valueColumns.join(", ")})
+     select id, feature_id, parent_id, namespace_id, datatype_id, name, ${valueColumns.join(", ")}
+       from jsonb_to_recordset($1::jsonb) as r(id bigint, feature_id bigint, parent_id bigint,
+            namespace_id integer, datatype_id integer, name text, ${recordColumns.join(", ")})`,
+    [JSON.stringify(flat)],
+  );
+  return { ok: true };
+}
+
+/** NAMESPACE and DATATYPE ids by alias and qualified name, as PROPERTY rows reference them. */
+async function idsByName(tx: Queryable) {
+  const [namespaces, datatypes] = await Promise.all([
+    tx.query<{ alias: string; id: number }>("select alias, id from citydb.namespace"),
+    tx.query<{ name: string; id: number }>(
+      `select n.alias || ':' || d.typename as name, d.id
+         from citydb.datatype d join citydb.namespace n on n.id = d.namespace_id`,
+    ),
+  ]);
+  return {
+    namespaces: new Map(namespaces.rows.map((r) => [r.alias, r.id])),
+    datatypes: new Map(datatypes.rows.map((r) => [r.name, r.id])),
+  };
+}
+
+const fail = (error: CommitError) => ({ ok: false as const, error });

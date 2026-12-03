@@ -9,12 +9,21 @@ export {
   type ObjectClassRow,
 } from "./citydb-metadata.ts";
 export {
+  type InputProblem,
+  type InputProblemCode,
+  type NamedPropertyInput,
+  type PropertyInput,
+  type PropertyRowInput,
+  toPropertyRows,
+} from "./property-input.ts";
+export {
   type ClassDef,
   type Codelist,
   codeDefinition,
   createRegistry,
   effectiveProperties,
   effectiveType,
+  isSubtype,
   type PropertyDef,
   type Registry,
   type RegistryBuild,

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { collectEdits, MAX_OBJECTIDS, parseOperation } from "./operations.ts";
+
+const code = (value: string) => ({ type: "core:Code", value });
+
+describe("parseOperation", () => {
+  it("accepts a well-formed set-property", () => {
+    const params = { objectids: ["a", "b"], property: "bldg:function", values: [code("1000")] };
+    expect(parseOperation("set-property", params)).toEqual({
+      ok: true,
+      value: { name: "set-property", params },
+    });
+  });
+
+  it("accepts nested values and an empty list (removal)", () => {
+    const height = {
+      type: "con:Height",
+      children: [{ name: "con:value", type: "core:Measure", value: 8.5, qualifiers: { uom: "m" } }],
+    };
+    expect(
+      parseOperation("set-property", { objectids: ["a"], property: "con:height", values: [height] })
+        .ok,
+    ).toBe(true);
+    expect(
+      parseOperation("set-property", { objectids: ["a"], property: "con:height", values: [] }).ok,
+    ).toBe(true);
+  });
+
+  it("rejects unknown operations", () => {
+    expect(parseOperation("drop-table", {})).toEqual({
+      ok: false,
+      error: { code: "unknown-operation", name: "drop-table" },
+    });
+  });
+
+  it.each([
+    ["no object ids", { objectids: [], property: "bldg:function", values: [] }],
+    ["repeated object ids", { objectids: ["a", "a"], property: "bldg:function", values: [] }],
+    [
+      "too many object ids",
+      {
+        objectids: Array.from({ length: MAX_OBJECTIDS + 1 }, (_, i) => `f${i}`),
+        property: "bldg:function",
+        values: [],
+      },
+    ],
+    ["an unqualified property", { objectids: ["a"], property: "function", values: [] }],
+    [
+      "a value without a type",
+      { objectids: ["a"], property: "bldg:function", values: [{ value: "x" }] },
+    ],
+    [
+      "an object as value",
+      { objectids: ["a"], property: "bldg:function", values: [{ type: "core:Code", value: {} }] },
+    ],
+    [
+      "a nested value without a name",
+      {
+        objectids: ["a"],
+        property: "con:height",
+        values: [{ type: "con:Height", children: [{ type: "core:Measure", value: 1 }] }],
+      },
+    ],
+  ])("rejects %s", (_, params) => {
+    expect(parseOperation("set-property", params)).toMatchObject({
+      ok: false,
+      error: { code: "invalid-params" },
+    });
+  });
+});
+
+describe("collectEdits", () => {
+  it("keeps the last value per feature and property", () => {
+    const edits = collectEdits([
+      {
+        name: "set-property",
+        params: { objectids: ["a", "b"], property: "bldg:function", values: [code("1000")] },
+      },
+      {
+        name: "set-property",
+        params: { objectids: ["b"], property: "bldg:function", values: [code("2000")] },
+      },
+      { name: "set-property", params: { objectids: ["b"], property: "bldg:class", values: [] } },
+    ]);
+    expect(edits.get("a")?.get("bldg:function")).toEqual([code("1000")]);
+    expect(edits.get("b")?.get("bldg:function")).toEqual([code("2000")]);
+    expect(edits.get("b")?.get("bldg:class")).toEqual([]);
+  });
+
+  it("refuses a journal entry that is not a valid operation", () => {
+    expect(() => collectEdits([{ name: "set-property", params: {} }])).toThrow(/invalid operation/);
+  });
+});

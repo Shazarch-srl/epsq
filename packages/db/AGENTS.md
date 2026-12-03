@@ -10,4 +10,6 @@ Access to 3DCityDB v5 and the `groma` ledger schema.
   also writes the ledger.
 - Ledger invariants are tested in `src/ledger.test.ts` on PGlite (PostgreSQL in WASM, no Docker).
   Every new trigger or constraint gets a test there, including the rejected case.
-- Tests that need the `citydb` schema run against the dev stack (`pnpm docker:dev`).
+- Tests that need the `citydb` schema are named `*.db.test.ts`, run against the dev stack with
+  `pnpm test:db`, and are skipped by `pnpm check` when no `PG*` variables are set. Each test
+  runs in a transaction that is rolled back.

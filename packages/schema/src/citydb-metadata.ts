@@ -114,6 +114,7 @@ export function fromCityDbMetadata(metadata: CityDbMetadata): RegistryBuild {
       supertype: row.supertype_id === null ? undefined : typeNames.get(row.supertype_id),
       ade: row.ade_id === null ? undefined : adeById.get(row.ade_id),
       valueColumn: parser.string(value?.column),
+      valueType: parser.string(value?.type),
       valueProperty: typeof valueIndex === "number" ? properties[valueIndex]?.name : undefined,
       join:
         join === undefined
