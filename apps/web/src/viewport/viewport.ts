@@ -13,7 +13,13 @@ export interface ViewportColors {
   readonly edge: string;
   readonly hover: string;
   readonly selection: string;
+  /** Finding severities, as in the panels. */
+  readonly error: string;
+  readonly warning: string;
+  readonly info: string;
 }
+
+export type MarkSeverity = "error" | "warning" | "info";
 
 export interface ViewportCallbacks {
   /** The FEATURE id under a click, or undefined for empty space. */
@@ -37,6 +43,8 @@ export interface Viewport {
   select(featureId: number | undefined): void;
   /** Point the camera at a shown feature; false when it is not shown. */
   frame(featureId: number): boolean;
+  /** Colour features with open findings by their worst severity, by objectid. */
+  mark(marks: ReadonlyMap<string, MarkSeverity>): void;
   /** Point the camera at everything shown. */
   frameAll(): void;
   /** Turn the camera to look north, keeping its distance and pitch. */

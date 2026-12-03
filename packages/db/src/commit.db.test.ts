@@ -225,6 +225,17 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       CHANGE_SET,
       rows[0]?.id,
     ]);
+    // A set then a revert leaves only bldg:function edited on this feature.
+    const operation = (seq: number, name: string, params: object) =>
+      tx.query(
+        "insert into groma.operation (change_set_id, seq, name, params, agent_id) values ($1, $2, $3, $4, $5)",
+        [CHANGE_SET, seq, name, params, PERSON],
+      );
+    const objectids = ["groma-test-building"];
+    const code = [{ type: "core:Code", value: "1000" }];
+    await operation(1, "set-property", { objectids, property: "bldg:function", values: code });
+    await operation(2, "set-property", { objectids, property: "bldg:usage", values: code });
+    await operation(3, "revert-property", { objectids, property: "bldg:usage" });
     await tx.query("update groma.change_set set status = 'validated' where id = $1", [CHANGE_SET]);
     await commit();
 
@@ -237,6 +248,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
         committedBy: "Ada Surveyor",
         committedAt: now.toISOString(),
         sources: [{ kind: "survey", title: "Roof survey" }],
+        properties: ["bldg:function"],
       },
     });
     expect(history[0]?.terminationDate).toBeUndefined();

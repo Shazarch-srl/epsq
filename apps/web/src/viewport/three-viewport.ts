@@ -4,7 +4,7 @@ import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/pl
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { type FeatureRange, featureRanges } from "./feature-ranges.ts";
-import type { Viewport, ViewportCallbacks, ViewportColors } from "./viewport.ts";
+import type { MarkSeverity, Viewport, ViewportCallbacks, ViewportColors } from "./viewport.ts";
 
 /** What GLTFExtensionsPlugin attaches to tile meshes (EXT_mesh_features, EXT_structural_metadata). */
 interface TileMetadata {
@@ -26,6 +26,8 @@ const FLY_MS = 550;
 /** Edges between faces bent more than this (degrees) are drawn as lines. */
 const EDGE_ANGLE = 25;
 const EDGE_OPACITY = 0.45;
+/** How much of a marked feature's colour is its severity colour; the rest stays shaded form. */
+const MARK_MIX = 0.7;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
 const GROUND_SIZE = 100_000;
@@ -109,6 +111,8 @@ export function createThreeViewport(
   let ranges = new Map<number, FeatureRange>();
   let selected: number | undefined;
   let hovered: number | undefined;
+  let marks: ReadonlyMap<string, MarkSeverity> = new Map();
+  let marked = new Map<number, MarkSeverity>();
   let flight: Flight | undefined;
   let heading = Number.NaN;
   let tiles: TilesRenderer | undefined;
@@ -296,6 +300,7 @@ export function createThreeViewport(
     const range = featureId === undefined ? undefined : ranges.get(featureId);
     const attribute = mesh?.geometry.getAttribute("color");
     if (range === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
+    const mark = featureId === undefined ? undefined : marked.get(featureId);
     const color =
       featureId === selected
         ? palette.selection
@@ -303,9 +308,16 @@ export function createThreeViewport(
           ? palette.hover
           : undefined;
     const array = attribute.array as Float32Array;
+    const mixed = new THREE.Color();
     for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-      if (color === undefined) array.set(baseColors.subarray(i, i + 3), i);
-      else array.set([color.r, color.g, color.b], i);
+      if (color !== undefined) {
+        array.set([color.r, color.g, color.b], i);
+      } else if (mark !== undefined) {
+        mixed.fromArray(baseColors, i).lerp(palette[mark], MARK_MIX);
+        array.set([mixed.r, mixed.g, mixed.b], i);
+      } else {
+        array.set(baseColors.subarray(i, i + 3), i);
+      }
     }
     attribute.addUpdateRange(range.start * 3, range.count * 3);
     attribute.needsUpdate = true;
@@ -467,6 +479,7 @@ export function createThreeViewport(
       ranges = featureRanges(next);
       hovered = undefined;
       delete canvas.dataset.hover;
+      marked = markedIn(next, marks);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
@@ -479,6 +492,7 @@ export function createThreeViewport(
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
       scene.add(mesh, edges);
+      for (const featureId of marked.keys()) repaint(featureId);
       repaint(selected);
 
       hidden = new Set(next.features.map((f) => f.objectid));
@@ -506,6 +520,13 @@ export function createThreeViewport(
     },
 
     frame: frameFeature,
+
+    mark(next) {
+      marks = next;
+      const previous = marked;
+      marked = batch === undefined ? new Map() : markedIn(batch, marks);
+      for (const featureId of new Set([...previous.keys(), ...marked.keys()])) repaint(featureId);
+    },
 
     frameAll() {
       const sphere = mesh?.geometry.boundingSphere;
@@ -537,6 +558,7 @@ export function createThreeViewport(
         const attribute = mesh?.geometry.getAttribute("color");
         if (attribute instanceof THREE.BufferAttribute) {
           (attribute.array as Float32Array).set(baseColors);
+          for (const featureId of marked.keys()) repaint(featureId);
           repaint(selected);
           repaint(hovered);
           // Every colour changed: upload all of them, not just the ranges repaint marked.
@@ -569,6 +591,17 @@ export function createThreeViewport(
   };
 }
 
+/** Marks by FEATURE id for the features of a batch. */
+function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
+  const out = new Map<number, MarkSeverity>();
+  if (marks.size === 0) return out;
+  for (const feature of batch.features) {
+    const mark = marks.get(feature.objectid);
+    if (mark !== undefined) out.set(feature.id, mark);
+  }
+  return out;
+}
+
 function parse(colors: ViewportColors) {
   return {
     background: new THREE.Color(colors.background),
@@ -578,5 +611,8 @@ function parse(colors: ViewportColors) {
     edge: new THREE.Color(colors.edge),
     hover: new THREE.Color(colors.hover),
     selection: new THREE.Color(colors.selection),
+    error: new THREE.Color(colors.error),
+    warning: new THREE.Color(colors.warning),
+    info: new THREE.Color(colors.info),
   };
 }

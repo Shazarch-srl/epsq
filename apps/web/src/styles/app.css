@@ -528,6 +528,94 @@ code {
   gap: var(--space-2);
 }
 
+/* Findings where they are (guidelines, interaction rule 4) */
+.finding-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  margin-left: var(--space-1);
+  border-radius: 50%;
+  color: var(--color-surface);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
+
+.mark-error {
+  background: var(--color-error);
+}
+
+.mark-warning {
+  background: var(--color-warning);
+}
+
+.mark-info {
+  background: var(--color-info);
+}
+
+.finding-message,
+.property-finding {
+  overflow-wrap: anywhere;
+}
+
+.property-finding {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.viewport-legend {
+  top: var(--space-3);
+  left: var(--space-3);
+  display: flex;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.viewport-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Where a value comes from (guidelines, interaction rule 3) */
+.property-label {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.property-label:hover {
+  text-decoration: underline dotted;
+}
+
+.property-label:focus-visible {
+  outline: 2px solid var(--color-selection);
+  outline-offset: 2px;
+}
+
+.property-origin {
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton-line {
     animation: none;

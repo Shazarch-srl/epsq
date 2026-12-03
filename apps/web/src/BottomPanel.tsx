@@ -4,6 +4,7 @@ import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
 import { BulkEdit } from "./BulkEdit.tsx";
 import { useEditing } from "./editing.tsx";
+import { SEVERITY } from "./findings.tsx";
 import { Term } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -141,12 +142,6 @@ function Finding(props: {
     </li>
   );
 }
-
-const SEVERITY: Record<StoredFinding["severity"], string> = {
-  error: "Blocks commit",
-  warning: "Warning",
-  info: "Note",
-};
 
 function History(props: {
   readonly objectid: string | undefined;

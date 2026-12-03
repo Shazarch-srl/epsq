@@ -1,5 +1,5 @@
 import type { FeatureDetail, FeatureVersionRecord } from "@groma/core";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { BottomPanel } from "./BottomPanel.tsx";
 import { ChangeSetBar } from "./ChangeSetBar.tsx";
@@ -37,6 +37,16 @@ function Editor() {
     const current = versions.find((v) => v.terminationDate === undefined);
     if (current !== undefined) setSelectedId(current.id);
   }, []);
+
+  // The address names the selected feature, so a selection can be shared or bookmarked.
+  useEffect(() => {
+    const linked = new URLSearchParams(window.location.hash.slice(1)).get("feature");
+    if (linked) void selectCurrent(linked);
+  }, [selectCurrent]);
+  useEffect(() => {
+    if (objectid === undefined) return;
+    window.history.replaceState(null, "", `#feature=${encodeURIComponent(objectid)}`);
+  }, [objectid]);
 
   return (
     <div className="frame">

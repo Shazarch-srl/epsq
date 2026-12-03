@@ -1,6 +1,7 @@
 import type { ClassCount, FeatureSummary } from "@groma/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
+import { FindingMark, useOpenFindings } from "./findings.tsx";
 import { label } from "./labels.ts";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -44,6 +45,7 @@ function ClassNode(props: {
 }) {
   const { className, count } = props.entry;
   const [open, setOpen] = useState(false);
+  const findings = useOpenFindings();
   const features = useResource<FeatureSummary[]>(
     open ? `/features?class=${encodeURIComponent(className)}&limit=${PAGE}` : null,
     props.version,
@@ -85,6 +87,7 @@ function ClassNode(props: {
                     onClick={() => props.onSelect(feature.id)}
                   >
                     {feature.name ?? feature.objectid}
+                    <FindingMark findings={findings.get(feature.objectid) ?? []} />
                   </button>
                 </li>
               ))}

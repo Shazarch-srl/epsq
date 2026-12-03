@@ -3,13 +3,17 @@ import {
   type Envelope,
   type FeatureDetail,
   type FeatureProvenance,
+  type FeatureVersionRecord,
   type PropertyInput,
   type PropertyValue,
+  valueOrigin,
 } from "@groma/core";
 import type { PropertyView } from "@groma/schema";
 import { type ReactNode, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
+import type { StoredFinding } from "./api-types.ts";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
+import { FindingMark, propertyOf, SEVERITY, useOpenFindings } from "./findings.tsx";
 import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
 import { label, unitSymbol } from "./labels.ts";
 import { PropertyEditor } from "./PropertyEditor.tsx";
@@ -57,6 +61,8 @@ export function Inspector(props: {
         </p>
       )}
 
+      <FeatureFindings objectid={detail.objectid} />
+
       <Properties detail={detail} onSelect={props.onSelect} />
 
       <Section title="Identity and extent">
@@ -98,6 +104,15 @@ function Properties(props: {
   );
   const [editingName, setEditingName] = useState<string>();
   const [adding, setAdding] = useState<string>();
+  const findings = useOpenFindings().get(detail.objectid) ?? [];
+  const history = useResource<FeatureVersionRecord[]>(
+    `/history?objectid=${encodeURIComponent(detail.objectid)}`,
+    editing.dataVersion,
+  );
+  const originOf = (name: string): Origin =>
+    history?.status === "ok"
+      ? { status: "ok", version: valueOrigin(history.data, detail.id, name) }
+      : { status: history?.status === "error" ? "error" : "loading" };
 
   const current = detail.provenance.terminationDate === undefined;
   const editable = current && editing.canEdit && editing.registry !== undefined;
@@ -169,6 +184,8 @@ function Properties(props: {
               description={view?.description ?? values[0]?.description}
               values={values}
               draft={draft}
+              findings={findings.filter((f) => propertyOf(f) === name)}
+              origin={originOf(name)}
               editing={editing}
               onSelect={props.onSelect}
               {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
@@ -205,17 +222,29 @@ function PropertyGroup(props: {
   readonly description: string | undefined;
   readonly values: readonly PropertyValue[];
   readonly draft: readonly PropertyInput[] | undefined;
+  readonly findings: readonly StoredFinding[];
+  readonly origin: Origin;
   readonly editing: Editing;
   readonly onSelect: (id: number) => void;
   readonly onEdit?: () => void;
   readonly onUndo?: () => void;
 }) {
   const { draft } = props;
+  const [showOrigin, setShowOrigin] = useState(false);
   return (
     <div className={`property${draft === undefined ? "" : " draft"}`}>
-      <dt title={nameHint(props.name, props.description)}>
-        {label(props.name)}
+      <dt>
+        <button
+          type="button"
+          className="property-label"
+          title={`${nameHint(props.name, props.description)}. Click to see where the value comes from.`}
+          aria-expanded={showOrigin}
+          onClick={() => setShowOrigin(!showOrigin)}
+        >
+          {label(props.name)}
+        </button>
         <CityGmlName name={props.name} />
+        <FindingMark findings={props.findings} />
         {props.onEdit !== undefined && (
           <button type="button" className="link-button property-action" onClick={props.onEdit}>
             Edit
@@ -232,6 +261,19 @@ function PropertyGroup(props: {
           </button>
         )}
       </dt>
+      {showOrigin && (
+        <dd className="property-origin">
+          <OriginNote
+            origin={props.origin}
+            draftIn={draft === undefined ? undefined : props.editing.open?.changeSet.intent}
+          />
+        </dd>
+      )}
+      {props.findings.map((f) => (
+        <dd key={f.id} className={`property-finding severity-${f.severity}`}>
+          <span className="finding-severity">{SEVERITY[f.severity]}</span> {f.message}
+        </dd>
+      ))}
       {draft === undefined ? (
         props.values.map((p) => (
           <dd key={p.id} className="property-values">
@@ -423,6 +465,66 @@ function PropertyContent(props: {
         </span>
       ))}
     </>
+  );
+}
+
+type Origin =
+  | { readonly status: "loading" | "error" }
+  | { readonly status: "ok"; readonly version: FeatureVersionRecord | undefined };
+
+/** Where a value comes from (guidelines, interaction rule 3): change set, author, sources. */
+function OriginNote(props: { readonly origin: Origin; readonly draftIn: string | undefined }) {
+  const { origin } = props;
+  if (props.draftIn !== undefined) {
+    return <>Edited in the open change set “{props.draftIn}”; not committed yet.</>;
+  }
+  if (origin.status !== "ok") {
+    return origin.status === "loading" ? (
+      <>Looking up where this value comes from…</>
+    ) : (
+      <>Where this value comes from could not be looked up; see History below.</>
+    );
+  }
+  if (origin.version === undefined) {
+    return <>Where this value comes from could not be looked up; see History below.</>;
+  }
+  const { changeSet, creationDate, reasonForUpdate } = origin.version;
+  if (changeSet === undefined) {
+    return (
+      <>
+        From the data Groma started with
+        {creationDate === undefined ? "" : `, in the model since ${formatDate(creationDate)}`}
+        {reasonForUpdate === undefined ? "." : `. Recorded reason: “${reasonForUpdate}”.`}
+      </>
+    );
+  }
+  return (
+    <>
+      Set by {changeSet.committedBy} on {formatDate(changeSet.committedAt)} in “{changeSet.intent}”.{" "}
+      {changeSet.sources.length > 0 &&
+        `Source${changeSet.sources.length === 1 ? "" : "s"}: ${changeSet.sources.map((s) => s.title).join(", ")}.`}
+    </>
+  );
+}
+
+/** Open findings of this feature in the open change set, above its properties. */
+function FeatureFindings(props: { readonly objectid: string }) {
+  const findings = useOpenFindings().get(props.objectid) ?? [];
+  if (findings.length === 0) return null;
+  return (
+    <Section title="Findings">
+      <ul className="finding-list">
+        {findings.map((f) => (
+          <li key={f.id} className={`finding severity-${f.severity}`}>
+            <span className="finding-severity">{SEVERITY[f.severity]}</span>
+            <span className="finding-message">{f.message}</span>
+            {propertyOf(f) !== undefined && (
+              <span className="muted">{label(propertyOf(f) ?? "")}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

@@ -20,6 +20,7 @@ export type {
   PropertyReference,
   PropertyValue,
 } from "./feature.ts";
+export { valueOrigin } from "./feature.ts";
 export {
   collectEdits,
   type DomainOperation,

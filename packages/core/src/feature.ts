@@ -90,5 +90,23 @@ export interface FeatureVersionRecord {
       readonly kind: string;
       readonly title: string;
     }[];
+    /** Properties the change set ended up setting on this feature. */
+    readonly properties: readonly string[];
   };
+}
+
+/**
+ * Where the value of `property` in version `versionId` comes from: the newest version at or
+ * before it whose change set set the property, else the oldest version (the data Groma
+ * started from). `history` is newest first, as `GET /history` returns it.
+ */
+export function valueOrigin(
+  history: readonly FeatureVersionRecord[],
+  versionId: number,
+  property: string,
+): FeatureVersionRecord | undefined {
+  const start = history.findIndex((v) => v.id === versionId);
+  if (start < 0) return undefined;
+  const older = history.slice(start);
+  return older.find((v) => v.changeSet?.properties.includes(property)) ?? older.at(-1);
 }

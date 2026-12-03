@@ -172,8 +172,8 @@ function GettingStarted() {
         3D view.
       </li>
       <li>
-        <strong>Read it.</strong> The inspector on the right shows its properties, where they come
-        from and its history.
+        <strong>Read it.</strong> The inspector on the right shows its properties; click a
+        property's name to see where its value comes from.
       </li>
       <li>
         <strong>Change it.</strong> Start a change set and say why, edit values, add a source, then
@@ -207,7 +207,7 @@ export function Term(props: { readonly topic: HelpTopic; readonly children: Reac
     <button
       type="button"
       className="term"
-      title={`What is a ${String(props.children)}?`}
+      title={`What does “${String(props.children)}” mean?`}
       onClick={() => help.open(props.topic)}
     >
       {props.children}

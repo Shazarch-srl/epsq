@@ -1,10 +1,11 @@
 import type { FeatureDetail } from "@groma/core";
 import { decodeMeshBatch, type Vec3 } from "@groma/geometry";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { Welcome } from "../help.tsx";
 import { ErrorState } from "../states.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
-import type { Viewport, ViewportColors } from "./viewport.ts";
+import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
 
 /** Half-side of the area loaded around a point, in metres. */
 const RADIUS = 400;
@@ -115,6 +116,19 @@ export function ViewportPanel(props: {
     };
   }, [loadArea]);
 
+  const findings = useOpenFindings();
+  const marks = new Map<string, MarkSeverity>();
+  for (const [objectid, list] of findings) {
+    const severity = worst(list);
+    if (severity !== undefined) marks.set(objectid, severity);
+  }
+  // A key that changes only when the marks do, so the effect does not run every render.
+  const marksKey = JSON.stringify([...marks]);
+  useEffect(() => {
+    viewportRef.current?.mark(new Map(JSON.parse(marksKey) as [string, MarkSeverity][]));
+  }, [marksKey]);
+  const severities = [...new Set(marks.values())];
+
   const { selectedId, feature, dataVersion } = props;
   useEffect(() => {
     const at = loadedAt.current;
@@ -172,6 +186,19 @@ export function ViewportPanel(props: {
         }}
       />
       <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
+      {severities.length > 0 && (
+        <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
+          <li className="muted">Open findings</li>
+          {(["error", "warning", "info"] as const)
+            .filter((s) => severities.includes(s))
+            .map((s) => (
+              <li key={s}>
+                <span className={`swatch mark-${s}`} aria-hidden="true" />
+                {SEVERITY[s]}
+              </li>
+            ))}
+        </ul>
+      )}
       {shownSomething && (
         <div className="viewport-controls">
           <button
@@ -290,7 +317,7 @@ function ViewportStatus(props: { readonly load: Load; readonly hasSelection: boo
         <p className="viewport-overlay viewport-status" role="status">
           {load.partial
             ? `Showing ${load.count.toLocaleString()} features; this area has more, which are not loaded.`
-            : `${load.count.toLocaleString()} features in this area`}
+            : `${load.count.toLocaleString()} feature${load.count === 1 ? "" : "s"} in this area`}
         </p>
       );
   }
@@ -308,6 +335,9 @@ function tokenColors(): ViewportColors {
     edge: token("--color-viewport-edge"),
     hover: token("--color-viewport-hover"),
     selection: token("--color-selection"),
+    error: token("--color-error"),
+    warning: token("--color-warning"),
+    info: token("--color-info"),
   };
 }
 
