@@ -59,6 +59,25 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 | New codelist values                            | Appear in pickers automatically                                        |
 | New CityGML major version (new 3DCityDB major) | New ADR; registry format may change; geometry tools reviewed per class |
 
+## Code spaces
+
+In CityGML a code is a value of type `Code` with an optional `codeSpace`, a URI naming the
+code list that defines it (OGC 20-010, Core module, data type `Code`; encoded as
+`gml:CodeType`, OGC 21-006r2). Any code space is valid; only its codes are fixed. Groma
+follows that at this stage:
+
+- A code in a **registered** code space (a `CODELIST.url`) is resolved to its definition and
+  must be one of the list's entries (`semantic.codelist-value`).
+- A code in **any other** code space is accepted as is and not checked: Groma cannot know its
+  entries. The editor offers "Another code space…" for it.
+- A code **without** a code space is shown raw and not checked. Real data does this: Berlin and
+  Bavarian LoD2 (AdV profile, CityGML 1.0) give AdV codes such as `31001_1010` and no
+  `codeSpace`; their lists are fixed by the AdV profile, not by the values.
+
+Planned (M2, with completeness profiles): register further code lists (e.g. the AdV ones) in
+3DCityDB's codelist tables, and let a project declare which list applies to a property's
+codes that have no code space. That declaration is project data, never code (ADR-0002).
+
 ## Known limitations
 
 - Choosing a code needs to know which codelist a property uses. When the value already has a

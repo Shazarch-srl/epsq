@@ -15,7 +15,8 @@ CityGML 1.0 AdV profile, 763 buildings, 962 building parts) imported with citydb
 in 4 s and browsed with no class-specific code, alongside 5,000 Bavarian LoD2 buildings. Open
 — codelist values: neither dataset gives a `codeSpace`, and their codes are AdV codes (e.g.
 `31001_1010`) that the registered SIG3D codelists do not define, so none resolve. How to
-resolve codes without a code space needs a decision.
+resolve codes without a code space is planned for M2 (see `architecture/schema-registry.md`,
+"Code spaces"); codes in a registered code space resolve, as the codelist tests show.
 
 - Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
 - Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.
@@ -49,7 +50,8 @@ show who/why/source for each value afterwards.
 - Class-first tools: footprint (draw, snap, import), extrusion, parametric roofs (AdV roof
   types), BuildingParts, openings on walls, split/merge.
 - Continuous geometry validation (val3dity-aligned codes).
-- Completeness profiles (project-defined required properties per class).
+- Completeness profiles (project-defined required properties per class), including which code
+  list applies to codes without a code space; further code lists registered (e.g. AdV).
 
 Exit: model a block of 20 LoD2 buildings from footprints with zero open errors.
 

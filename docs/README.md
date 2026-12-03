@@ -18,8 +18,16 @@
 
 ## References
 
-- OGC CityGML 3.0 Conceptual Model (OGC 20-010) and GML encoding.
-- 3DCityDB v5 documentation: <https://docs.3dcitydb.org/>
+Key sources for CityGML semantics. Cite them (document and section, or URL) in code and ADRs.
+
+- OGC CityGML 3.0 Conceptual Model Standard (OGC 20-010): <https://docs.ogc.org/is/20-010/20-010.html>
+- OGC CityGML 3.0 GML Encoding Standard (OGC 21-006r2): <https://docs.ogc.org/is/21-006r2/21-006r2.html>
+- CityGML XML schemas (all versions): <https://schemas.opengis.net/citygml/>
+- OGC CityGML 2.0 (OGC 12-019), for data still delivered in 1.0/2.0: <https://portal.ogc.org/files/?artifact_id=47842>
+- 3DCityDB v5 documentation: <https://docs.3dcitydb.org/>, in particular the metadata module
+  (<https://docs.3dcitydb.org/1.2/3dcitydb/metadata-module/>) and codelist module
+  (<https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/>)
+- AdV CityGML profile for German LoD2 data (LoD2-DE): <https://sg.geodatenzentrum.de/web_public/gdz/dokumentation/deu/LoD2-DE.pdf>
 - CityJSON 2.0: <https://www.cityjson.org/>
 - val3dity error codes: <https://val3dity.readthedocs.io/>
 - W3C PROV-O: <https://www.w3.org/TR/prov-o/>
