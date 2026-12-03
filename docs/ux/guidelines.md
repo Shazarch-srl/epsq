@@ -50,7 +50,7 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
   "Roof type · `bldg:roofType`".
 - Numbers always show units and meaningful precision (0.01 m, not 0.0100000001).
 - Messages say what happened, where, and what to do next. No blame, no jargon without help.
-- Localisable from day one (all strings through the i18n layer); English and Italian first.
+- The UI is in English only.
 
 ## States (design all of them)
 

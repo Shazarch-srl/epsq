@@ -331,6 +331,17 @@ code {
   white-space: nowrap;
 }
 
+.button.danger {
+  color: var(--color-surface);
+  background: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.button.danger:hover:not(:disabled) {
+  background: var(--color-error);
+  filter: brightness(1.1);
+}
+
 .button:disabled {
   cursor: not-allowed;
   opacity: 0.5;

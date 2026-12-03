@@ -6,7 +6,7 @@ import { useEditing } from "./editing.tsx";
 
 /**
  * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
- * Committing asks for an explicit confirmation, inline: it is the only irreversible act.
+ * Committing and discarding ask for an explicit confirmation, inline: neither can be undone.
  */
 export function ChangeSetBar(props: {
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
@@ -114,7 +114,7 @@ function OpenChangeSet(props: {
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
 }) {
   const editing = useEditing();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"commit" | "discard">();
   const view = editing.open;
   if (view === undefined) return null;
   const { changeSet, findings } = view;
@@ -129,30 +129,41 @@ function OpenChangeSet(props: {
       <span className="bar-intent" title={changeSet.intent}>
         {changeSet.intent}
       </span>
-      {!confirming && (
+      {confirming === undefined && (
         <span className="muted bar-counts">
           {plural(edited, "feature")} edited · {plural(changeSet.sourceIds.length, "source")} ·{" "}
           {open.length === 0 ? "no open findings" : `${plural(open.length, "open finding")}`}
           {blocking > 0 && ` (${blocking} blocking)`}
         </span>
       )}
-      {confirming ? (
+      {confirming !== undefined ? (
         <fieldset className="bar-form confirm">
-          <legend className="visually-hidden">Confirm commit</legend>
-          <span>Commit {plural(edited, "feature")} as new versions? This cannot be undone.</span>
+          <legend className="visually-hidden">
+            {confirming === "commit" ? "Confirm commit" : "Confirm discard"}
+          </legend>
+          <span>
+            {confirming === "commit"
+              ? `Commit ${plural(edited, "feature")} as new versions? This cannot be undone.`
+              : "Discard this change set? It cannot be resumed; it stays in the ledger."}
+          </span>
           <button
             type="button"
-            className="button primary"
+            className={confirming === "commit" ? "button primary" : "button danger"}
             disabled={editing.busy}
             onClick={async () => {
+              if (confirming === "discard") {
+                await editing.reject();
+                setConfirming(undefined);
+                return;
+              }
               const versions = await editing.commit();
-              setConfirming(false);
+              setConfirming(undefined);
               if (versions !== undefined) props.onCommitted(versions);
             }}
           >
-            Commit
+            {confirming === "commit" ? "Commit" : "Discard"}
           </button>
-          <button type="button" className="button" onClick={() => setConfirming(false)}>
+          <button type="button" className="button" onClick={() => setConfirming(undefined)}>
             Cancel
           </button>
         </fieldset>
@@ -179,7 +190,7 @@ function OpenChangeSet(props: {
                 ? "Write the edits as new feature versions"
                 : "Validate first: commits need a validated change set"
             }
-            onClick={() => setConfirming(true)}
+            onClick={() => setConfirming("commit")}
           >
             Commit…
           </button>
@@ -188,9 +199,9 @@ function OpenChangeSet(props: {
             className="button"
             disabled={editing.busy}
             title="Abandon this change set; it stays in the ledger"
-            onClick={() => void editing.reject()}
+            onClick={() => setConfirming("discard")}
           >
-            Discard
+            Discard…
           </button>
           <button
             type="button"
