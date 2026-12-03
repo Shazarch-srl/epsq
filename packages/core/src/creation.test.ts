@@ -1,3 +1,4 @@
+import { buildBuilding, toFootprint } from "@groma/geometry";
 import { describe, expect, it } from "vitest";
 import type { NewFeature, NewPolygon } from "./creation.ts";
 import { collectCreations, collectEdits, parseOperation } from "./operations.ts";
@@ -104,6 +105,35 @@ describe("create-feature", () => {
       ],
     };
     expect(parseOperation("create-feature", { feature }).ok).toBe(false);
+  });
+});
+
+describe("create-feature from the building tool", () => {
+  it("accepts every roof the tool builds", () => {
+    const drawn = toFootprint([
+      [390000, 5820000],
+      [390012, 5820000],
+      [390012, 5820008],
+      [390000, 5820008],
+    ]);
+    if (!drawn.ok) throw new Error("expected a footprint");
+    for (const roof of [
+      { type: "flat" as const },
+      { type: "shed" as const, ridgeHeight: 9 },
+      { type: "gable" as const, ridgeHeight: 10 },
+      { type: "hip" as const, ridgeHeight: 10 },
+    ]) {
+      const built = buildBuilding({
+        objectid: `b-${roof.type}`,
+        footprint: drawn.footprint,
+        baseHeight: 34,
+        eavesHeight: 6,
+        lod: 2,
+        roof,
+      });
+      if (!built.ok) throw new Error(JSON.stringify(built.problems));
+      expect(parseOperation("create-feature", { feature: built.feature }).ok).toBe(true);
+    }
   });
 });
 

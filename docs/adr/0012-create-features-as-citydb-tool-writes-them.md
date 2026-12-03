@@ -46,7 +46,8 @@ M2 lets people create buildings (roadmap). Until now Groma only modified feature
   `generator` parameters (tool name, version, inputs such as footprint and roof type) are
   kept for provenance only; they are never re-run. **`revert-creation`** drops a creation
   from a draft, like `revert-property` drops an edit.
-- The tree is generic: a feature has `objectid`, `className`, `geometries` (property name,
+- The tree (`NewFeature`, declared in `@groma/geometry` so tools can build it) is generic: a
+  feature has `objectid`, `className`, `geometries` (property name,
   LoD, and either a MultiSurface of polygons or a Solid whose shell lists polygons) and
   `children` (property name and a contained feature). Nothing in `@groma/core` or
   `@groma/db` names a CityGML class: the class and property names come from the geometry

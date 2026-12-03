@@ -1,48 +1,11 @@
 /**
- * New features as the `create-feature` operation records them (ADR-0012): a tree with every
- * class, property name, objectid and coordinate spelled out, so replay is exact. Class and
- * property names come from the geometry tool that built the tree; the registry checks them
- * when committing.
+ * The `create-feature` operation (ADR-0012) records a feature tree as a geometry tool built it
+ * (`NewFeature`, from `@groma/geometry`), so replay is exact. The registry checks class and
+ * property names when committing.
  */
-import type { Vec3 } from "@groma/geometry";
+import type { NewFeature } from "@groma/geometry";
 
-/** A planar polygon in the database CRS; rings are closed (first point = last point). */
-export interface NewPolygon {
-  readonly objectid: string;
-  readonly exterior: readonly Vec3[];
-  readonly interiors?: readonly (readonly Vec3[])[];
-}
-
-export type NewGeometry =
-  | {
-      readonly type: "MultiSurface";
-      readonly objectid: string;
-      readonly polygons: readonly NewPolygon[];
-    }
-  | {
-      /** One closed shell. Polygons shared with boundary surfaces repeat their objectid. */
-      readonly type: "Solid";
-      readonly objectid: string;
-      readonly shellObjectid: string;
-      readonly polygons: readonly NewPolygon[];
-    };
-
-export interface NewFeature {
-  readonly objectid: string;
-  /** Qualified class name, e.g. `bldg:Building`. */
-  readonly className: string;
-  readonly geometries: readonly {
-    /** Qualified geometry property, e.g. `core:lod2Solid`. */
-    readonly property: string;
-    readonly lod: string;
-    readonly geometry: NewGeometry;
-  }[];
-  /** Contained features, e.g. boundary surfaces under `core:boundary`. */
-  readonly children: readonly {
-    readonly property: string;
-    readonly feature: NewFeature;
-  }[];
-}
+export type { NewFeature, NewGeometry, NewPolygon } from "@groma/geometry";
 
 export interface CreateFeatureParams {
   readonly feature: NewFeature;

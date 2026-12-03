@@ -3,7 +3,7 @@
  * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
 import type { NewFeature, NewPolygon } from "@groma/core";
-import type { Vec3 } from "@groma/geometry";
+import { buildBuilding, toFootprint, type Vec3 } from "@groma/geometry";
 import type { Registry } from "@groma/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -239,6 +239,51 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
     const feature = await getFeature(tx, registry, id);
     expect(feature?.properties.filter((p) => p.name === "bldg:function")).toMatchObject([
       { value: "1000", definition: "residential building" },
+    ]);
+  });
+
+  it("commits every building the building tool makes", async () => {
+    const drawn = toFootprint([
+      [390100, 5820100],
+      [390112, 5820100],
+      [390112, 5820108],
+      [390100, 5820108],
+    ]);
+    if (!drawn.ok) throw new Error("expected a footprint");
+    const roofs = [
+      { lod: 1, roof: { type: "flat" } },
+      { lod: 2, roof: { type: "flat" } },
+      { lod: 2, roof: { type: "shed", ridgeHeight: 9 } },
+      { lod: 2, roof: { type: "gable", ridgeHeight: 10 } },
+      { lod: 2, roof: { type: "hip", ridgeHeight: 10 } },
+    ] as const;
+    const buildings = roofs.map(({ lod, roof }) => {
+      const built = buildBuilding({
+        objectid: `groma-test-${roof.type}-lod${lod}`,
+        footprint: drawn.footprint,
+        baseHeight: 34,
+        eavesHeight: 6,
+        lod,
+        roof,
+      });
+      if (!built.ok) throw new Error(JSON.stringify(built.problems));
+      return built.feature;
+    });
+    const result = await commit(buildings);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    const solids = await rows<{ objectid: string; name: string; valid: boolean }>(
+      `select f.objectid, p.name, st_isclosed(g.geometry) as valid
+         from citydb.feature f
+         join citydb.property p on p.feature_id = f.id and p.name like 'lod_Solid'
+         join citydb.geometry_data g on g.id = p.val_geometry_id
+        where f.objectid like 'groma-test-%-lod_' order by f.objectid`,
+    );
+    expect(solids).toEqual([
+      { objectid: "groma-test-flat-lod1", name: "lod1Solid", valid: true },
+      { objectid: "groma-test-flat-lod2", name: "lod2Solid", valid: true },
+      { objectid: "groma-test-gable-lod2", name: "lod2Solid", valid: true },
+      { objectid: "groma-test-hip-lod2", name: "lod2Solid", valid: true },
+      { objectid: "groma-test-shed-lod2", name: "lod2Solid", valid: true },
     ]);
   });
 

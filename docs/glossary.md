@@ -25,4 +25,6 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Commit**               | Writing a validated change set to 3DCityDB in one transaction; only a person can do it.                          |
 | **Property input**       | A value as a person enters it (data type, value, qualifiers, parts), turned into PROPERTY rows by the registry.  |
 | **Edit**                 | The final values a change set gives one property of one feature; later operations replace earlier ones.          |
+| **Footprint**            | A building's outline as a simple polygon in the CRS's horizontal plane, checked and turned counter-clockwise.    |
+| **Building tool**        | `buildBuilding` in `@groma/geometry`: footprint, heights and roof type → a classified Building tree.             |
 | **Creation**             | A new feature tree a change set adds (`create-feature`, ADR-0012), with every class, objectid and coordinate.    |
