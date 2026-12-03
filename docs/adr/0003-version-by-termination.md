@@ -1,7 +1,6 @@
 # ADR-0003: Version features by termination; never update in place or hard-delete
 
-- Status: Proposed — confirm in M0 that citydb-tool exports and 3D Tiles generators can filter
-  terminated rows as we expect.
+- Status: Accepted (2026-12-03), after the M0 verification below.
 - Date: 2026-12-03
 
 ## Context
@@ -30,5 +29,31 @@ looked like before, who changed it, or why.
 - Full history is queryable in plain SQL and exportable as CityGML 3.0 versions.
 - The database grows with every edit; we need a documented archival strategy before
   production use.
-- Third-party tools that ignore `termination_date` would see old versions — this is what the
-  M0 verification must rule out or document.
+- Third-party tools that ignore `termination_date` see old versions. The verification below
+  found one such tool (pg2b3dm); it is used only through a current-only view or filter.
+- Termination metadata overwrites the terminated row's own provenance columns. The
+  history of who changed what, and why, therefore lives in the `groma` ledger (ADR-0004),
+  not in FEATURE columns.
+
+## Verification (M0, 2026-12-03)
+
+Dev stack: 3DCityDB 5.1.4, citydb-tool 1.4.1, pg2b3dm 2.28.0.
+
+- **The pattern itself.** citydb-tool reimported a modified building (roof raised 3 m) with
+  `import citygml -m terminate`. This produced new FEATURE rows with the same `objectid`
+  for the building and its 11 surfaces, and terminated the 12 old rows. Nothing was deleted.
+- **Old rows lose their provenance.** On the terminated rows, `reason_for_update` became
+  "Duplicate deletion" and `updating_person` the database user. The original values of the
+  old version were overwritten. When Groma commits, it sets only `termination_date` on the
+  old row and keeps the full provenance in the ledger.
+- **Groma read paths.** `/features/counts`, `/features` and `/meshes` return only the new
+  version, through the shared `CURRENT` filter. `/features/:id` still returns a terminated
+  version by id, with its termination date, which the history view will need.
+- **citydb-tool export.** `export citygml` exports current versions only by default
+  (`--validity valid`): 1 building. `-M all` exports both versions.
+- **pg2b3dm.** Run on `citydb.geometry_data` as in Geodan's 3DCityDB guide, it tiled the 12
+  terminated features next to the current ones. With
+  `-q "feature_id in (select id from citydb.feature where termination_date is null)"`, or
+  through a current-only view (`spikes/renderer/tiles.sql`), none were included.
+- **Tiles go stale.** A materialized tiling view keeps the old version until it is
+  refreshed, so tiles are a derived product that must be rebuilt after commits (ADR-0009).

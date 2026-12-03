@@ -3,6 +3,9 @@ import {
   BoundingSphere,
   Cartesian2,
   Cartesian3,
+  Cesium3DTileFeature,
+  Cesium3DTileStyle,
+  Cesium3DTileset,
   CesiumWidget,
   Color,
   ColorGeometryInstanceAttribute,
@@ -43,6 +46,8 @@ export function cesiumEngine(container: HTMLElement): Engine {
   scene.rethrowRenderErrors = true;
   scene.globe.baseColor = Color.fromCssColorString("#dde3e6");
   let batch: MeshBatch | undefined;
+  let origin: Vec3 = [0, 0, 0];
+  let tileset: Cesium3DTileset | undefined;
   let base: Primitive | undefined;
   let originMatrix = Matrix4.IDENTITY;
   const edits = new Map<number, Primitive>();
@@ -100,6 +105,7 @@ export function cesiumEngine(container: HTMLElement): Engine {
     name: "CesiumJS 1.148",
     async load(b) {
       batch = b;
+      origin = b.origin;
       originMatrix = Matrix4.fromTranslation(new Cartesian3(...b.origin));
       const all: GeometryInstance[] = [];
       let start = 0;
@@ -121,11 +127,16 @@ export function cesiumEngine(container: HTMLElement): Engine {
       ) as Primitive;
       widget.render();
     },
+    async loadTiles(url, o) {
+      origin = o;
+      tileset = await Cesium3DTileset.fromUrl(url, { maximumScreenSpaceError: 16 });
+      scene.primitives.add(tileset);
+    },
+    tilesLoaded: () => tileset?.tilesLoaded ?? false,
     setPose(pose: Pose) {
-      if (batch === undefined) return;
       scene.camera.setView({
         destination: Cartesian3.add(
-          new Cartesian3(...batch.origin),
+          new Cartesian3(...origin),
           new Cartesian3(...pose.position),
           new Cartesian3(),
         ),
@@ -169,6 +180,23 @@ export function cesiumEngine(container: HTMLElement): Engine {
       const position: Vec3 | undefined =
         world === undefined ? undefined : [world.x - o[0], world.y - o[1], world.z - o[2]];
       return { feature: picked?.id?.feature, ...(position === undefined ? {} : { position }) };
+    },
+    pickTileObjectId() {
+      // drillPick looks through the editable meshes, so only tile features are considered.
+      const canvas = scene.canvas;
+      const center = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      const feature = (scene.drillPick(center) as unknown[]).find(
+        (picked) => picked instanceof Cesium3DTileFeature,
+      );
+      if (!(feature instanceof Cesium3DTileFeature)) return undefined;
+      const objectid: unknown = feature.getProperty("objectid");
+      return typeof objectid === "string" ? objectid : undefined;
+    },
+    hideInTiles(objectids) {
+      if (tileset === undefined) return;
+      // A style is re-evaluated per feature as tiles load; `${objectid}` reads its metadata.
+      const conditions = [...objectids].map((id) => `\${objectid} !== ${JSON.stringify(id)}`);
+      tileset.style = new Cesium3DTileStyle({ show: conditions.join(" && ") || "true" });
     },
   };
 }

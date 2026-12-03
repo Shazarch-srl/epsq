@@ -1,12 +1,11 @@
 # ADR-0009: Choose the 3D renderer by spike
 
-- Status: Proposed. Recommendation: three.js. Awaiting a maintainer's decision and the
-  3D Tiles half of the spike.
+- Status: Accepted (2026-12-03): three.js with 3DTilesRendererJS.
 - Date: 2026-12-03
 
 ## Context
 
-The viewport must show city context (3D Tiles from citydb-3dtiler or pg2b3dm, terrain,
+The viewport must show city context (3D Tiles from pg2b3dm, terrain,
 imagery) and thousands of **editable** features with snapping, picking and live updates.
 
 Candidates:
@@ -70,23 +69,88 @@ Findings:
   ellipsoidal, which is about 40 m off over Berlin. That does not matter without terrain,
   but terrain will need a geoid model.
 
+## Spike (3D Tiles half, 2026-12-03)
+
+- **Tileset.** pg2b3dm 2.28.0 (`geodan/pg2b3dm`, amd64 under emulation) builds the tileset
+  from the view `spike_tiles.surfaces` (`spikes/renderer/tiles.sql`). The view holds only
+  current versions, uses the same surface rule as `/meshes`, and has one colour per surface
+  class. The output is 3D Tiles 1.1 with implicit quadtree tiling and `EXT_mesh_features` +
+  `EXT_structural_metadata` carrying `objectid` and `classname`: 67 tiles, 23 MB, built in
+  7 s.
+- **What each engine uses.** three.js: 3DTilesRendererJS 0.5.4 with `ImplicitTilingPlugin`
+  and `GLTFExtensionsPlugin({ metadata: true })`. CesiumJS: `Cesium3DTileset`. Both use a
+  screen-space error of 16 px.
+- **Two runs.** (a) Tiles only, all 5,000 buildings. (b) Tiles plus 500 editable buildings
+  drawn as meshes. Same machine and method as above; each page ran alone, so the JS heap
+  figures are comparable.
+
+| Measure                                         | three.js + 3DTilesRendererJS           | CesiumJS 1.148          |
+| ----------------------------------------------- | -------------------------------------- | ----------------------- |
+| (a) First view fully loaded (local files)       | 560 ms                                 | 200–380 ms              |
+| (a) Frame interval while orbiting               | 16.7 ms (16.8)                         | 16.7 ms (16.8)          |
+| (a) Render call, CPU                            | 2.5 ms (3.5)                           | 3.2 ms (5.4)            |
+| (a) Select a building in the tiles → `objectid` | 30 / 30, 0.4 ms                        | 30 / 30, 3.7–7.5 ms     |
+| (a) JS heap                                     | ≈ 80 MB                                | ≈ 130 MB                |
+| (b) Render call, CPU                            | 2.2 ms (3.5)                           | 2.7 ms (6.3)            |
+| (b) Edit, CPU                                   | 2.8 ms (3.5)                           | 2.7 ms (9.1)            |
+| (b) Hide 20 edited buildings in the tiles       | 0 / 20 still pickable (20 / 20 before) | 0 / 20 (20 / 20 before) |
+| (b) JS heap                                     | ≈ 75 MB                                | ≈ 150 MB                |
+
+Findings:
+
+- **Both engines handle the context well.** Both hold vsync with the tiles and the editable
+  set together. Both read the per-feature metadata written by pg2b3dm, so a building can be
+  selected straight from the context. Cesium reaches a fully loaded first view somewhat
+  sooner.
+- **Hiding edited features in the context is the real difference.** A feature being edited
+  must disappear from the tiles, or it shows twice.
+  - Cesium does it with one style expression on `${objectid}`, re-applied as tiles load.
+  - three.js needs about 40 lines of our own code: it filters each tile's index by
+    `_feature_id_0`. That code must also run when a tile becomes visible again, because
+    3DTilesRendererJS detaches out-of-view tiles and re-attaches them without reloading. The
+    first version missed this and left 12 of 20 hidden buildings pickable.
+  - The cost is about 85 ms once (it caches `objectid` per tile) for three.js, and 13–85 ms
+    for Cesium, whose style is applied over the next frames.
+- **Tiling raises its own problems.**
+  - A single far-away feature (the GK4 sample stored as EPSG:25833) made the quadtree root
+    span about 50° of longitude, with 14 levels. Deep tiles were then never refined at block
+    distances and most buildings were missing. Tiling per project area (`-q`) fixed it.
+  - pg2b3dm knows nothing about versions (see ADR-0003): the view or a `-q` filter must
+    select current rows.
+  - The tileset is a derived product. A materialized view is stale until it is refreshed,
+    so tiles must be rebuilt (or patched) after each commit, and features being edited are
+    hidden in the meantime.
+
 ## Decision
 
-Proposed: three.js for the editing viewport, with 3DTilesRendererJS for city context, behind
-the `Viewport` interface in `apps/web`. It is faster to load, lighter, picks exactly, and
-edits without primitive bookkeeping. Cesium's advantages (globe, terrain and imagery out of
-the box) matter less in an editor that works at block scale.
+three.js for the editing viewport, with 3DTilesRendererJS for city context, behind
+the `Viewport` interface in `apps/web`.
 
-Not yet measured, and needed before this ADR is accepted:
+- For editable geometry, it is decisively better: it loads in about 40 ms instead of 3 s
+  with the page blocked, picks exactly instead of 12–20 mm off, and edits without primitive
+  bookkeeping.
+- For the 3D Tiles context, the two are on par in frame cost and metadata picking, and
+  three.js uses about half the memory.
+- Cesium is better at hiding features in tiles (a style instead of our own code) and at
+  globe, terrain and imagery out of the box. These matter less in an editor that works at
+  block scale, and the hiding code is small, tested in this spike and contained in the
+  viewport.
 
-- 3D Tiles context: 3DTilesRendererJS and Cesium on the same tileset produced from 3DCityDB
-  by a tiler. This is also part of verifying ADR-0003.
-- A mid-range machine, and real LoD2 data with more surfaces per building.
+Still worth checking, but not blocking:
+
+- A mid-range machine, and real LoD2 data with more surfaces per building. Frame rate did
+  not discriminate on an M3 Max.
+- Terrain and imagery with 3DTilesRendererJS (quantized-mesh plugin, geoid heights).
 
 ## Consequences
 
-- Viewport code stays behind a small `Viewport` interface in `apps/web`, so the choice does
-  not leak into domain packages.
+- Viewport code stays behind a small `Viewport` interface in `apps/web`, so three.js does
+  not leak into domain packages and the choice stays reversible.
+- `spikes/renderer` has served its purpose. Its numbers live in this ADR, and the folder is
+  deleted once the real viewport lands in `apps/web`. The hide-in-tiles and metadata-picking
+  code is the reference for that work.
 - `GET /meshes` and the mesh batch format (`@groma/geometry`) are engine-neutral and stay
   whichever engine is chosen. Before production they need compression and area-based
   caching.
+- City context comes from pg2b3dm over a current-only view, tiled per project area. The
+  viewport hides features that are being edited, and tiles are rebuilt after commits.

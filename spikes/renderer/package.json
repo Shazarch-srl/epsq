@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "3d-tiles-renderer": "0.5.4",
     "@groma/geometry": "workspace:*",
     "cesium": "1.148.1",
     "three": "0.187.0"
