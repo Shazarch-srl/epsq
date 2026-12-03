@@ -14,12 +14,17 @@ panel), light and dark themes, 800 × 600 and wider.
 - Forms come from the registry; codes show their meaning when the codelist is known.
 - Severity is shown with text, not colour alone; design tokens for every colour and space;
   light and dark themes; visible focus.
+- The 3D view (U3, 2026-12-03): sky and sun light, roofs and walls in their own tones,
+  edges, a ground with a 50 m grid fading into the horizon, hover, eased flights, a compass
+  that faces north on click, "frame selection" and "show the whole area" buttons and keys,
+  zoom towards the pointer, and the controls explained in the view. Edges cost about 130 ms
+  for a full 3,000-building area load.
 
 ## Gaps, in order of impact
 
 | #   | Gap                                                                                                                                                             | Guideline                      | Plan |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---- |
-| 1   | The 3D view is flat-lit, edgeless and floating: volumes read poorly, there is no ground, no north, no "frame all", and navigation is not explained.             | The 3D view                    | U3   |
+| 1   | ~~The 3D view is flat-lit, edgeless and floating~~: done in U3 (above). Findings in the view remain (gap 3).                                                    | The 3D view                    | U3 ✓ |
 | 2   | CityGML names are as prominent as labels; the first screen does not say what to do; change set, source and finding are never explained; raw codes have no hint. | For people new to CityGML      | U4   |
 | 3   | Findings live only in the bottom list, not on the feature in the tree, inspector or viewport; provenance of a value is not one click away.                      | Interaction rules 3 and 4      | U5   |
 | 4   | No product identity: a word mark only, default typography; contrast of muted text not checked in both themes.                                                   | Visual language, accessibility | U6   |

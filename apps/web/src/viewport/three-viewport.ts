@@ -15,15 +15,41 @@ interface TileMetadata {
 }
 
 const MIN_FRAME_DISTANCE = 60;
+const MAX_DISTANCE = 4000;
 /** Clicks that move further than this (pixels) are drags of the camera, not picks. */
 const CLICK_TOLERANCE = 4;
 /** The camera counts as stopped after this long without changes. */
 const SETTLE_MS = 300;
+/** Hover is looked up once the pointer rests this long: a raycast per move is wasted work. */
+const HOVER_DELAY_MS = 40;
+const FLY_MS = 550;
+/** Edges between faces bent more than this (degrees) are drawn as lines. */
+const EDGE_ANGLE = 25;
+const EDGE_OPACITY = 0.45;
+/** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
+const ROOF_COSINE = 0.35;
+const GROUND_SIZE = 100_000;
+const GRID_SIZE = 4000;
+const GRID_STEP = 50;
+const GRID_OPACITY = 0.14;
+/** Pitch of the camera when it frames something: high enough to see roofs and walls. */
+const FRAME_PITCH = Math.atan2(0.6, 0.8);
+
+interface Flight {
+  readonly start: number;
+  readonly fromTarget: THREE.Vector3;
+  readonly fromOffset: THREE.Vector3;
+  readonly toTarget: THREE.Vector3;
+  readonly toOffset: THREE.Vector3;
+}
 
 /**
  * three.js + 3DTilesRendererJS (ADR-0009). Everything is drawn in a local frame centred on
  * the first batch's origin, so float32 positions stay precise; later batches and the tileset
  * are placed relative to it. Renders only when something changed.
+ *
+ * The look follows docs/ux/guidelines.md ("The 3D view"): a soft sky and sun, roofs set apart
+ * from walls by orientation, crisp edges, a ground that fades into the horizon.
  */
 export function createThreeViewport(
   canvas: HTMLCanvasElement,
@@ -31,33 +57,100 @@ export function createThreeViewport(
   callbacks: ViewportCallbacks,
 ): Viewport {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(45, 1, 1, 50_000);
+  const camera = new THREE.PerspectiveCamera(40, 1, 1, 60_000);
   const raycaster = new THREE.Raycaster();
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let palette = parse(colors);
-  scene.background = palette.background;
+
+  // Offset pushes faces back so edges drawn on them do not flicker.
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const edgeMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: EDGE_OPACITY });
+  // The ground is a backdrop: drawn first, never hiding a building that sits below it.
+  const groundMaterial = new THREE.MeshBasicMaterial({ depthWrite: false });
+  const gridMaterial = new THREE.LineBasicMaterial({
+    transparent: true,
+    opacity: GRID_OPACITY,
+    depthWrite: false,
+  });
+  const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.6);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+  scene.fog = new THREE.Fog(0xffffff, 1, 2);
+
+  const ground = new THREE.Group();
+  const groundPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE).rotateX(-Math.PI / 2),
+    groundMaterial,
+  );
+  groundPlane.renderOrder = -2;
+  const grid = new THREE.GridHelper(GRID_SIZE, GRID_SIZE / GRID_STEP);
+  grid.material = gridMaterial;
+  grid.renderOrder = -1;
+  ground.add(groundPlane, grid);
+  ground.visible = false;
 
   let frameOrigin: Vec3 | undefined;
   let controls: OrbitControls | undefined;
+  let up = new THREE.Vector3(0, 0, 1);
+  let east = new THREE.Vector3(1, 0, 0);
+  let north = new THREE.Vector3(0, 1, 0);
   let mesh: THREE.Mesh | undefined;
+  let edges: THREE.LineSegments | undefined;
+  let baseColors = new Float32Array();
   let batch: MeshBatch | undefined;
   let ranges = new Map<number, FeatureRange>();
   let selected: number | undefined;
+  let hovered: number | undefined;
+  let flight: Flight | undefined;
+  let heading = Number.NaN;
   let tiles: TilesRenderer | undefined;
   let tilesetUrl: string | undefined;
   let hidden: ReadonlySet<string> = new Set();
   const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
   const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
 
+  const applyPalette = () => {
+    scene.background = palette.background;
+    scene.fog?.color.copy(palette.background);
+    groundMaterial.color.copy(palette.ground);
+    gridMaterial.color.copy(palette.edge);
+    edgeMaterial.color.copy(palette.edge);
+    sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
+    sky.groundColor.copy(palette.ground);
+  };
+  applyPalette();
+
   let pending = 0;
   let settle: ReturnType<typeof setTimeout> | undefined;
   const invalidate = () => {
     if (pending === 0) pending = requestAnimationFrame(draw);
   };
-  function draw() {
+  function draw(now: number) {
     pending = 0;
+    if (flight !== undefined && controls !== undefined) {
+      const t = Math.min(1, (now - flight.start) / FLY_MS);
+      const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      // Interpolating the offset's length apart from its direction keeps the camera from
+      // dipping towards the ground halfway through a flight.
+      const length = THREE.MathUtils.lerp(flight.fromOffset.length(), flight.toOffset.length(), k);
+      const offset = flight.fromOffset.clone().lerp(flight.toOffset, k).setLength(length);
+      controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
+      camera.position.copy(controls.target).add(offset);
+      if (t === 1) flight = undefined;
+      controls.update();
+      invalidate();
+    } else if (controls?.update() === true) {
+      // Damping: the camera keeps gliding for a few frames after the pointer stops.
+      invalidate();
+    }
     if (tiles !== undefined) {
       camera.updateMatrixWorld();
       tiles.update();
@@ -77,18 +170,45 @@ export function createThreeViewport(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
 
+  /** Fog and heading follow the camera. */
+  const onCameraChange = () => {
+    if (controls === undefined) return;
+    const distance = camera.position.distanceTo(controls.target);
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.near = distance * 2.5;
+      scene.fog.far = distance * 10 + 1500;
+    }
+    const look = controls.target.clone().sub(camera.position);
+    const next = Math.atan2(look.dot(east), look.dot(north));
+    if (!(Math.abs(next - heading) < 0.005)) {
+      heading = next;
+      callbacks.onHeading(heading);
+    }
+  };
+
   /** Fix the local frame and everything that depends on "up" at the first batch. */
   const establishFrame = (origin: Vec3) => {
     frameOrigin = origin;
-    const up = new THREE.Vector3(...origin).normalize();
+    up = new THREE.Vector3(...origin).normalize();
+    east = new THREE.Vector3(0, 0, 1).cross(up).normalize();
+    north = up.clone().cross(east);
     // OrbitControls reads `up` once, at construction; areas a few km apart differ by < 0.1°.
     camera.up.copy(up);
     controls = new OrbitControls(camera, canvas);
     controls.screenSpacePanning = false;
-    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.maxPolarAngle = Math.PI / 2 - 0.05;
+    controls.minDistance = 5;
+    controls.maxDistance = MAX_DISTANCE;
+    controls.zoomToCursor = true;
+    controls.enableDamping = !reducedMotion.matches;
+    controls.dampingFactor = 0.12;
     controls.listenToKeyEvents(canvas);
+    controls.addEventListener("start", () => {
+      flight = undefined;
+    });
     // "end" is not sent for keyboard panning, so a pause in camera changes marks the end.
     controls.addEventListener("change", () => {
+      onCameraChange();
       invalidate();
       clearTimeout(settle);
       settle = setTimeout(() => {
@@ -97,14 +217,20 @@ export function createThreeViewport(
         callbacks.onMoveEnd([t.x + frameOrigin[0], t.y + frameOrigin[1], t.z + frameOrigin[2]]);
       }, SETTLE_MS);
     });
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.copy(
-      up
-        .clone()
-        .add(new THREE.Vector3(0.3, 0.2, 0))
-        .multiplyScalar(1000),
+
+    // A late-morning sun from the south-west: south and west walls lit, the rest in soft shade.
+    sun.position
+      .copy(up)
+      .multiplyScalar(0.8)
+      .addScaledVector(north, -0.5)
+      .addScaledVector(east, -0.35)
+      .multiplyScalar(1000);
+    sky.position.copy(up);
+    // GridHelper and the plane lie in their own XZ plane: x east, y up, z south.
+    ground.quaternion.setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(east, up, north.clone().negate()),
     );
-    scene.add(sun, new THREE.AmbientLight(0xffffff, 0.9));
+    scene.add(sun, sky, ground);
     if (tilesetUrl !== undefined) attachTiles(tilesetUrl);
   };
 
@@ -165,18 +291,66 @@ export function createThreeViewport(
     invalidate();
   };
 
-  const paint = (featureId: number, color: THREE.Color) => {
-    const range = ranges.get(featureId);
+  /** Selection wins over hover; anything else shows its base colour. */
+  const repaint = (featureId: number | undefined) => {
+    const range = featureId === undefined ? undefined : ranges.get(featureId);
     const attribute = mesh?.geometry.getAttribute("color");
     if (range === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
-    for (let i = range.start; i < range.start + range.count; i++) {
-      attribute.setXYZ(i, color.r, color.g, color.b);
+    const color =
+      featureId === selected
+        ? palette.selection
+        : featureId === hovered
+          ? palette.hover
+          : undefined;
+    const array = attribute.array as Float32Array;
+    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
+      if (color === undefined) array.set(baseColors.subarray(i, i + 3), i);
+      else array.set([color.r, color.g, color.b], i);
     }
+    attribute.addUpdateRange(range.start * 3, range.count * 3);
     attribute.needsUpdate = true;
+    invalidate();
+  };
+
+  /** Walls and roofs in their own tones, by which way each face points. */
+  const baseColorsOf = (normals: Float32Array) => {
+    const out = new Float32Array(normals.length);
+    const n = new THREE.Vector3();
+    for (let i = 0; i < normals.length; i += 3) {
+      n.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
+      const c = n.dot(up) > ROOF_COSINE ? palette.roof : palette.surface;
+      out.set([c.r, c.g, c.b], i);
+    }
+    return out;
+  };
+
+  /** The FEATURE id under a point on the canvas. */
+  const pick = (clientX: number, clientY: number): number | undefined => {
+    if (mesh === undefined || batch === undefined) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+    const face = raycaster.intersectObject(mesh)[0]?.face;
+    const index = face == null ? undefined : batch.featureIndex[face.a];
+    return index === undefined ? undefined : batch.features[index]?.id;
+  };
+
+  const setHovered = (featureId: number | undefined) => {
+    if (featureId === hovered) return;
+    const previous = hovered;
+    hovered = featureId;
+    repaint(previous);
+    repaint(hovered);
+    if (hovered === undefined) delete canvas.dataset.hover;
+    else canvas.dataset.hover = "";
   };
 
   // A click without a drag picks; dragging moves the camera.
   let down: { x: number; y: number } | undefined;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   const onPointerDown = (event: PointerEvent) => {
     down = { x: event.clientX, y: event.clientY };
   };
@@ -184,33 +358,97 @@ export function createThreeViewport(
     if (down === undefined || event.button !== 0) return;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     down = undefined;
-    if (moved > CLICK_TOLERANCE || mesh === undefined || batch === undefined) return;
-    const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    raycaster.setFromCamera(pointer, camera);
-    const face = raycaster.intersectObject(mesh)[0]?.face;
-    const index = face == null ? undefined : batch.featureIndex[face.a];
-    callbacks.onPick(index === undefined ? undefined : batch.features[index]?.id);
+    if (moved > CLICK_TOLERANCE || mesh === undefined) return;
+    callbacks.onPick(pick(event.clientX, event.clientY));
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    clearTimeout(hoverTimer);
+    if (event.buttons !== 0 || event.pointerType === "touch") return;
+    hoverTimer = setTimeout(() => setHovered(pick(event.clientX, event.clientY)), HOVER_DELAY_MS);
+  };
+  const onPointerLeave = () => {
+    clearTimeout(hoverTimer);
+    setHovered(undefined);
+  };
+  const onDoubleClick = (event: MouseEvent) => {
+    const featureId = pick(event.clientX, event.clientY);
+    if (featureId === undefined) return;
+    callbacks.onPick(featureId);
+    frameFeature(featureId);
   };
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerleave", onPointerLeave);
+  canvas.addEventListener("dblclick", onDoubleClick);
 
-  /** Look at `center` from the south, `distance` metres away and above it. */
-  const lookAt = (center: THREE.Vector3, distance: number) => {
+  /** Move the camera so it looks at `target` from `offset`; animated unless motion is reduced. */
+  const flyTo = (target: THREE.Vector3, offset: THREE.Vector3) => {
     if (controls === undefined) return;
-    const up = camera.up.clone();
-    const east = new THREE.Vector3(0, 0, 1).cross(up).normalize();
-    const north = up.clone().cross(east);
-    camera.position
-      .copy(center)
-      .addScaledVector(north, -distance * 0.8)
-      .addScaledVector(up, distance * 0.6);
-    controls.target.copy(center);
-    controls.update();
+    if (reducedMotion.matches) {
+      controls.target.copy(target);
+      camera.position.copy(target).add(offset);
+      controls.update();
+      return;
+    }
+    flight = {
+      start: performance.now(),
+      fromTarget: controls.target.clone(),
+      fromOffset: camera.position.clone().sub(controls.target),
+      toTarget: target,
+      toOffset: offset,
+    };
     invalidate();
+  };
+
+  /** Horizontal direction from the target back to the camera; south before the first frame. */
+  const backwards = () => {
+    const offset =
+      controls === undefined ? undefined : camera.position.clone().sub(controls.target);
+    const flat = offset?.addScaledVector(up, -offset.dot(up));
+    return flat !== undefined && flat.lengthSq() > 1e-6 ? flat.normalize() : north.clone().negate();
+  };
+
+  /** Look at `center` from `distance` metres, keeping the heading the person chose. */
+  const frameAt = (center: THREE.Vector3, distance: number, animate: boolean) => {
+    const offset = backwards()
+      .multiplyScalar(Math.cos(FRAME_PITCH) * distance)
+      .addScaledVector(up, Math.sin(FRAME_PITCH) * distance);
+    if (animate) {
+      flyTo(center, offset);
+    } else if (controls !== undefined) {
+      controls.target.copy(center);
+      camera.position.copy(center).add(offset);
+      controls.update();
+    }
+  };
+
+  const frameFeature = (featureId: number): boolean => {
+    const range = ranges.get(featureId);
+    if (range === undefined || mesh === undefined || batch === undefined) return false;
+    const box = new THREE.Box3();
+    const p = batch.positions;
+    const point = new THREE.Vector3();
+    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
+      box.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
+    }
+    box.translate(mesh.position);
+    const size = box.getSize(new THREE.Vector3()).length();
+    frameAt(box.getCenter(new THREE.Vector3()), Math.max(size * 2.5, MIN_FRAME_DISTANCE), true);
+    return true;
+  };
+
+  /** Lay the ground under the lowest point of the batch, centred on it. */
+  const placeGround = (positions: Float32Array, offset: THREE.Vector3, center: THREE.Vector3) => {
+    let lowest = Number.POSITIVE_INFINITY;
+    const point = new THREE.Vector3();
+    for (let i = 0; i < positions.length; i += 3) {
+      point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0);
+      lowest = Math.min(lowest, point.dot(up));
+    }
+    const height = lowest + offset.dot(up);
+    ground.position.copy(center).addScaledVector(up, height - center.dot(up));
+    ground.visible = Number.isFinite(lowest);
   };
 
   return {
@@ -221,32 +459,36 @@ export function createThreeViewport(
         scene.remove(mesh);
         mesh.geometry.dispose();
       }
+      if (edges !== undefined) {
+        scene.remove(edges);
+        edges.geometry.dispose();
+      }
       batch = next;
       ranges = featureRanges(next);
+      hovered = undefined;
+      delete canvas.dataset.hover;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
-      const colorArray = new Float32Array(next.positions.length);
-      for (let i = 0; i < colorArray.length; i += 3) {
-        colorArray.set([palette.surface.r, palette.surface.g, palette.surface.b], i);
-      }
-      geometry.setAttribute("color", new THREE.BufferAttribute(colorArray, 3));
+      baseColors = baseColorsOf(next.normals);
+      geometry.setAttribute("color", new THREE.BufferAttribute(baseColors.slice(), 3));
       geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
       geometry.computeBoundingSphere();
       mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(local(next.origin));
-      scene.add(mesh);
-      if (selected !== undefined) paint(selected, palette.selection);
+      edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
+      edges.position.copy(mesh.position);
+      scene.add(mesh, edges);
+      repaint(selected);
 
       hidden = new Set(next.features.map((f) => f.objectid));
       tiles?.forEachLoadedModel((model) => model.traverse(applyHidden));
-      // Until something is framed, show the whole first area rather than the frame origin.
       const sphere = geometry.boundingSphere;
-      if (first && sphere !== null) {
-        lookAt(
-          sphere.center.clone().add(mesh.position),
-          Math.max(sphere.radius, MIN_FRAME_DISTANCE),
-        );
+      if (sphere !== null) {
+        const center = sphere.center.clone().add(mesh.position);
+        placeGround(next.positions, mesh.position, center);
+        // Until something is framed, show the whole first area rather than the frame origin.
+        if (first) frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
       }
       invalidate();
     },
@@ -257,44 +499,71 @@ export function createThreeViewport(
     },
 
     select(featureId) {
-      if (selected !== undefined) paint(selected, palette.surface);
+      const previous = selected;
       selected = featureId;
-      if (selected !== undefined) paint(selected, palette.selection);
-      invalidate();
+      repaint(previous);
+      repaint(selected);
     },
 
-    frame(featureId) {
-      const range = ranges.get(featureId);
-      if (range === undefined || mesh === undefined || batch === undefined || !controls) {
-        return false;
-      }
-      const box = new THREE.Box3();
-      const p = batch.positions;
-      for (let i = range.start; i < range.start + range.count; i++) {
-        box.expandByPoint(new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
-      }
-      box.translate(mesh.position);
-      const size = box.getSize(new THREE.Vector3()).length();
-      lookAt(box.getCenter(new THREE.Vector3()), Math.max(size * 2, MIN_FRAME_DISTANCE));
-      return true;
+    frame: frameFeature,
+
+    frameAll() {
+      const sphere = mesh?.geometry.boundingSphere;
+      if (mesh === undefined || sphere == null) return;
+      const center = sphere.center.clone().add(mesh.position);
+      frameAt(
+        center,
+        Math.min(Math.max(sphere.radius * 1.6, MIN_FRAME_DISTANCE), MAX_DISTANCE),
+        true,
+      );
+    },
+
+    faceNorth() {
+      if (controls === undefined) return;
+      const offset = camera.position.clone().sub(controls.target);
+      const height = offset.dot(up);
+      const across = offset.addScaledVector(up, -height).length();
+      flyTo(
+        controls.target.clone(),
+        north.clone().multiplyScalar(-across).addScaledVector(up, height),
+      );
     },
 
     setColors(next) {
       palette = parse(next);
-      scene.background = palette.background;
-      if (batch !== undefined) this.showFeatures(batch);
+      applyPalette();
+      if (batch !== undefined) {
+        baseColors = baseColorsOf(batch.normals);
+        const attribute = mesh?.geometry.getAttribute("color");
+        if (attribute instanceof THREE.BufferAttribute) {
+          (attribute.array as Float32Array).set(baseColors);
+          repaint(selected);
+          repaint(hovered);
+          // Every colour changed: upload all of them, not just the ranges repaint marked.
+          attribute.clearUpdateRanges();
+          attribute.needsUpdate = true;
+        }
+      }
+      invalidate();
     },
 
     dispose() {
       cancelAnimationFrame(pending);
       clearTimeout(settle);
+      clearTimeout(hoverTimer);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
+      canvas.removeEventListener("dblclick", onDoubleClick);
       controls?.dispose();
       tiles?.dispose();
       mesh?.geometry.dispose();
-      material.dispose();
+      edges?.geometry.dispose();
+      groundPlane.geometry.dispose();
+      grid.geometry.dispose();
+      for (const m of [material, edgeMaterial, groundMaterial, gridMaterial]) m.dispose();
       renderer.dispose();
     },
   };
@@ -303,7 +572,11 @@ export function createThreeViewport(
 function parse(colors: ViewportColors) {
   return {
     background: new THREE.Color(colors.background),
+    ground: new THREE.Color(colors.ground),
     surface: new THREE.Color(colors.surface),
+    roof: new THREE.Color(colors.roof),
+    edge: new THREE.Color(colors.edge),
+    hover: new THREE.Color(colors.hover),
     selection: new THREE.Color(colors.selection),
   };
 }

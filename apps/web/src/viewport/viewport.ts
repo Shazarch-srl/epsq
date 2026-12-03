@@ -2,8 +2,16 @@ import type { MeshBatch, Vec3 } from "@groma/geometry";
 
 /** Colours the viewport draws with, read from design tokens by the caller. */
 export interface ViewportColors {
+  /** Sky; the horizon fades into it. */
   readonly background: string;
+  readonly ground: string;
+  /** Walls and other faces that do not point up. */
   readonly surface: string;
+  /** Faces that point up, whatever their class. */
+  readonly roof: string;
+  /** Edges and the ground grid. */
+  readonly edge: string;
+  readonly hover: string;
   readonly selection: string;
 }
 
@@ -12,6 +20,8 @@ export interface ViewportCallbacks {
   readonly onPick: (featureId: number | undefined) => void;
   /** The camera stopped moving; `target` is the Earth-centred point it looks at. */
   readonly onMoveEnd: (target: Vec3) => void;
+  /** The camera turned: radians clockwise from north, 0 when it looks north. */
+  readonly onHeading: (heading: number) => void;
 }
 
 /**
@@ -27,6 +37,10 @@ export interface Viewport {
   select(featureId: number | undefined): void;
   /** Point the camera at a shown feature; false when it is not shown. */
   frame(featureId: number): boolean;
+  /** Point the camera at everything shown. */
+  frameAll(): void;
+  /** Turn the camera to look north, keeping its distance and pitch. */
+  faceNorth(): void;
   setColors(colors: ViewportColors): void;
   dispose(): void;
 }

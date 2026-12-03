@@ -17,9 +17,13 @@
   --color-info: #2f5f8a;
   --color-draft: #6b5ca5;
 
-  /* 3D view: neutral ground and buildings; colour stays for selection and severity */
-  --color-viewport-background: #dde3e6;
-  --color-viewport-surface: #d9d6cf;
+  /* 3D view: neutral sky, ground and buildings; colour stays for selection and severity */
+  --color-viewport-background: #e3e9ec;
+  --color-viewport-ground: #d5dad6;
+  --color-viewport-surface: #f2f0eb;
+  --color-viewport-roof: #b9aca2;
+  --color-viewport-edge: #46504b;
+  --color-viewport-hover: #a9c7e8;
 
   /* Type */
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
@@ -55,8 +59,12 @@
     --color-warning: #e0a23e;
     --color-info: #7fb0dd;
     --color-draft: #a597e0;
-    --color-viewport-background: #1b2124;
-    --color-viewport-surface: #8e8c87;
+    --color-viewport-background: #1a2023;
+    --color-viewport-ground: #22292b;
+    --color-viewport-surface: #7a7975;
+    --color-viewport-roof: #574f4a;
+    --color-viewport-edge: #0d1112;
+    --color-viewport-hover: #4f7299;
   }
 }
 

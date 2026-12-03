@@ -73,7 +73,8 @@ action), partial (some data failed — say which), success (quiet confirmation, 
   between surfaces; buildings read as volumes at any distance. A ground reference (plane or
   terrain context) so nothing floats.
 - **Meaningful colour only.** Neutral surfaces; hover, selection, draft and findings use the
-  same tokens as the panels.
+  same tokens as the panels. Roofs and walls get their own neutral tones by which way a face
+  points, not by class, so no CityGML class is named in the view.
 - **Navigation that cannot get lost.** Orbit, pan and zoom with mouse, trackpad and keyboard;
   the controls are explained in the view; a north indicator and "frame selection / frame all"
   are always one action away; the camera never goes underground.

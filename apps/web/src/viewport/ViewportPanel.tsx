@@ -42,6 +42,8 @@ export function ViewportPanel(props: {
   const onSelect = useRef(props.onSelect);
   onSelect.current = props.onSelect;
   const [load, setLoad] = useState<Load>({ status: "idle" });
+  const [heading, setHeading] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const loadArea = useCallback(async (area: Area): Promise<boolean> => {
     abort.current?.abort();
@@ -89,6 +91,7 @@ export function ViewportPanel(props: {
           void loadArea({ kind: "near", point: target });
         }
       },
+      onHeading: setHeading,
     });
     viewportRef.current = viewport;
 
@@ -145,16 +148,122 @@ export function ViewportPanel(props: {
     });
   }, [selectedId, feature, loadArea]);
 
+  const frameSelection = () => {
+    if (selectedId !== undefined) viewportRef.current?.frame(selectedId);
+  };
+  const frameAll = () => viewportRef.current?.frameAll();
+  const faceNorth = () => viewportRef.current?.faceNorth();
+  const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
+
   return (
     <div className="viewport-stage">
       <canvas
         ref={canvasRef}
         className="viewport-canvas"
         tabIndex={0}
-        aria-label="3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it."
+        aria-label="3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. F frames the selection, Home the whole area, N faces north."
+        onKeyDown={(event) => {
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          const action = { f: frameSelection, Home: frameAll, n: faceNorth }[event.key];
+          if (action === undefined) return;
+          event.preventDefault();
+          action();
+        }}
       />
       <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
+      {shownSomething && (
+        <div className="viewport-controls">
+          <button
+            type="button"
+            className="viewport-control"
+            onClick={faceNorth}
+            title="Face north (N)"
+            aria-label="Face north"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" style={{ rotate: `${-heading}rad` }}>
+              <path d="M12 3 16 12h-8z" fill="currentColor" />
+              <path d="M12 21 8 12h8z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="viewport-control"
+            onClick={frameSelection}
+            disabled={selectedId === undefined}
+            title="Frame the selection (F)"
+            aria-label="Frame the selection"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+              />
+              <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="viewport-control"
+            onClick={frameAll}
+            title="Show the whole area (Home)"
+            aria-label="Show the whole area"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 16l3-6 2 3 1.5-2L17 16z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="viewport-control"
+            onClick={() => setHelpOpen(!helpOpen)}
+            aria-expanded={helpOpen}
+            aria-controls="viewport-help"
+            title="How to move around"
+            aria-label="How to move around"
+          >
+            ?
+          </button>
+        </div>
+      )}
+      {helpOpen && <NavigationHelp onClose={() => setHelpOpen(false)} />}
     </div>
+  );
+}
+
+function NavigationHelp(props: { readonly onClose: () => void }) {
+  return (
+    <section
+      id="viewport-help"
+      className="viewport-overlay viewport-help"
+      aria-label="How to move around"
+      onKeyDown={(event) => event.key === "Escape" && props.onClose()}
+    >
+      <dl>
+        <dt>Drag</dt>
+        <dd>Turn around the point in the middle</dd>
+        <dt>Right-drag, Shift+drag, arrows</dt>
+        <dd>Move across the ground</dd>
+        <dt>Scroll or pinch</dt>
+        <dd>Zoom towards the pointer</dd>
+        <dt>Click · double-click</dt>
+        <dd>Select a building · and fly to it</dd>
+        <dt>
+          <kbd>F</kbd> · <kbd>Home</kbd> · <kbd>N</kbd>
+        </dt>
+        <dd>Frame the selection · show the whole area · face north</dd>
+      </dl>
+      <button type="button" className="button" onClick={props.onClose}>
+        Close
+      </button>
+    </section>
   );
 }
 
@@ -196,7 +305,11 @@ function tokenColors(): ViewportColors {
   const token = (name: string) => style.getPropertyValue(name).trim();
   return {
     background: token("--color-viewport-background"),
+    ground: token("--color-viewport-ground"),
     surface: token("--color-viewport-surface"),
+    roof: token("--color-viewport-roof"),
+    edge: token("--color-viewport-edge"),
+    hover: token("--color-viewport-hover"),
     selection: token("--color-selection"),
   };
 }
