@@ -507,7 +507,14 @@ code {
 }
 
 /* Bottom panel */
+/* Stays in view while the panel scrolls; the negative offset covers the panel's padding. */
 .tabs {
+  position: sticky;
+  top: calc(-1 * var(--space-3));
+  z-index: 1;
+  padding-top: var(--space-3);
+  margin-top: calc(-1 * var(--space-3));
+  background: var(--color-surface);
   display: flex;
   gap: var(--space-4);
   margin-bottom: var(--space-3);
@@ -585,6 +592,13 @@ code {
 .finding-waived,
 .finding-resolved {
   opacity: 0.7;
+}
+
+.bulk-edit,
+.bulk-target {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 720px;
 }
 
 .sources {

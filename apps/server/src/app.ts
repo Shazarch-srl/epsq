@@ -1,10 +1,12 @@
-import type {
-  ChangeSetStatus,
-  ClassCount,
-  FeatureDetail,
-  FeatureSummary,
-  SourceKind,
+import {
+  type ChangeSetStatus,
+  type ClassCount,
+  type FeatureDetail,
+  type FeatureSummary,
+  MAX_OBJECTIDS,
+  type SourceKind,
 } from "@groma/core";
+import type { SelectionQuery } from "@groma/db";
 import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
 import { codelistViews, propertyViews, type Registry, typeViews } from "@groma/schema";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -24,6 +26,7 @@ export interface ReadStore {
     offset: number;
   }): Promise<FeatureSummary[]>;
   getFeature(id: number): Promise<FeatureDetail | undefined>;
+  selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
@@ -103,6 +106,28 @@ export function createApp(deps: {
     const limit = clamp(Number(c.req.query("limit") ?? 50), 1, MAX_PAGE);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
     return c.json(await store.listFeatures({ className, limit, offset }));
+  });
+
+  // Before /features/:id. Answers up to as many objectids as one operation may edit.
+  app.get("/features/select", async (c) => {
+    const className = c.req.query("class");
+    if (className === undefined || !store.registry.classes.has(className)) {
+      return c.json({ error: "Query parameter `class` must be a registered class name." }, 400);
+    }
+    const property = c.req.query("property");
+    if (property !== undefined && !/^[^:\s]+:[^:\s]+$/.test(property)) {
+      return c.json({ error: "Query parameter `property` must be a qualified name." }, 400);
+    }
+    const value = c.req.query("value");
+    return c.json(
+      await store.selectFeatures({
+        className,
+        limit: MAX_OBJECTIDS,
+        ...(property === undefined
+          ? {}
+          : { where: { property, ...(value === undefined ? {} : { value }) } }),
+      }),
+    );
   });
 
   app.get("/features/:id", async (c) => {

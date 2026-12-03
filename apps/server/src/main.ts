@@ -6,6 +6,7 @@ import {
   listFeatures,
   loadRegistry,
   readMeshes,
+  selectFeatures,
 } from "@groma/db";
 import { serve } from "@hono/node-server";
 import pg from "pg";
@@ -22,6 +23,7 @@ const store: ReadStore = {
   registry,
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
+  selectFeatures: (query) => selectFeatures(pool, query),
   getFeature: (id) => getFeature(pool, registry, id),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),

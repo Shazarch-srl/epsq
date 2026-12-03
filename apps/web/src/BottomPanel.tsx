@@ -2,14 +2,16 @@ import type { FeatureVersionRecord, Source, SourceKind } from "@groma/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
+import { BulkEdit } from "./BulkEdit.tsx";
 import { useEditing } from "./editing.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
-type Tab = "findings" | "history" | "sources";
+type Tab = "findings" | "history" | "sources" | "bulk";
 const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: "findings", label: "Findings" },
   { id: "history", label: "History" },
   { id: "sources", label: "Sources" },
+  { id: "bulk", label: "Bulk edit" },
 ];
 
 /** Findings of the open change set, history of the selected feature, and evidence. */
@@ -42,6 +44,7 @@ export function BottomPanel(props: {
         {tab === "findings" && <Findings onSelectObject={props.onSelectObject} />}
         {tab === "history" && <History objectid={props.objectid} onSelect={props.onSelect} />}
         {tab === "sources" && <Sources />}
+        {tab === "bulk" && <BulkEdit />}
       </div>
     </>
   );

@@ -31,6 +31,10 @@ const store: ReadStore = {
     return [thing];
   },
   getFeature: async (id) => (id === 7 ? thing : undefined),
+  selectFeatures: async (query) => {
+    calls.push(query);
+    return { total: 1, objectids: ["T7"] };
+  },
   meshes: async (bbox, limit) => {
     calls.push({ bbox, limit });
     return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7" }], []);
@@ -63,6 +67,24 @@ describe("GET /features", () => {
   it("clamps paging parameters", async () => {
     await app.request("/features?class=x:Thing&limit=5000&offset=-3");
     expect(calls.at(-1)).toEqual({ className: "x:Thing", limit: 200, offset: 0 });
+  });
+});
+
+describe("GET /features/select", () => {
+  it("passes the class and an optional property filter to the store", async () => {
+    const answer = await app.request("/features/select?class=x:Thing");
+    expect(await answer.json()).toEqual({ total: 1, objectids: ["T7"] });
+    expect(calls.at(-1)).toEqual({ className: "x:Thing", limit: 10_000 });
+
+    await app.request("/features/select?class=x:Thing&property=x:colour&value=red");
+    expect(calls.at(-1)).toMatchObject({ where: { property: "x:colour", value: "red" } });
+    await app.request("/features/select?class=x:Thing&property=x:colour");
+    expect(calls.at(-1)).toMatchObject({ where: { property: "x:colour" } });
+  });
+
+  it("rejects unknown classes and unqualified properties", async () => {
+    expect((await app.request("/features/select?class=x:Nope")).status).toBe(400);
+    expect((await app.request("/features/select?class=x:Thing&property=colour")).status).toBe(400);
   });
 });
 

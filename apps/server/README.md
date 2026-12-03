@@ -5,21 +5,25 @@ registry at start-up.
 
 Reading:
 
-| Route                                 | Returns                                             |
-| ------------------------------------- | --------------------------------------------------- |
-| `GET /health`                         | status, version, whether a database is attached     |
-| `GET /registry/classes`               | every registered feature class                      |
-| `GET /features/counts`                | current top-level features per class                |
-| `GET /features?class=&limit=&offset=` | feature summaries of one class (`limit` ≤ 200)      |
-| `GET /features/:id`                   | one feature version, terminated ones included       |
-| `GET /meshes?bbox=&limit=`            | binary mesh batch of features in an area (≤ 10,000) |
-| `GET /meshes?near=x,y,z&radius=`      | same, for the square around an EPSG:4978 point      |
-| `GET /tiles/*`                        | context tileset from `GROMA_TILES_DIR`, if set      |
-| `GET /history?objectid=`              | every version of a feature, with its change set     |
-| `GET /me`                             | the identified person, or `null`                    |
-| `GET /sources`                        | every source                                        |
-| `GET /change-sets?status=`            | change sets, newest first                           |
-| `GET /change-sets/:id`                | a change set with its journal and findings          |
+| Route                                          | Returns                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| `GET /health`                                  | status, version, whether a database is attached                 |
+| `GET /registry/classes`                        | every registered feature class                                  |
+| `GET /features/counts`                         | current top-level features per class                            |
+| `GET /features?class=&limit=&offset=`          | feature summaries of one class (`limit` ≤ 200)                  |
+| `GET /features/select?class=&property=&value=` | objectids for a bulk edit (≤ 10,000, plus the total); see below |
+| `GET /features/:id`                            | one feature version, terminated ones included                   |
+| `GET /meshes?bbox=&limit=`                     | binary mesh batch of features in an area (≤ 10,000)             |
+| `GET /meshes?near=x,y,z&radius=`               | same, for the square around an EPSG:4978 point                  |
+| `GET /tiles/*`                                 | context tileset from `GROMA_TILES_DIR`, if set                  |
+| `GET /history?objectid=`                       | every version of a feature, with its change set                 |
+| `GET /me`                                      | the identified person, or `null`                                |
+| `GET /sources`                                 | every source                                                    |
+| `GET /change-sets?status=`                     | change sets, newest first                                       |
+| `GET /change-sets/:id`                         | a change set with its journal and findings                      |
+
+`/features/select` keeps current top-level features of `class`; with `property` and `value`,
+those whose property equals the value as text; with `property` alone, those without it.
 
 Editing (an identified person is required, ADR-0011; otherwise 401):
 

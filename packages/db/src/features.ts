@@ -143,6 +143,48 @@ export async function getFeature(
   };
 }
 
+/** Which current top-level features a bulk edit applies to. */
+export interface SelectionQuery {
+  readonly className: string;
+  /** Keep features by one top-level property, e.g. `bldg:function`. */
+  readonly where?: {
+    readonly property: string;
+    /** Keep features with a value equal to this, compared as text; omitted: without the property. */
+    readonly value?: string;
+  };
+  /** Most objectids returned; `total` still counts every match. */
+  readonly limit: number;
+}
+
+/** Objectids of the current features a query selects, in objectid order, and how many match. */
+export async function selectFeatures(
+  db: Queryable,
+  query: SelectionQuery,
+): Promise<{ readonly total: number; readonly objectids: string[] }> {
+  const params: unknown[] = [query.className, query.limit];
+  let filter = "";
+  if (query.where !== undefined) {
+    const [alias, name] = query.where.property.split(":");
+    params.push(alias, name);
+    const has = `select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
+       where p.feature_id = f.id and p.parent_id is null and pn.alias = $3 and p.name = $4`;
+    if (query.where.value === undefined) {
+      filter = `and not exists (${has})`;
+    } else {
+      params.push(query.where.value);
+      filter = `and exists (${has} and coalesce(p.val_string, p.val_int::text, p.val_double::text,
+        p.val_uri, to_char(p.val_timestamp, 'YYYY-MM-DD')) = $5)`;
+    }
+  }
+  const { rows } = await db.query<{ objectid: string; total: number }>(
+    `select f.objectid, count(*) over ()::int as total from ${FROM}
+      where ${CURRENT} and o.is_toplevel = 1 and ${CLASS_NAME} = $1 ${filter}
+      order by f.objectid limit $2`,
+    params,
+  );
+  return { total: rows[0]?.total ?? 0, objectids: rows.map((r) => r.objectid) };
+}
+
 /** Class of the current version of each objectid; objectids without one are left out. */
 export async function classesOf(
   db: Queryable,

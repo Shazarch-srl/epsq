@@ -54,6 +54,12 @@ property rows: ADR-0003 forbids changing _committed_ rows, not building a new on
 ## Consequences
 
 - Every version is complete on its own; citydb-tool exports either version correctly.
+  Verified on 2026-12-03 with citydb-tool 1.4.1 on a building edited twice in Groma: the
+  default export (`--validity valid`) writes the Groma version with all 11 boundary surfaces
+  and a `lod2Solid` whose 11 `xlink:href`s all resolve; `--validity invalid` writes the two
+  earlier versions, each with its `terminationDate`.
+- A commit of 500 LoD2 buildings (6,000 features with their boundary surfaces) takes about
+  1.5 s on the dev stack (`apps/server/src/m1-exit.db.test.ts`).
 - Storage grows with the whole tree per edit, not with the edited value. Acceptable until the
   archival strategy (ADR-0003) is decided.
 - References _into_ a copied tree from other features (`relates`, e.g. group members) keep

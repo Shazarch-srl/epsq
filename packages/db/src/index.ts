@@ -5,7 +5,15 @@ export {
   type FeatureVersion,
   writeCommit,
 } from "./commit.ts";
-export { CURRENT, classesOf, countByClass, getFeature, listFeatures } from "./features.ts";
+export {
+  CURRENT,
+  classesOf,
+  countByClass,
+  getFeature,
+  listFeatures,
+  type SelectionQuery,
+  selectFeatures,
+} from "./features.ts";
 export { featureHistory } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {

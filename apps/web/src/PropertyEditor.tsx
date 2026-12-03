@@ -17,6 +17,8 @@ export function PropertyEditor(props: {
   readonly registry: FormRegistry;
   readonly initial: readonly PropertyInput[];
   readonly busy: boolean;
+  /** Text of the save button; says how far the edit reaches when it is not one feature. */
+  readonly saveLabel?: string;
   readonly onSave: (values: readonly PropertyInput[]) => void;
   readonly onCancel: () => void;
 }) {
@@ -83,7 +85,7 @@ export function PropertyEditor(props: {
           Remove property
         </button>
         <button type="submit" className="button primary" disabled={props.busy}>
-          Save to change set
+          {props.saveLabel ?? "Save to change set"}
         </button>
       </div>
     </form>
