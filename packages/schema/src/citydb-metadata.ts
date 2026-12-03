@@ -5,6 +5,7 @@
  */
 import {
   type ClassDef,
+  type Codelist,
   createRegistry,
   type PropertyDef,
   type RegistryBuild,
@@ -43,12 +44,26 @@ export interface DataTypeRow {
   readonly schema: unknown;
 }
 
-/** The metadata tables as read from a 3DCityDB v5 database. */
+export interface CodelistRow {
+  readonly id: number;
+  readonly codelist_type: string;
+  readonly url: string;
+}
+
+export interface CodelistEntryRow {
+  readonly codelist_id: number;
+  readonly code: string | null;
+  readonly definition: string | null;
+}
+
+/** The metadata and codelist tables as read from a 3DCityDB v5 database. */
 export interface CityDbMetadata {
   readonly namespaces: readonly NamespaceRow[];
   readonly ades: readonly AdeRow[];
   readonly objectClasses: readonly ObjectClassRow[];
   readonly dataTypes: readonly DataTypeRow[];
+  readonly codelists: readonly CodelistRow[];
+  readonly codelistEntries: readonly CodelistEntryRow[];
 }
 
 /** Parse metadata rows into a registry; every inconsistency is reported, none is skipped. */
@@ -108,8 +123,39 @@ export function fromCityDbMetadata(metadata: CityDbMetadata): RegistryBuild {
     });
   });
 
+  const codelists = codelistsByUrl(metadata, problems);
+
   if (problems.length > 0) return { ok: false, problems };
-  return createRegistry({ classes, types });
+  return createRegistry({ classes, types, codelists });
+}
+
+/**
+ * One codelist per URL. 3DCityDB keys codelists by type and URL, so one URL may serve several
+ * types; their entries are merged, and a code defined two different ways is a problem.
+ */
+function codelistsByUrl(metadata: CityDbMetadata, problems: string[]): Codelist[] {
+  const urlById = new Map(metadata.codelists.map((c) => [c.id, c.url]));
+  const byUrl = new Map<string, { types: string[]; entries: Map<string, string | undefined> }>();
+  for (const row of metadata.codelists) {
+    const codelist = byUrl.get(row.url) ?? { types: [] as string[], entries: new Map() };
+    codelist.types.push(row.codelist_type);
+    byUrl.set(row.url, codelist);
+  }
+  for (const entry of metadata.codelistEntries) {
+    const url = urlById.get(entry.codelist_id);
+    const codelist = url === undefined ? undefined : byUrl.get(url);
+    if (url === undefined || codelist === undefined) {
+      problems.push(`Codelist entry ${entry.code}: unknown codelist id ${entry.codelist_id}`);
+      continue;
+    }
+    if (entry.code === null) continue;
+    const definition = entry.definition ?? undefined;
+    if (codelist.entries.has(entry.code) && codelist.entries.get(entry.code) !== definition) {
+      problems.push(`Codelist ${url}: code ${entry.code} has two definitions`);
+    }
+    codelist.entries.set(entry.code, definition);
+  }
+  return [...byUrl].map(([url, c]) => ({ url, types: c.types, entries: c.entries }));
 }
 
 type Json = Record<string, unknown>;

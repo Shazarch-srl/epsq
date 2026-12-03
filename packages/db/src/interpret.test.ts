@@ -64,6 +64,16 @@ const rows: PropertyRow[] = [
   },
   {
     ...empty,
+    id: 14,
+    namespace: "bldg",
+    name: "function",
+    type_name: "core:Code",
+    val_string: "1000",
+    val_codespace:
+      "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_function.xml",
+  },
+  {
+    ...empty,
     id: 12,
     namespace: "core",
     name: "lod2Solid",
@@ -108,6 +118,14 @@ describe("interpretProperties", () => {
       value: 8.55,
       qualifiers: [{ name: "uom", value: "urn:adv:uom:m" }],
     });
+  });
+
+  it("defines codes whose code space is a registered codelist", () => {
+    expect(byName("bldg:function")).toMatchObject({
+      value: "1000",
+      definition: "residential building",
+    });
+    expect(byName("bldg:roofType")?.definition).toBeUndefined();
   });
 
   it("attaches help text from the class or type definition", () => {

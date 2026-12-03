@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/citydb-metadata.json" with { type: "json" };
 import { type CityDbMetadata, fromCityDbMetadata } from "./citydb-metadata.ts";
-import { effectiveProperties, effectiveType, type Registry } from "./registry.ts";
+import { codeDefinition, effectiveProperties, effectiveType, type Registry } from "./registry.ts";
 
 // Real metadata exported from 3DCityDB (see packages/db/scripts/export-metadata.ts).
 const metadata = fixture as unknown as CityDbMetadata;
@@ -64,6 +64,46 @@ describe("fromCityDbMetadata on the reference database", () => {
     expect(effectiveType(r, "core:FeatureProperty")?.join).toEqual({
       table: "feature",
       fromColumn: "val_feature_id",
+    });
+  });
+
+  it("loads the codelists shipped with 3DCityDB, keyed by URL", () => {
+    const url = "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_class.xml";
+    expect(registry().codelists.get(url)?.types).toEqual(["bldg:BuildingClassValue"]);
+    expect(codeDefinition(registry(), url, "1000")).toBe("habitation");
+    expect(codeDefinition(registry(), url, "no-such-code")).toBeUndefined();
+    expect(codeDefinition(registry(), "http://example.org/unknown", "1000")).toBeUndefined();
+  });
+
+  it("merges codelists that share a URL and reports conflicting definitions", () => {
+    const url = "http://example.org/roof";
+    const shared: CityDbMetadata = {
+      ...metadata,
+      codelists: [
+        { id: 900, codelist_type: "bldg:RoofTypeValue", url },
+        { id: 901, codelist_type: "bldg:OtherRoofValue", url },
+      ],
+      codelistEntries: [
+        { codelist_id: 900, code: "1000", definition: "flat roof" },
+        { codelist_id: 901, code: "1000", definition: "flat roof" },
+      ],
+    };
+    const merged = fromCityDbMetadata(shared);
+    expect(merged.ok && merged.registry.codelists.get(url)?.types).toEqual([
+      "bldg:RoofTypeValue",
+      "bldg:OtherRoofValue",
+    ]);
+
+    const conflicting: CityDbMetadata = {
+      ...shared,
+      codelistEntries: [
+        { codelist_id: 900, code: "1000", definition: "flat roof" },
+        { codelist_id: 901, code: "1000", definition: "gabled roof" },
+      ],
+    };
+    expect(fromCityDbMetadata(conflicting)).toEqual({
+      ok: false,
+      problems: [`Codelist ${url}: code 1000 has two definitions`],
     });
   });
 

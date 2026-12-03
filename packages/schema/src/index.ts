@@ -1,6 +1,8 @@
 export {
   type AdeRow,
   type CityDbMetadata,
+  type CodelistEntryRow,
+  type CodelistRow,
   type DataTypeRow,
   fromCityDbMetadata,
   type NamespaceRow,
@@ -8,6 +10,8 @@ export {
 } from "./citydb-metadata.ts";
 export {
   type ClassDef,
+  type Codelist,
+  codeDefinition,
   createRegistry,
   effectiveProperties,
   effectiveType,

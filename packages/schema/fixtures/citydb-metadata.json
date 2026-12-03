@@ -7656,5 +7656,1774 @@
         "description": "ADEOfCityFurniture acts as a hook to define properties within an ADE that are to be added to a CityFurniture."
       }
     }
+  ],
+  "codelists": [
+    {
+      "id": 0,
+      "codelist_type": "bldg:BuildingClassValue",
+      "url": "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_class.xml"
+    },
+    {
+      "id": 1,
+      "codelist_type": "bldg:BuildingFunctionValue",
+      "url": "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_function.xml"
+    },
+    {
+      "id": 2,
+      "codelist_type": "bldg:BuildingUsageValue",
+      "url": "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_usage.xml"
+    }
+  ],
+  "codelistEntries": [
+    {
+      "codelist_id": 0,
+      "code": "1000",
+      "definition": "habitation"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1010",
+      "definition": "sanitation"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1020",
+      "definition": "administration"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1030",
+      "definition": "business, trade"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1040",
+      "definition": "catering"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1050",
+      "definition": "recreation"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1060",
+      "definition": "sport"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1070",
+      "definition": "culture"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1080",
+      "definition": "church institution"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1090",
+      "definition": "agriculture, forestry"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1100",
+      "definition": "schools, education, research"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1120",
+      "definition": "maintenance and waste management"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1130",
+      "definition": "healthcare"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1140",
+      "definition": "security"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1150",
+      "definition": "storage"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1160",
+      "definition": "industry"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1170",
+      "definition": "traffic"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1180",
+      "definition": "function"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1000",
+      "definition": "residential building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1010",
+      "definition": "tenement"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1020",
+      "definition": "hostel"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1030",
+      "definition": "residential- and administration building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1040",
+      "definition": "residential- and office building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1050",
+      "definition": "residential- and business building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1060",
+      "definition": "residential- and plant building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1070",
+      "definition": "agrarian- and forestry building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1080",
+      "definition": "residential- and commercial building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1090",
+      "definition": "forester's lodge"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1100",
+      "definition": "holiday house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1120",
+      "definition": "office building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1130",
+      "definition": "credit institution"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1140",
+      "definition": "insurance"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1150",
+      "definition": "business building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1160",
+      "definition": "department store"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1170",
+      "definition": "shopping centre"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1180",
+      "definition": "kiosk"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1190",
+      "definition": "pharmacy"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1200",
+      "definition": "pavilion"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1210",
+      "definition": "hotel"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1220",
+      "definition": "youth hostel"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1230",
+      "definition": "campsite building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1240",
+      "definition": "restaurant"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1250",
+      "definition": "canteen"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1260",
+      "definition": "recreational site"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1270",
+      "definition": "function room"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1280",
+      "definition": "cinema"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1290",
+      "definition": "bowling alley"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1300",
+      "definition": "casino"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1310",
+      "definition": "industrial building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1320",
+      "definition": "factory"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1330",
+      "definition": "workshop"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1340",
+      "definition": "petrol / gas station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1350",
+      "definition": "washing plant"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1360",
+      "definition": "cold store"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1370",
+      "definition": "depot"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1380",
+      "definition": "building for research purposes"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1390",
+      "definition": "quarry"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1400",
+      "definition": "salt works"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1410",
+      "definition": "miscellaneous industrial building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1420",
+      "definition": "mill"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1430",
+      "definition": "windmill"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1440",
+      "definition": "water mill"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1450",
+      "definition": "bucket elevator"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1460",
+      "definition": "weather station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1470",
+      "definition": "traffic assets office"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1480",
+      "definition": "street maintenance"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1490",
+      "definition": "waiting hall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1500",
+      "definition": "signal control box"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1510",
+      "definition": "engine shed"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1520",
+      "definition": "signal box or stop signal"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1530",
+      "definition": "plant building for air traffic"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1540",
+      "definition": "hangar"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1550",
+      "definition": "plant building for shipping"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1560",
+      "definition": "shipyard"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1570",
+      "definition": "dock"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1580",
+      "definition": "plant building for canal lock"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1590",
+      "definition": "boathouse"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1600",
+      "definition": "plant building for cablecar"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1610",
+      "definition": "multi-storey car park"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1620",
+      "definition": "parking level"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1630",
+      "definition": "garage"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1640",
+      "definition": "vehicle hall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1650",
+      "definition": "underground garage"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1660",
+      "definition": "building for supply"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1670",
+      "definition": "waterworks"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1680",
+      "definition": "pump station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1690",
+      "definition": "water basin"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1700",
+      "definition": "electric power station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1710",
+      "definition": "transformer station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1720",
+      "definition": "converter"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1730",
+      "definition": "reactor"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1740",
+      "definition": "turbine house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1750",
+      "definition": "boiler house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1760",
+      "definition": "building for telecommunications"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1770",
+      "definition": "gas works"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1780",
+      "definition": "heat plant"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1790",
+      "definition": "pumping station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1800",
+      "definition": "building for disposal"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1810",
+      "definition": "building for effluent disposal"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1820",
+      "definition": "building for filter plant"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1830",
+      "definition": "toilet"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1840",
+      "definition": "rubbish bunker"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1850",
+      "definition": "building for rubbish incineration"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1860",
+      "definition": "building for rubbish disposal"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1870",
+      "definition": "building for agrarian and forestry"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1880",
+      "definition": "barn"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1890",
+      "definition": "stall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1900",
+      "definition": "equestrian hall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1910",
+      "definition": "alpine cabin"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1920",
+      "definition": "hunting lodge"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1930",
+      "definition": "arboretum"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1940",
+      "definition": "glass house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1950",
+      "definition": "moveable glass house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1960",
+      "definition": "public building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1970",
+      "definition": "administration building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1980",
+      "definition": "parliament"
+    },
+    {
+      "codelist_id": 1,
+      "code": "1990",
+      "definition": "guildhall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2000",
+      "definition": "post office"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2010",
+      "definition": "customs office"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2020",
+      "definition": "court"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2030",
+      "definition": "embassy or consulate"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2040",
+      "definition": "district administration"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2050",
+      "definition": "district government"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2060",
+      "definition": "tax office"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2070",
+      "definition": "building for education and research"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2080",
+      "definition": "comprehensive school"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2090",
+      "definition": "vocational school"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2100",
+      "definition": "college or university"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2110",
+      "definition": "research establishment"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2120",
+      "definition": "building for cultural purposes"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2130",
+      "definition": "castle"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2140",
+      "definition": "theatre or opera"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2150",
+      "definition": "concert building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2160",
+      "definition": "museum"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2170",
+      "definition": "broadcasting building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2180",
+      "definition": "activity building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2190",
+      "definition": "library"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2200",
+      "definition": "fort"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2210",
+      "definition": "religious building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2220",
+      "definition": "church"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2230",
+      "definition": "synagogue"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2240",
+      "definition": "chapel"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2250",
+      "definition": "community center"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2260",
+      "definition": "place of worship"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2270",
+      "definition": "mosque"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2280",
+      "definition": "temple"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2290",
+      "definition": "convent"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2300",
+      "definition": "building for health care"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2310",
+      "definition": "hospital"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2320",
+      "definition": "healing centre or care home"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2330",
+      "definition": "health centre or outpatients clinic"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2340",
+      "definition": "building for social purposes"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2350",
+      "definition": "youth centre"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2360",
+      "definition": "seniors centre"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2370",
+      "definition": "homeless shelter"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2380",
+      "definition": "kindergarten or nursery"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2390",
+      "definition": "asylum seekers home"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2400",
+      "definition": "police station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2410",
+      "definition": "fire station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2420",
+      "definition": "barracks"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2430",
+      "definition": "bunker"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2440",
+      "definition": "penitentiary or prison"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2450",
+      "definition": "cemetery building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2460",
+      "definition": "funeral parlor"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2470",
+      "definition": "crematorium"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2480",
+      "definition": "train station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2490",
+      "definition": "airport building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2500",
+      "definition": "building for underground station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2510",
+      "definition": "building for tramway"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2520",
+      "definition": "building for bus station"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2530",
+      "definition": "shipping terminal"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2540",
+      "definition": "building for recuperation purposes"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2550",
+      "definition": "building for sport purposes"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2560",
+      "definition": "sports hall"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2570",
+      "definition": "building for sports field"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2580",
+      "definition": "swimming baths"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2590",
+      "definition": "indoor swimming pool"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2600",
+      "definition": "sanatorium"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2610",
+      "definition": "zoo building"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2620",
+      "definition": "zoo green house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2630",
+      "definition": "botanical show house"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2640",
+      "definition": "bothy"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2650",
+      "definition": "tourist information centre"
+    },
+    {
+      "codelist_id": 1,
+      "code": "2700",
+      "definition": "others"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1000",
+      "definition": "residential building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1010",
+      "definition": "tenement"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1020",
+      "definition": "hostel"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1030",
+      "definition": "residential- and administration building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1040",
+      "definition": "residential- and office building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1050",
+      "definition": "residential- and business building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1060",
+      "definition": "residential- and plant building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1070",
+      "definition": "agrarian- and forestry building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1080",
+      "definition": "residential- and commercial building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1090",
+      "definition": "forester's lodge"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1100",
+      "definition": "holiday house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1120",
+      "definition": "office building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1130",
+      "definition": "credit institution"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1140",
+      "definition": "insurance"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1150",
+      "definition": "business building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1160",
+      "definition": "department store"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1170",
+      "definition": "shopping centre"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1180",
+      "definition": "kiosk"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1190",
+      "definition": "pharmacy"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1200",
+      "definition": "pavilion"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1210",
+      "definition": "hotel"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1220",
+      "definition": "youth hostel"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1230",
+      "definition": "campsite building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1240",
+      "definition": "restaurant"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1250",
+      "definition": "canteen"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1260",
+      "definition": "recreational site"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1270",
+      "definition": "function room"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1280",
+      "definition": "cinema"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1290",
+      "definition": "bowling alley"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1300",
+      "definition": "casino"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1310",
+      "definition": "industrial building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1320",
+      "definition": "factory"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1330",
+      "definition": "workshop"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1340",
+      "definition": "petrol / gas station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1350",
+      "definition": "washing plant"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1360",
+      "definition": "cold store"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1370",
+      "definition": "depot"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1380",
+      "definition": "building for research purposes"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1390",
+      "definition": "quarry"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1400",
+      "definition": "salt works"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1410",
+      "definition": "miscellaneous industrial building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1420",
+      "definition": "mill"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1430",
+      "definition": "windmill"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1440",
+      "definition": "water mill"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1450",
+      "definition": "bucket elevator"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1460",
+      "definition": "weather station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1470",
+      "definition": "traffic assets office"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1480",
+      "definition": "street maintenance"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1490",
+      "definition": "waiting hall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1500",
+      "definition": "signal control box"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1510",
+      "definition": "engine shed"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1520",
+      "definition": "signal box or stop signal"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1530",
+      "definition": "plant building for air traffic"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1540",
+      "definition": "hangar"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1550",
+      "definition": "plant building for shipping"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1560",
+      "definition": "shipyard"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1570",
+      "definition": "dock"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1580",
+      "definition": "plant building for canal lock"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1590",
+      "definition": "boathouse"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1600",
+      "definition": "plant building for cablecar"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1610",
+      "definition": "multi-storey car park"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1620",
+      "definition": "parking level"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1630",
+      "definition": "garage"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1640",
+      "definition": "vehicle hall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1650",
+      "definition": "underground garage"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1660",
+      "definition": "building for supply"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1670",
+      "definition": "waterworks"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1680",
+      "definition": "pump station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1690",
+      "definition": "water basin"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1700",
+      "definition": "electric power station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1710",
+      "definition": "transformer station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1720",
+      "definition": "converter"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1730",
+      "definition": "reactor"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1740",
+      "definition": "turbine house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1750",
+      "definition": "boiler house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1760",
+      "definition": "building for telecommunications"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1770",
+      "definition": "gas works"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1780",
+      "definition": "heat plant"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1790",
+      "definition": "pumping station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1800",
+      "definition": "building for disposal"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1810",
+      "definition": "building for effluent disposal"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1820",
+      "definition": "building for filter plant"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1830",
+      "definition": "toilet"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1840",
+      "definition": "rubbish bunker"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1850",
+      "definition": "building for rubbish incineration"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1860",
+      "definition": "building for rubbish disposal"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1870",
+      "definition": "building for agrarian and forestry"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1880",
+      "definition": "barn"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1890",
+      "definition": "stall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1900",
+      "definition": "equestrian hall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1910",
+      "definition": "alpine cabin"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1920",
+      "definition": "hunting lodge"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1930",
+      "definition": "arboretum"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1940",
+      "definition": "glass house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1950",
+      "definition": "moveable glass house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1960",
+      "definition": "public building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1970",
+      "definition": "administration building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1980",
+      "definition": "parliament"
+    },
+    {
+      "codelist_id": 2,
+      "code": "1990",
+      "definition": "guildhall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2000",
+      "definition": "post office"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2010",
+      "definition": "customs office"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2020",
+      "definition": "court"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2030",
+      "definition": "embassy or consulate"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2040",
+      "definition": "district administration"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2050",
+      "definition": "district government"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2060",
+      "definition": "tax office"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2070",
+      "definition": "building for education and research"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2080",
+      "definition": "comprehensive school"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2090",
+      "definition": "vocational school"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2100",
+      "definition": "college or university"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2110",
+      "definition": "research establishment"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2120",
+      "definition": "building for cultural purposes"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2130",
+      "definition": "castle"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2140",
+      "definition": "theatre or opera"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2150",
+      "definition": "concert building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2160",
+      "definition": "museum"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2170",
+      "definition": "broadcasting building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2180",
+      "definition": "activity building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2190",
+      "definition": "library"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2200",
+      "definition": "fort"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2210",
+      "definition": "religious building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2220",
+      "definition": "church"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2230",
+      "definition": "synagogue"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2240",
+      "definition": "chapel"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2250",
+      "definition": "community center"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2260",
+      "definition": "place of worship"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2270",
+      "definition": "mosque"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2280",
+      "definition": "temple"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2290",
+      "definition": "convent"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2300",
+      "definition": "building for health care"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2310",
+      "definition": "hospital"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2320",
+      "definition": "healing centre or care home"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2330",
+      "definition": "health centre or outpatients clinic"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2340",
+      "definition": "building for social purposes"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2350",
+      "definition": "youth centre"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2360",
+      "definition": "seniors centre"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2370",
+      "definition": "homeless shelter"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2380",
+      "definition": "kindergarten or nursery"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2390",
+      "definition": "asylum seekers home"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2400",
+      "definition": "police station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2410",
+      "definition": "fire station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2420",
+      "definition": "barracks"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2430",
+      "definition": "bunker"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2440",
+      "definition": "penitentiary or prison"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2450",
+      "definition": "cemetery building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2460",
+      "definition": "funeral parlor"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2470",
+      "definition": "crematorium"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2480",
+      "definition": "train station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2490",
+      "definition": "airport building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2500",
+      "definition": "building for underground station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2510",
+      "definition": "building for tramway"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2520",
+      "definition": "building for bus station"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2530",
+      "definition": "shipping terminal"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2540",
+      "definition": "building for recuperation purposes"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2550",
+      "definition": "building for sport purposes"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2560",
+      "definition": "sports hall"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2570",
+      "definition": "building for sports field"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2580",
+      "definition": "swimming baths"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2590",
+      "definition": "indoor swimming pool"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2600",
+      "definition": "sanatorium"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2610",
+      "definition": "zoo building"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2620",
+      "definition": "zoo green house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2630",
+      "definition": "botanical show house"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2640",
+      "definition": "bothy"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2650",
+      "definition": "tourist information centre"
+    },
+    {
+      "codelist_id": 2,
+      "code": "2700",
+      "definition": "others"
+    }
   ]
 }

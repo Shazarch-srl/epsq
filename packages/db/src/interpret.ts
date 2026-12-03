@@ -4,7 +4,13 @@
  * Pure: no database access.
  */
 import type { FeatureSummary, PropertyReference, PropertyValue } from "@groma/core";
-import { effectiveProperties, effectiveType, type PropertyDef, type Registry } from "@groma/schema";
+import {
+  codeDefinition,
+  effectiveProperties,
+  effectiveType,
+  type PropertyDef,
+  type Registry,
+} from "@groma/schema";
 
 /** A PROPERTY row with its namespace alias and qualified data type name. */
 export interface PropertyRow {
@@ -40,12 +46,20 @@ export function interpretProperties(
     const reference =
       type?.join === undefined ? undefined : referenceOf(row, type.join, referenced);
     const description = def?.description ?? type?.description;
+    // 3DCityDB keeps the code space of a code in val_codespace and links it to a codelist by
+    // URL (https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/).
+    const codeSpace = row.val_codespace;
+    const definition =
+      typeof codeSpace === "string" && value !== undefined
+        ? codeDefinition(registry, codeSpace, String(value))
+        : undefined;
     return {
       id: row.id,
       name: `${row.namespace}:${row.name}`,
       ...(row.type_name === null ? {} : { type: row.type_name }),
       ...(description === undefined ? {} : { description }),
       ...(value === undefined ? {} : { value }),
+      ...(definition === undefined ? {} : { definition }),
       qualifiers,
       ...(reference === undefined ? {} : { reference }),
       children: (byParent.get(row.id) ?? []).map((child) => build(child, type?.properties ?? [])),

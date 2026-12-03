@@ -53,9 +53,23 @@ export interface TypeDef {
   readonly properties: readonly PropertyDef[];
 }
 
+/**
+ * A codelist registered in 3DCityDB. Its URL identifies it: a code value refers to it through
+ * its `codeSpace` (https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/).
+ */
+export interface Codelist {
+  readonly url: string;
+  /** CityGML data types it provides values for, e.g. `bldg:BuildingFunctionValue`. */
+  readonly types: readonly string[];
+  /** Code → definition. */
+  readonly entries: ReadonlyMap<string, string | undefined>;
+}
+
 export interface Registry {
   readonly classes: ReadonlyMap<string, ClassDef>;
   readonly types: ReadonlyMap<string, TypeDef>;
+  /** By URL. */
+  readonly codelists: ReadonlyMap<string, Codelist>;
 }
 
 export type RegistryBuild =
@@ -66,11 +80,28 @@ export type RegistryBuild =
 export function createRegistry(input: {
   readonly classes: Iterable<ClassDef>;
   readonly types?: Iterable<TypeDef>;
+  readonly codelists?: Iterable<Codelist>;
 }): RegistryBuild {
   const problems: string[] = [];
   const classes = index("class", input.classes, (c) => c.superclass, problems);
   const types = index("type", input.types ?? [], (t) => t.supertype, problems);
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, registry: { classes, types } };
+  const codelists = new Map<string, Codelist>();
+  for (const codelist of input.codelists ?? []) {
+    if (codelists.has(codelist.url)) problems.push(`Duplicate codelist ${codelist.url}`);
+    else codelists.set(codelist.url, codelist);
+  }
+  return problems.length > 0
+    ? { ok: false, problems }
+    : { ok: true, registry: { classes, types, codelists } };
+}
+
+/** The definition of a code in the codelist its code space names, if registered. */
+export function codeDefinition(
+  registry: Registry,
+  codeSpace: string,
+  code: string,
+): string | undefined {
+  return registry.codelists.get(codeSpace)?.entries.get(code);
 }
 
 /**

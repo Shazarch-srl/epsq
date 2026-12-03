@@ -50,6 +50,8 @@ export interface PropertyValue {
   /** Help text from the schema registry. */
   readonly description?: string;
   readonly value?: string | number;
+  /** For a code: its definition in the codelist named by the code space. */
+  readonly definition?: string;
   /** Qualifiers such as code space, unit of measure or LoD. */
   readonly qualifiers: readonly { readonly name: string; readonly value: string }[];
   readonly reference?: PropertyReference;

@@ -1,6 +1,8 @@
 import {
   type AdeRow,
   type CityDbMetadata,
+  type CodelistEntryRow,
+  type CodelistRow,
   type DataTypeRow,
   fromCityDbMetadata,
   type NamespaceRow,
@@ -9,25 +11,32 @@ import {
 } from "@groma/schema";
 import type { Queryable } from "./queryable.ts";
 
-/** Read the 3DCityDB v5 metadata tables, ordered by id for stable fixtures. */
+/** Read the 3DCityDB v5 metadata and codelist tables, ordered by id for stable fixtures. */
 export async function readMetadata(db: Queryable): Promise<CityDbMetadata> {
-  const [namespaces, ades, objectClasses, dataTypes] = await Promise.all([
-    db.query<NamespaceRow>("select id, alias, namespace from citydb.namespace order by id"),
-    db.query<AdeRow>("select id, name from citydb.ade order by id"),
-    db.query<ObjectClassRow>(
-      `select id, superclass_id, classname, is_abstract, is_toplevel, ade_id, namespace_id, schema
+  const [namespaces, ades, objectClasses, dataTypes, codelists, codelistEntries] =
+    await Promise.all([
+      db.query<NamespaceRow>("select id, alias, namespace from citydb.namespace order by id"),
+      db.query<AdeRow>("select id, name from citydb.ade order by id"),
+      db.query<ObjectClassRow>(
+        `select id, superclass_id, classname, is_abstract, is_toplevel, ade_id, namespace_id, schema
          from citydb.objectclass order by id`,
-    ),
-    db.query<DataTypeRow>(
-      `select id, supertype_id, typename, is_abstract, ade_id, namespace_id, schema
+      ),
+      db.query<DataTypeRow>(
+        `select id, supertype_id, typename, is_abstract, ade_id, namespace_id, schema
          from citydb.datatype order by id`,
-    ),
-  ]);
+      ),
+      db.query<CodelistRow>("select id::int, codelist_type, url from citydb.codelist order by id"),
+      db.query<CodelistEntryRow>(
+        "select codelist_id::int, code, definition from citydb.codelist_entry order by id",
+      ),
+    ]);
   return {
     namespaces: namespaces.rows,
     ades: ades.rows,
     objectClasses: objectClasses.rows,
     dataTypes: dataTypes.rows,
+    codelists: codelists.rows,
+    codelistEntries: codelistEntries.rows,
   };
 }
 

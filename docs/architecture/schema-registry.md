@@ -10,7 +10,15 @@
   `is_abstract`, `is_toplevel`, `superclass_id`, `ade_id`, and `schema` (JSON mapping).
 - `DATATYPE` — simple and complex data types, same layout.
 - `ADE` — registered extensions.
-- Codelist module — codelists and their entries.
+- `CODELIST` / `CODELIST_ENTRY` — codelists, each identified by its `url`, with the CityGML
+  data type it serves (`codelist_type`, e.g. `bldg:BuildingFunctionValue`) and its entries
+  (`code`, `definition`). 3DCityDB 5.1.4 installs three SIG3D building codelists (class,
+  function, usage).
+
+Codelists are linked to values only by convention: a `core:Code` value keeps its code space
+in `val_codespace`, and the codelist whose `url` equals that code space defines it
+(<https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/>). Nothing in the metadata says
+which codelist a property _should_ use: `bldg:function` is mapped as a plain `core:Code`.
 
 The JSON mapping of a class lists its _own_ properties: `name`, `namespace` (a namespace
 **URI**, resolved to its alias through `NAMESPACE`), `description`, either a `type` (a DATATYPE
@@ -36,8 +44,11 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
   class-specific code.
 - Reference fixture: `packages/schema/fixtures/citydb-metadata.json`, exported from the dev
   database with `pnpm --filter @groma/db fixture` (PG\* variables pointing at it).
-- Codelists (M0, pending) and a labels/help layer for the UI (M1). Until then the UI derives
-  labels from names (`bldg:roofType` → "Roof type") and shows registry descriptions as help.
+- `registry.codelists` (by URL, entries merged when one URL serves several types) and
+  `codeDefinition(registry, codeSpace, code)`; `interpretProperties` adds the `definition` of
+  a code whose code space is a registered codelist, and the inspector shows it.
+- A labels/help layer for the UI (M1). Until then the UI derives labels from names
+  (`bldg:roofType` → "Roof type") and shows registry descriptions as help.
 
 ## How the standard can change, and what we do
 
@@ -48,8 +59,11 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 | New codelist values                            | Appear in pickers automatically                                        |
 | New CityGML major version (new 3DCityDB major) | New ADR; registry format may change; geometry tools reviewed per class |
 
-## Known limitation
+## Known limitations
 
-ADE registration in 3DCityDB v5 is manual SQL today and citydb-tool does not yet import or
-export ADE data. Groma can edit ADE properties once registered; import/export of ADE content is
-a later milestone.
+- Choosing a code needs to know which codelist a property uses. When the value already has a
+  code space, that codelist is used. Otherwise the binding comes from the project's
+  completeness profile ("which codelists are allowed", see `validation.md`), never from code.
+- ADE registration in 3DCityDB v5 is manual SQL today and citydb-tool does not yet import or
+  export ADE data. Groma can edit ADE properties once registered; import/export of ADE content
+  is a later milestone.

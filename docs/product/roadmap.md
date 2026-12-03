@@ -7,8 +7,9 @@ Each milestone ends with something a real user can do. Exit criteria are checked
 Status: in progress. Done — Docker stack, ledger migration, registry from the live metadata
 (fixture committed), read-only browse (model tree by class, registry-driven inspector,
 provenance), renderer chosen by spike (ADR-0009 accepted: three.js + 3DTilesRendererJS),
-ADR-0003 verified with citydb-tool and pg2b3dm and accepted. Open — codelist values, the
-viewport in the editor (area loading, tiles context, hiding edited features).
+ADR-0003 verified with citydb-tool and pg2b3dm and accepted, codelist values resolved
+through the code space. Open — the viewport in the editor (area loading, tiles context,
+hiding edited features).
 
 - Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
 - Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.

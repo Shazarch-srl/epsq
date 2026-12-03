@@ -113,12 +113,20 @@ function PropertyContent(props: {
   readonly property: PropertyValue;
   readonly onSelect: (id: number) => void;
 }) {
-  const { value, qualifiers, reference } = props.property;
+  const { value, definition, qualifiers, reference } = props.property;
   const unit = qualifiers.find((q) => q.name === "uom");
-  const others = qualifiers.filter((q) => q !== unit);
+  // A resolved code shows its definition; the code space is then implied by the codelist.
+  const others = qualifiers.filter(
+    (q) => q !== unit && !(definition !== undefined && q.name === "codeSpace"),
+  );
   return (
     <>
-      {value !== undefined && (
+      {value !== undefined && definition !== undefined && (
+        <span className="value">
+          {definition} <code className="muted">{value}</code>
+        </span>
+      )}
+      {value !== undefined && definition === undefined && (
         <span className="value">
           {value}
           {unit !== undefined && <span title={unit.value}> {unitSymbol(unit.value)}</span>}
