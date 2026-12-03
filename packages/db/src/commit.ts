@@ -292,15 +292,13 @@ async function applyEdits(
     const declared = effectiveProperties(registry, target.class_name) ?? [];
     for (const [property, values] of edits.get(target.objectid) ?? []) {
       const def = declared.find((p) => `${p.namespace}:${p.name}` === property);
-      const problems: InputProblem[] = [];
       if (def === undefined) {
-        problems.push({
-          code: "not-editable",
-          path: property,
-          message: `${target.class_name} has no property ${property}.`,
-        });
+        const message = `${target.class_name} has no property ${property}.`;
+        const problems = [{ code: "not-editable" as const, path: property, message }];
+        return fail({ code: "invalid-edit", objectid: target.objectid, property, problems });
       }
-      for (const value of def === undefined ? [] : values) {
+      const problems: InputProblem[] = [];
+      for (const value of values) {
         const built = toPropertyRows(registry, def, value);
         problems.push(...built.problems);
         trees.push({ featureId, row: built.rows });
