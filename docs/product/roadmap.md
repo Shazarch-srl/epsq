@@ -10,7 +10,12 @@ provenance), renderer chosen by spike (ADR-0009 accepted: three.js + 3DTilesRend
 ADR-0003 verified with citydb-tool and pg2b3dm and accepted, codelist values resolved
 through the code space, viewport in the editor (area loading around the selection and the
 camera, selection synced with tree and inspector, optional tiles context hiding the editable
-features). Open — the exit check on a real dataset.
+features). Exit check on real data, 2026-12-03: a Berlin LoD2 tile (`LoD2_392_5819`,
+CityGML 1.0 AdV profile, 763 buildings, 962 building parts) imported with citydb-tool 1.4.1
+in 4 s and browsed with no class-specific code, alongside 5,000 Bavarian LoD2 buildings. Open
+— codelist values: neither dataset gives a `codeSpace`, and their codes are AdV codes (e.g.
+`31001_1010`) that the registered SIG3D codelists do not define, so none resolve. How to
+resolve codes without a code space needs a decision.
 
 - Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
 - Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.
