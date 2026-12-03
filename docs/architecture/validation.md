@@ -12,9 +12,26 @@ full on the server before commit.
 | `completeness` | required properties missing according to the active **profile**                                                   | warning          |
 | `provenance`   | change set without source, value without source in a strict profile                                               | error            |
 
-Geometry rules align with **val3dity** error codes (e.g. 203 non-planarity, 302 shell not
-closed) and store them in `details.val3dityCode`, so results compare with external tools.
-CityDoctor2 can be run server-side as an additional check in M2+.
+Geometry rules align with **val3dity** error codes
+(<https://val3dity.readthedocs.io/develop/errors/>) and store them in `details.val3dityCode`,
+so results compare with external tools. CityDoctor2 can be run server-side as an additional
+check in M2+.
+
+## Geometry rules
+
+They run on every feature a change set creates when it is validated. A polygon a solid
+shares with a boundary surface is checked once, on the surface.
+
+| Rule                          | val3dity codes               | Default tolerance             |
+| ----------------------------- | ---------------------------- | ----------------------------- |
+| `geometry.invalid-ring`       | 101, 102, 104                | corners within 1 mm are one   |
+| `geometry.non-planar-polygon` | 203                          | 1 cm from the polygon's plane |
+| `geometry.folded-polygon`     | 204                          | 20° between triangle normals  |
+| `geometry.invalid-shell`      | 301, 302, 303, 305, 307, 405 | corners within 1 mm are one   |
+
+Planarity and folds are checked only on polygons whose rings are sound. Not checked yet:
+shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
+(601). Geometry of features that already exist is not re-checked: Groma does not change it.
 
 ## Rules
 

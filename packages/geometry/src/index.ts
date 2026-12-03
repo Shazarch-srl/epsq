@@ -14,6 +14,7 @@ export {
   MIN_AREA,
   MIN_EDGE,
   type Snap,
+  selfIntersection,
   signedArea,
   snap,
   toFootprint,
@@ -26,5 +27,12 @@ export {
   encodeMeshBatch,
   type MeshBatch,
 } from "./mesh-batch.ts";
-export { newellNormal, type Polygon, planarityDeviation, type Vec3 } from "./planarity.ts";
+export {
+  newellNormal,
+  openRing,
+  type Polygon,
+  planarityDeviation,
+  type Vec3,
+} from "./planarity.ts";
+export { analyseShell, type ShellAnalysis } from "./shell.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

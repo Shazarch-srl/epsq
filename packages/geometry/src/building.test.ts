@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type BuildingInput, buildBuilding, buildShell, type ShellSurface } from "./building.ts";
 import { type Footprint, toFootprint, type Vec2 } from "./footprint.ts";
-import { planarityDeviation, type Vec3 } from "./planarity.ts";
+import { planarityDeviation } from "./planarity.ts";
+import { analyseShell } from "./shell.ts";
 
 const X = 390000;
 const Y = 5820000;
@@ -50,42 +51,17 @@ function shell(roof: BuildingInput["roof"], fp = rectangle): ShellSurface[] {
   return result.surfaces;
 }
 
-/** Signed volume by the divergence theorem; positive when every face points outward. */
-function volume(surfaces: readonly ShellSurface[]): number {
-  let six = 0;
-  for (const { ring } of surfaces) {
-    const local = ring.map(([x, y, z]): Vec3 => [x - X, y - Y, z - Z]);
-    const [a] = local as [Vec3];
-    for (let i = 1; i + 1 < local.length; i++) {
-      const b = local[i] as Vec3;
-      const c = local[i + 1] as Vec3;
-      six +=
-        a[0] * (b[1] * c[2] - b[2] * c[1]) -
-        a[1] * (b[0] * c[2] - b[2] * c[0]) +
-        a[2] * (b[0] * c[1] - b[1] * c[0]);
-    }
-  }
-  return six / 6;
-}
+const volume = (surfaces: readonly ShellSurface[]) =>
+  analyseShell(surfaces.map((s) => ({ exterior: s.ring }))).volume;
 
-/** Every directed edge is matched by exactly one edge the other way: a closed, consistently oriented shell. */
-function unmatchedEdges(surfaces: readonly ShellSurface[]): string[] {
-  const key = (p: Vec3) => p.map((c) => c.toFixed(6)).join(" ");
-  const edges = new Map<string, number>();
-  for (const { ring } of surfaces) {
-    ring.forEach((a, i) => {
-      const b = ring[(i + 1) % ring.length] as Vec3;
-      const forward = `${key(a)} > ${key(b)}`;
-      edges.set(forward, (edges.get(forward) ?? 0) + 1);
-    });
-  }
-  return [...edges]
-    .filter(([edge, n]) => {
-      const [a, b] = edge.split(" > ");
-      return n !== 1 || edges.get(`${b} > ${a}`) !== 1;
-    })
-    .map(([edge]) => edge);
+/** Closed, manifold, connected and consistently oriented. */
+function shellProblems(surfaces: readonly ShellSurface[]) {
+  const { holeEdges, nonManifoldEdges, components, flipped } = analyseShell(
+    surfaces.map((s) => ({ exterior: s.ring })),
+  );
+  return { holeEdges, nonManifoldEdges, components, flipped };
 }
+const sound = { holeEdges: 0, nonManifoldEdges: 0, components: 1, flipped: [] };
 
 const cases: [string, BuildingInput["roof"], Footprint, number, number][] = [
   ["flat", { type: "flat" }, rectangle, 6, 12 * 8 * 6],
@@ -102,7 +78,7 @@ describe("buildShell", () => {
   it.each(cases)("builds a closed, planar, outward %s shell", (_, roof, fp, faces, expected) => {
     const surfaces = shell(roof, fp);
     expect(surfaces).toHaveLength(faces);
-    expect(unmatchedEdges(surfaces)).toEqual([]);
+    expect(shellProblems(surfaces)).toEqual(sound);
     for (const { ring } of surfaces) {
       expect(planarityDeviation({ exterior: ring })).toBeLessThan(1e-6);
     }
@@ -140,7 +116,7 @@ describe("buildShell", () => {
     expect(surfaces.filter((s) => s.kind === "roof").map((s) => s.ring.length)).toEqual([
       3, 3, 3, 3,
     ]);
-    expect(unmatchedEdges(surfaces)).toEqual([]);
+    expect(shellProblems(surfaces)).toEqual(sound);
     expect(volume(surfaces)).toBeCloseTo(8 * 8 * 6 + (8 * 8 * 4) / 3, 6);
   });
 

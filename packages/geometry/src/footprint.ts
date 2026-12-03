@@ -140,8 +140,8 @@ function nearestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
   return [a[0] + t * dx, a[1] + t * dy];
 }
 
-/** The first pair of non-adjacent edges that touch or cross, if any. */
-function selfIntersection(ring: readonly Vec2[]): [number, number] | undefined {
+/** The first pair of non-adjacent edges of an open ring that touch or cross, if any. */
+export function selfIntersection(ring: readonly Vec2[]): [number, number] | undefined {
   const [ox, oy] = ring[0] as Vec2;
   const local = ring.map(([x, y]): Vec2 => [x - ox, y - oy]);
   const n = local.length;

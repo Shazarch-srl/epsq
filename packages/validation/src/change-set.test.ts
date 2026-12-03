@@ -1,4 +1,5 @@
-import type { ChangeSet, Operation } from "@groma/core";
+import type { ChangeSet, NewFeature, Operation } from "@groma/core";
+import { buildBuilding, toFootprint } from "@groma/geometry";
 import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@groma/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
@@ -38,6 +39,73 @@ const setFunction = (value: unknown, objectids = ["b1"]) => ({
 const classes = new Map([["b1", "bldg:Building"]]);
 const rules = (cs: ChangeSet, classOf = classes) =>
   validateChangeSet(registry, cs, classOf).map((f) => [f.ruleId, f.objectid, f.details.problem]);
+
+function building(): NewFeature {
+  const drawn = toFootprint([
+    [390000, 5820000],
+    [390012, 5820000],
+    [390012, 5820008],
+    [390000, 5820008],
+  ]);
+  if (!drawn.ok) throw new Error("expected a footprint");
+  const built = buildBuilding({
+    objectid: "new1",
+    footprint: drawn.footprint,
+    baseHeight: 34,
+    eavesHeight: 6,
+    lod: 2,
+    roof: { type: "gable", ridgeHeight: 10 },
+  });
+  if (!built.ok) throw new Error("expected a building");
+  return built.feature;
+}
+const creating = (feature: NewFeature) =>
+  changeSet([{ name: "create-feature", params: { feature } }]);
+const codes = (cs: ChangeSet) =>
+  validateChangeSet(registry, cs, new Map()).map((f) => [
+    f.ruleId,
+    f.objectid,
+    f.details.val3dityCode,
+  ]);
+
+describe("validateChangeSet on created geometry", () => {
+  it("finds nothing wrong with what the building tool makes", () => {
+    expect(codes(creating(building()))).toEqual([]);
+  });
+
+  it("reports a gap in the solid on the building", () => {
+    const b = building();
+    const [solid] = b.geometries;
+    if (solid === undefined) throw new Error("expected a solid");
+    const gap = {
+      ...b,
+      geometries: [
+        { ...solid, geometry: { ...solid.geometry, polygons: solid.geometry.polygons.slice(1) } },
+      ],
+    };
+    expect(codes(creating(gap))).toEqual([["geometry.invalid-shell", "new1", 302]]);
+  });
+
+  it("reports a broken polygon once, on the surface that owns it", () => {
+    const b = building();
+    const doubled = (feature: NewFeature): NewFeature => ({
+      ...feature,
+      geometries: feature.geometries.map((g) => ({
+        ...g,
+        geometry: {
+          ...g.geometry,
+          polygons: g.geometry.polygons.map((p) =>
+            p.objectid === "new1-roof-1-poly"
+              ? { ...p, exterior: [p.exterior[0], ...p.exterior] as typeof p.exterior }
+              : p,
+          ),
+        },
+      })),
+      children: feature.children.map((c) => ({ ...c, feature: doubled(c.feature) })),
+    });
+    expect(codes(creating(doubled(b)))).toEqual([["geometry.invalid-ring", "new1-roof-1", 102]]);
+  });
+});
 
 describe("validateChangeSet", () => {
   it("checks edits on a feature the change set creates against its new class", () => {
