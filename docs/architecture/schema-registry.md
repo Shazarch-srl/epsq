@@ -61,9 +61,11 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 
 ## Code spaces
 
-In CityGML a code is a value of type `Code` with an optional `codeSpace`, a URI naming the
-code list that defines it (OGC 20-010, Core module, data type `Code`; encoded as
-`gml:CodeType`, OGC 21-006r2). Any code space is valid; only its codes are fixed. Groma
+In CityGML 3.0 a code list is an enumeration whose valid values are defined in a separate
+register; a code list value is the value plus a link or identifier of that register (OGC
+20-010 §6.2.1). The basic type `Code` carries it: a string with an optional `codeSpace`, a URI
+of "an authority that controls the term" (§8.2.2.1, `codeSpace: URI [0..1]`); in GML it is
+`gml:CodeType` (OGC 21-006r2). Any authority's code space is therefore valid. Groma
 follows that at this stage:
 
 - A code in a **registered** code space (a `CODELIST.url`) is resolved to its definition and
@@ -71,7 +73,8 @@ follows that at this stage:
 - A code in **any other** code space is accepted as is and not checked: Groma cannot know its
   entries. The editor offers "Another code space…" for it.
 - A code **without** a code space is shown raw and not checked. Real data does this: Berlin and
-  Bavarian LoD2 (AdV profile, CityGML 1.0) give AdV codes such as `31001_1010` and no
+  Bavarian LoD2 (AdV profile, delivered as CityGML 1.0 and mapped to 3.0 by citydb-tool) give
+  AdV codes such as `31001_1010` and no
   `codeSpace`; their lists are fixed by the AdV profile, not by the values.
 
 Planned (M2, with completeness profiles): register further code lists (e.g. the AdV ones) in

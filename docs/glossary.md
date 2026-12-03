@@ -8,6 +8,8 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Feature version**      | One FEATURE row. Current if `termination_date` is null.                                                          |
 | **Class**                | A CityGML feature class from OBJECTCLASS, written qualified: `bldg:Building`.                                    |
 | **Registry**             | In-memory model of classes, types and codelists built from 3DCityDB metadata.                                    |
+| **Codelist**             | A register of valid codes for a property, e.g. building functions (OGC 20-010 §6.2.1); `citydb.codelist`.        |
+| **Code space**           | The URI of the authority or register a code belongs to (`codeSpace`, OGC 20-010 §8.2.2.1); optional.             |
 | **Effective properties** | A class's own properties plus all inherited ones.                                                                |
 | **Domain operation**     | A named, typed, replayable edit (e.g. `set-property`). The only way to change data.                              |
 | **Change set**           | A unit of intent grouping operations, with sources; draft → validated → committed or rejected.                   |

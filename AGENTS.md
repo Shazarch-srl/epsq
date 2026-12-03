@@ -6,7 +6,7 @@ the closest one wins on conflicts.
 
 ## What Groma is
 
-A native editor for CityGML city models stored in **3DCityDB v5**. The database is the model;
+A native editor for **CityGML 3.0** city models stored in **3DCityDB v5**. The database is the model;
 Groma lets people create and edit features with the right CityGML classes, keeps every change
 traceable to sources, people and processes, and validates continuously.
 
@@ -80,6 +80,7 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - Update the docs your change makes untrue, in the same PR.
 - New domain term → `docs/glossary.md`. New decision → ADR from `docs/adr/0000-template.md`.
 - Cite the spec when implementing CityGML semantics (OGC 20-010 section, or 3DCityDB docs URL).
+  The key references are listed in `docs/README.md`.
 
 ## Be proactive, within limits
 

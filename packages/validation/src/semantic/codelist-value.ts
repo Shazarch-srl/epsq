@@ -4,7 +4,8 @@ import type { PropertyEditSubject } from "./property-value.ts";
 
 /**
  * A code whose code space is a registered codelist must be one of its entries. Codes from
- * unregistered code spaces are not checked: Groma cannot know their values.
+ * unregistered code spaces are not checked: any authority may define codes (OGC 20-010 §8.2.2.1,
+ * `codeSpace: URI [0..1]`) and Groma cannot know their values.
  * Code spaces are matched to CODELIST.url (https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/).
  */
 export const codelistValue: Rule<PropertyEditSubject, Record<string, never>> = {

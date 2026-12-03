@@ -1,6 +1,6 @@
 # Vision
 
-**Groma is to CityGML what a BIM authoring tool is to IFC: a native editor where the city model
+**Groma is to CityGML 3.0 what a BIM authoring tool is to IFC: a native editor where the city model
 is built directly in its standard, inside its database, with a record of where every piece came
 from.**
 
