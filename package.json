@@ -1,0 +1,24 @@
+{
+  "name": "groma",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "biome check . && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "test": "vitest run",
+    "format": "biome check --write .",
+    "dev:web": "pnpm --filter @groma/web dev",
+    "dev:server": "pnpm --filter @groma/server dev",
+    "db:migrate": "for f in packages/db/migrations/*.sql; do docker compose exec -T db psql -v ON_ERROR_STOP=1 -U groma -d groma < \"$f\" || exit 1; done"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "^22",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

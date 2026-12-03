@@ -1,0 +1,61 @@
+/* Design tokens. Components use these variables only (docs/ux/guidelines.md). */
+:root {
+  color-scheme: light dark;
+
+  /* Neutral, cartographic surfaces */
+  --color-bg: #f6f7f5;
+  --color-surface: #ffffff;
+  --color-border: #dfe2dd;
+  --color-text: #1d2320;
+  --color-text-muted: #5f6964;
+
+  /* Meaning only */
+  --color-accent: #1f6f5c;
+  --color-selection: #2b6cb0;
+  --color-error: #b42318;
+  --color-warning: #a15c07;
+  --color-info: #2f5f8a;
+  --color-draft: #6b5ca5;
+
+  /* Type */
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+
+  /* Space (4 px grid), shape, motion */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --duration-fast: 120ms;
+  --panel-width: 300px;
+  --bar-height: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #111513;
+    --color-surface: #181d1b;
+    --color-border: #2a312d;
+    --color-text: #e6ebe8;
+    --color-text-muted: #9aa5a0;
+    --color-accent: #4fb39a;
+    --color-selection: #6aa5e8;
+    --color-error: #f0705f;
+    --color-warning: #e0a23e;
+    --color-info: #7fb0dd;
+    --color-draft: #a597e0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+  }
+}

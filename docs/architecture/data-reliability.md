@@ -1,0 +1,67 @@
+# Data reliability and provenance
+
+Large, multi-source, multi-year city models fail quietly: values without sources, overwritten
+history, errors nobody remembers accepting. Groma treats this as a core feature.
+
+## Questions Groma must always be able to answer
+
+For any feature, property value or geometry:
+
+1. **What was it before?** → previous FEATURE versions (terminated rows, ADR-0003).
+2. **Who changed it, and when?** → `groma.change_set` author and committer, `groma.agent`.
+3. **Why?** → change-set `intent`; per-row `reason_for_update`.
+4. **Based on what?** → `groma.source` linked to the change set (dataset, survey, import,
+   derived, manual, llm) with URI, licence, CRS, capture date, accuracy, checksum.
+5. **How?** → the ordered `groma.operation` journal with parameters, replayable.
+6. **Was an LLM involved?** → agents of kind `llm` with provider, model id and instruction.
+7. **What is known to be wrong or incomplete?** → `groma.finding`, with open / resolved /
+   waived status, waiver reason and who waived it.
+
+## Model (W3C PROV terms in brackets)
+
+| Table                         | Role                                                            |
+| ----------------------------- | --------------------------------------------------------------- |
+| `groma.agent` [Agent]         | person, software, or llm (provider + model id required for llm) |
+| `groma.source` [Entity]       | an input: dataset, survey, import package, derived product, …   |
+| `groma.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected      |
+| `groma.operation`             | append-only journal of domain operations in a change set        |
+| `groma.change_set_source`     | which sources a change set used [used]                          |
+| `groma.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]   |
+| `groma.finding`               | validation results and their lifecycle                          |
+
+The migration lives in `packages/db/migrations/0001_ledger.sql`. Invariants enforced by the
+database itself:
+
+- operations and feature changes are append-only;
+- operations can only be appended to draft change sets;
+- committed and rejected change sets are frozen; status transitions are whitelisted;
+- a committed change set has a committer and a commit time;
+- a waived finding has a reason and a person who waived it.
+
+Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pnpm check`.
+
+## What Groma writes into 3DCityDB on commit
+
+For each new FEATURE row:
+
+| Column                               | Value                                                           |
+| ------------------------------------ | --------------------------------------------------------------- |
+| `lineage`                            | `groma:change_set:<uuid>` (machine-readable link to the ledger) |
+| `reason_for_update`                  | the change-set intent                                           |
+| `updating_person`                    | the committer's name                                            |
+| `last_modification_date`             | commit time                                                     |
+| `creation_date` / `termination_date` | database time of the version (previous row terminated)          |
+
+This keeps provenance visible to any 3DCityDB tool, even without Groma.
+
+## Import and bulk loads
+
+Data loaded with citydb-tool outside Groma has no ledger entries. On first open, Groma offers
+to register a **baseline**: one `source` describing the dataset and one committed change set
+"Baseline import" referencing all current features, so history starts from a known point.
+
+## Open questions
+
+- Archival strategy for terminated versions in very large models.
+- Exporting history as CityGML 3.0 Versioning (`vers:Version`, `vers:VersionTransition`) —
+  mapping from change sets to be specified in M4.

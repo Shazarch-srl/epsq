@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { newellNormal, planarityDeviation, type Vec3 } from "./planarity.ts";
+
+// Large CRS-like coordinates on purpose: precision must hold far from the origin.
+const E = 292_000;
+const N = 4_641_000;
+const square: Vec3[] = [
+  [E, N, 20],
+  [E + 10, N, 20],
+  [E + 10, N + 10, 20],
+  [E, N + 10, 20],
+];
+
+describe("newellNormal", () => {
+  it("points up for a counter-clockwise horizontal ring", () => {
+    const [x, y, z] = newellNormal(square);
+    expect(x).toBeCloseTo(0);
+    expect(y).toBeCloseTo(0);
+    expect(z).toBeGreaterThan(0);
+  });
+
+  it("ignores a repeated closing point", () => {
+    expect(newellNormal([...square, square[0] as Vec3])).toEqual(newellNormal(square));
+  });
+});
+
+describe("planarityDeviation", () => {
+  it("is zero for a planar polygon", () => {
+    expect(planarityDeviation({ exterior: square })).toBeCloseTo(0, 9);
+  });
+
+  it("measures a lifted vertex", () => {
+    const lifted: Vec3[] = [...square.slice(0, 3), [E, N + 10, 20.08]];
+    const deviation = planarityDeviation({ exterior: lifted });
+    expect(deviation).toBeGreaterThan(0.01);
+    expect(deviation).toBeLessThan(0.08);
+  });
+
+  it("includes holes", () => {
+    const hole: Vec3[] = [
+      [E + 2, N + 2, 20],
+      [E + 4, N + 2, 20.5],
+      [E + 4, N + 4, 20],
+    ];
+    expect(planarityDeviation({ exterior: square, interiors: [hole] })).toBeCloseTo(0.5, 6);
+  });
+
+  it("is undefined for a ring without area", () => {
+    const collinear: Vec3[] = [
+      [E, N, 0],
+      [E + 1, N, 0],
+      [E + 2, N, 0],
+    ];
+    expect(planarityDeviation({ exterior: collinear })).toBeUndefined();
+  });
+});

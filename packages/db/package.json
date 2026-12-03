@@ -1,0 +1,9 @@
+{
+  "name": "@groma/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}

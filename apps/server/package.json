@@ -1,0 +1,13 @@
+{
+  "name": "@groma/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2",
+    "hono": "^4"
+  }
+}

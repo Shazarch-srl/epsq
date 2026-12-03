@@ -1,0 +1,46 @@
+# Roadmap
+
+Each milestone ends with something a real user can do. Exit criteria are checked, not hoped.
+
+## M0 — Foundations
+
+- Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
+- Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.
+- Read-only browse: load an area, model tree by class, inspector generated from the registry.
+- Renderer spike → ADR-0009 decided. ADR-0003 verified with citydb-tool and a 3D Tiles tiler.
+
+Exit: open a real CityGML 3.0 dataset imported with citydb-tool and inspect any feature's
+properties, including codelist values, with no class-specific UI code.
+
+## M1 — Trustworthy attribute editing
+
+- Change sets with intent and sources; operation journal; commit by termination.
+- Schema-driven forms (all classes, ADEs registered in the DB), codelists, units.
+- Bulk edit on a selection from a query.
+- Findings panel; semantic and provenance rules; waivers with reason.
+- Feature history view.
+
+Exit: a maintainer updates attributes on 500 buildings in one change set, commits it, and can
+show who/why/source for each value afterwards.
+
+## M2 — Building authoring (LoD1/LoD2)
+
+- Class-first tools: footprint (draw, snap, import), extrusion, parametric roofs (AdV roof
+  types), BuildingParts, openings on walls, split/merge.
+- Continuous geometry validation (val3dity-aligned codes).
+- Completeness profiles (project-defined required properties per class).
+
+Exit: model a block of 20 LoD2 buildings from footprints with zero open errors.
+
+## M3 — LLM tools and Blender bridge
+
+- `find`, `propose`, `map_import`, `explain` via MCP and in-app command bar.
+- Blender add-on exporting import packages; import mapping to CityGML classes.
+
+Exit: import a photogrammetry-derived Blender mesh as a classified, validated, sourced draft.
+
+## M4 — Comprehensiveness
+
+- Geometry tools for Transportation, Vegetation, WaterBody, Relief, CityFurniture, LandUse.
+- CityGML 3.0 export including Versioning; PROV export of the ledger.
+- Multi-user: concurrent drafts, conflict detection at commit.

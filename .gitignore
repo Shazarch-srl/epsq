@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.env
+*.log
+.DS_Store
+__pycache__/

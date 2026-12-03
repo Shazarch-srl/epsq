@@ -1,0 +1,16 @@
+# Local 3DCityDB v5 for development. Credentials here are for local use only.
+services:
+  db:
+    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
+    environment:
+      POSTGRES_DB: groma
+      POSTGRES_USER: groma
+      POSTGRES_PASSWORD: ${GROMA_DB_PASSWORD:-groma-dev-only}
+      SRID: ${GROMA_SRID:-25833}
+    ports:
+      - "${GROMA_DB_PORT:-54320}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:
