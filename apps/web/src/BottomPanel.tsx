@@ -4,6 +4,7 @@ import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
 import { BulkEdit } from "./BulkEdit.tsx";
 import { useEditing } from "./editing.tsx";
+import { Term } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 type Tab = "findings" | "history" | "sources" | "bulk";
@@ -53,7 +54,12 @@ export function BottomPanel(props: {
 function Findings(props: { readonly onSelectObject: (objectid: string) => void }) {
   const { open } = useEditing();
   if (open === undefined) {
-    return <p className="empty">Open a change set: its edits are checked when you validate it.</p>;
+    return (
+      <p className="empty">
+        Open a <Term topic="change-set">change set</Term>: its edits are checked when you validate
+        it, and what the checks notice is listed here as <Term topic="finding">findings</Term>.
+      </p>
+    );
   }
   if (open.findings.length === 0) {
     return (
@@ -152,7 +158,11 @@ function History(props: {
     dataVersion,
   );
   if (props.objectid === undefined) {
-    return <p className="empty">Select a feature to see its versions.</p>;
+    return (
+      <p className="empty">
+        Select a feature to see its <Term topic="version">versions</Term>.
+      </p>
+    );
   }
   if (versions === undefined || versions.status === "loading") return <Skeleton lines={3} />;
   if (versions.status === "error") {
@@ -199,7 +209,11 @@ function Sources() {
   const { open } = editing;
 
   if (open === undefined) {
-    return <p className="empty">Open a change set to say which sources its edits rely on.</p>;
+    return (
+      <p className="empty">
+        Open a change set to say which <Term topic="source">sources</Term> its edits rely on.
+      </p>
+    );
   }
   if (sources === undefined || sources.status === "loading") return <Skeleton lines={3} />;
   if (sources.status === "error") {

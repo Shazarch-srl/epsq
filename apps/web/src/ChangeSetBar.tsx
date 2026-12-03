@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
+import { Term, useHelp } from "./help.tsx";
 
 /**
  * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
@@ -12,6 +13,7 @@ export function ChangeSetBar(props: {
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
 }) {
   const editing = useEditing();
+  const help = useHelp();
   const { open } = editing;
 
   return (
@@ -30,6 +32,9 @@ export function ChangeSetBar(props: {
           {editing.problem}
         </span>
       )}
+      <button type="button" className="button bar-help" onClick={() => help.open()}>
+        Help
+      </button>
       <kbd className="shortcut" title="Command bar">
         ⌘K
       </kbd>
@@ -85,7 +90,9 @@ function NoChangeSet() {
   }
   return (
     <>
-      <span className="muted">No change set open · edits need one</span>
+      <span className="muted">
+        No <Term topic="change-set">change set</Term> open · edits need one
+      </span>
       <button type="button" className="button primary" onClick={() => setStarting(true)}>
         New change set
       </button>

@@ -10,6 +10,7 @@ import type { PropertyView } from "@groma/schema";
 import { type ReactNode, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
+import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
 import { label, unitSymbol } from "./labels.ts";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
@@ -37,14 +38,15 @@ export function Inspector(props: {
     <div className="inspector-body">
       <header>
         <h3 className="feature-title">{detail.name ?? detail.objectid}</h3>
-        <p className="muted" title={detail.classDescription}>
-          {label(detail.className)} · <code>{detail.className}</code>
+        <p className="muted" title={nameHint(detail.className, detail.classDescription)}>
+          {label(detail.className)} <CityGmlName name={detail.className} className="muted" />
         </p>
       </header>
 
       {detail.provenance.terminationDate !== undefined && (
         <p className="notice" role="note">
-          This is an earlier version, replaced on {formatDate(detail.provenance.terminationDate)}.{" "}
+          This is an earlier <Term topic="version">version</Term>, replaced on{" "}
+          {formatDate(detail.provenance.terminationDate)}.{" "}
           <button
             type="button"
             className="link-button"
@@ -90,6 +92,7 @@ function Properties(props: {
 }) {
   const { detail } = props;
   const editing = useEditing();
+  const optionLabel = useOptionLabel();
   const views = useResource<PropertyView[]>(
     `/registry/classes/${encodeURIComponent(detail.className)}/properties`,
   );
@@ -188,7 +191,7 @@ function Properties(props: {
           </option>
           {addable.map((v) => (
             <option key={v.name} value={v.name}>
-              {label(v.name)} · {v.name}
+              {optionLabel(v.name)}
             </option>
           ))}
         </select>
@@ -210,9 +213,9 @@ function PropertyGroup(props: {
   const { draft } = props;
   return (
     <div className={`property${draft === undefined ? "" : " draft"}`}>
-      <dt title={props.description}>
+      <dt title={nameHint(props.name, props.description)}>
         {label(props.name)}
-        <span className="property-name">{props.name}</span>
+        <CityGmlName name={props.name} />
         {props.onEdit !== undefined && (
           <button type="button" className="link-button property-action" onClick={props.onEdit}>
             Edit
@@ -357,9 +360,9 @@ function Property(props: {
   const { property } = props;
   return (
     <div className="property">
-      <dt title={property.description}>
+      <dt title={nameHint(property.name, property.description)}>
         {label(property.name)}
-        <span className="property-name">{property.name}</span>
+        <CityGmlName name={property.name} />
       </dt>
       <dd>
         <PropertyContent property={property} onSelect={props.onSelect} />
@@ -416,7 +419,7 @@ function PropertyContent(props: {
       )}
       {others.map((q) => (
         <span key={q.name} className="qualifier">
-          {q.name} {q.value}
+          {label(q.name)} {q.value}
         </span>
       ))}
     </>

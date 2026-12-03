@@ -4,6 +4,7 @@ import { useResource } from "./api.ts";
 import { BottomPanel } from "./BottomPanel.tsx";
 import { ChangeSetBar } from "./ChangeSetBar.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
+import { HelpProvider, useHelp } from "./help.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
@@ -11,9 +12,11 @@ import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
   return (
-    <EditingProvider>
-      <Editor />
-    </EditingProvider>
+    <HelpProvider>
+      <EditingProvider>
+        <Editor />
+      </EditingProvider>
+    </HelpProvider>
   );
 }
 
@@ -58,7 +61,10 @@ function Editor() {
       </main>
 
       <aside className="panel inspector" aria-label="Inspector">
-        <h2 className="panel-title">Inspector</h2>
+        <div className="panel-heading">
+          <h2 className="panel-title">Inspector</h2>
+          <NamesToggle />
+        </div>
         <Inspector
           feature={feature}
           onSelect={setSelectedId}
@@ -74,5 +80,20 @@ function Editor() {
         />
       </section>
     </div>
+  );
+}
+
+/** Experts can show CityGML names beside the plain labels; newcomers never need to. */
+function NamesToggle() {
+  const help = useHelp();
+  return (
+    <label className="checkbox muted" title="Show CityGML names, e.g. bldg:roofType">
+      <input
+        type="checkbox"
+        checked={help.showNames}
+        onChange={(e) => help.setShowNames(e.target.checked)}
+      />
+      CityGML names
+    </label>
   );
 }

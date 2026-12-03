@@ -19,13 +19,17 @@ panel), light and dark themes, 800 × 600 and wider.
   that faces north on click, "frame selection" and "show the whole area" buttons and keys,
   zoom towards the pointer, and the controls explained in the view. Edges cost about 130 ms
   for a full 3,000-building area load.
+- For people new to CityGML (U4, 2026-12-03): plain labels only, CityGML names on hover or
+  with the "CityGML names" switch; levels of detail read "LoD 2"; a first-run welcome with
+  three steps; a Help dialog with getting started and the words Groma uses; those words are
+  explained where they first appear (change set, source, finding, version).
 
 ## Gaps, in order of impact
 
-| #   | Gap                                                                                                                                                             | Guideline                      | Plan |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---- |
-| 1   | ~~The 3D view is flat-lit, edgeless and floating~~: done in U3 (above). Findings in the view remain (gap 3).                                                    | The 3D view                    | U3 ✓ |
-| 2   | CityGML names are as prominent as labels; the first screen does not say what to do; change set, source and finding are never explained; raw codes have no hint. | For people new to CityGML      | U4   |
-| 3   | Findings live only in the bottom list, not on the feature in the tree, inspector or viewport; provenance of a value is not one click away.                      | Interaction rules 3 and 4      | U5   |
-| 4   | No product identity: a word mark only, default typography; contrast of muted text not checked in both themes.                                                   | Visual language, accessibility | U6   |
-| 5   | The ⌘K hint promises a command bar that does not exist yet.                                                                                                     | Interaction rule 6             | M3   |
+| #   | Gap                                                                                                                                        | Guideline                      | Plan |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ---- |
+| 1   | ~~The 3D view is flat-lit, edgeless and floating~~: done in U3 (above). Findings in the view remain (gap 3).                               | The 3D view                    | U3 ✓ |
+| 2   | ~~CityGML names as prominent as labels; no first-run guidance~~: done in U4 (above).                                                       | For people new to CityGML      | U4 ✓ |
+| 3   | Findings live only in the bottom list, not on the feature in the tree, inspector or viewport; provenance of a value is not one click away. | Interaction rules 3 and 4      | U5   |
+| 4   | No product identity: a word mark only, default typography; contrast of muted text not checked in both themes.                              | Visual language, accessibility | U6   |
+| 5   | The ⌘K hint promises a command bar that does not exist yet.                                                                                | Interaction rule 6             | M3   |

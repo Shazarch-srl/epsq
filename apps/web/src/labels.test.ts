@@ -5,8 +5,14 @@ describe("label", () => {
   it("turns qualified camel-case names into plain words", () => {
     expect(label("bldg:roofType")).toBe("Roof type");
     expect(label("bldg:Building")).toBe("Building");
-    expect(label("core:lod2Solid")).toBe("Lod2 solid");
+    expect(label("core:lod2Solid")).toBe("LoD 2 solid");
     expect(label("gen:StandLK")).toBe("Stand lk");
+  });
+
+  it("writes levels of detail as LoD", () => {
+    expect(label("core:lod2TerrainIntersectionCurve")).toBe("LoD 2 terrain intersection curve");
+    expect(label("lod")).toBe("LoD");
+    expect(label("bldg:roofType")).not.toContain("LoD");
   });
 
   it("keeps names without a namespace", () => {

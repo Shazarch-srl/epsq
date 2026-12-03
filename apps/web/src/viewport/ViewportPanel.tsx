@@ -1,6 +1,7 @@
 import type { FeatureDetail } from "@groma/core";
 import { decodeMeshBatch, type Vec3 } from "@groma/geometry";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Welcome } from "../help.tsx";
 import { ErrorState } from "../states.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type { Viewport, ViewportColors } from "./viewport.ts";
@@ -271,11 +272,7 @@ function ViewportStatus(props: { readonly load: Load; readonly hasSelection: boo
   const { load } = props;
   switch (load.status) {
     case "idle":
-      return props.hasSelection ? null : (
-        <p className="viewport-overlay viewport-empty">
-          Select a feature in the model tree to see it and its surroundings in 3D.
-        </p>
-      );
+      return props.hasSelection ? null : <Welcome />;
     case "loading":
       return (
         <p className="viewport-overlay viewport-status" role="status">

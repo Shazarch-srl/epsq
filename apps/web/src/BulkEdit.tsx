@@ -3,6 +3,7 @@ import type { PropertyView } from "@groma/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
+import { useOptionLabel } from "./help.tsx";
 import { label } from "./labels.ts";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 
@@ -19,6 +20,7 @@ interface Selection {
  */
 export function BulkEdit() {
   const editing = useEditing();
+  const optionLabel = useOptionLabel();
   const counts = useResource<ClassCount[]>("/features/counts", editing.dataVersion);
   const [className, setClassName] = useState("");
   const views = useResource<PropertyView[]>(
@@ -123,7 +125,7 @@ export function BulkEdit() {
             </option>
             {properties.map((v) => (
               <option key={v.name} value={v.name}>
-                {label(v.name)} · {v.name}
+                {optionLabel(v.name)}
               </option>
             ))}
           </select>
@@ -176,7 +178,7 @@ export function BulkEdit() {
               .filter((v) => v.editable !== undefined)
               .map((v) => (
                 <option key={v.name} value={v.name}>
-                  {label(v.name)} · {v.name}
+                  {optionLabel(v.name)}
                 </option>
               ))}
           </select>
