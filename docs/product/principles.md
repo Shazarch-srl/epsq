@@ -15,4 +15,8 @@ Use these to settle disagreements. Earlier principles win over later ones.
 6. **Less is more.** Few tools, each excellent. Remove before adding. One obvious way to do a
    thing.
 7. **Earn trust visibly.** Calm interface, honest states, nothing hidden: if something is
-   uncertain, invalid or unsaved, the user can see it.
+   uncertain, invalid or unsaved, the user can see it. Care shows: a polished, consistent,
+   modern look is part of being trustworthy, not decoration.
+8. **Open to people who do not know CityGML.** Plain language first, the standard one hover
+   away; the 3D view is pleasant to look at, to move around in and to edit. If a new user
+   needs the specification to do a common task, the interface is not finished.

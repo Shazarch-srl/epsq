@@ -3,6 +3,11 @@
 Groma must feel like a precise instrument: calm, predictable, honest. People trust tools that
 never surprise them and never hide problems.
 
+It must also feel like a finished product that people want to use and recommend: a curated,
+minimal and modern look that still communicates, an interface understood at first sight, and
+a 3D view that is a pleasure to look at, navigate and edit. Many users will not know CityGML;
+they should not need to. `docs/ux/review.md` records how the current UI measures up.
+
 ## Layout (one screen, no modes to get lost in)
 
 ```
@@ -61,6 +66,30 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 - Motion only to explain change (selection, panel open), under 200 ms, respecting
   `prefers-reduced-motion`.
 - All values come from design tokens (`apps/web/src/styles/tokens.css`). Light and dark themes.
+
+## The 3D view
+
+- **Readable form.** Soft daylight from a fixed direction, gentle ambient light, crisp edges
+  between surfaces; buildings read as volumes at any distance. A ground reference (plane or
+  terrain context) so nothing floats.
+- **Meaningful colour only.** Neutral surfaces; hover, selection, draft and findings use the
+  same tokens as the panels.
+- **Navigation that cannot get lost.** Orbit, pan and zoom with mouse, trackpad and keyboard;
+  the controls are explained in the view; a north indicator and "frame selection / frame all"
+  are always one action away; the camera never goes underground.
+- **Motion explains.** Selecting from the tree or a finding flies to the feature (under
+  600 ms, eased; instant with `prefers-reduced-motion`).
+- **Fast and calm.** Render on demand; load by area; never block the panels while loading.
+
+## For people new to CityGML
+
+- Show what things are, not how the standard names them: "Building · Roof type: gable", with
+  `bldg:Building` and `bldg:roofType` as secondary text or on hover.
+- Explain the few Groma concepts (change set, source, finding, version) where they first
+  appear, in one sentence, and in an always-available help.
+- The first run teaches the next step: what the model contains, how to look around, how to
+  make a first change.
+- Codes are shown with their meaning; a raw code alone is a last resort and says why.
 
 ## Accessibility
 
