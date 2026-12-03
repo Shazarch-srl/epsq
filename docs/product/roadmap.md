@@ -22,6 +22,14 @@ properties, including codelist values, with no class-specific UI code.
 
 ## M1 — Trustworthy attribute editing
 
+Status: in progress. Done — change sets with intent and sources, operation journal, commit by
+copying the feature tree (ADR-0010) with identity from a proxy header (ADR-0011), forms
+generated from the registry with codelist pickers, bulk edit on a query, findings with
+waivers (except those guarding invariants), feature history. Exit check passed on the dev
+data: 500 buildings committed in one change set in about 1.5 s, each value traced to person,
+intent and source (`apps/server/src/m1-exit.db.test.ts`). Open — units beyond `uom` text, ADE
+classes in forms (none in the dev database yet).
+
 - Change sets with intent and sources; operation journal; commit by termination.
 - Schema-driven forms (all classes, ADEs registered in the DB), codelists, units.
 - Bulk edit on a selection from a query.
