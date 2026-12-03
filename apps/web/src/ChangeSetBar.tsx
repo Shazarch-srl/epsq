@@ -2,6 +2,7 @@ import { collectEdits } from "@groma/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
+import { Brand } from "./Brand.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
 
@@ -18,7 +19,7 @@ export function ChangeSetBar(props: {
 
   return (
     <header className="change-set-bar">
-      <span className="brand">Groma</span>
+      <Brand />
       {editing.person === undefined ? (
         <span className="muted">Read-only · no person is identified, so nothing can be edited</span>
       ) : open === undefined ? (

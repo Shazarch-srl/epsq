@@ -275,18 +275,7 @@ function PropertyGroup(props: {
         </dd>
       ))}
       {draft === undefined ? (
-        props.values.map((p) => (
-          <dd key={p.id} className="property-values">
-            <PropertyContent property={p} onSelect={props.onSelect} />
-            {p.children.length > 0 && (
-              <dl className="properties nested">
-                {p.children.map((child) => (
-                  <Property key={child.id} property={child} onSelect={props.onSelect} />
-                ))}
-              </dl>
-            )}
-          </dd>
-        ))
+        <Values values={props.values} onSelect={props.onSelect} />
       ) : (
         <>
           <dd className="property-values">
@@ -394,6 +383,47 @@ function Row(props: { readonly term: string; readonly hint?: string; readonly va
     </div>
   );
 }
+
+/** Many related features read as a summary by class first; the full list is one click away. */
+const SUMMARY_FROM = 4;
+
+function Values(props: {
+  readonly values: readonly PropertyValue[];
+  readonly onSelect: (id: number) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const { values } = props;
+  const related = values.every((v) => v.reference?.kind === "feature" && v.children.length === 0);
+  if (related && values.length >= SUMMARY_FROM && !all) {
+    const counts = Map.groupBy(values, (v) =>
+      v.reference?.kind === "feature" ? v.reference.feature.className : "",
+    );
+    return (
+      <dd className="property-values">
+        {[...counts]
+          .map(([className, list]) => plural(list.length, label(className).toLowerCase()))
+          .join(", ")}{" "}
+        <button type="button" className="link-button" onClick={() => setAll(true)}>
+          Show all {values.length}
+        </button>
+      </dd>
+    );
+  }
+  return values.map((p) => (
+    <dd key={p.id} className="property-values">
+      <PropertyContent property={p} onSelect={props.onSelect} />
+      {p.children.length > 0 && (
+        <dl className="properties nested">
+          {p.children.map((child) => (
+            <Property key={child.id} property={child} onSelect={props.onSelect} />
+          ))}
+        </dl>
+      )}
+    </dd>
+  ));
+}
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 function Property(props: {
   readonly property: PropertyValue;

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import css from "./tokens.css?raw";
+
+/**
+ * WCAG 2.2 AA contrast of the token pairs the UI actually draws (docs/ux/guidelines.md,
+ * Accessibility): 4.5:1 for text, 3:1 for marks and controls that also carry text.
+ */
+
+function tokens(block: string): Map<string, string> {
+  return new Map(
+    [...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1] ?? "", m[2] ?? ""]),
+  );
+}
+
+const light = tokens(css.slice(0, css.indexOf("@media")));
+const darkStart = css.indexOf("prefers-color-scheme: dark");
+const dark = new Map([
+  ...light,
+  ...tokens(css.slice(darkStart, css.indexOf("@media", darkStart + 1))),
+]);
+
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** [foreground, background, minimum ratio] */
+const PAIRS: [string, string, number][] = [
+  ...["bg", "surface"].flatMap((bg): [string, string, number][] => [
+    ["text", bg, 4.5],
+    ["text-muted", bg, 4.5],
+    ["accent", bg, 4.5],
+    ["selection", bg, 4.5],
+    ["error", bg, 4.5],
+    ["warning", bg, 4.5],
+    ["info", bg, 4.5],
+    ["draft", bg, 4.5],
+  ]),
+  // Text on filled buttons and finding marks.
+  ["surface", "accent", 4.5],
+  ["surface", "error", 4.5],
+  ["surface", "warning", 3],
+  ["surface", "info", 3],
+  // Focus rings and control borders against what they sit on.
+  ["selection", "surface", 3],
+  ["selection", "viewport-background", 3],
+];
+
+describe.each([
+  ["light", light],
+  ["dark", dark],
+])("%s theme", (_, theme) => {
+  it.each(PAIRS)("%s on %s reaches %d:1", (fg, bg, min) => {
+    const a = theme.get(`color-${fg}`);
+    const b = theme.get(`color-${bg}`);
+    expect(a, fg).toBeDefined();
+    expect(b, bg).toBeDefined();
+    expect(contrast(a ?? "", b ?? "")).toBeGreaterThanOrEqual(min);
+  });
+});

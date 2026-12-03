@@ -43,10 +43,14 @@ function Editor() {
     const linked = new URLSearchParams(window.location.hash.slice(1)).get("feature");
     if (linked) void selectCurrent(linked);
   }, [selectCurrent]);
+  const title = feature?.status === "ok" ? (feature.data.name ?? feature.data.objectid) : undefined;
   useEffect(() => {
     if (objectid === undefined) return;
     window.history.replaceState(null, "", `#feature=${encodeURIComponent(objectid)}`);
   }, [objectid]);
+  useEffect(() => {
+    document.title = title === undefined ? "Groma" : `${title} · Groma`;
+  }, [title]);
 
   return (
     <div className="frame">

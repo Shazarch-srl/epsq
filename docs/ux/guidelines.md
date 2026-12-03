@@ -66,6 +66,9 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 - Motion only to explain change (selection, panel open), under 200 ms, respecting
   `prefers-reduced-motion`.
 - All values come from design tokens (`apps/web/src/styles/tokens.css`). Light and dark themes.
+  A new colour pair joins `tokens.test.ts`, which holds every pair to WCAG AA contrast.
+- The mark is a groma seen from above (`apps/web/src/Brand.tsx`, `public/favicon.svg`): the
+  accent tile, never recoloured or redrawn. System fonts; Inter when installed.
 
 ## The 3D view
 

@@ -29,13 +29,19 @@ panel), light and dark themes, 800 × 600 and wider.
   tells where its value comes from: the change set, person, date and sources that set it, or
   the data Groma started with. The address names the selected feature (`#feature=…`), so a
   selection can be shared.
+- Identity and contrast (U6, 2026-12-03): the Groma mark (a groma seen from above: the
+  surveyor's cross with four plumb lines) in the bar and as favicon; system fonts, nothing to
+  download; the tab title names the selected feature; long lists of related features read as
+  a summary ("2 roof surfaces, 8 wall surfaces…") with the full list one click away.
+  `apps/web/src/styles/tokens.test.ts` checks WCAG AA contrast of every token pair the UI
+  draws, in both themes, on every `pnpm check`.
 
 ## Gaps, in order of impact
 
-| #   | Gap                                                                                                           | Guideline                      | Plan |
-| --- | ------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---- |
-| 1   | ~~The 3D view is flat-lit, edgeless and floating~~: done in U3 (above). Findings in the view remain (gap 3).  | The 3D view                    | U3 ✓ |
-| 2   | ~~CityGML names as prominent as labels; no first-run guidance~~: done in U4 (above).                          | For people new to CityGML      | U4 ✓ |
-| 3   | ~~Findings only in the bottom list; provenance of a value not one click away~~: done in U5 (above).           | Interaction rules 3 and 4      | U5 ✓ |
-| 4   | No product identity: a word mark only, default typography; contrast of muted text not checked in both themes. | Visual language, accessibility | U6   |
-| 5   | The ⌘K hint promises a command bar that does not exist yet.                                                   | Interaction rule 6             | M3   |
+| #   | Gap                                                                                                          | Guideline                      | Plan |
+| --- | ------------------------------------------------------------------------------------------------------------ | ------------------------------ | ---- |
+| 1   | ~~The 3D view is flat-lit, edgeless and floating~~: done in U3 (above). Findings in the view remain (gap 3). | The 3D view                    | U3 ✓ |
+| 2   | ~~CityGML names as prominent as labels; no first-run guidance~~: done in U4 (above).                         | For people new to CityGML      | U4 ✓ |
+| 3   | ~~Findings only in the bottom list; provenance of a value not one click away~~: done in U5 (above).          | Interaction rules 3 and 4      | U5 ✓ |
+| 4   | ~~No product identity; contrast not checked~~: done in U6 (above).                                           | Visual language, accessibility | U6 ✓ |
+| 5   | The ⌘K hint promises a command bar that does not exist yet.                                                  | Interaction rule 6             | M3   |
