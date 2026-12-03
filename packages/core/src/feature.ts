@@ -1,0 +1,70 @@
+/**
+ * Read model of features as the editor shows them. Produced by @groma/db, consumed by the UI.
+ * Dates are ISO 8601 strings; coordinates are in the database CRS.
+ */
+
+export interface FeatureSummary {
+  readonly id: number;
+  readonly objectid: string;
+  /** Qualified class name, e.g. `ns:ClassName`. */
+  readonly className: string;
+  /** Display label (CityGML `core:name`), when the feature has one. */
+  readonly name?: string;
+}
+
+export interface ClassCount {
+  readonly className: string;
+  readonly count: number;
+}
+
+/** What 3DCityDB records about a feature version's origin and lifespan. */
+export interface FeatureProvenance {
+  readonly creationDate?: string;
+  /** Set when this version has been superseded or deleted (ADR-0003). */
+  readonly terminationDate?: string;
+  readonly validFrom?: string;
+  readonly validTo?: string;
+  readonly lastModificationDate?: string;
+  readonly updatingPerson?: string;
+  readonly reasonForUpdate?: string;
+  readonly lineage?: string;
+}
+
+export type PropertyReference =
+  | {
+      readonly kind: "feature";
+      readonly relation: "contains" | "relates";
+      readonly feature: FeatureSummary;
+    }
+  | { readonly kind: "geometry"; readonly id: number }
+  | { readonly kind: "address"; readonly id: number }
+  | { readonly kind: "other"; readonly table: string; readonly id: number };
+
+/** One property value, interpreted through the schema registry. */
+export interface PropertyValue {
+  readonly id: number;
+  /** Qualified property name, e.g. `ns:name`. */
+  readonly name: string;
+  /** Qualified data type, e.g. `core:Code`. */
+  readonly type?: string;
+  /** Help text from the schema registry. */
+  readonly description?: string;
+  readonly value?: string | number;
+  /** Qualifiers such as code space, unit of measure or LoD. */
+  readonly qualifiers: readonly { readonly name: string; readonly value: string }[];
+  readonly reference?: PropertyReference;
+  readonly children: readonly PropertyValue[];
+}
+
+export interface Envelope {
+  readonly min: readonly [number, number, number];
+  readonly max: readonly [number, number, number];
+}
+
+export interface FeatureDetail extends FeatureSummary {
+  readonly identifier?: string;
+  readonly classDescription?: string;
+  readonly envelope?: Envelope;
+  readonly provenance: FeatureProvenance;
+  readonly properties: readonly PropertyValue[];
+}

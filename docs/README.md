@@ -12,6 +12,7 @@
 | [architecture/validation.md](architecture/validation.md)             | Before adding rules or profiles.                      |
 | [architecture/llm-tools.md](architecture/llm-tools.md)               | Before touching MCP or the command bar.               |
 | [architecture/blender-interop.md](architecture/blender-interop.md)   | Before touching imports or the add-on.                |
+| [architecture/deployment.md](architecture/deployment.md)             | Before touching Docker, compose files or env files.   |
 | [glossary.md](glossary.md)                                           | Whenever naming something.                            |
 | [adr/](adr/)                                                         | To understand or change a decision.                   |
 

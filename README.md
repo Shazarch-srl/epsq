@@ -13,15 +13,17 @@ what, why, and from which source. Start with [docs/product/vision.md](docs/produ
 
 ## Quick start
 
+Everything runs in Docker; only Node 22 + corepack are needed on the host for `pnpm check`.
+
 ```bash
-corepack enable
-pnpm install
-pnpm check                 # lint, typecheck, tests
-cp .env.example .env
-docker compose up -d db    # 3DCityDB v5 on localhost:54320
-pnpm db:migrate            # create the groma ledger schema
-pnpm dev:web
+corepack enable && pnpm install
+pnpm check          # lint, typecheck, tests
+pnpm docker:dev     # 3DCityDB v5 + migrations + server + editor, with live reload (.env.dev)
 ```
+
+Editor on <http://localhost:4300>, API on <http://localhost:4310>, database on
+`localhost:54320`. Production: copy `.env.example` to `.env`, fill it in, then
+`pnpm docker:prod`. Details in [docs/architecture/deployment.md](docs/architecture/deployment.md).
 
 ## Repository
 

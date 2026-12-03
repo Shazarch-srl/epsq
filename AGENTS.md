@@ -21,10 +21,11 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/geometry`    | Constrained geometry kernel (planar polygons, solids, roofs, openings) | —                                  |
 | `packages/core`        | Domain: features, operations, change sets, provenance                  | schema, geometry                   |
 | `packages/validation`  | Rules (geometry, semantic, completeness, provenance) and profiles      | schema, geometry, core             |
-| `packages/db`          | 3DCityDB v5 access + `groma` ledger migrations                         | schema, core                       |
+| `packages/db`          | 3DCityDB v5 access + `groma` ledger migrations                         | schema, geometry, core             |
 | `apps/server`          | HTTP API and MCP server (LLM tools)                                    | all packages                       |
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
+| `spikes/`              | Throwaway experiments backing an ADR; nothing imports them             | any package                        |
 | `docs/`                | Product, UX, architecture, ADRs, glossary                              | —                                  |
 
 Packages are pure (no I/O, no globals, no clock: pass `now` in). Side effects live in
@@ -37,9 +38,13 @@ corepack enable && pnpm install   # once
 pnpm check                        # lint + typecheck + tests — must pass before you finish
 pnpm test                         # tests only (vitest)
 pnpm format                       # apply formatting
-pnpm dev:web | pnpm dev:server    # run apps
-docker compose up -d db           # local 3DCityDB v5 (PostgreSQL/PostGIS)
+pnpm docker:dev                   # full dev stack in Docker (db, migrate, server, web) — .env.dev
+pnpm db:migrate                   # apply pending migrations to the dev database
+pnpm dev:web | pnpm dev:server    # run an app on the host instead
 ```
+
+`compose-dev.yaml` + `.env.dev` are for development; `compose.yaml` + `.env` are production.
+Never point a dev command at `.env`, and never commit `.env`.
 
 ## Non-negotiable invariants
 

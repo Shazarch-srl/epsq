@@ -5,7 +5,7 @@
 
 begin;
 
-create schema groma;
+create schema if not exists groma;  -- may already exist: migrate.sh tracks migrations there
 
 create table groma.agent (
   id              uuid primary key default gen_random_uuid(),

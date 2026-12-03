@@ -12,16 +12,32 @@
 - `ADE` — registered extensions.
 - Codelist module — codelists and their entries.
 
-The JSON mapping of a class lists its _own_ properties: `name`, `namespace`, `description`,
-either a `type` (a DATATYPE identifier) or an inline `value` (column + type), and for feature or
-geometry properties a `target` and a `relationType` (`contains` | `relates`). Inherited
-properties come from the superclass chain.
+The JSON mapping of a class lists its _own_ properties: `name`, `namespace` (a namespace
+**URI**, resolved to its alias through `NAMESPACE`), `description`, either a `type` (a DATATYPE
+name) or an inline `value` (`{type, column}`), and for feature or geometry properties a
+`target` and a `relationType` (`contains` | `relates`). A property may name its `parent` by
+**0-based index** into the same list (e.g. `codeSpace` → `identifier`). Inherited properties
+come from the superclass chain. A DATATYPE says where its value lives: a `val_*` column
+(`value.column`), a child property (`value.property`), or a join to another table
+(`join.table`, `join.fromColumn`: feature, geometry, address, …).
+
+Upstream anomaly (3DCityDB 5.1.4): in `core:AbstractObject` the `codeSpace` property points to
+index 1 (`objectId`) instead of 2 (`identifier`). We keep the spec's semantics and pin the
+anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test change.
 
 ## What `@groma/schema` provides
 
-- `createRegistry(classes)` — build from rows read by `@groma/db`.
-- `effectiveProperties(registry, className)` — own + inherited properties, nearest class wins.
-- (M0) loaders for DATATYPE and codelists; (M1) labels/help layer for the UI.
+- `fromCityDbMetadata(rows)` — build a registry from the metadata tables, returning every
+  problem (unknown namespace, missing superclass, cycle) instead of guessing.
+- `createRegistry({classes, types})`, `effectiveProperties(registry, className)`,
+  `effectiveType(registry, typeName)` — own + inherited definitions, nearest one wins.
+- `@groma/db`: `readMetadata(db)` / `loadRegistry(db)` read the rows from a live database;
+  `interpretProperties` turns PROPERTY rows into values using the registry alone, with no
+  class-specific code.
+- Reference fixture: `packages/schema/fixtures/citydb-metadata.json`, exported from the dev
+  database with `pnpm --filter @groma/db fixture` (PG\* variables pointing at it).
+- Codelists (M0, pending) and a labels/help layer for the UI (M1). Until then the UI derives
+  labels from names (`bldg:roofType` → "Roof type") and shows registry descriptions as help.
 
 ## How the standard can change, and what we do
 

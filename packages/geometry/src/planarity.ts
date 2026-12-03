@@ -53,7 +53,8 @@ export function planarityDeviation(polygon: Polygon): number | undefined {
   return max;
 }
 
-function openRing(ring: readonly Vec3[]): readonly Vec3[] {
+/** The ring without its closing point, if the closing point repeats the first. */
+export function openRing(ring: readonly Vec3[]): readonly Vec3[] {
   const first = ring[0];
   const last = ring[ring.length - 1];
   const closed =

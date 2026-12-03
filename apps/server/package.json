@@ -7,7 +7,15 @@
     "dev": "node --watch src/main.ts"
   },
   "dependencies": {
+    "@groma/core": "workspace:*",
+    "@groma/db": "workspace:*",
+    "@groma/geometry": "workspace:*",
+    "@groma/schema": "workspace:*",
     "@hono/node-server": "^2",
-    "hono": "^4"
+    "hono": "^4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }

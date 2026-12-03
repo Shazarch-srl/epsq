@@ -2,7 +2,13 @@
 
 Database access for 3DCityDB v5 and the `groma` ledger schema.
 
-- `migrations/` — forward-only SQL, applied with `pnpm db:migrate` against the Docker database.
-  M0 replaces the shell loop with tracked migrations and adds the TypeScript access layer
-  (registry loader from OBJECTCLASS/DATATYPE, current-version reads, commit transaction).
+- `migrations/` — forward-only SQL, applied in name order by `migrate.sh`, each once, tracked
+  in `groma.schema_migration`. The `migrate` service runs it in both compose stacks;
+  `pnpm db:migrate` runs it on demand in development.
 - `src/ledger.test.ts` — runs the migrations on PGlite and checks every ledger invariant.
+- `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.
+- `src/features.ts` — read-only queries on current feature versions (`termination_date is
+  null`): counts by class, lists, one feature with properties, references and provenance.
+- `src/meshes.ts` — geometry of current top-level features in an area, as a mesh batch.
+- `src/interpret.ts` — pure: PROPERTY rows → display values via the registry.
+- `scripts/export-metadata.ts` — regenerates the registry fixture (`pnpm --filter @groma/db fixture`).

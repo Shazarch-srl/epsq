@@ -7,13 +7,17 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "check": "biome check . && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && vitest run",
+    "check": "biome check . && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p spikes/renderer/tsconfig.json && vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "test": "vitest run",
     "format": "biome check --write .",
     "dev:web": "pnpm --filter @groma/web dev",
     "dev:server": "pnpm --filter @groma/server dev",
-    "db:migrate": "for f in packages/db/migrations/*.sql; do docker compose exec -T db psql -v ON_ERROR_STOP=1 -U groma -d groma < \"$f\" || exit 1; done"
+    "docker:dev": "docker compose -f compose-dev.yaml --env-file .env.dev up --build",
+    "docker:dev:down": "docker compose -f compose-dev.yaml --env-file .env.dev down",
+    "docker:prod": "docker compose --env-file .env up -d --build",
+    "docker:prod:down": "docker compose --env-file .env down",
+    "db:migrate": "docker compose -f compose-dev.yaml --env-file .env.dev run --rm migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

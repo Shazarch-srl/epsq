@@ -4,6 +4,11 @@ Each milestone ends with something a real user can do. Exit criteria are checked
 
 ## M0 — Foundations
 
+Status: in progress. Done — Docker stack, ledger migration, registry from the live metadata
+(fixture committed), read-only browse (model tree by class, registry-driven inspector,
+provenance), renderer spike for editable geometry (ADR-0009, three.js proposed). Open — codelist
+values, area loading in the editor, 3D Tiles half of the spike, ADR-0003 verification.
+
 - Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
 - Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.
 - Read-only browse: load an area, model tree by class, inspector generated from the registry.

@@ -41,7 +41,7 @@ const fixture: ClassDef[] = [
 ];
 
 function registry() {
-  const build = createRegistry(fixture);
+  const build = createRegistry({ classes: fixture });
   if (!build.ok) throw new Error(build.problems.join("; "));
   return build.registry;
 }
@@ -66,7 +66,7 @@ describe("effectiveProperties", () => {
 
 describe("createRegistry", () => {
   it("reports duplicate classes", () => {
-    const build = createRegistry([...fixture, fixture[0] as ClassDef]);
+    const build = createRegistry({ classes: [...fixture, fixture[0] as ClassDef] });
     expect(build.ok).toBe(false);
   });
 
@@ -78,7 +78,7 @@ describe("createRegistry", () => {
       superclass: "x:Missing",
       properties: [],
     };
-    const build = createRegistry([orphan]);
+    const build = createRegistry({ classes: [orphan] });
     expect(build).toEqual({
       ok: false,
       problems: ["Class x:Orphan extends unknown class x:Missing"],
@@ -100,7 +100,7 @@ describe("createRegistry", () => {
       superclass: "x:A",
       properties: [],
     };
-    const build = createRegistry([a, b]);
+    const build = createRegistry({ classes: [a, b] });
     expect(build.ok).toBe(false);
   });
 });

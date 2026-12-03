@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Renderer spike · CesiumJS</title>
+    <style>
+      body { margin: 0; font: 13px system-ui, sans-serif; }
+      #view { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+      #results { position: fixed; left: 8px; bottom: 8px; margin: 0; padding: 8px; max-width: 60vw;
+        white-space: pre-wrap; background: rgb(255 255 255 / 0.85); }
+    </style>
+    <script>window.CESIUM_BASE_URL = "/";</script>
+  </head>
+  <body>
+    <div id="view"></div>
+    <pre id="results"></pre>
+    <script type="module" src="/src/main-cesium.ts"></script>
+  </body>
+</html>

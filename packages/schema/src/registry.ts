@@ -1,25 +1,32 @@
 /**
- * Registry of CityGML classes as registered in 3DCityDB v5 OBJECTCLASS metadata.
- * See docs/architecture/schema-registry.md and ADR-0002.
+ * Registry of CityGML classes and data types as registered in 3DCityDB v5 metadata
+ * (OBJECTCLASS, DATATYPE). See docs/architecture/schema-registry.md and ADR-0002.
+ * Names are qualified with the namespace alias, e.g. `ns:Name`.
  */
 
 export type RelationType = "contains" | "relates";
 
-/** A property as declared in a class's JSON mapping (`schema` column). */
+/** A property as declared in a class or type mapping (`schema` column). */
 export interface PropertyDef {
   readonly name: string;
+  /** Namespace alias. */
   readonly namespace: string;
-  /** DATATYPE identifier, e.g. a code or measure type. */
+  /** A DATATYPE name (`ns:Type`) or, for inline columns, a primitive (`string`, `integer`, …). */
   readonly type?: string;
-  /** Target class or geometry type for feature/geometry properties. */
+  /** Column of the owning table when the value is stored inline. */
+  readonly column?: string;
+  /** Name of the sibling property this one qualifies (e.g. the code space of an identifier). */
+  readonly parent?: string;
+  /** Target class for feature properties. */
   readonly target?: string;
   readonly relationType?: RelationType;
   readonly description?: string;
 }
 
-/** A feature class. `name` is qualified with its namespace alias, e.g. `ns:ClassName`. */
+/** A feature class. */
 export interface ClassDef {
   readonly name: string;
+  readonly description?: string;
   readonly isAbstract: boolean;
   readonly isTopLevel: boolean;
   readonly superclass?: string;
@@ -29,48 +36,75 @@ export interface ClassDef {
   readonly properties: readonly PropertyDef[];
 }
 
+/** A data type: how a property value is stored in the PROPERTY table. */
+export interface TypeDef {
+  readonly name: string;
+  readonly description?: string;
+  readonly isAbstract: boolean;
+  readonly supertype?: string;
+  readonly ade?: string;
+  /** PROPERTY column holding the main value (e.g. `val_string`). */
+  readonly valueColumn?: string;
+  /** Name of the nested property that holds the main value (e.g. `value` of a height). */
+  readonly valueProperty?: string;
+  /** Table referenced through `fromColumn` (feature, geometry_data, address, …). */
+  readonly join?: { readonly table: string; readonly fromColumn: string };
+  /** Own qualifiers and nested properties; inherited ones are resolved by `effectiveType`. */
+  readonly properties: readonly PropertyDef[];
+}
+
 export interface Registry {
   readonly classes: ReadonlyMap<string, ClassDef>;
+  readonly types: ReadonlyMap<string, TypeDef>;
 }
 
 export type RegistryBuild =
   | { readonly ok: true; readonly registry: Registry }
   | { readonly ok: false; readonly problems: readonly string[] };
 
-/** Build a registry, rejecting duplicate classes, unknown superclasses and inheritance cycles. */
-export function createRegistry(classes: Iterable<ClassDef>): RegistryBuild {
-  const byName = new Map<string, ClassDef>();
+/** Build a registry, rejecting duplicates, unknown parents and inheritance cycles. */
+export function createRegistry(input: {
+  readonly classes: Iterable<ClassDef>;
+  readonly types?: Iterable<TypeDef>;
+}): RegistryBuild {
   const problems: string[] = [];
-
-  for (const def of classes) {
-    if (byName.has(def.name)) problems.push(`Duplicate class ${def.name}`);
-    else byName.set(def.name, def);
-  }
-
-  for (const def of byName.values()) {
-    if (def.superclass !== undefined && !byName.has(def.superclass)) {
-      problems.push(`Class ${def.name} extends unknown class ${def.superclass}`);
-    }
-    if (hasCycle(def, byName)) problems.push(`Inheritance cycle through ${def.name}`);
-  }
-
-  return problems.length > 0
-    ? { ok: false, problems }
-    : { ok: true, registry: { classes: byName } };
+  const classes = index("class", input.classes, (c) => c.superclass, problems);
+  const types = index("type", input.types ?? [], (t) => t.supertype, problems);
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, registry: { classes, types } };
 }
 
 /**
  * Own and inherited properties of a class, from the root class down.
  * A subclass redeclaring a property (same namespace and name) replaces the inherited one.
- * Returns `undefined` for an unknown class.
+ * `undefined` for an unknown class.
  */
 export function effectiveProperties(
   registry: Registry,
   className: string,
 ): readonly PropertyDef[] | undefined {
-  const chain = ancestry(registry, className);
-  if (chain === undefined) return undefined;
+  const chain = lineage(registry.classes, className, (c) => c.superclass);
+  return chain === undefined ? undefined : mergeProperties(chain);
+}
 
+/** A data type with everything inherited from its supertypes resolved. */
+export function effectiveType(registry: Registry, typeName: string): TypeDef | undefined {
+  const chain = lineage(registry.types, typeName, (t) => t.supertype);
+  if (chain === undefined) return undefined;
+  const nearestFirst = [...chain].reverse();
+  const own = nearestFirst[0] as TypeDef;
+  const valueColumn = nearestFirst.find((t) => t.valueColumn !== undefined)?.valueColumn;
+  const valueProperty = nearestFirst.find((t) => t.valueProperty !== undefined)?.valueProperty;
+  const join = nearestFirst.find((t) => t.join !== undefined)?.join;
+  return {
+    ...own,
+    ...(valueColumn === undefined ? {} : { valueColumn }),
+    ...(valueProperty === undefined ? {} : { valueProperty }),
+    ...(join === undefined ? {} : { join }),
+    properties: mergeProperties(chain),
+  };
+}
+
+function mergeProperties(chain: readonly { properties: readonly PropertyDef[] }[]) {
   const byKey = new Map<string, PropertyDef>();
   for (const def of chain) {
     for (const property of def.properties) {
@@ -80,26 +114,58 @@ export function effectiveProperties(
   return [...byKey.values()];
 }
 
-/** The class and its superclasses, root first. */
-function ancestry(registry: Registry, className: string): ClassDef[] | undefined {
-  const chain: ClassDef[] = [];
-  let current = registry.classes.get(className);
+function index<T extends { readonly name: string }>(
+  kind: string,
+  items: Iterable<T>,
+  parentOf: (item: T) => string | undefined,
+  problems: string[],
+): Map<string, T> {
+  const byName = new Map<string, T>();
+  for (const item of items) {
+    if (byName.has(item.name)) problems.push(`Duplicate ${kind} ${item.name}`);
+    else byName.set(item.name, item);
+  }
+  for (const item of byName.values()) {
+    const parent = parentOf(item);
+    if (parent !== undefined && !byName.has(parent)) {
+      problems.push(`${capitalize(kind)} ${item.name} extends unknown ${kind} ${parent}`);
+    }
+    if (hasCycle(item, byName, parentOf)) problems.push(`Inheritance cycle through ${item.name}`);
+  }
+  return byName;
+}
+
+/** The item and its ancestors, root first. */
+function lineage<T>(
+  byName: ReadonlyMap<string, T>,
+  name: string,
+  parentOf: (item: T) => string | undefined,
+): T[] | undefined {
+  const chain: T[] = [];
+  let current = byName.get(name);
   if (current === undefined) return undefined;
   while (current !== undefined) {
     chain.unshift(current);
-    current =
-      current.superclass === undefined ? undefined : registry.classes.get(current.superclass);
+    const parent: string | undefined = parentOf(current);
+    current = parent === undefined ? undefined : byName.get(parent);
   }
   return chain;
 }
 
-function hasCycle(start: ClassDef, byName: ReadonlyMap<string, ClassDef>): boolean {
+function hasCycle<T extends { readonly name: string }>(
+  start: T,
+  byName: ReadonlyMap<string, T>,
+  parentOf: (item: T) => string | undefined,
+): boolean {
   const seen = new Set<string>([start.name]);
-  let next = start.superclass;
+  let next = parentOf(start);
   while (next !== undefined) {
     if (seen.has(next)) return true;
     seen.add(next);
-    next = byName.get(next)?.superclass;
+    const item = byName.get(next);
+    next = item === undefined ? undefined : parentOf(item);
   }
   return false;
 }
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

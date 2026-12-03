@@ -1,0 +1,80 @@
+# Development stack. Run with: pnpm docker:dev  (uses .env.dev, never .env)
+# Source is bind-mounted: server and web reload on change.
+name: groma-dev
+
+x-db-env: &db-env
+  PGHOST: db
+  PGUSER: ${GROMA_DB_USER}
+  PGPASSWORD: ${GROMA_DB_PASSWORD}
+  PGDATABASE: ${GROMA_DB_NAME}
+
+services:
+  db:
+    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
+    environment:
+      POSTGRES_DB: ${GROMA_DB_NAME}
+      POSTGRES_USER: ${GROMA_DB_USER}
+      POSTGRES_PASSWORD: ${GROMA_DB_PASSWORD}
+      SRID: ${GROMA_SRID}
+    ports:
+      - "${GROMA_DB_PORT}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP only: the init phase listens on the socket alone, so this waits for the real start.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  migrate:
+    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
+    entrypoint: ["sh", "/migrate.sh", "/migrations"]
+    environment: *db-env
+    volumes:
+      - ./packages/db/migrate.sh:/migrate.sh:ro
+      - ./packages/db/migrations:/migrations:ro
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  # Installs workspace dependencies into the shared volume once, before the apps start.
+  deps:
+    build: { context: ., target: dev }
+    command: ["pnpm", "install", "--frozen-lockfile"]
+    volumes:
+      - .:/app
+      - node-modules:/app/node_modules
+    restart: "no"
+
+  server:
+    build: { context: ., target: dev }
+    command: ["pnpm", "--filter", "@groma/server", "dev"]
+    environment:
+      <<: *db-env
+      PORT: "4310"
+    ports:
+      - "${GROMA_SERVER_PORT}:4310"
+    volumes:
+      - .:/app
+      - node-modules:/app/node_modules
+    depends_on:
+      deps: { condition: service_completed_successfully }
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: { context: ., target: dev }
+    command: ["pnpm", "--filter", "@groma/web", "dev", "--host", "0.0.0.0"]
+    environment:
+      GROMA_API_URL: http://server:4310
+    ports:
+      - "${GROMA_WEB_PORT}:4300"
+    volumes:
+      - .:/app
+      - node-modules:/app/node_modules
+    depends_on:
+      deps: { condition: service_completed_successfully }
+
+volumes:
+  db-data:
+  node-modules:

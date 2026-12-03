@@ -6,6 +6,12 @@
       "runtimeExecutable": "corepack",
       "runtimeArgs": ["pnpm", "--filter", "@groma/web", "dev"],
       "port": 4300
+    },
+    {
+      "name": "spike-renderer",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": ["pnpm", "--filter", "@groma/spike-renderer", "dev"],
+      "port": 4320
     }
   ]
 }

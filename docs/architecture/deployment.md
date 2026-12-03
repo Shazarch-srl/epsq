@@ -1,0 +1,47 @@
+# Running Groma in Docker
+
+One `Dockerfile` with three targets (`dev`, `server`, `web`) and two compose stacks.
+
+|                 | Development                                      | Production                                        |
+| --------------- | ------------------------------------------------ | ------------------------------------------------- |
+| Compose file    | `compose-dev.yaml` (project `groma-dev`)         | `compose.yaml` (project `groma`)                  |
+| Settings        | `.env.dev` — committed, local-only values        | `.env` — never committed; template `.env.example` |
+| Start / stop    | `pnpm docker:dev` / `pnpm docker:dev:down`       | `pnpm docker:prod` / `pnpm docker:prod:down`      |
+| Code            | bind-mounted, live reload (Vite, `node --watch`) | baked into images                                 |
+| Published ports | db 54320, server 4310, web 4300                  | web only (`GROMA_HTTP_PORT`, default 8080)        |
+
+The two stacks use different project names, so their containers and volumes never mix.
+
+## Services
+
+| Service           | Image                       | Role                                                                          |
+| ----------------- | --------------------------- | ----------------------------------------------------------------------------- |
+| `db`              | `3dcitydb/3dcitydb-pg` (v5) | PostgreSQL/PostGIS with the `citydb` schema. Data in volume `db-data`.        |
+| `migrate`         | same image (for `psql`)     | One-shot: applies `packages/db/migrations` via `migrate.sh`, then exits.      |
+| `deps` (dev only) | `dev` target                | One-shot: installs workspace dependencies into the `node-modules` volume.     |
+| `server`          | `dev` / `server` target     | HTTP API (and MCP later). Starts after migrations succeed.                    |
+| `web`             | `dev` / `web` target        | Editor. In production nginx serves the build and proxies `/api/` to `server`. |
+
+The editor always calls the API under `/api/`: Vite's proxy (dev) and nginx (prod) strip the
+prefix, so client code is identical in both.
+
+## Importing data (development)
+
+Load CityGML into the dev database with citydb-tool on the stack's network:
+
+```bash
+docker run --rm --network groma-dev_default -v /path/to/data:/data:ro \
+  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d groma -u groma -p groma-dev-only /data/file.gml
+```
+
+citydb-tool stores coordinates in the database SRID (`GROMA_SRID`) without reprojecting them
+from the file's CRS in our test, so import data that is already in that CRS.
+
+## Notes
+
+- `GROMA_SRID` is fixed when the database volume is first created. Changing it later requires
+  a new volume (or 3DCityDB's SRID change function), not just a new value.
+- Production secrets live only in `.env` on the host. Images never contain `.env` files
+  (`.dockerignore`).
+- Backups: dump the `db-data` volume's database with `pg_dump` from the `db` container; the
+  ledger (`groma` schema) and the model (`citydb` schema) must be backed up together.
