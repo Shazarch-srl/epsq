@@ -143,6 +143,19 @@ export async function getFeature(
   };
 }
 
+/** Class of the current version of each objectid; objectids without one are left out. */
+export async function classesOf(
+  db: Queryable,
+  objectids: readonly string[],
+): Promise<Map<string, string>> {
+  const { rows } = await db.query<{ objectid: string; class_name: string }>(
+    `select f.objectid, ${CLASS_NAME} as class_name from ${FROM}
+      where ${CURRENT} and f.objectid = any($1)`,
+    [objectids],
+  );
+  return new Map(rows.map((r) => [r.objectid, r.class_name]));
+}
+
 function toSummary(row: SummaryRow): FeatureSummary {
   return {
     id: row.id,

@@ -301,9 +301,15 @@ importers:
 
   packages/validation:
     dependencies:
+      '@groma/core':
+        specifier: workspace:*
+        version: link:../core
       '@groma/geometry':
         specifier: workspace:*
         version: link:../geometry
+      '@groma/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   spikes/renderer:
     dependencies:

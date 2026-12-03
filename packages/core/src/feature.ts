@@ -70,3 +70,25 @@ export interface FeatureDetail extends FeatureSummary {
   readonly provenance: FeatureProvenance;
   readonly properties: readonly PropertyValue[];
 }
+
+/** One version of a feature and, when Groma committed it, why, by whom and from what. */
+export interface FeatureVersionRecord {
+  /** FEATURE row id of this version. */
+  readonly id: number;
+  readonly creationDate?: string;
+  /** Unset for the current version. */
+  readonly terminationDate?: string;
+  readonly reasonForUpdate?: string;
+  readonly updatingPerson?: string;
+  readonly changeSet?: {
+    readonly id: string;
+    readonly intent: string;
+    readonly committedBy: string;
+    readonly committedAt: string;
+    readonly sources: readonly {
+      readonly id: string;
+      readonly kind: string;
+      readonly title: string;
+    }[];
+  };
+}

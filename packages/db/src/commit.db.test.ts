@@ -8,7 +8,8 @@ import type { Registry } from "@groma/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PROPERTY_COLUMNS, writeCommit } from "./commit.ts";
-import { getFeature } from "./features.ts";
+import { classesOf, getFeature } from "./features.ts";
+import { featureHistory } from "./history.ts";
 import { loadRegistry } from "./metadata.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -203,6 +204,43 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       [CHANGE_SET],
     );
     expect(ledger).toEqual({ changes: 2, status: "committed" });
+  });
+
+  it("tells the history of a feature, current version first, with its change set", async () => {
+    const { rows } = await tx.query<{ id: string }>(
+      "insert into groma.source (kind, title) values ('survey', 'Roof survey') returning id::text",
+    );
+    await tx.query("update groma.change_set set status = 'draft' where id = $1", [CHANGE_SET]);
+    await tx.query("insert into groma.change_set_source values ($1, $2)", [
+      CHANGE_SET,
+      rows[0]?.id,
+    ]);
+    await tx.query("update groma.change_set set status = 'validated' where id = $1", [CHANGE_SET]);
+    await commit();
+
+    const history = await featureHistory(tx, "groma-test-building");
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({
+      reasonForUpdate: "Correct the function of the test building",
+      changeSet: {
+        id: CHANGE_SET,
+        committedBy: "Ada Surveyor",
+        committedAt: now.toISOString(),
+        sources: [{ kind: "survey", title: "Roof survey" }],
+      },
+    });
+    expect(history[0]?.terminationDate).toBeUndefined();
+    expect(history[1]).toMatchObject({
+      reasonForUpdate: "seeded",
+      terminationDate: now.toISOString(),
+    });
+    expect(history[1]?.changeSet).toBeUndefined();
+  });
+
+  it("knows the class of current versions only", async () => {
+    expect(await classesOf(tx, ["groma-test-building", "groma-test-nobody"])).toEqual(
+      new Map([["groma-test-building", "bldg:Building"]]),
+    );
   });
 
   it("refuses features that are not current", async () => {

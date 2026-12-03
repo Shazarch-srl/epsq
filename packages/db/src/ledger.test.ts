@@ -1,10 +1,10 @@
 /**
  * The ledger's invariants are enforced by the database (ADR-0004). These tests run the real
- * migration on PostgreSQL compiled to WASM (PGlite), so they need no Docker.
+ * migrations on PostgreSQL compiled to WASM (PGlite), so they need no Docker.
  */
-import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { migrated } from "./test-support.ts";
 
 const PERSON = "00000000-0000-0000-0000-000000000001";
 const LLM = "00000000-0000-0000-0000-000000000002";
@@ -15,12 +15,7 @@ const FINDING = "00000000-0000-0000-0000-0000000000f1";
 let db: PGlite;
 
 beforeAll(async () => {
-  db = new PGlite();
-  const migration = await readFile(
-    new URL("../migrations/0001_ledger.sql", import.meta.url),
-    "utf8",
-  );
-  await db.exec(migration);
+  db = await migrated();
   await db.exec(`
     insert into groma.agent (id, kind, name) values ('${PERSON}', 'person', 'Ada');
     insert into groma.agent (id, kind, name, model_provider, model_id)
@@ -36,6 +31,9 @@ const rejects = (sql: string, message: RegExp) => expect(db.exec(sql)).rejects.t
 describe("ledger lifecycle", () => {
   it("requires model details for LLM agents", () =>
     rejects(`insert into groma.agent (kind, name) values ('llm', 'x')`, /llm_has_model/));
+
+  it("keeps one agent per person name", () =>
+    rejects(`insert into groma.agent (kind, name) values ('person', 'Ada')`, /agent_person_name/));
 
   it("requires an intent", () =>
     rejects(

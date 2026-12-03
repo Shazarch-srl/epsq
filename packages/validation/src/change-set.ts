@@ -1,0 +1,42 @@
+import { type ChangeSet, collectEdits } from "@groma/core";
+import type { Registry } from "@groma/schema";
+import { changeSetSource } from "./provenance/change-set-source.ts";
+import type { Finding } from "./rule.ts";
+import { codelistValue } from "./semantic/codelist-value.ts";
+import { propertyValue } from "./semantic/property-value.ts";
+
+/**
+ * Every rule that applies to a change set's edits, as run on the server before commit.
+ * `classOf` gives the class of each edited feature's current version; missing ones are no
+ * longer current and are reported.
+ */
+export function validateChangeSet(
+  registry: Registry,
+  changeSet: ChangeSet,
+  classOf: ReadonlyMap<string, string>,
+): Finding[] {
+  const findings = changeSetSource.check(changeSet, changeSetSource.defaults);
+  for (const [objectid, properties] of collectEdits(changeSet.operations)) {
+    const className = classOf.get(objectid);
+    if (className === undefined) {
+      findings.push({
+        ruleId: "semantic.feature-current",
+        ruleVersion: 1,
+        severity: "error",
+        objectid,
+        message: `Feature ${objectid} no longer has a current version. Remove it from this change set.`,
+        details: {},
+      });
+      continue;
+    }
+    for (const [property, values] of properties) {
+      const subject = { registry, objectid, className, property, values };
+      findings.push(...propertyValue.check(subject, {}));
+      findings.push(...codelistValue.check(subject, {}));
+    }
+  }
+  return findings;
+}
+
+/** Findings that prevent a commit. Until profiles exist (M2), every error blocks. */
+export const isBlocking = (finding: Finding) => finding.severity === "error";

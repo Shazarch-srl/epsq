@@ -7,6 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@groma/geometry": "workspace:*"
+    "@groma/core": "workspace:*",
+    "@groma/geometry": "workspace:*",
+    "@groma/schema": "workspace:*"
   }
 }

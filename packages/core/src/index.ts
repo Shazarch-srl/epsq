@@ -16,6 +16,7 @@ export type {
   FeatureDetail,
   FeatureProvenance,
   FeatureSummary,
+  FeatureVersionRecord,
   PropertyReference,
   PropertyValue,
 } from "./feature.ts";

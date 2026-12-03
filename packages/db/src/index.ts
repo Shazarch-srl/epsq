@@ -5,8 +5,26 @@ export {
   type FeatureVersion,
   writeCommit,
 } from "./commit.ts";
-export { CURRENT, countByClass, getFeature, listFeatures } from "./features.ts";
+export { CURRENT, classesOf, countByClass, getFeature, listFeatures } from "./features.ts";
+export { featureHistory } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
+export {
+  type ChangeSetSummary,
+  type FindingInput,
+  findOrCreatePerson,
+  insertChangeSet,
+  insertOperation,
+  insertSource,
+  linkSource,
+  listChangeSets,
+  listFindings,
+  listSources,
+  loadChangeSet,
+  replaceFindings,
+  type StoredFinding,
+  setChangeSetStatus,
+  waiveFinding,
+} from "./ledger.ts";
 export { type BBox, bboxAround, readMeshes } from "./meshes.ts";
 export { loadRegistry, readMetadata } from "./metadata.ts";
 export type { Queryable } from "./queryable.ts";
