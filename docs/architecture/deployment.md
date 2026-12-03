@@ -37,6 +37,22 @@ docker run --rm --network groma-dev_default -v /path/to/data:/data:ro \
 citydb-tool stores coordinates in the database SRID (`GROMA_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
 
+## Context tiles (optional, development)
+
+The viewport shows editable features as meshes and, around them, a 3D Tiles tileset as
+read-only context (ADR-0009). The server serves a tileset directory under `/tiles` when
+`GROMA_TILES_DIR` names it; without it the viewport shows only the editable area. Tiles are a
+derived product: generate them with pg2b3dm from a current-only view as in
+`spikes/renderer/README.md`, then start the dev stack with the directory inside the repo mount:
+
+```bash
+GROMA_TILES_DIR=/app/spikes/renderer/tiles pnpm docker:dev
+```
+
+Tiles go stale after commits until they are rebuilt (ADR-0003); the viewport hides the
+features it shows as editable, so edited ones never appear twice. Production tiling and
+rebuilds are not set up yet.
+
 ## Notes
 
 - `GROMA_SRID` is fixed when the database volume is first created. Changing it later requires

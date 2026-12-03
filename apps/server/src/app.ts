@@ -1,7 +1,10 @@
 import type { ClassCount, FeatureDetail, FeatureSummary } from "@groma/core";
-import { encodeMeshBatch, type MeshBatch } from "@groma/geometry";
+import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
 import type { Registry } from "@groma/schema";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+
+type BBox = readonly [number, number, number, number];
 
 /** What the API needs from the database; injected so routes are testable without one. */
 export interface ReadStore {
@@ -14,17 +17,44 @@ export interface ReadStore {
   }): Promise<FeatureSummary[]>;
   getFeature(id: number): Promise<FeatureDetail | undefined>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
-  meshes(bbox: readonly [number, number, number, number], limit: number): Promise<MeshBatch>;
+  meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
+  /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
+  bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
 }
 
 const MAX_PAGE = 200;
 const MAX_MESH_FEATURES = 10_000;
+const MAX_RADIUS = 5_000;
 
 /** HTTP API. Handlers stay thin: parse, delegate, respond. */
-export function createApp(deps: { readonly version: string; readonly store?: ReadStore }) {
+export function createApp(deps: {
+  readonly version: string;
+  readonly store?: ReadStore;
+  /** Directory of a 3D Tiles tileset shown as context (ADR-0009); served under /tiles. */
+  readonly tilesDir?: string;
+}) {
   const app = new Hono();
   app.get("/health", (c) =>
     c.json({ status: "ok", version: deps.version, database: deps.store !== undefined }),
+  );
+
+  const tilesDir = deps.tilesDir;
+  if (tilesDir !== undefined) {
+    app.use(
+      "/tiles/*",
+      serveStatic({ root: tilesDir, rewriteRequestPath: (path) => path.replace(/^\/tiles/, "") }),
+    );
+  }
+  app.get("/tiles/*", (c) =>
+    c.json(
+      {
+        error:
+          tilesDir === undefined
+            ? "No context tiles are configured (GROMA_TILES_DIR)."
+            : "Tile not found.",
+      },
+      404,
+    ),
   );
 
   const store = deps.store;
@@ -62,26 +92,55 @@ export function createApp(deps: { readonly version: string; readonly store?: Rea
   });
 
   app.get("/meshes", async (c) => {
-    const bbox = (c.req.query("bbox") ?? "").split(",").map(Number);
-    const [minX, minY, maxX, maxY] = bbox;
-    if (
-      bbox.length !== 4 ||
-      !bbox.every(Number.isFinite) ||
-      minX === undefined ||
-      minY === undefined ||
-      maxX === undefined ||
-      maxY === undefined ||
-      minX >= maxX ||
-      minY >= maxY
-    ) {
-      return c.json({ error: "Query parameter `bbox` must be minX,minY,maxX,maxY." }, 400);
+    const area = await meshArea(
+      store,
+      c.req.query("bbox"),
+      c.req.query("near"),
+      c.req.query("radius"),
+    );
+    if (area === undefined) {
+      return c.json(
+        {
+          error:
+            "Give either `bbox` (minX,minY,maxX,maxY in the database CRS) or `near` (x,y,z in EPSG:4978) with `radius` in metres.",
+        },
+        400,
+      );
     }
     const limit = clamp(Number(c.req.query("limit") ?? 1000), 1, MAX_MESH_FEATURES);
-    const bytes = encodeMeshBatch(await store.meshes([minX, minY, maxX, maxY], limit));
+    const bytes = encodeMeshBatch(await store.meshes(area, limit));
     return c.body(bytes, 200, { "content-type": "application/octet-stream" });
   });
 
   return app;
+}
+
+/** The requested area in the database CRS, or undefined when the query is malformed. */
+async function meshArea(
+  store: ReadStore,
+  bbox: string | undefined,
+  near: string | undefined,
+  radius: string | undefined,
+): Promise<BBox | undefined> {
+  if (bbox !== undefined) {
+    const [minX, minY, maxX, maxY, ...rest] = numbers(bbox);
+    if (minX === undefined || minY === undefined || maxX === undefined || maxY === undefined) {
+      return undefined;
+    }
+    if (rest.length > 0 || minX >= maxX || minY >= maxY) return undefined;
+    return [minX, minY, maxX, maxY];
+  }
+  const [x, y, z, ...rest] = numbers(near ?? "");
+  const r = Number(radius);
+  if (x === undefined || y === undefined || z === undefined || rest.length > 0) return undefined;
+  if (!Number.isFinite(r) || r <= 0 || r > MAX_RADIUS) return undefined;
+  return store.bboxAround([x, y, z], r);
+}
+
+/** Comma-separated finite numbers; any other token makes the list empty. */
+function numbers(text: string): number[] {
+  const values = text.split(",").map((t) => (t.trim() === "" ? Number.NaN : Number(t)));
+  return values.every(Number.isFinite) ? values : [];
 }
 
 const clamp = (value: number, min: number, max: number) =>

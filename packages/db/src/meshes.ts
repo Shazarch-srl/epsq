@@ -15,6 +15,19 @@ import type { Queryable } from "./queryable.ts";
 /** Area in the database CRS: [minX, minY, maxX, maxY]. */
 export type BBox = readonly [number, number, number, number];
 
+/** The square of half-side `radius` (metres) around an Earth-centred point, in the database CRS. */
+export async function bboxAround(db: Queryable, ecef: Vec3, radius: number): Promise<BBox> {
+  const { rows } = await db.query<{ x: number; y: number }>(
+    `select st_x(p) as x, st_y(p) as y
+       from (select st_transform(st_setsrid(st_makepoint($1, $2, $3), 4978),
+                    (select srid from citydb.database_srs)) as p) o`,
+    [...ecef],
+  );
+  const center = rows[0];
+  if (center === undefined) throw new Error("PostGIS returned no point");
+  return [center.x - radius, center.y - radius, center.x + radius, center.y + radius];
+}
+
 interface SurfaceRow {
   readonly root: number;
   readonly objectid: string;

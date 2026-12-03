@@ -8,13 +8,17 @@
     "build": "vite build"
   },
   "dependencies": {
+    "3d-tiles-renderer": "0.5.4",
     "@groma/core": "workspace:*",
+    "@groma/geometry": "workspace:*",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6",
     "vite": "^8"
   }

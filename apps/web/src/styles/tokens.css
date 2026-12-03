@@ -17,6 +17,10 @@
   --color-info: #2f5f8a;
   --color-draft: #6b5ca5;
 
+  /* 3D view: neutral ground and buildings; colour stays for selection and severity */
+  --color-viewport-background: #dde3e6;
+  --color-viewport-surface: #d9d6cf;
+
   /* Type */
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -51,6 +55,8 @@
     --color-warning: #e0a23e;
     --color-info: #7fb0dd;
     --color-draft: #a597e0;
+    --color-viewport-background: #1b2124;
+    --color-viewport-surface: #8e8c87;
   }
 }
 

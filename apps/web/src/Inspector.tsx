@@ -1,17 +1,16 @@
 import type { Envelope, FeatureDetail, FeatureProvenance, PropertyValue } from "@groma/core";
 import type { ReactNode } from "react";
-import { useResource } from "./api.ts";
+import type { Resource } from "./api.ts";
 import { label, unitSymbol } from "./labels.ts";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /** Read-only view of one feature: properties as the registry describes them, plus provenance. */
 export function Inspector(props: {
-  readonly featureId: number | undefined;
+  /** The selected feature; undefined when nothing is selected. */
+  readonly feature: Resource<FeatureDetail> | undefined;
   readonly onSelect: (id: number) => void;
 }) {
-  const feature = useResource<FeatureDetail>(
-    props.featureId === undefined ? null : `/features/${props.featureId}`,
-  );
+  const { feature } = props;
 
   if (feature === undefined) {
     return <p className="empty">Select a feature to see its properties, sources and history.</p>;

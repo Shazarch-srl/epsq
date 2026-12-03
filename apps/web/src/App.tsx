@@ -1,10 +1,16 @@
+import type { FeatureDetail } from "@groma/core";
 import { useState } from "react";
+import { useResource } from "./api.ts";
 import { Inspector } from "./Inspector.tsx";
 import { ModelTree } from "./ModelTree.tsx";
+import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
   const [selectedId, setSelectedId] = useState<number>();
+  const feature = useResource<FeatureDetail>(
+    selectedId === undefined ? null : `/features/${selectedId}`,
+  );
 
   return (
     <div className="frame">
@@ -22,14 +28,16 @@ export function App() {
       </nav>
 
       <main className="viewport" aria-label="Viewport">
-        <p className="empty">
-          The 3D view will appear here once the renderer is chosen (ADR-0009).
-        </p>
+        <ViewportPanel
+          selectedId={selectedId}
+          feature={feature?.status === "ok" ? feature.data : undefined}
+          onSelect={setSelectedId}
+        />
       </main>
 
       <aside className="panel inspector" aria-label="Inspector">
         <h2 className="panel-title">Inspector</h2>
-        <Inspector featureId={selectedId} onSelect={setSelectedId} />
+        <Inspector feature={feature} onSelect={setSelectedId} />
       </aside>
 
       <section className="panel findings" aria-label="Findings">
