@@ -31,11 +31,15 @@ export interface ReadStore {
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
+  /** Points between the database CRS and EPSG:4978. */
+  transform(points: readonly Vec3[], direction: "to-ecef" | "to-database"): Promise<Vec3[]>;
 }
 
 const MAX_PAGE = 200;
 const MAX_MESH_FEATURES = 10_000;
 const MAX_RADIUS = 5_000;
+/** Enough for a few dozen buildings being drawn at once. */
+const MAX_TRANSFORM_POINTS = 20_000;
 
 /** HTTP API. Handlers stay thin: parse, delegate, respond. */
 export function createApp(deps: {
@@ -156,6 +160,30 @@ export function createApp(deps: {
     const limit = clamp(Number(c.req.query("limit") ?? 1000), 1, MAX_MESH_FEATURES);
     const bytes = encodeMeshBatch(await store.meshes(area, limit));
     return c.body(bytes, 200, { "content-type": "application/octet-stream" });
+  });
+
+  // Reads nothing but the CRS, so it needs no person; the editor draws with it.
+  app.post("/transform", async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const { to, points } = (typeof body === "object" && body !== null ? body : {}) as {
+      to?: unknown;
+      points?: unknown;
+    };
+    const valid =
+      (to === "ecef" || to === "database") &&
+      Array.isArray(points) &&
+      points.length <= MAX_TRANSFORM_POINTS &&
+      points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite));
+    if (!valid) {
+      return c.json(
+        {
+          error: `Send \`to\` ("ecef" or "database") and up to ${MAX_TRANSFORM_POINTS} \`points\` as [x, y, z].`,
+        },
+        400,
+      );
+    }
+    const direction = to === "ecef" ? "to-ecef" : "to-database";
+    return c.json({ points: await store.transform(points as Vec3[], direction) });
   });
 
   return app;

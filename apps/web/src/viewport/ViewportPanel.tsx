@@ -1,8 +1,10 @@
 import type { FeatureDetail } from "@groma/core";
 import { decodeMeshBatch, type Vec3 } from "@groma/geometry";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { Welcome } from "../help.tsx";
+import { type NewBuilding, useDrafts } from "../new-building.tsx";
 import { ErrorState } from "../states.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
@@ -33,6 +35,7 @@ export function ViewportPanel(props: {
   readonly onSelect: (id: number | undefined) => void;
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
+  readonly builder: NewBuilding;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -43,6 +46,8 @@ export function ViewportPanel(props: {
   const abort = useRef<AbortController>(undefined);
   const onSelect = useRef(props.onSelect);
   onSelect.current = props.onSelect;
+  const builder = useRef(props.builder);
+  builder.current = props.builder;
   const [load, setLoad] = useState<Load>({ status: "idle" });
   const [heading, setHeading] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -94,6 +99,7 @@ export function ViewportPanel(props: {
         }
       },
       onHeading: setHeading,
+      onDrawPoint: (point) => builder.current.addCorner(point),
     });
     viewportRef.current = viewport;
 
@@ -128,6 +134,42 @@ export function ViewportPanel(props: {
     viewportRef.current?.mark(new Map(JSON.parse(marksKey) as [string, MarkSeverity][]));
   }, [marksKey]);
   const severities = [...new Set(marks.values())];
+
+  const { stage, corners, built } = props.builder;
+  const drawing = stage === "drawing";
+  useEffect(() => {
+    viewportRef.current?.setTool(drawing ? "draw" : "select");
+  }, [drawing]);
+  useEffect(() => {
+    viewportRef.current?.showSketch(drawing ? corners.map((c) => c.ecef) : []);
+  }, [drawing, corners]);
+  const drafts = useDrafts(stage === "shaping" && built?.ok === true ? built.feature : undefined);
+  useEffect(() => {
+    viewportRef.current?.showDrafts(drafts);
+  }, [drafts]);
+  const editing = useEditing();
+
+  // While drawing, the keys work wherever focus is, except where they type or press.
+  useEffect(() => {
+    if (!drawing) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (target instanceof HTMLSelectElement) return;
+      const pressing = target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
+      const b = builder.current;
+      const action = {
+        Enter: pressing ? undefined : b.finish,
+        Escape: b.cancel,
+        Backspace: b.undo,
+      }[event.key];
+      if (action === undefined) return;
+      event.preventDefault();
+      action();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawing]);
 
   const { selectedId, feature, dataVersion } = props;
   useEffect(() => {
@@ -176,16 +218,50 @@ export function ViewportPanel(props: {
         ref={canvasRef}
         className="viewport-canvas"
         tabIndex={0}
-        aria-label="3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. F frames the selection, Home the whole area, N faces north."
+        aria-label={
+          drawing
+            ? "3D view, drawing a footprint. Click the ground to put down corners. Enter finishes, Backspace removes the last corner, Escape cancels."
+            : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. F frames the selection, Home the whole area, N faces north, B starts a new building."
+        }
         onKeyDown={(event) => {
           if (event.metaKey || event.ctrlKey || event.altKey) return;
-          const action = { f: frameSelection, Home: frameAll, n: faceNorth }[event.key];
+          if (drawing) return; // handled for the whole page below
+          const action = {
+            f: frameSelection,
+            Home: frameAll,
+            n: faceNorth,
+            b: editing.canEdit && stage === "idle" ? props.builder.start : undefined,
+          }[event.key];
           if (action === undefined) return;
           event.preventDefault();
           action();
         }}
       />
       <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
+      {shownSomething && (
+        <div className="viewport-tools">
+          <button
+            type="button"
+            className="button"
+            aria-pressed={stage !== "idle"}
+            disabled={!editing.canEdit || stage !== "idle"}
+            onClick={() => {
+              props.builder.start();
+              canvasRef.current?.focus();
+            }}
+            title={
+              editing.canEdit
+                ? "Draw a new building's footprint, then give it heights and a roof (B)"
+                : "Start or resume a change set to add buildings"
+            }
+          >
+            New building
+          </button>
+          {!editing.canEdit && (
+            <span className="viewport-hint muted">Start a change set to add buildings</span>
+          )}
+        </div>
+      )}
       {severities.length > 0 && (
         <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
           <li className="muted">Open findings</li>
@@ -287,6 +363,10 @@ function NavigationHelp(props: { readonly onClose: () => void }) {
           <kbd>F</kbd> · <kbd>Home</kbd> · <kbd>N</kbd>
         </dt>
         <dd>Frame the selection · show the whole area · face north</dd>
+        <dt>
+          <kbd>B</kbd>
+        </dt>
+        <dd>Draw a new building, in an open change set</dd>
       </dl>
       <button type="button" className="button" onClick={props.onClose}>
         Close
@@ -338,6 +418,7 @@ function tokenColors(): ViewportColors {
     error: token("--color-error"),
     warning: token("--color-warning"),
     info: token("--color-info"),
+    draft: token("--color-draft"),
   };
 }
 

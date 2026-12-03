@@ -1,4 +1,5 @@
 export {
+  BUILDING_CLASS,
   type BuildingInput,
   type BuildingProblem,
   buildBuilding,
@@ -14,9 +15,11 @@ export {
   MIN_AREA,
   MIN_EDGE,
   type Snap,
+  SQUARE_UP_TOLERANCE,
   selfIntersection,
   signedArea,
   snap,
+  squareUp,
   toFootprint,
   type Vec2,
 } from "./footprint.ts";

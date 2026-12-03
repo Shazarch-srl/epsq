@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRectangle, signedArea, snap, toFootprint, type Vec2 } from "./footprint.ts";
+import { isRectangle, signedArea, snap, squareUp, toFootprint, type Vec2 } from "./footprint.ts";
 
 const X = 390000;
 const Y = 5820000;
@@ -119,5 +119,78 @@ describe("snap", () => {
 
   it("leaves a point farther than the tolerance", () => {
     expect(snap([X + 4, Y + 2], edges, 0.5)).toEqual({ kind: "none", point: [X + 4, Y + 2] });
+  });
+});
+
+describe("squareUp", () => {
+  const E = 392_950;
+  const N = 5_819_700;
+  const at = (points: Vec2[]): Vec2[] => points.map(([x, y]) => [E + x, N + y]);
+
+  it("turns a hand-drawn quadrilateral into a rectangle of about the same size and place", () => {
+    const drawn = at([
+      [0, 0],
+      [12.2, 0.4],
+      [11.9, 8.3],
+      [-0.2, 7.8],
+    ]);
+    const squared = squareUp(drawn);
+    expect(squared).toBeDefined();
+    const points = squared as Vec2[];
+    expect(isRectangle(points)).toBe(true);
+    expect(Math.abs(signedArea(points) - signedArea(drawn))).toBeLessThan(1.5);
+    points.forEach((p, i) => {
+      const d = drawn[i] as Vec2;
+      expect(Math.hypot(p[0] - d[0], p[1] - d[1])).toBeLessThan(0.6);
+    });
+  });
+
+  it("keeps the direction the corners run", () => {
+    const clockwise = at([
+      [0, 0],
+      [0.3, 8],
+      [10, 8.2],
+      [10, 0],
+    ]);
+    const points = squareUp(clockwise) as Vec2[];
+    expect(Math.sign(signedArea(points))).toBe(Math.sign(signedArea(clockwise)));
+  });
+
+  it("leaves an exact rectangle as it is", () => {
+    const rectangle = at([
+      [0, 0],
+      [10, 0],
+      [10, 6],
+      [0, 6],
+    ]);
+    const points = squareUp(rectangle) as Vec2[];
+    points.forEach((p, i) => {
+      const r = rectangle[i] as Vec2;
+      expect(Math.hypot(p[0] - r[0], p[1] - r[1])).toBeLessThan(1e-6);
+    });
+  });
+
+  it("refuses shapes that are not roughly rectangular", () => {
+    expect(
+      squareUp(
+        at([
+          [0, 0],
+          [10, 0],
+          [14, 6],
+          [0, 6],
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(
+      squareUp(
+        at([
+          [0, 0],
+          [10, 0],
+          [10, 6],
+          [5, 9],
+          [0, 6],
+        ]),
+      ),
+    ).toBeUndefined();
   });
 });

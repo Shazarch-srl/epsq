@@ -55,6 +55,12 @@ show who/why/source for each value afterwards.
 
 Exit: model a block of 20 LoD2 buildings from footprints with zero open errors.
 
+Done so far: creating features in change sets (ADR-0012); val3dity-aligned ring, polygon and
+shell rules; the building tool (footprint, flat/shed/gable/hip roof, LoD 1 or 2) and the
+editor's "New building" flow: draw the footprint in the 3D view (snapping to building
+corners, squaring a nearly rectangular outline), heights and roof with a live preview, then
+validate and commit like any other change.
+
 ## M3 — LLM tools and Blender bridge
 
 - `find`, `propose`, `map_import`, `explain` via MCP and in-app command bar.

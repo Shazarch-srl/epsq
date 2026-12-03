@@ -101,3 +101,30 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
   }
   return buildMeshBatch([origin.x, origin.y, origin.z], features, surfaces);
 }
+
+/** Which way `transformPoints` goes: database CRS → Earth-centred, or back. */
+export type Transform = "to-ecef" | "to-database";
+
+/**
+ * Points between the database CRS and EPSG:4978 by PostGIS, as meshes are drawn, so a point
+ * picked in the 3D view and a point drawn there agree with the stored geometry.
+ */
+export async function transformPoints(
+  db: Queryable,
+  points: readonly Vec3[],
+  direction: Transform,
+): Promise<Vec3[]> {
+  if (points.length === 0) return [];
+  const [from, to] =
+    direction === "to-ecef"
+      ? ["(select srid from citydb.database_srs)", "4978"]
+      : ["4978", "(select srid from citydb.database_srs)"];
+  const { rows } = await db.query<{ x: number; y: number; z: number }>(
+    `select st_x(p) as x, st_y(p) as y, st_z(p) as z
+       from (select st_transform(st_setsrid(st_makepoint(x, y, z), ${from}), ${to}) as p, n
+               from unnest($1::float8[], $2::float8[], $3::float8[]) with ordinality as u(x, y, z, n)) t
+      order by n`,
+    [points.map((p) => p[0]), points.map((p) => p[1]), points.map((p) => p[2])],
+  );
+  return rows.map((r): Vec3 => [r.x, r.y, r.z]);
+}

@@ -33,6 +33,12 @@ export {
   setChangeSetStatus,
   waiveFinding,
 } from "./ledger.ts";
-export { type BBox, bboxAround, readMeshes } from "./meshes.ts";
+export {
+  type BBox,
+  bboxAround,
+  readMeshes,
+  type Transform,
+  transformPoints,
+} from "./meshes.ts";
 export { loadRegistry, readMetadata } from "./metadata.ts";
 export type { Queryable } from "./queryable.ts";

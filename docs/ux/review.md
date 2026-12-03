@@ -36,6 +36,13 @@ panel), light and dark themes, 800 × 600 and wider.
   `apps/web/src/styles/tokens.test.ts` checks WCAG AA contrast of every token pair the UI
   draws, in both themes, on every `pnpm check`.
 
+- New building (M2, 2026-12-04): class first ("New building", <kbd>B</kbd>), then two
+  steps in the inspector column: draw the footprint on the ground (corners land at the foot
+  of nearby buildings and snap to their corners; Enter, Backspace, Esc), then level of
+  detail, roof, heights with a live preview. Roofs a footprint cannot take are disabled with
+  the reason; a nearly rectangular outline can be squared in one click. New buildings are
+  listed in the inspector until committed, each with Remove, and the bar counts them.
+
 ## Gaps, in order of impact
 
 | #   | Gap                                                                                                          | Guideline                      | Plan |

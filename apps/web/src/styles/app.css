@@ -980,3 +980,64 @@ code {
     border-bottom: 1px solid var(--color-border);
   }
 }
+
+/* New building */
+.viewport-tools {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.viewport-hint {
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.viewport-canvas[data-tool="draw"] {
+  cursor: crosshair;
+}
+
+.new-building {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.new-building header {
+  margin: 0;
+}
+
+.new-building .checkbox {
+  align-items: baseline;
+}
+
+.metres {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.metres .input {
+  width: 9rem;
+}
+
+.created-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.created-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  box-shadow: inset 2px 0 0 var(--color-draft);
+  padding-left: var(--space-2);
+}

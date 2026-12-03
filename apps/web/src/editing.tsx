@@ -1,4 +1,4 @@
-import type { PropertyInput, Source } from "@groma/core";
+import type { CreateFeatureParams, NewFeature, PropertyInput, Source } from "@groma/core";
 import type { CodelistView, TypeView } from "@groma/schema";
 import {
   createContext,
@@ -41,6 +41,9 @@ export interface Editing {
     values: readonly PropertyInput[],
   ): Promise<boolean>;
   revertProperty(objectids: readonly string[], property: string): Promise<boolean>;
+  createFeature(feature: NewFeature, generator: CreateFeatureParams["generator"]): Promise<boolean>;
+  /** Drop a feature created in this change set. */
+  revertCreation(objectid: string): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
   createSource(source: Omit<Source, "id">): Promise<Source | undefined>;
   validate(): Promise<boolean>;
@@ -144,6 +147,9 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
         operation("set-property", { objectids, property, values }),
       revertProperty: (objectids, property) =>
         operation("revert-property", { objectids, property }),
+      createFeature: (feature, generator) =>
+        operation("create-feature", generator === undefined ? { feature } : { feature, generator }),
+      revertCreation: (objectid) => operation("revert-creation", { objectid }),
       addSource: (sourceId) =>
         act(`/change-sets/${id}/sources`, { sourceId }).then((r) => r !== undefined),
       async createSource(source) {

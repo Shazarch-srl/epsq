@@ -7,6 +7,7 @@ import {
   loadRegistry,
   readMeshes,
   selectFeatures,
+  transformPoints,
 } from "@groma/db";
 import { serve } from "@hono/node-server";
 import pg from "pg";
@@ -27,6 +28,7 @@ const store: ReadStore = {
   getFeature: (id) => getFeature(pool, registry, id),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
+  transform: (points, direction) => transformPoints(pool, points, direction),
 };
 const tilesDir = process.env.GROMA_TILES_DIR || undefined;
 

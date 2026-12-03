@@ -40,6 +40,8 @@ const store: ReadStore = {
     return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7" }], []);
   },
   bboxAround: async ([x, y], radius) => [x - radius, y - radius, x + radius, y + radius],
+  transform: async (points, direction) =>
+    points.map(([x, y, z]) => (direction === "to-ecef" ? [x + 1, y, z] : [x - 1, y, z])),
 };
 const app = createApp({ version: "test", store });
 
@@ -211,5 +213,41 @@ describe("editing routes", () => {
     expect((await post(withPerson, "/sources", { kind: "rumour", title: "x" })).status).toBe(400);
     expect((await withPerson.request("/change-sets?status=open")).status).toBe(400);
     expect((await withPerson.request("/history")).status).toBe(400);
+  });
+});
+
+describe("POST /transform", () => {
+  const post = (body: unknown) =>
+    app.request("/transform", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("transforms points either way, in order", async () => {
+    const response = await post({
+      to: "ecef",
+      points: [
+        [1, 2, 3],
+        [4, 5, 6],
+      ],
+    });
+    expect(await response.json()).toEqual({
+      points: [
+        [2, 2, 3],
+        [5, 5, 6],
+      ],
+    });
+    const back = await post({ to: "database", points: [[2, 2, 3]] });
+    expect(await back.json()).toEqual({ points: [[1, 2, 3]] });
+  });
+
+  it.each([
+    { to: "wgs84", points: [] },
+    { to: "ecef", points: [[1, 2]] },
+    { to: "ecef", points: [[1, 2, "3"]] },
+    { to: "ecef" },
+  ])("refuses %j", async (body) => {
+    expect((await post(body)).status).toBe(400);
   });
 });

@@ -1,4 +1,4 @@
-import { collectEdits } from "@groma/core";
+import { collectCreations, collectEdits, featureObjectids } from "@groma/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
@@ -126,7 +126,18 @@ function OpenChangeSet(props: {
   const view = editing.open;
   if (view === undefined) return null;
   const { changeSet, findings } = view;
-  const edited = collectEdits(changeSet.operations).size;
+  const creations = [...collectCreations(changeSet.operations).values()];
+  const createdIds = new Set(creations.flatMap(featureObjectids));
+  const edited = [...collectEdits(changeSet.operations).keys()].filter(
+    (id) => !createdIds.has(id),
+  ).length;
+  const created = creations.length;
+  const committing = [
+    edited > 0 ? `${plural(edited, "feature")} as new versions` : undefined,
+    created > 0 ? plural(created, "new feature") : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" and ");
   const open = findings.filter((f) => f.status === "open");
   const blocking = open.filter((f) => f.severity === "error").length;
   const frozen = !editing.canEdit;
@@ -139,7 +150,8 @@ function OpenChangeSet(props: {
       </span>
       {confirming === undefined && (
         <span className="muted bar-counts">
-          {plural(edited, "feature")} edited · {plural(changeSet.sourceIds.length, "source")} ·{" "}
+          {plural(edited, "feature")} edited ·{created > 0 && ` ${created} new ·`}{" "}
+          {plural(changeSet.sourceIds.length, "source")} ·{" "}
           {open.length === 0 ? "no open findings" : `${plural(open.length, "open finding")}`}
           {blocking > 0 && ` (${blocking} blocking)`}
         </span>
@@ -151,7 +163,7 @@ function OpenChangeSet(props: {
           </legend>
           <span>
             {confirming === "commit"
-              ? `Commit ${plural(edited, "feature")} as new versions? This cannot be undone.`
+              ? `Commit ${committing || "nothing"}? This cannot be undone.`
               : "Discard this change set? It cannot be resumed; it stays in the ledger."}
           </span>
           <button

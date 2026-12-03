@@ -21,6 +21,7 @@ Reading:
 | `GET /sources`                                 | every source                                                              |
 | `GET /change-sets?status=`                     | change sets, newest first                                                 |
 | `GET /change-sets/:id`                         | a change set with its journal and findings                                |
+| `POST /transform` (`to`, `points`)             | points between the database CRS and EPSG:4978, by PostGIS (≤ 20,000)      |
 
 `/features/select` keeps current top-level features of `class`; with `property` and `value`,
 those whose property equals the value as text; with `property` alone, those without it.

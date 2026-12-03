@@ -42,6 +42,9 @@ export interface ShellSurface {
   readonly ring: readonly Vec3[];
 }
 
+/** The class this tool makes, for the editor to name what is being created. */
+export const BUILDING_CLASS = "bldg:Building";
+
 const CLASS_OF: Readonly<Record<SurfaceKind, string>> = {
   ground: "con:GroundSurface",
   wall: "con:WallSurface",
@@ -208,7 +211,7 @@ function toTree(objectid: string, lod: 1 | 2, surfaces: readonly ShellSurface[])
   if (lod === 1) {
     return {
       objectid,
-      className: "bldg:Building",
+      className: BUILDING_CLASS,
       geometries: [
         {
           property: "core:lod1Solid",
@@ -237,7 +240,7 @@ function toTree(objectid: string, lod: 1 | 2, surfaces: readonly ShellSurface[])
   });
   return {
     objectid,
-    className: "bldg:Building",
+    className: BUILDING_CLASS,
     geometries: [
       {
         property: "core:lod2Solid",

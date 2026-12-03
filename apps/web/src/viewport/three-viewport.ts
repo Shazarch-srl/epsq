@@ -4,7 +4,13 @@ import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/pl
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { type FeatureRange, featureRanges } from "./feature-ranges.ts";
-import type { MarkSeverity, Viewport, ViewportCallbacks, ViewportColors } from "./viewport.ts";
+import type {
+  MarkSeverity,
+  Tool,
+  Viewport,
+  ViewportCallbacks,
+  ViewportColors,
+} from "./viewport.ts";
 
 /** What GLTFExtensionsPlugin attaches to tile meshes (EXT_mesh_features, EXT_structural_metadata). */
 interface TileMetadata {
@@ -36,6 +42,12 @@ const GRID_STEP = 50;
 const GRID_OPACITY = 0.14;
 /** Pitch of the camera when it frames something: high enough to see roofs and walls. */
 const FRAME_PITCH = Math.atan2(0.6, 0.8);
+/** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
+const SNAP_PIXELS = 12;
+const DRAFT_OPACITY = 0.78;
+const CORNER_PIXELS = 9;
+/** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
+const LOCAL_GROUND_RADIUS = 40;
 
 interface Flight {
   readonly start: number;
@@ -83,6 +95,22 @@ export function createThreeViewport(
     opacity: GRID_OPACITY,
     depthWrite: false,
   });
+  // Drafts and the sketch: one colour, the sketch always on top so it is never lost behind walls.
+  const draftMaterial = new THREE.MeshStandardMaterial({
+    roughness: 0.92,
+    transparent: true,
+    opacity: DRAFT_OPACITY,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const sketchMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
+  const cornerMaterial = new THREE.PointsMaterial({
+    size: CORNER_PIXELS,
+    sizeAttenuation: false,
+    depthTest: false,
+    transparent: true,
+  });
   const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.6);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   scene.fog = new THREE.Fog(0xffffff, 1, 2);
@@ -118,6 +146,18 @@ export function createThreeViewport(
   let tiles: TilesRenderer | undefined;
   let tilesetUrl: string | undefined;
   let hidden: ReadonlySet<string> = new Set();
+  let tool: Tool = "select";
+  let sketch: THREE.Vector3[] = [];
+  let cursor: THREE.Vector3 | undefined;
+  let drafts: THREE.Mesh | undefined;
+  let draftEdges: THREE.LineSegments | undefined;
+  const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
+  const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
+  for (const object of [sketchLine, sketchCorners]) {
+    object.renderOrder = 10;
+    object.frustumCulled = false;
+    scene.add(object);
+  }
   const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
   const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
 
@@ -127,6 +167,9 @@ export function createThreeViewport(
     groundMaterial.color.copy(palette.ground);
     gridMaterial.color.copy(palette.edge);
     edgeMaterial.color.copy(palette.edge);
+    draftMaterial.color.copy(palette.draft);
+    sketchMaterial.color.copy(palette.draft);
+    cornerMaterial.color.copy(palette.draft);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.ground);
   };
@@ -350,6 +393,77 @@ export function createThreeViewport(
     return index === undefined ? undefined : batch.features[index]?.id;
   };
 
+  /**
+   * Where a point on the canvas meets the ground, snapped to the first sketch corner (to
+   * close the footprint) or to a building corner seen from above, within SNAP_PIXELS. The
+   * first corner sits at the foot of nearby buildings, so a new one stands where they stand
+   * (with none near, on the ground plane); later corners keep its level.
+   */
+  const groundPoint = (clientX: number, clientY: number): THREE.Vector3 | undefined => {
+    if (frameOrigin === undefined || !ground.visible) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      camera,
+    );
+    const vertices: THREE.Vector3[] = [];
+    if (mesh !== undefined && batch !== undefined) {
+      const positions = batch.positions;
+      for (let i = 0; i < positions.length; i += 3) {
+        vertices.push(
+          new THREE.Vector3(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0).add(
+            mesh.position,
+          ),
+        );
+      }
+    }
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, sketch[0] ?? ground.position);
+    const hit = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+    if (hit === null) return undefined;
+    if (sketch.length === 0) {
+      let foot = Number.POSITIVE_INFINITY;
+      for (const v of vertices) {
+        if (plane.projectPoint(v, new THREE.Vector3()).distanceTo(hit) < LOCAL_GROUND_RADIUS) {
+          foot = Math.min(foot, plane.distanceToPoint(v));
+        }
+      }
+      if (Number.isFinite(foot)) {
+        plane.constant -= foot;
+        if (raycaster.ray.intersectPlane(plane, hit) === null) return undefined;
+      }
+    }
+    const perPixel =
+      (2 * camera.position.distanceTo(hit) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
+      rect.height;
+    const tolerance = SNAP_PIXELS * perPixel;
+    const first = sketch[0];
+    if (sketch.length >= 3 && first !== undefined && first.distanceTo(hit) < tolerance) {
+      return first.clone();
+    }
+    let best = hit;
+    let bestDistance = tolerance;
+    for (const v of vertices) {
+      const candidate = plane.projectPoint(v, new THREE.Vector3());
+      const d = candidate.distanceTo(hit);
+      if (d < bestDistance) [best, bestDistance] = [candidate, d];
+    }
+    return best;
+  };
+
+  /** The drawn corners, a line through them, and one on to the pointer. */
+  const drawSketch = () => {
+    const points = tool === "draw" && cursor !== undefined ? [...sketch, cursor] : sketch;
+    // setFromPoints cannot grow an existing buffer, so each change gets a new geometry.
+    for (const object of [sketchLine, sketchCorners]) {
+      object.geometry.dispose();
+      object.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    }
+    invalidate();
+  };
+
   const setHovered = (featureId: number | undefined) => {
     if (featureId === hovered) return;
     const previous = hovered;
@@ -370,19 +484,38 @@ export function createThreeViewport(
     if (down === undefined || event.button !== 0) return;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     down = undefined;
-    if (moved > CLICK_TOLERANCE || mesh === undefined) return;
+    if (moved > CLICK_TOLERANCE) return;
+    if (tool === "draw") {
+      const corner = groundPoint(event.clientX, event.clientY);
+      if (corner !== undefined && frameOrigin !== undefined) {
+        const o = frameOrigin;
+        callbacks.onDrawPoint([corner.x + o[0], corner.y + o[1], corner.z + o[2]]);
+      }
+      return;
+    }
+    if (mesh === undefined) return;
     callbacks.onPick(pick(event.clientX, event.clientY));
   };
   const onPointerMove = (event: PointerEvent) => {
     clearTimeout(hoverTimer);
     if (event.buttons !== 0 || event.pointerType === "touch") return;
-    hoverTimer = setTimeout(() => setHovered(pick(event.clientX, event.clientY)), HOVER_DELAY_MS);
+    hoverTimer = setTimeout(() => {
+      if (tool === "draw") {
+        cursor = groundPoint(event.clientX, event.clientY);
+        drawSketch();
+      } else {
+        setHovered(pick(event.clientX, event.clientY));
+      }
+    }, HOVER_DELAY_MS);
   };
   const onPointerLeave = () => {
     clearTimeout(hoverTimer);
     setHovered(undefined);
+    cursor = undefined;
+    drawSketch();
   };
   const onDoubleClick = (event: MouseEvent) => {
+    if (tool === "draw") return;
     const featureId = pick(event.clientX, event.clientY);
     if (featureId === undefined) return;
     callbacks.onPick(featureId);
@@ -550,6 +683,52 @@ export function createThreeViewport(
       );
     },
 
+    setTool(next) {
+      tool = next;
+      if (tool === "draw") {
+        setHovered(undefined);
+        canvas.dataset.tool = "draw";
+      } else {
+        delete canvas.dataset.tool;
+        cursor = undefined;
+      }
+      drawSketch();
+    },
+
+    showSketch(points) {
+      sketch = points.map(local);
+      drawSketch();
+    },
+
+    showDrafts(next) {
+      if (drafts !== undefined) {
+        scene.remove(drafts);
+        drafts.geometry.dispose();
+        drafts = undefined;
+      }
+      if (draftEdges !== undefined) {
+        scene.remove(draftEdges);
+        draftEdges.geometry.dispose();
+        draftEdges = undefined;
+      }
+      if (next !== undefined && next.indices.length > 0 && frameOrigin !== undefined) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
+        geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
+        geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
+        geometry.computeBoundingSphere();
+        drafts = new THREE.Mesh(geometry, draftMaterial);
+        drafts.position.copy(local(next.origin));
+        draftEdges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
+          edgeMaterial,
+        );
+        draftEdges.position.copy(drafts.position);
+        scene.add(drafts, draftEdges);
+      }
+      invalidate();
+    },
+
     setColors(next) {
       palette = parse(next);
       applyPalette();
@@ -583,9 +762,23 @@ export function createThreeViewport(
       tiles?.dispose();
       mesh?.geometry.dispose();
       edges?.geometry.dispose();
+      drafts?.geometry.dispose();
+      draftEdges?.geometry.dispose();
+      sketchLine.geometry.dispose();
+      sketchCorners.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();
-      for (const m of [material, edgeMaterial, groundMaterial, gridMaterial]) m.dispose();
+      for (const m of [
+        material,
+        edgeMaterial,
+        groundMaterial,
+        gridMaterial,
+        draftMaterial,
+        sketchMaterial,
+        cornerMaterial,
+      ]) {
+        m.dispose();
+      }
       renderer.dispose();
     },
   };
@@ -614,5 +807,6 @@ function parse(colors: ViewportColors) {
     error: new THREE.Color(colors.error),
     warning: new THREE.Color(colors.warning),
     info: new THREE.Color(colors.info),
+    draft: new THREE.Color(colors.draft),
   };
 }

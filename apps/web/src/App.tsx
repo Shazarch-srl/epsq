@@ -7,6 +7,7 @@ import { EditingProvider, useEditing } from "./editing.tsx";
 import { HelpProvider, useHelp } from "./help.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { ModelTree } from "./ModelTree.tsx";
+import { CreatedInChangeSet, NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
@@ -22,6 +23,7 @@ export function App() {
 
 function Editor() {
   const { dataVersion } = useEditing();
+  const builder = useNewBuilding();
   const [selectedId, setSelectedId] = useState<number>();
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
@@ -76,6 +78,7 @@ function Editor() {
           feature={feature?.status === "ok" ? feature.data : undefined}
           onSelect={setSelectedId}
           dataVersion={dataVersion}
+          builder={builder}
         />
       </main>
 
@@ -84,11 +87,18 @@ function Editor() {
           <h2 className="panel-title">Inspector</h2>
           <NamesToggle />
         </div>
-        <Inspector
-          feature={feature}
-          onSelect={setSelectedId}
-          onShowCurrent={(id) => void selectCurrent(id)}
-        />
+        {builder.stage === "idle" ? (
+          <>
+            <CreatedInChangeSet />
+            <Inspector
+              feature={feature}
+              onSelect={setSelectedId}
+              onShowCurrent={(id) => void selectCurrent(id)}
+            />
+          </>
+        ) : (
+          <NewBuildingPanel builder={builder} />
+        )}
       </aside>
 
       <section className="panel findings" aria-label="Findings, history and sources">

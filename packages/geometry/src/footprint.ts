@@ -99,6 +99,72 @@ export function isRectangle(points: readonly Vec2[]): boolean {
   });
 }
 
+/** How far from a right angle (degrees) a drawn corner may be for `squareUp` to fix it. */
+export const SQUARE_UP_TOLERANCE = 25;
+
+/**
+ * The rectangle closest to a roughly rectangular 4-corner ring: same centre, edges along the
+ * ring's mean direction, each side the mean of its two opposite edges. Corners stay in order.
+ * Undefined when the ring has not 4 corners or one is more than SQUARE_UP_TOLERANCE off.
+ */
+export function squareUp(points: readonly Vec2[]): Vec2[] | undefined {
+  if (points.length !== 4) return undefined;
+  const edges = points.map((a, i): Vec2 => {
+    const b = points[(i + 1) % 4] as Vec2;
+    return [b[0] - a[0], b[1] - a[1]];
+  });
+  const lengths = edges.map((e) => Math.hypot(...e));
+  const offRight = (u: Vec2, v: Vec2) =>
+    Math.abs(
+      Math.asin(
+        Math.min(1, Math.abs(u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))),
+      ),
+    );
+  const limit = (SQUARE_UP_TOLERANCE * Math.PI) / 180;
+  if (edges.some((e, i) => !(offRight(e, edges[(i + 1) % 4] as Vec2) <= limit))) return undefined;
+  // Mean direction modulo 90°, weighted by length: angles ×4 make the four sides agree.
+  let [sin, cos] = [0, 0];
+  edges.forEach((e, i) => {
+    const angle = 4 * Math.atan2(e[1], e[0]);
+    sin += Math.sin(angle) * (lengths[i] ?? 0);
+    cos += Math.cos(angle) * (lengths[i] ?? 0);
+  });
+  const phi = Math.atan2(sin, cos) / 4;
+  const axes: [Vec2, Vec2] = [
+    [Math.cos(phi), Math.sin(phi)],
+    [-Math.sin(phi), Math.cos(phi)],
+  ];
+  // Each edge's axis, pointing the way the edge runs.
+  const along = (e: Vec2): Vec2 => {
+    const [u, v] = axes;
+    const du = e[0] * u[0] + e[1] * u[1];
+    const dv = e[0] * v[0] + e[1] * v[1];
+    return Math.abs(du) >= Math.abs(dv)
+      ? du >= 0
+        ? u
+        : [-u[0], -u[1]]
+      : dv >= 0
+        ? v
+        : [-v[0], -v[1]];
+  };
+  const [l0, l1, l2, l3] = lengths as [number, number, number, number];
+  const [d0, d1] = [along(edges[0] as Vec2), along(edges[1] as Vec2)];
+  const a: Vec2 = [(d0[0] * (l0 + l2)) / 2, (d0[1] * (l0 + l2)) / 2];
+  const b: Vec2 = [(d1[0] * (l1 + l3)) / 2, (d1[1] * (l1 + l3)) / 2];
+  const [ox, oy] = points[0] as Vec2;
+  const centre: Vec2 = [
+    ox + points.reduce((sum, p) => sum + p[0] - ox, 0) / 4,
+    oy + points.reduce((sum, p) => sum + p[1] - oy, 0) / 4,
+  ];
+  const p0: Vec2 = [centre[0] - a[0] / 2 - b[0] / 2, centre[1] - a[1] / 2 - b[1] / 2];
+  return [
+    p0,
+    [p0[0] + a[0], p0[1] + a[1]],
+    [p0[0] + a[0] + b[0], p0[1] + a[1] + b[1]],
+    [p0[0] + b[0], p0[1] + b[1]],
+  ];
+}
+
 /** What a point snapped to, for the drawing tool to show. */
 export type Snap =
   | { readonly kind: "vertex"; readonly point: Vec2 }

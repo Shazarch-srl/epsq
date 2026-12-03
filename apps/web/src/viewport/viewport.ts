@@ -17,7 +17,12 @@ export interface ViewportColors {
   readonly error: string;
   readonly warning: string;
   readonly info: string;
+  /** Features not in the database yet: being drawn or created in the open change set. */
+  readonly draft: string;
 }
+
+/** What a click in the view does: select a feature, or put down a footprint corner. */
+export type Tool = "select" | "draw";
 
 export type MarkSeverity = "error" | "warning" | "info";
 
@@ -28,6 +33,8 @@ export interface ViewportCallbacks {
   readonly onMoveEnd: (target: Vec3) => void;
   /** The camera turned: radians clockwise from north, 0 when it looks north. */
   readonly onHeading: (heading: number) => void;
+  /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
+  readonly onDrawPoint: (point: Vec3) => void;
 }
 
 /**
@@ -49,6 +56,11 @@ export interface Viewport {
   frameAll(): void;
   /** Turn the camera to look north, keeping its distance and pitch. */
   faceNorth(): void;
+  setTool(tool: Tool): void;
+  /** The footprint being drawn (Earth-centred corners), as a line; empty hides it. */
+  showSketch(points: readonly Vec3[]): void;
+  /** Features not in the database yet, drawn apart and never picked; undefined hides them. */
+  showDrafts(batch: MeshBatch | undefined): void;
   setColors(colors: ViewportColors): void;
   dispose(): void;
 }
