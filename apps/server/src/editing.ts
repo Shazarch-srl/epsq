@@ -39,12 +39,12 @@ import {
   writeCommit,
 } from "@groma/db";
 import type { Registry } from "@groma/schema";
-import { type Finding, isBlocking, validateChangeSet } from "@groma/validation";
+import { type Finding, isBlocking, isWaivable, validateChangeSet } from "@groma/validation";
 import type { Outcome, Transact } from "./transaction.ts";
 
 export interface ChangeSetView {
   readonly changeSet: ChangeSet;
-  readonly findings: readonly StoredFinding[];
+  readonly findings: readonly (StoredFinding & { readonly waivable: boolean })[];
 }
 
 /** Everything the editing routes can do; `person` is the identified person's name. */
@@ -227,6 +227,15 @@ export function createEditing(deps: {
         const waiver: Agent = await findOrCreatePerson(tx, person);
         if (reason.trim() === "") return invalid("Say why this finding is accepted.");
         if (!UUID.test(findingId)) return notFound;
+        const found = await tx.query<{ rule_id: string }>(
+          "select rule_id from groma.finding where id = $1",
+          [findingId],
+        );
+        const ruleId = found.rows[0]?.rule_id;
+        if (ruleId === undefined) return notFound;
+        if (!isWaivable({ ruleId })) {
+          return { ok: false, status: 409, error: "This finding cannot be accepted: fix it." };
+        }
         const waived = await waiveFinding(tx, findingId, reason.trim(), waiver.id, now());
         if (!waived) {
           return { ok: false, status: 409, error: "This finding is no longer open." };
@@ -250,7 +259,8 @@ async function reopen(tx: Queryable, changeSet: ChangeSet) {
 async function view(tx: Queryable, id: string): Promise<ChangeSetView> {
   const changeSet = await loadChangeSet(tx, id);
   if (changeSet === undefined) throw new Error(`Change set ${id} vanished`);
-  return { changeSet, findings: await listFindings(tx, id) };
+  const findings = await listFindings(tx, id);
+  return { changeSet, findings: findings.map((f) => ({ ...f, waivable: isWaivable(f) })) };
 }
 
 /** Same rule, feature and details: a waiver covers the finding in later runs too. */

@@ -29,6 +29,8 @@ export function ViewportPanel(props: {
   readonly selectedId: number | undefined;
   readonly feature: FeatureDetail | undefined;
   readonly onSelect: (id: number | undefined) => void;
+  /** A new value reloads the shown area: a commit replaces feature versions. */
+  readonly dataVersion: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -109,7 +111,12 @@ export function ViewportPanel(props: {
     };
   }, [loadArea]);
 
-  const { selectedId, feature } = props;
+  const { selectedId, feature, dataVersion } = props;
+  useEffect(() => {
+    const at = loadedAt.current;
+    if (dataVersion > 0 && at !== undefined) void loadArea({ kind: "near", point: at });
+  }, [dataVersion, loadArea]);
+
   useEffect(() => {
     const viewport = viewportRef.current;
     if (viewport === undefined) return;

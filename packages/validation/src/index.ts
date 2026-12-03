@@ -1,4 +1,4 @@
-export { isBlocking, validateChangeSet } from "./change-set.ts";
+export { isBlocking, isWaivable, validateChangeSet } from "./change-set.ts";
 export { nonPlanarPolygon, type PolygonSubject } from "./geometry/non-planar-polygon.ts";
 export { changeSetSource } from "./provenance/change-set-source.ts";
 export type { Finding, Rule, RuleCategory, Severity } from "./rule.ts";

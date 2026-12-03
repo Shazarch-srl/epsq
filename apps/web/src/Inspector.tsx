@@ -1,7 +1,17 @@
-import type { Envelope, FeatureDetail, FeatureProvenance, PropertyValue } from "@groma/core";
-import type { ReactNode } from "react";
-import type { Resource } from "./api.ts";
+import {
+  collectEdits,
+  type Envelope,
+  type FeatureDetail,
+  type FeatureProvenance,
+  type PropertyInput,
+  type PropertyValue,
+} from "@groma/core";
+import type { PropertyView } from "@groma/schema";
+import { type ReactNode, useState } from "react";
+import { type Resource, useResource } from "./api.ts";
+import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
 import { label, unitSymbol } from "./labels.ts";
+import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /** Read-only view of one feature: properties as the registry describes them, plus provenance. */
@@ -9,6 +19,8 @@ export function Inspector(props: {
   /** The selected feature; undefined when nothing is selected. */
   readonly feature: Resource<FeatureDetail> | undefined;
   readonly onSelect: (id: number) => void;
+  /** Show the current version of a feature, by objectid. */
+  readonly onShowCurrent: (objectid: string) => void;
 }) {
   const { feature } = props;
 
@@ -30,17 +42,20 @@ export function Inspector(props: {
         </p>
       </header>
 
-      <Section title="Properties">
-        {detail.properties.length === 0 ? (
-          <p className="empty">This feature has no properties.</p>
-        ) : (
-          <dl className="properties">
-            {detail.properties.map((p) => (
-              <Property key={p.id} property={p} onSelect={props.onSelect} />
-            ))}
-          </dl>
-        )}
-      </Section>
+      {detail.provenance.terminationDate !== undefined && (
+        <p className="notice" role="note">
+          This is an earlier version, replaced on {formatDate(detail.provenance.terminationDate)}.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => props.onShowCurrent(detail.objectid)}
+          >
+            Show the current version
+          </button>
+        </p>
+      )}
+
+      <Properties detail={detail} onSelect={props.onSelect} />
 
       <Section title="Identity and extent">
         <dl className="properties">
@@ -65,10 +80,262 @@ export function Inspector(props: {
   );
 }
 
-function Section(props: { readonly title: string; readonly children: ReactNode }) {
+/**
+ * Properties grouped by name. With a change set open, editable ones can be changed in place;
+ * pending values show as drafts until the change set is committed.
+ */
+function Properties(props: {
+  readonly detail: FeatureDetail;
+  readonly onSelect: (id: number) => void;
+}) {
+  const { detail } = props;
+  const editing = useEditing();
+  const views = useResource<PropertyView[]>(
+    `/registry/classes/${encodeURIComponent(detail.className)}/properties`,
+  );
+  const [editingName, setEditingName] = useState<string>();
+  const [adding, setAdding] = useState<string>();
+
+  const current = detail.provenance.terminationDate === undefined;
+  const editable = current && editing.canEdit && editing.registry !== undefined;
+  // A committed change set's edits are the current values now, not drafts.
+  const pending =
+    editing.open === undefined || !editing.canEdit
+      ? new Map<string, readonly PropertyInput[]>()
+      : (collectEdits(editing.open.changeSet.operations).get(detail.objectid) ?? new Map());
+  const byName = Map.groupBy(detail.properties, (p) => p.name);
+  const viewOf = (name: string) =>
+    views?.status === "ok" ? views.data.find((v) => v.name === name) : undefined;
+  // Schema order, not row order: a commit copies rows, so their ids say nothing.
+  const order = (name: string) => {
+    const index = views?.status === "ok" ? views.data.findIndex((v) => v.name === name) : -1;
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const names = [
+    ...new Set([...byName.keys(), ...pending.keys(), ...(adding ? [adding] : [])]),
+  ].sort((a, b) => order(a) - order(b));
+  const addable =
+    views?.status === "ok"
+      ? views.data.filter((v) => v.editable !== undefined && !names.includes(v.name))
+      : [];
+
+  const save = async (name: string, values: readonly PropertyInput[]) => {
+    if (await editing.setProperty([detail.objectid], name, values)) {
+      setEditingName(undefined);
+      setAdding(undefined);
+    }
+  };
+
+  return (
+    <Section
+      title="Properties"
+      aside={
+        current && editing.person !== undefined && !editing.canEdit ? (
+          <span className="muted">Start or resume a change set to edit</span>
+        ) : undefined
+      }
+    >
+      {names.length === 0 && <p className="empty">This feature has no properties.</p>}
+      <dl className="properties">
+        {names.map((name) => {
+          const values = byName.get(name) ?? [];
+          const draft = pending.get(name);
+          const view = viewOf(name);
+          const canChange = editable && view?.editable !== undefined;
+          if ((editingName === name || adding === name) && view && editing.registry) {
+            return (
+              <div key={name} className="property editing">
+                <PropertyEditor
+                  property={view}
+                  registry={editing.registry}
+                  initial={draft ?? values.map((v) => toInput(v, editing.registry))}
+                  busy={editing.busy}
+                  onSave={(next) => void save(name, next)}
+                  onCancel={() => {
+                    setEditingName(undefined);
+                    setAdding(undefined);
+                  }}
+                />
+              </div>
+            );
+          }
+          return (
+            <PropertyGroup
+              key={name}
+              name={name}
+              description={view?.description ?? values[0]?.description}
+              values={values}
+              draft={draft}
+              editing={editing}
+              onSelect={props.onSelect}
+              {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
+              {...(draft !== undefined && editing.canEdit
+                ? { onUndo: () => void editing.revertProperty([detail.objectid], name) }
+                : {})}
+            />
+          );
+        })}
+      </dl>
+      {editable && addable.length > 0 && adding === undefined && (
+        <select
+          className="input add-property"
+          aria-label="Add a property"
+          value=""
+          onChange={(e) => setAdding(e.target.value)}
+        >
+          <option value="" disabled>
+            Add a property…
+          </option>
+          {addable.map((v) => (
+            <option key={v.name} value={v.name}>
+              {label(v.name)} · {v.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </Section>
+  );
+}
+
+function PropertyGroup(props: {
+  readonly name: string;
+  readonly description: string | undefined;
+  readonly values: readonly PropertyValue[];
+  readonly draft: readonly PropertyInput[] | undefined;
+  readonly editing: Editing;
+  readonly onSelect: (id: number) => void;
+  readonly onEdit?: () => void;
+  readonly onUndo?: () => void;
+}) {
+  const { draft } = props;
+  return (
+    <div className={`property${draft === undefined ? "" : " draft"}`}>
+      <dt title={props.description}>
+        {label(props.name)}
+        <span className="property-name">{props.name}</span>
+        {props.onEdit !== undefined && (
+          <button type="button" className="link-button property-action" onClick={props.onEdit}>
+            Edit
+          </button>
+        )}
+        {props.onUndo !== undefined && (
+          <button
+            type="button"
+            className="link-button property-action"
+            title="Drop this edit from the change set"
+            onClick={props.onUndo}
+          >
+            Undo
+          </button>
+        )}
+      </dt>
+      {draft === undefined ? (
+        props.values.map((p) => (
+          <dd key={p.id} className="property-values">
+            <PropertyContent property={p} onSelect={props.onSelect} />
+            {p.children.length > 0 && (
+              <dl className="properties nested">
+                {p.children.map((child) => (
+                  <Property key={child.id} property={child} onSelect={props.onSelect} />
+                ))}
+              </dl>
+            )}
+          </dd>
+        ))
+      ) : (
+        <>
+          <dd className="property-values">
+            <span className="status-chip status-draft">draft</span>
+            {draft.length === 0 ? (
+              <span className="muted">removed</span>
+            ) : (
+              draft.map((value, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
+                <InputValue key={i} value={value} registry={props.editing.registry} />
+              ))
+            )}
+          </dd>
+          {props.values.length > 0 && (
+            <dd className="property-values muted">
+              was{" "}
+              {props.values.map((p) => (
+                <PropertyContent key={p.id} property={p} onSelect={props.onSelect} />
+              ))}
+            </dd>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A pending value, as compactly as the current ones are shown. */
+function InputValue(props: {
+  readonly value: PropertyInput;
+  readonly registry: FormRegistry | undefined;
+}) {
+  const { value, registry } = props;
+  const codeSpace = registry?.types
+    .get(value.type)
+    ?.qualifiers.find((q) => q.namesCodelist === true);
+  const list = codeSpace && registry?.codelists.get(value.qualifiers?.[codeSpace.name] ?? "");
+  const definition = list?.entries.find((e) => e.code === String(value.value))?.definition;
+  const unit = value.qualifiers?.uom;
+  return (
+    <span className="value">
+      {definition !== undefined ? (
+        <>
+          {definition} <code className="muted">{String(value.value)}</code>
+        </>
+      ) : (
+        value.value !== undefined && String(value.value)
+      )}
+      {unit !== undefined && ` ${unitSymbol(unit)}`}
+      {(value.children ?? []).map((child) => (
+        <span key={child.name} className="qualifier">
+          {" "}
+          {label(child.name)}: <InputValue value={child} registry={registry} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A stored value as a form's starting point. */
+function toInput(value: PropertyValue, registry: FormRegistry | undefined): PropertyInput {
+  const type = value.type ?? "";
+  const valueType = registry?.types.get(type)?.valueType;
+  const raw = value.value;
+  const typed =
+    raw === undefined
+      ? undefined
+      : valueType === "boolean"
+        ? Number(raw) === 1
+        : valueType === "integer" || valueType === "double"
+          ? Number(raw)
+          : String(raw);
+  const qualifiers = Object.fromEntries(value.qualifiers.map((q) => [q.name, q.value]));
+  return {
+    type,
+    ...(typed === undefined ? {} : { value: typed }),
+    ...(value.qualifiers.length === 0 ? {} : { qualifiers }),
+    ...(value.children.length === 0
+      ? {}
+      : { children: value.children.map((c) => ({ ...toInput(c, registry), name: c.name })) }),
+  };
+}
+
+function Section(props: {
+  readonly title: string;
+  readonly aside?: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
     <section className="inspector-section">
-      <h4 className="section-title">{props.title}</h4>
+      <h4 className="section-title">
+        {props.title}
+        {props.aside}
+      </h4>
       {props.children}
     </section>
   );

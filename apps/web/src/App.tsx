@@ -1,30 +1,51 @@
-import type { FeatureDetail } from "@groma/core";
-import { useState } from "react";
+import type { FeatureDetail, FeatureVersionRecord } from "@groma/core";
+import { useCallback, useState } from "react";
 import { useResource } from "./api.ts";
+import { BottomPanel } from "./BottomPanel.tsx";
+import { ChangeSetBar } from "./ChangeSetBar.tsx";
+import { EditingProvider, useEditing } from "./editing.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
+  return (
+    <EditingProvider>
+      <Editor />
+    </EditingProvider>
+  );
+}
+
+function Editor() {
+  const { dataVersion } = useEditing();
   const [selectedId, setSelectedId] = useState<number>();
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
+    dataVersion,
   );
+  const objectid = feature?.status === "ok" ? feature.data.objectid : undefined;
+
+  /** Select the current version of a feature: commits give features new row ids. */
+  const selectCurrent = useCallback(async (target: string) => {
+    const response = await fetch(`/api/history?objectid=${encodeURIComponent(target)}`);
+    if (!response.ok) return;
+    const versions = (await response.json()) as FeatureVersionRecord[];
+    const current = versions.find((v) => v.terminationDate === undefined);
+    if (current !== undefined) setSelectedId(current.id);
+  }, []);
 
   return (
     <div className="frame">
-      <header className="change-set-bar">
-        <span className="brand">Groma</span>
-        <span className="muted">Read-only · no change set open</span>
-        <kbd className="shortcut" title="Command bar">
-          ⌘K
-        </kbd>
-      </header>
+      <ChangeSetBar
+        onCommitted={() => {
+          if (objectid !== undefined) void selectCurrent(objectid);
+        }}
+      />
 
       <nav className="panel model-tree" aria-label="Model">
         <h2 className="panel-title">Model</h2>
-        <ModelTree selectedId={selectedId} onSelect={setSelectedId} />
+        <ModelTree selectedId={selectedId} onSelect={setSelectedId} version={dataVersion} />
       </nav>
 
       <main className="viewport" aria-label="Viewport">
@@ -32,17 +53,25 @@ export function App() {
           selectedId={selectedId}
           feature={feature?.status === "ok" ? feature.data : undefined}
           onSelect={setSelectedId}
+          dataVersion={dataVersion}
         />
       </main>
 
       <aside className="panel inspector" aria-label="Inspector">
         <h2 className="panel-title">Inspector</h2>
-        <Inspector feature={feature} onSelect={setSelectedId} />
+        <Inspector
+          feature={feature}
+          onSelect={setSelectedId}
+          onShowCurrent={(id) => void selectCurrent(id)}
+        />
       </aside>
 
-      <section className="panel findings" aria-label="Findings">
-        <h2 className="panel-title">Findings</h2>
-        <p className="empty">No findings. Validation runs on every change.</p>
+      <section className="panel findings" aria-label="Findings, history and sources">
+        <BottomPanel
+          objectid={objectid}
+          onSelect={setSelectedId}
+          onSelectObject={(id) => void selectCurrent(id)}
+        />
       </section>
     </div>
   );

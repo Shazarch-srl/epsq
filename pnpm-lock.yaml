@@ -240,6 +240,9 @@ importers:
       '@groma/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
+      '@groma/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       react:
         specifier: ^19
         version: 19.3.1

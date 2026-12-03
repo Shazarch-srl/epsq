@@ -10,8 +10,10 @@ const PAGE = 50;
 export function ModelTree(props: {
   readonly selectedId: number | undefined;
   readonly onSelect: (id: number) => void;
+  /** A new value reloads the tree, e.g. after a commit replaced feature versions. */
+  readonly version: number;
 }) {
-  const counts = useResource<ClassCount[]>("/features/counts");
+  const counts = useResource<ClassCount[]>("/features/counts", props.version);
 
   if (counts === undefined || counts.status === "loading") return <Skeleton lines={4} />;
   if (counts.status === "error") {
@@ -38,11 +40,13 @@ function ClassNode(props: {
   readonly entry: ClassCount;
   readonly selectedId: number | undefined;
   readonly onSelect: (id: number) => void;
+  readonly version: number;
 }) {
   const { className, count } = props.entry;
   const [open, setOpen] = useState(false);
   const features = useResource<FeatureSummary[]>(
     open ? `/features?class=${encodeURIComponent(className)}&limit=${PAGE}` : null,
+    props.version,
   );
 
   return (

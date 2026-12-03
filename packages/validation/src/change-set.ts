@@ -20,7 +20,7 @@ export function validateChangeSet(
     const className = classOf.get(objectid);
     if (className === undefined) {
       findings.push({
-        ruleId: "semantic.feature-current",
+        ruleId: FEATURE_CURRENT,
         ruleVersion: 1,
         severity: "error",
         objectid,
@@ -40,3 +40,10 @@ export function validateChangeSet(
 
 /** Findings that prevent a commit. Until profiles exist (M2), every error blocks. */
 export const isBlocking = (finding: Finding) => finding.severity === "error";
+
+const FEATURE_CURRENT = "semantic.feature-current";
+/** These guard invariants (a source per change set, edits on current versions): no reason lifts them. */
+const UNWAIVABLE: ReadonlySet<string> = new Set([changeSetSource.id, FEATURE_CURRENT]);
+
+/** Whether a person may accept a finding with a reason instead of fixing it. */
+export const isWaivable = (finding: Pick<Finding, "ruleId">) => !UNWAIVABLE.has(finding.ruleId);

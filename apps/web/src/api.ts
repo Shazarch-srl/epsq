@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** State of one request, so every view can render loading, error and success explicitly. */
 export type Resource<T> =
@@ -6,20 +6,28 @@ export type Resource<T> =
   | { readonly status: "error"; readonly message: string; readonly retry: () => void }
   | { readonly status: "ok"; readonly data: T };
 
-/** Fetch `/api{path}` and follow its state; `null` path means "nothing to load". */
-export function useResource<T>(path: string | null): Resource<T> | undefined {
+/**
+ * Fetch `/api{path}` and follow its state; `null` path means "nothing to load".
+ * A new `version` fetches again, e.g. after a commit changed the data; the data already shown
+ * stays until the new answer arrives, so views do not collapse into a loading state.
+ */
+export function useResource<T>(path: string | null, version = 0): Resource<T> | undefined {
   const [state, setState] = useState<Resource<T>>();
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const shownPath = useRef<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the request on retry.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` and `version` re-run the request.
   useEffect(() => {
     if (path === null) {
       setState(undefined);
       return;
     }
     const controller = new AbortController();
-    setState({ status: "loading" });
+    setState((shown) =>
+      shown?.status === "ok" && shownPath.current === path ? shown : { status: "loading" },
+    );
+    shownPath.current = path;
     fetch(`/api${path}`, { signal: controller.signal })
       .then(async (response) => {
         const isJson = response.headers.get("content-type")?.includes("application/json");
@@ -37,9 +45,34 @@ export function useResource<T>(path: string | null): Resource<T> | undefined {
         setState({ status: "error", message, retry });
       });
     return () => controller.abort();
-  }, [path, attempt, retry]);
+  }, [path, attempt, retry, version]);
 
   return state;
+}
+
+/** Outcome of a write: the answer, or a message saying what went wrong. */
+export type Sent<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly message: string };
+
+/** Send a write to `/api{path}` with a JSON body. Never throws. */
+export async function send<T>(method: "POST", path: string, body: unknown = {}): Promise<Sent<T>> {
+  try {
+    const response = await fetch(`/api${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const isJson = response.headers.get("content-type")?.includes("application/json");
+    const answer: unknown = isJson ? await response.json() : undefined;
+    if (response.ok && isJson) return { ok: true, data: answer as T };
+    return {
+      ok: false,
+      message: errorText(answer) ?? `the Groma server is not answering (HTTP ${response.status}).`,
+    };
+  } catch (error: unknown) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function errorText(body: unknown): string | undefined {

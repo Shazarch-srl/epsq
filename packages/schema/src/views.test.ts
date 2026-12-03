@@ -26,6 +26,9 @@ describe("registry views", () => {
       qualifiers: [{ name: "uom", valueType: "string" }],
       parts: [],
     });
+    expect(types.find((t) => t.name === "core:Code")?.qualifiers).toEqual([
+      { name: "codeSpace", valueType: "string", namesCodelist: true },
+    ]);
     const height = types.find((t) => t.name === "con:Height");
     expect(height?.mainPart).toBe("con:value");
     expect(height?.valueType).toBeUndefined();

@@ -23,7 +23,12 @@ export interface TypeView {
   readonly valueType?: string;
   /** Qualified name of the part holding the main value, e.g. `con:value`. */
   readonly mainPart?: string;
-  readonly qualifiers: readonly { readonly name: string; readonly valueType: string }[];
+  readonly qualifiers: readonly {
+    readonly name: string;
+    readonly valueType: string;
+    /** Holds a code space, which names a codelist when one is registered with that URL. */
+    readonly namesCodelist?: true;
+  }[];
   readonly parts: readonly PropertyView[];
 }
 
@@ -64,7 +69,14 @@ export function typeViews(registry: Registry): TypeView[] {
         qualifiers: type.properties.flatMap((p) =>
           p.column === undefined || p.column === type.valueColumn
             ? []
-            : [{ name: p.name, valueType: p.type ?? "string" }],
+            : [
+                {
+                  name: p.name,
+                  valueType: p.type ?? "string",
+                  // 3DCityDB links codelists to values through val_codespace (codelist module).
+                  ...(p.column === "val_codespace" ? { namesCodelist: true as const } : {}),
+                },
+              ],
         ),
         parts: type.properties.flatMap((def) => {
           if (def.type === undefined || def.column !== undefined) return [];

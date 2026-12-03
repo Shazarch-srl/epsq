@@ -137,6 +137,20 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     expect((await call("POST", `/change-sets/${id}/commit`)).status).toBe(200);
   });
 
+  it("will not let a person waive the missing-source finding", async () => {
+    const created = await call("POST", "/change-sets", { intent: "No evidence" });
+    const id = created.body.changeSet.id;
+    await call("POST", `/change-sets/${id}/operations`, setFunction("1000"));
+    const validated = await call("POST", `/change-sets/${id}/validate`);
+    expect(validated.body.findings).toMatchObject([
+      { ruleId: "provenance.change-set-source", waivable: false },
+    ]);
+    const findingId = validated.body.findings[0]?.id;
+    expect(
+      await call("POST", `/findings/${findingId}/waive`, { reason: "Trust me" }),
+    ).toMatchObject({ status: 409, body: { error: "This finding cannot be accepted: fix it." } });
+  });
+
   it("reopens a validated change set when an operation is appended", async () => {
     const id = await draft();
     await call("POST", `/change-sets/${id}/validate`);

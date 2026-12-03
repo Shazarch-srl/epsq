@@ -1,0 +1,209 @@
+import { collectEdits } from "@groma/core";
+import { useState } from "react";
+import { useResource } from "./api.ts";
+import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
+import { useEditing } from "./editing.tsx";
+
+/**
+ * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
+ * Committing asks for an explicit confirmation, inline: it is the only irreversible act.
+ */
+export function ChangeSetBar(props: {
+  readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
+}) {
+  const editing = useEditing();
+  const { open } = editing;
+
+  return (
+    <header className="change-set-bar">
+      <span className="brand">Groma</span>
+      {editing.person === undefined ? (
+        <span className="muted">Read-only · no person is identified, so nothing can be edited</span>
+      ) : open === undefined ? (
+        <NoChangeSet />
+      ) : (
+        <OpenChangeSet onCommitted={props.onCommitted} />
+      )}
+      {editing.problem !== undefined && (
+        <span className="bar-problem" role="alert">
+          <span aria-hidden="true">⚠ </span>
+          {editing.problem}
+        </span>
+      )}
+      <kbd className="shortcut" title="Command bar">
+        ⌘K
+      </kbd>
+    </header>
+  );
+}
+
+function NoChangeSet() {
+  const editing = useEditing();
+  const [starting, setStarting] = useState(false);
+  const [intent, setIntent] = useState("");
+  const drafts = useResource<ChangeSetSummary[]>("/change-sets?status=draft", editing.dataVersion);
+  const validated = useResource<ChangeSetSummary[]>(
+    "/change-sets?status=validated",
+    editing.dataVersion,
+  );
+  const resumable = [
+    ...(validated?.status === "ok" ? validated.data : []),
+    ...(drafts?.status === "ok" ? drafts.data : []),
+  ];
+
+  if (starting) {
+    return (
+      <form
+        className="bar-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await editing.create(intent)) setStarting(false);
+        }}
+      >
+        <label htmlFor="intent" className="muted">
+          What is this change for?
+        </label>
+        <input
+          id="intent"
+          className="input"
+          value={intent}
+          onChange={(e) => setIntent(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setStarting(false)}
+          placeholder="e.g. Update building functions from the 2026 survey"
+          required
+          // biome-ignore lint/a11y/noAutofocus: the field is the only thing the person asked for.
+          autoFocus
+        />
+        <button type="submit" className="button primary" disabled={editing.busy}>
+          Start
+        </button>
+        <button type="button" className="button" onClick={() => setStarting(false)}>
+          Cancel
+        </button>
+      </form>
+    );
+  }
+  return (
+    <>
+      <span className="muted">No change set open · edits need one</span>
+      <button type="button" className="button primary" onClick={() => setStarting(true)}>
+        New change set
+      </button>
+      {resumable.length > 0 && (
+        <select
+          className="input"
+          aria-label="Resume a change set"
+          value=""
+          onChange={(e) => editing.openChangeSet(e.target.value)}
+        >
+          <option value="" disabled>
+            Resume… ({resumable.length})
+          </option>
+          {resumable.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.intent} · {c.status} · {c.authorName}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+}
+
+function OpenChangeSet(props: {
+  readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
+}) {
+  const editing = useEditing();
+  const [confirming, setConfirming] = useState(false);
+  const view = editing.open;
+  if (view === undefined) return null;
+  const { changeSet, findings } = view;
+  const edited = collectEdits(changeSet.operations).size;
+  const open = findings.filter((f) => f.status === "open");
+  const blocking = open.filter((f) => f.severity === "error").length;
+  const frozen = !editing.canEdit;
+
+  return (
+    <>
+      <span className={`status-chip status-${changeSet.status}`}>{changeSet.status}</span>
+      <span className="bar-intent" title={changeSet.intent}>
+        {changeSet.intent}
+      </span>
+      {!confirming && (
+        <span className="muted bar-counts">
+          {plural(edited, "feature")} edited · {plural(changeSet.sourceIds.length, "source")} ·{" "}
+          {open.length === 0 ? "no open findings" : `${plural(open.length, "open finding")}`}
+          {blocking > 0 && ` (${blocking} blocking)`}
+        </span>
+      )}
+      {confirming ? (
+        <fieldset className="bar-form confirm">
+          <legend className="visually-hidden">Confirm commit</legend>
+          <span>Commit {plural(edited, "feature")} as new versions? This cannot be undone.</span>
+          <button
+            type="button"
+            className="button primary"
+            disabled={editing.busy}
+            onClick={async () => {
+              const versions = await editing.commit();
+              setConfirming(false);
+              if (versions !== undefined) props.onCommitted(versions);
+            }}
+          >
+            Commit
+          </button>
+          <button type="button" className="button" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </fieldset>
+      ) : frozen ? (
+        <button type="button" className="button" onClick={() => editing.openChangeSet(undefined)}>
+          Close
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="button"
+            disabled={editing.busy}
+            onClick={() => void editing.validate()}
+          >
+            Validate
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            disabled={editing.busy || changeSet.status !== "validated"}
+            title={
+              changeSet.status === "validated"
+                ? "Write the edits as new feature versions"
+                : "Validate first: commits need a validated change set"
+            }
+            onClick={() => setConfirming(true)}
+          >
+            Commit…
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={editing.busy}
+            title="Abandon this change set; it stays in the ledger"
+            onClick={() => void editing.reject()}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="button"
+            title="Keep this change set and work without one"
+            onClick={() => editing.openChangeSet(undefined)}
+          >
+            Close
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;

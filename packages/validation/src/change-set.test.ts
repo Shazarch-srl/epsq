@@ -2,7 +2,7 @@ import type { ChangeSet, Operation } from "@groma/core";
 import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@groma/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
-import { isBlocking, validateChangeSet } from "./change-set.ts";
+import { isBlocking, isWaivable, validateChangeSet } from "./change-set.ts";
 
 const build = fromCityDbMetadata(fixture as unknown as CityDbMetadata);
 if (!build.ok) throw new Error(build.problems.join("\n"));
@@ -58,9 +58,10 @@ describe("validateChangeSet", () => {
     expect(validateChangeSet(registry, cs, classes)).toEqual([]);
   });
 
-  it("requires a source", () => {
+  it("requires a source, and a missing one cannot be waived", () => {
     const cs = changeSet([setFunction({ type: "core:Code", value: "1000" })], []);
     expect(rules(cs)).toEqual([["provenance.change-set-source", undefined, undefined]]);
+    expect(validateChangeSet(registry, cs, classes).some(isWaivable)).toBe(false);
   });
 
   it("reports a code missing from its codelist", () => {
@@ -77,6 +78,7 @@ describe("validateChangeSet", () => {
       },
     ]);
     expect(findings.every(isBlocking)).toBe(true);
+    expect(findings.every(isWaivable)).toBe(true);
   });
 
   it("reports values that do not fit the property, and unknown properties", () => {

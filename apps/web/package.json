@@ -11,6 +11,7 @@
     "3d-tiles-renderer": "0.5.4",
     "@groma/core": "workspace:*",
     "@groma/geometry": "workspace:*",
+    "@groma/schema": "workspace:*",
     "react": "^19",
     "react-dom": "^19",
     "three": "0.187.0"
