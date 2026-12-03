@@ -34,7 +34,7 @@ Editing (an identified person is required, ADR-0011; otherwise 401):
 | `POST /change-sets/:id/sources`    | adds a source (`sourceId`)                             |
 | `POST /change-sets/:id/operations` | appends an operation (`name`, `params`)                |
 | `POST /change-sets/:id/validate`   | runs every rule; validated when nothing blocks         |
-| `POST /change-sets/:id/commit`     | writes new feature versions (ADR-0010)                 |
+| `POST /change-sets/:id/commit`     | writes new versions and created features (ADR-0010/12) |
 | `POST /change-sets/:id/reject`     | abandons the change set; it stays in the ledger        |
 | `POST /findings/:id/waive`         | accepts an open finding with a `reason`                |
 

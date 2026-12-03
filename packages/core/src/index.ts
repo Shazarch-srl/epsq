@@ -10,6 +10,14 @@ export {
   type Operation,
   reject,
 } from "./change-set.ts";
+export {
+  type CreateFeatureParams,
+  featureObjectids,
+  type NewFeature,
+  type NewGeometry,
+  type NewPolygon,
+  type RevertCreationParams,
+} from "./creation.ts";
 export type {
   ClassCount,
   Envelope,
@@ -22,6 +30,7 @@ export type {
 } from "./feature.ts";
 export { valueOrigin } from "./feature.ts";
 export {
+  collectCreations,
   collectEdits,
   type DomainOperation,
   MAX_OBJECTIDS,

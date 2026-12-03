@@ -52,6 +52,9 @@ For each new FEATURE row:
 | `last_modification_date`             | commit time                                                     |
 | `creation_date` / `termination_date` | database time of the version (previous row terminated)          |
 
+Features a change set creates (ADR-0012) get the same columns and a `create` row in
+`groma.feature_change`; they have no previous row.
+
 This keeps provenance visible to any 3DCityDB tool, even without Groma. When Groma
 terminates the previous row it sets only `termination_date`, so that row keeps its own
 provenance. citydb-tool's terminate mode instead overwrites `reason_for_update` and

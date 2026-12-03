@@ -40,8 +40,13 @@ function Editor() {
 
   // The address names the selected feature, so a selection can be shared or bookmarked.
   useEffect(() => {
-    const linked = new URLSearchParams(window.location.hash.slice(1)).get("feature");
-    if (linked) void selectCurrent(linked);
+    const follow = () => {
+      const linked = new URLSearchParams(window.location.hash.slice(1)).get("feature");
+      if (linked) void selectCurrent(linked);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
   }, [selectCurrent]);
   const title = feature?.status === "ok" ? (feature.data.name ?? feature.data.objectid) : undefined;
   useEffect(() => {

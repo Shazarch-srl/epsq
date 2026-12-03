@@ -40,6 +40,24 @@ const rules = (cs: ChangeSet, classOf = classes) =>
   validateChangeSet(registry, cs, classOf).map((f) => [f.ruleId, f.objectid, f.details.problem]);
 
 describe("validateChangeSet", () => {
+  it("checks edits on a feature the change set creates against its new class", () => {
+    const create = {
+      name: "create-feature",
+      params: {
+        feature: { objectid: "new1", className: "bldg:Building", geometries: [], children: [] },
+      },
+    };
+    const code = (value: string) => ({
+      type: "core:Code",
+      value,
+      qualifiers: { codeSpace: FUNCTION_LIST },
+    });
+    expect(rules(changeSet([create, setFunction(code("1000"), ["new1"])]), new Map())).toEqual([]);
+    expect(rules(changeSet([create, setFunction(code("99999"), ["new1"])]), new Map())).toEqual([
+      ["semantic.codelist-value", "new1", undefined],
+    ]);
+  });
+
   it("passes a code from its codelist on a declared property", () => {
     const cs = changeSet([
       setFunction({ type: "core:Code", value: "1000", qualifiers: { codeSpace: FUNCTION_LIST } }),

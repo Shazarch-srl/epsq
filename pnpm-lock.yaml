@@ -271,6 +271,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@groma/geometry':
+        specifier: workspace:*
+        version: link:../geometry
       '@groma/schema':
         specifier: workspace:*
         version: link:../schema

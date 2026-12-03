@@ -3,7 +3,7 @@
  * as a new version, the edits are applied to the copy, and the old rows are terminated.
  * The only code that writes to `citydb`. Runs inside the caller's transaction.
  */
-import type { PropertyInput } from "@groma/core";
+import { featureObjectids, type NewFeature, type PropertyInput } from "@groma/core";
 import {
   effectiveProperties,
   type InputProblem,
@@ -11,6 +11,8 @@ import {
   type Registry,
   toPropertyRows,
 } from "@groma/schema";
+import { type CreationError, insertCreations } from "./create.ts";
+import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 
 export interface CommitInput {
@@ -19,6 +21,8 @@ export interface CommitInput {
   readonly committer: { readonly id: string; readonly name: string };
   /** objectid → qualified property → its new values (see `collectEdits`). */
   readonly edits: ReadonlyMap<string, ReadonlyMap<string, readonly PropertyInput[]>>;
+  /** Feature trees to create (see `collectCreations`, ADR-0012). */
+  readonly creations: readonly NewFeature[];
   readonly now: Date;
 }
 
@@ -29,6 +33,7 @@ export interface FeatureVersion {
 }
 
 export type CommitError =
+  | CreationError
   | { readonly code: "not-current"; readonly objectids: readonly string[] }
   | { readonly code: "ambiguous"; readonly objectids: readonly string[] }
   | { readonly code: "changed-meanwhile" }
@@ -41,7 +46,11 @@ export type CommitError =
     };
 
 export type CommitResult =
-  | { readonly ok: true; readonly versions: readonly FeatureVersion[] }
+  | {
+      readonly ok: true;
+      readonly versions: readonly FeatureVersion[];
+      readonly created: readonly { readonly objectid: string; readonly id: number }[];
+    }
   | { readonly ok: false; readonly error: CommitError };
 
 /**
@@ -95,7 +104,8 @@ export async function writeCommit(
   registry: Registry,
   input: CommitInput,
 ): Promise<CommitResult> {
-  const objectids = [...input.edits.keys()];
+  const created = new Set(input.creations.flatMap(featureObjectids));
+  const objectids = [...input.edits.keys()].filter((id) => !created.has(id));
 
   // 1. The current rows of the edited features, and their top-level roots, locked.
   const { rows: targets } = await tx.query<{ id: string; objectid: string; class_name: string }>(
@@ -137,12 +147,12 @@ export async function writeCommit(
   if (locked.length !== rootIds.length) return fail({ code: "changed-meanwhile" });
 
   // 2. Copy each tree. Temporary maps old id → new id per table; dropped at commit.
-  const provenance = [
-    input.now.toISOString(),
-    input.committer.name,
-    input.intent,
-    `groma:change_set:${input.changeSetId}`,
-  ];
+  const provenance = {
+    now: input.now.toISOString(),
+    person: input.committer.name,
+    reason: input.intent,
+    lineage: `groma:change_set:${input.changeSetId}`,
+  };
   await tx.query("drop table if exists pg_temp.fmap, pg_temp.gmap, pg_temp.amap, pg_temp.pmap");
   await tx.query(
     `create temp table fmap on commit drop as
@@ -163,7 +173,7 @@ export async function writeCommit(
      select m.new_id, f.objectclass_id, f.objectid, f.identifier, f.identifier_codespace,
             f.envelope, $1, $2, $3, $4, $1, null, f.valid_from, f.valid_to
        from fmap m join citydb.feature f on f.id = m.old_id`,
-    provenance,
+    [provenance.now, provenance.person, provenance.reason, provenance.lineage],
   );
   await tx.query(
     `create temp table gmap on commit drop as
@@ -239,13 +249,25 @@ export async function writeCommit(
   const edited = await applyEdits(tx, registry, input.edits, targets, newIdOf);
   if (!edited.ok) return edited;
 
-  // 4. Terminate the old rows: only termination_date changes (data-reliability.md).
+  // 4. Insert created trees and apply their edits; nothing older refers to them.
+  const inserted = await insertCreations(tx, registry, input.creations, provenance);
+  if (!inserted.ok) return fail(inserted.error);
+  const createdTargets = inserted.created.map((c) => ({
+    id: c.id,
+    objectid: c.objectid,
+    class_name: c.className,
+  }));
+  const ownIds = new Map(inserted.created.map((c) => [c.id, c.id]));
+  const editedNew = await applyEdits(tx, registry, input.edits, createdTargets, ownIds);
+  if (!editedNew.ok) return editedNew;
+
+  // 5. Terminate the old rows: only termination_date changes (data-reliability.md).
   await tx.query(
     "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
     [input.now.toISOString()],
   );
 
-  // 5. Ledger.
+  // 6. Ledger.
   const { rows: versions } = await tx.query<{
     objectid: string;
     previous_id: number;
@@ -256,6 +278,13 @@ export async function writeCommit(
        from fmap m join citydb.feature f on f.id = m.old_id
      returning objectid, previous_feature_id::int as previous_id, new_feature_id::int as new_id`,
     [input.changeSetId],
+  );
+  const { rows: creations } = await tx.query<{ objectid: string; id: number }>(
+    `insert into groma.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
+     select $1, c.objectid, 'create', null, c.id
+       from jsonb_to_recordset($2::jsonb) as c(objectid text, id bigint)
+     returning objectid, new_feature_id::int as id`,
+    [input.changeSetId, JSON.stringify(inserted.created)],
   );
   const { rows: committed } = await tx.query<{ id: string }>(
     `update groma.change_set set status = 'committed', committed_by = $2, committed_at = $3
@@ -271,6 +300,7 @@ export async function writeCommit(
       previousId: v.previous_id,
       newId: v.new_id,
     })),
+    created: creations,
   };
 }
 
@@ -374,21 +404,6 @@ async function applyEdits(
     [JSON.stringify(flat)],
   );
   return { ok: true };
-}
-
-/** NAMESPACE and DATATYPE ids by alias and qualified name, as PROPERTY rows reference them. */
-async function idsByName(tx: Queryable) {
-  const [namespaces, datatypes] = await Promise.all([
-    tx.query<{ alias: string; id: number }>("select alias, id from citydb.namespace"),
-    tx.query<{ name: string; id: number }>(
-      `select n.alias || ':' || d.typename as name, d.id
-         from citydb.datatype d join citydb.namespace n on n.id = d.namespace_id`,
-    ),
-  ]);
-  return {
-    namespaces: new Map(namespaces.rows.map((r) => [r.alias, r.id])),
-    datatypes: new Map(datatypes.rows.map((r) => [r.name, r.id])),
-  };
 }
 
 const fail = (error: CommitError) => ({ ok: false as const, error });

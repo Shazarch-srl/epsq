@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import type { NewFeature, NewPolygon } from "./creation.ts";
+import { collectCreations, collectEdits, parseOperation } from "./operations.ts";
+
+const square = (objectid: string, z = 0): NewPolygon => ({
+  objectid,
+  exterior: [
+    [0, 0, z],
+    [1, 0, z],
+    [1, 1, z],
+    [0, 1, z],
+    [0, 0, z],
+  ],
+});
+
+const building: NewFeature = {
+  objectid: "b1",
+  className: "bldg:Building",
+  geometries: [
+    {
+      property: "core:lod2Solid",
+      lod: "2",
+      geometry: {
+        type: "Solid",
+        objectid: "b1-solid",
+        shellObjectid: "b1-shell",
+        polygons: [square("p1")],
+      },
+    },
+  ],
+  children: [
+    {
+      property: "core:boundary",
+      feature: {
+        objectid: "g1",
+        className: "con:GroundSurface",
+        geometries: [
+          {
+            property: "core:lod2MultiSurface",
+            lod: "2",
+            geometry: { type: "MultiSurface", objectid: "g1-ms", polygons: [square("p1")] },
+          },
+        ],
+        children: [],
+      },
+    },
+  ],
+};
+
+describe("create-feature", () => {
+  it("accepts a well-formed feature tree, sharing polygon objectids between solid and surface", () => {
+    const parsed = parseOperation("create-feature", { feature: building });
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("rejects an open ring", () => {
+    const open = { ...square("p2"), exterior: square("p2").exterior.slice(0, 4) };
+    const feature = {
+      ...building,
+      children: [],
+      geometries: [
+        {
+          ...building.geometries[0],
+          geometry: { type: "MultiSurface", objectid: "m", polygons: [open] },
+        },
+      ],
+    };
+    const parsed = parseOperation("create-feature", { feature });
+    expect(parsed).toMatchObject({ ok: false, error: { code: "invalid-params" } });
+  });
+
+  it("rejects an unqualified class and repeated feature objectids", () => {
+    expect(
+      parseOperation("create-feature", { feature: { ...building, className: "Building" } }).ok,
+    ).toBe(false);
+    const twice = {
+      ...building,
+      children: [{ property: "core:boundary", feature: { ...building, children: [] } }],
+    };
+    expect(parseOperation("create-feature", { feature: twice })).toMatchObject({
+      ok: false,
+      error: { message: "Feature objectids must be unique." },
+    });
+  });
+
+  it("rejects coordinates that are not numbers", () => {
+    const bad = {
+      ...square("p3"),
+      exterior: [
+        [0, 0, "x"],
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 0, "x"],
+      ],
+    };
+    const feature = {
+      ...building,
+      children: [],
+      geometries: [
+        {
+          ...building.geometries[0],
+          geometry: { type: "MultiSurface", objectid: "m", polygons: [bad] },
+        },
+      ],
+    };
+    expect(parseOperation("create-feature", { feature }).ok).toBe(false);
+  });
+});
+
+describe("collectCreations", () => {
+  const at = (name: string, params: Record<string, unknown>) => ({ name, params });
+
+  it("keeps the last creation of a root and drops reverted ones", () => {
+    const other = { ...building, objectid: "b2", children: [] };
+    const creations = collectCreations([
+      at("create-feature", { feature: building }),
+      at("create-feature", { feature: other }),
+      at("revert-creation", { objectid: "b2" }),
+    ]);
+    expect([...creations.keys()]).toEqual(["b1"]);
+  });
+
+  it("leaves property edits to collectEdits, which ignores creations", () => {
+    const operations = [
+      at("create-feature", { feature: building }),
+      at("set-property", {
+        objectids: ["b1"],
+        property: "bldg:roofType",
+        values: [{ type: "core:Code", value: "1000" }],
+      }),
+    ];
+    expect([...collectEdits(operations).keys()]).toEqual(["b1"]);
+    expect([...collectCreations(operations).keys()]).toEqual(["b1"]);
+  });
+});

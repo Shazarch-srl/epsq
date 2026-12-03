@@ -22,8 +22,9 @@
    applies it locally for instant feedback.
 3. `@groma/validation` runs the affected rules after every operation; findings show in the UI.
 4. On **commit** (a person only), the server re-applies the operations against the current
-   database state, re-validates, and in one transaction: writes new FEATURE rows, terminates
-   previous versions, fills 3DCityDB lineage columns, and writes the ledger.
+   database state, re-validates, and in one transaction: writes new FEATURE rows (new versions
+   of edited features, ADR-0010, and created features, ADR-0012), terminates previous
+   versions, fills 3DCityDB lineage columns, and writes the ledger.
 5. Conflicts (a feature changed since the draft started) block the commit and are shown for
    resolution.
 

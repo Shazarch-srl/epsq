@@ -59,6 +59,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       intent: "Correct the function of the test building",
       committer: { id: PERSON, name: "Ada Surveyor" },
       edits: e,
+      creations: [],
       now,
     });
   const one = async <T>(sql: string, params: unknown[] = []): Promise<T> => {

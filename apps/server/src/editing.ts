@@ -8,6 +8,7 @@ import {
   appendOperation,
   type ChangeSet,
   type ChangeSetStatus,
+  collectCreations,
   collectEdits,
   commit,
   createChangeSet,
@@ -65,7 +66,14 @@ export interface Editing {
   commit(
     person: string,
     id: string,
-  ): Promise<Outcome<ChangeSetView & { readonly versions: readonly FeatureVersion[] }>>;
+  ): Promise<
+    Outcome<
+      ChangeSetView & {
+        readonly versions: readonly FeatureVersion[];
+        readonly created: readonly { readonly objectid: string; readonly id: number }[];
+      }
+    >
+  >;
   reject(person: string, id: string): Promise<Outcome<ChangeSetView>>;
   waive(person: string, findingId: string, reason: string): Promise<Outcome<{ id: string }>>;
   history(objectid: string): Promise<Outcome<FeatureVersionRecord[]>>;
@@ -185,21 +193,31 @@ export function createEditing(deps: {
         const allowed = commit(changeSet, committer, now());
         if (!allowed.ok) return commitRefused(allowed.error.code);
         const edits = collectEdits(changeSet.operations);
-        if (edits.size === 0) return commitRefused("no-operations");
+        const creations = [...collectCreations(changeSet.operations).values()];
+        if (edits.size === 0 && creations.length === 0) return commitRefused("no-operations");
         const written = await writeCommit(tx, registry, {
           changeSetId: id,
           intent: changeSet.intent,
           committer: { id: committer.id, name: committer.name },
           edits,
+          creations,
           now: now(),
         });
         if (!written.ok) {
           const e = written.error;
-          if (e.code === "invalid-edit") {
+          if (e.code === "invalid-edit" || e.code === "invalid-creation") {
             return {
               ok: false,
               status: 422,
               error: "An edit no longer fits the schema.",
+              details: e,
+            };
+          }
+          if (e.code === "objectid-taken") {
+            return {
+              ok: false,
+              status: 409,
+              error: "A new feature's identifier is already used by a current feature.",
               details: e,
             };
           }
@@ -210,7 +228,7 @@ export function createEditing(deps: {
             details: e,
           };
         }
-        return ok({ versions: written.versions });
+        return ok({ versions: written.versions, created: written.created });
       }),
 
     reject: (person, id) =>

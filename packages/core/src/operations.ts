@@ -4,6 +4,12 @@
  */
 import type { NamedPropertyInput, PropertyInput } from "@groma/schema";
 import type { Operation } from "./change-set.ts";
+import {
+  type CreateFeatureParams,
+  creationProblem,
+  type NewFeature,
+  type RevertCreationParams,
+} from "./creation.ts";
 import { err, ok, type Result } from "./result.ts";
 
 /** Replace every value of one property on a set of features. Empty `values` removes it. */
@@ -22,7 +28,9 @@ export interface RevertPropertyParams {
 
 export type DomainOperation =
   | { readonly name: "set-property"; readonly params: SetPropertyParams }
-  | { readonly name: "revert-property"; readonly params: RevertPropertyParams };
+  | { readonly name: "revert-property"; readonly params: RevertPropertyParams }
+  | { readonly name: "create-feature"; readonly params: CreateFeatureParams }
+  | { readonly name: "revert-creation"; readonly params: RevertCreationParams };
 
 export type OperationError =
   | { readonly code: "unknown-operation"; readonly name: string }
@@ -39,10 +47,21 @@ export function parseOperation(
   name: string,
   params: unknown,
 ): Result<DomainOperation, OperationError> {
+  const invalid = (message: string) => err({ code: "invalid-params" as const, message });
+  if (name === "create-feature" || name === "revert-creation") {
+    if (!isRecord(params)) return invalid("Parameters must be an object.");
+    if (name === "revert-creation") {
+      const { objectid } = params;
+      if (typeof objectid !== "string" || objectid === "") return invalid("objectid is required.");
+      return ok({ name, params: { objectid } });
+    }
+    const problem = creationProblem(params);
+    if (problem !== undefined) return invalid(problem);
+    return ok({ name, params: params as unknown as CreateFeatureParams });
+  }
   if (name !== "set-property" && name !== "revert-property") {
     return err({ code: "unknown-operation", name });
   }
-  const invalid = (message: string) => err({ code: "invalid-params" as const, message });
   if (!isRecord(params)) return invalid("Parameters must be an object.");
   const { objectids, property, values } = params;
   if (
@@ -82,6 +101,9 @@ export function collectEdits(
     const parsed = parseOperation(operation.name, operation.params);
     if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
     const parsedOperation = parsed.value;
+    if (parsedOperation.name === "create-feature" || parsedOperation.name === "revert-creation") {
+      continue;
+    }
     for (const objectid of parsedOperation.params.objectids) {
       const byProperty = edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>();
       if (parsedOperation.name === "set-property") {
@@ -94,6 +116,24 @@ export function collectEdits(
     }
   }
   return edits;
+}
+
+/**
+ * The features a change set creates, by root objectid: a later creation of the same objectid
+ * replaces an earlier one, and `revert-creation` drops it.
+ */
+export function collectCreations(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, NewFeature> {
+  const creations = new Map<string, NewFeature>();
+  for (const operation of operations) {
+    const parsed = parseOperation(operation.name, operation.params);
+    if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
+    const { name, params } = parsed.value;
+    if (name === "create-feature") creations.set(params.feature.objectid, params.feature);
+    if (name === "revert-creation") creations.delete(params.objectid);
+  }
+  return creations;
 }
 
 function inputProblem(value: unknown, depth: number): string | undefined {
