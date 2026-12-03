@@ -184,11 +184,13 @@ export function createEditing(deps: {
         const committer = await findOrCreatePerson(tx, person);
         const allowed = commit(changeSet, committer, now());
         if (!allowed.ok) return commitRefused(allowed.error.code);
+        const edits = collectEdits(changeSet.operations);
+        if (edits.size === 0) return commitRefused("no-operations");
         const written = await writeCommit(tx, registry, {
           changeSetId: id,
           intent: changeSet.intent,
           committer: { id: committer.id, name: committer.name },
-          edits: collectEdits(changeSet.operations),
+          edits,
           now: now(),
         });
         if (!written.ok) {

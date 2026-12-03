@@ -53,6 +53,24 @@ export interface InputProblem {
 const EDITABLE_VALUE_TYPES = new Set(["string", "integer", "double", "boolean", "timestamp"]);
 
 /**
+ * Whether values of `def` can be entered as property inputs: as a value of its own, as parts
+ * (a complex type such as `con:Height`), or not at all (geometry, references, FEATURE columns).
+ */
+export function editableAs(registry: Registry, def: PropertyDef): "value" | "parts" | undefined {
+  if (def.type === undefined || def.column !== undefined || def.target !== undefined) {
+    return undefined;
+  }
+  const type = effectiveType(registry, def.type);
+  if (type === undefined || type.isAbstract || type.join !== undefined) return undefined;
+  if (type.valueColumn !== undefined) {
+    return type.valueType !== undefined && EDITABLE_VALUE_TYPES.has(type.valueType)
+      ? "value"
+      : undefined;
+  }
+  return type.properties.some(isPart) ? "parts" : undefined;
+}
+
+/**
  * Rows for one value of `def` (a property declared by a class or a data type).
  * Returns every problem found; rows are meaningful only when there are none.
  */
@@ -131,7 +149,7 @@ function build(
 
   const children = (input.children ?? []).flatMap((child) => {
     const childDef = type.properties.find(
-      (p) => `${p.namespace}:${p.name}` === child.name && p.type !== undefined,
+      (p) => `${p.namespace}:${p.name}` === child.name && isPart(p),
     );
     if (childDef === undefined) {
       problems.push({
@@ -157,6 +175,9 @@ function build(
 
   return { namespace: def.namespace, name: def.name, type: input.type, columns, children };
 }
+
+/** A nested property with its own data type; inline qualifier columns are not parts. */
+const isPart = (p: PropertyDef) => p.type !== undefined && p.column === undefined;
 
 /** The value as the column stores it, or undefined if it does not fit the JSON type. */
 function storedValue(valueType: string, value: string | number | boolean) {

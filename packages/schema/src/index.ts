@@ -9,6 +9,7 @@ export {
   type ObjectClassRow,
 } from "./citydb-metadata.ts";
 export {
+  editableAs,
   type InputProblem,
   type InputProblemCode,
   type NamedPropertyInput,
@@ -30,3 +31,11 @@ export {
   type RelationType,
   type TypeDef,
 } from "./registry.ts";
+export {
+  type CodelistView,
+  codelistViews,
+  type PropertyView,
+  propertyViews,
+  type TypeView,
+  typeViews,
+} from "./views.ts";

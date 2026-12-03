@@ -14,10 +14,15 @@ export interface SetPropertyParams {
   readonly values: readonly PropertyInput[];
 }
 
-export type DomainOperation = {
-  readonly name: "set-property";
-  readonly params: SetPropertyParams;
-};
+/** Drop pending edits of one property, as if they had never been made. */
+export interface RevertPropertyParams {
+  readonly objectids: readonly string[];
+  readonly property: string;
+}
+
+export type DomainOperation =
+  | { readonly name: "set-property"; readonly params: SetPropertyParams }
+  | { readonly name: "revert-property"; readonly params: RevertPropertyParams };
 
 export type OperationError =
   | { readonly code: "unknown-operation"; readonly name: string }
@@ -34,7 +39,9 @@ export function parseOperation(
   name: string,
   params: unknown,
 ): Result<DomainOperation, OperationError> {
-  if (name !== "set-property") return err({ code: "unknown-operation", name });
+  if (name !== "set-property" && name !== "revert-property") {
+    return err({ code: "unknown-operation", name });
+  }
   const invalid = (message: string) => err({ code: "invalid-params" as const, message });
   if (!isRecord(params)) return invalid("Parameters must be an object.");
   const { objectids, property, values } = params;
@@ -50,6 +57,7 @@ export function parseOperation(
   if (typeof property !== "string" || !QUALIFIED.test(property)) {
     return invalid("property must be a qualified name such as bldg:function.");
   }
+  if (name === "revert-property") return ok({ name, params: { objectids, property } });
   if (!Array.isArray(values) || values.length > MAX_VALUES) {
     return invalid(`values must be a list of at most ${MAX_VALUES} values.`);
   }
@@ -62,7 +70,8 @@ export function parseOperation(
 }
 
 /**
- * The value each edited property ends up with, per feature: later operations win.
+ * The value each edited property ends up with, per feature: later operations win, and a
+ * revert drops the property (and the feature, when nothing else of it is edited).
  * Operations come from a journal, so they were parsed when appended.
  */
 export function collectEdits(
@@ -72,11 +81,16 @@ export function collectEdits(
   for (const operation of operations) {
     const parsed = parseOperation(operation.name, operation.params);
     if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
-    const { objectids, property, values } = parsed.value.params;
-    for (const objectid of objectids) {
+    const parsedOperation = parsed.value;
+    for (const objectid of parsedOperation.params.objectids) {
       const byProperty = edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>();
-      byProperty.set(property, values);
-      edits.set(objectid, byProperty);
+      if (parsedOperation.name === "set-property") {
+        byProperty.set(parsedOperation.params.property, parsedOperation.params.values);
+      } else {
+        byProperty.delete(parsedOperation.params.property);
+      }
+      if (byProperty.size === 0) edits.delete(objectid);
+      else edits.set(objectid, byProperty);
     }
   }
   return edits;

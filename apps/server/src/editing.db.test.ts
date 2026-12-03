@@ -159,6 +159,19 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("will not commit a change set whose edits were all reverted", async () => {
+    const id = await draft();
+    await call("POST", `/change-sets/${id}/operations`, {
+      name: "revert-property",
+      params: { objectids: ["groma-test-building"], property: "bldg:function" },
+    });
+    await call("POST", `/change-sets/${id}/validate`);
+    expect(await call("POST", `/change-sets/${id}/commit`)).toMatchObject({
+      status: 409,
+      body: { error: "This change set changes nothing yet." },
+    });
+  });
+
   it("freezes rejected change sets", async () => {
     const id = await draft();
     expect((await call("POST", `/change-sets/${id}/reject`)).body.changeSet.status).toBe(

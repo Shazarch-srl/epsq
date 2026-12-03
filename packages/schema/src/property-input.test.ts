@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/citydb-metadata.json" with { type: "json" };
 import { type CityDbMetadata, fromCityDbMetadata } from "./citydb-metadata.ts";
-import { type PropertyInput, toPropertyRows } from "./property-input.ts";
+import { editableAs, type PropertyInput, toPropertyRows } from "./property-input.ts";
 import { effectiveProperties, type Registry } from "./registry.ts";
 
 const build = fromCityDbMetadata(fixture as unknown as CityDbMetadata);
@@ -123,5 +123,23 @@ describe("toPropertyRows", () => {
     expect(codes({ type: "core:GeometryProperty" }, "core:lod2Solid")).toEqual(["not-editable"]);
     expect(codes({ type: "core:FeatureProperty" }, "core:boundary")).toEqual(["not-editable"]);
     expect(codes({ type: "core:String", value: "x" }, "core:identifier")).toEqual(["not-editable"]);
+  });
+});
+
+describe("editableAs", () => {
+  const editable = (property: string) => {
+    const def = effectiveProperties(registry, "bldg:Building")?.find(
+      (p) => `${p.namespace}:${p.name}` === property,
+    );
+    if (def === undefined) throw new Error(`fixture lacks ${property}`);
+    return editableAs(registry, def);
+  };
+
+  it("tells values, parts and what cannot be entered apart", () => {
+    expect(editable("bldg:function")).toBe("value");
+    expect(editable("con:height")).toBe("parts");
+    expect(editable("core:lod2Solid")).toBeUndefined();
+    expect(editable("core:boundary")).toBeUndefined();
+    expect(editable("core:identifier")).toBeUndefined();
   });
 });

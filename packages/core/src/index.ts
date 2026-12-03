@@ -28,6 +28,7 @@ export {
   type OperationError,
   type PropertyInput,
   parseOperation,
+  type RevertPropertyParams,
   type SetPropertyParams,
 } from "./operations.ts";
 export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";

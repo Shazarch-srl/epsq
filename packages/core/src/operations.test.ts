@@ -26,6 +26,15 @@ describe("parseOperation", () => {
     ).toBe(true);
   });
 
+  it("accepts a revert without values", () => {
+    expect(
+      parseOperation("revert-property", { objectids: ["a"], property: "bldg:function" }),
+    ).toEqual({
+      ok: true,
+      value: { name: "revert-property", params: { objectids: ["a"], property: "bldg:function" } },
+    });
+  });
+
   it("rejects unknown operations", () => {
     expect(parseOperation("drop-table", {})).toEqual({
       ok: false,
@@ -85,6 +94,22 @@ describe("collectEdits", () => {
     expect(edits.get("a")?.get("bldg:function")).toEqual([code("1000")]);
     expect(edits.get("b")?.get("bldg:function")).toEqual([code("2000")]);
     expect(edits.get("b")?.get("bldg:class")).toEqual([]);
+  });
+
+  it("drops reverted properties, and features with nothing left to change", () => {
+    const edits = collectEdits([
+      {
+        name: "set-property",
+        params: { objectids: ["a", "b"], property: "bldg:function", values: [code("1000")] },
+      },
+      {
+        name: "set-property",
+        params: { objectids: ["a"], property: "bldg:class", values: [code("1")] },
+      },
+      { name: "revert-property", params: { objectids: ["a", "b"], property: "bldg:function" } },
+    ]);
+    expect([...edits.keys()]).toEqual(["a"]);
+    expect([...(edits.get("a")?.keys() ?? [])]).toEqual(["bldg:class"]);
   });
 
   it("refuses a journal entry that is not a valid operation", () => {

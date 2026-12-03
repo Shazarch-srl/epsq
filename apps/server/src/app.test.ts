@@ -46,6 +46,15 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /registry", () => {
+  it("serves the properties of a class, data types and codelists", async () => {
+    expect(await (await app.request("/registry/classes/x:Thing/properties")).json()).toEqual([]);
+    expect((await app.request("/registry/classes/x:Nope/properties")).status).toBe(404);
+    expect(await (await app.request("/registry/types")).json()).toEqual([]);
+    expect(await (await app.request("/registry/codelists")).json()).toEqual([]);
+  });
+});
+
 describe("GET /features", () => {
   it("rejects classes that are not in the registry", async () => {
     expect((await app.request("/features?class=x:Nope")).status).toBe(400);

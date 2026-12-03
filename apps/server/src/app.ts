@@ -6,7 +6,7 @@ import type {
   SourceKind,
 } from "@groma/core";
 import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
-import type { Registry } from "@groma/schema";
+import { codelistViews, propertyViews, type Registry, typeViews } from "@groma/schema";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import type { Editing } from "./editing.ts";
@@ -85,6 +85,13 @@ export function createApp(deps: {
       })),
     ),
   );
+
+  app.get("/registry/classes/:name/properties", (c) => {
+    const views = propertyViews(store.registry, c.req.param("name"));
+    return views === undefined ? c.json({ error: "Unknown class." }, 404) : c.json(views);
+  });
+  app.get("/registry/types", (c) => c.json(typeViews(store.registry)));
+  app.get("/registry/codelists", (c) => c.json(codelistViews(store.registry)));
 
   app.get("/features/counts", async (c) => c.json(await store.countByClass()));
 
