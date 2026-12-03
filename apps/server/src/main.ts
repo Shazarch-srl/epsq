@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   bboxAround,
   countByClass,
@@ -9,6 +10,8 @@ import {
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
+import { createEditing } from "./editing.ts";
+import { poolTransact } from "./transaction.ts";
 
 // Connection settings come from the standard PG* environment variables (see compose files).
 const pool = new pg.Pool();
@@ -25,11 +28,36 @@ const store: ReadStore = {
 };
 const tilesDir = process.env.GROMA_TILES_DIR || undefined;
 
+const editing = createEditing({
+  registry,
+  transact: poolTransact(pool),
+  newId: randomUUID,
+  now: () => new Date(),
+});
+
+// ADR-0011: a trusted proxy header in production; a fixed person only in development.
+const authHeader = process.env.GROMA_AUTH_HEADER || undefined;
+const devPerson = process.env.GROMA_DEV_PERSON || undefined;
+const identify = (headers: Headers) =>
+  authHeader === undefined ? devPerson : headers.get(authHeader)?.trim() || undefined;
+console.log(
+  authHeader !== undefined
+    ? `people identified by the ${authHeader} header`
+    : devPerson !== undefined
+      ? `development: every request is made by ${devPerson}`
+      : "no person is identified: the API is read-only",
+);
+
 const port = Number(process.env.PORT ?? 4310);
 serve(
   {
-    fetch: createApp({ version: "0.0.0", store, ...(tilesDir === undefined ? {} : { tilesDir }) })
-      .fetch,
+    fetch: createApp({
+      version: "0.0.0",
+      store,
+      editing,
+      identify,
+      ...(tilesDir === undefined ? {} : { tilesDir }),
+    }).fetch,
     port,
   },
   () => {

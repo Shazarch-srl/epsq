@@ -37,6 +37,14 @@ docker run --rm --network groma-dev_default -v /path/to/data:/data:ro \
 citydb-tool stores coordinates in the database SRID (`GROMA_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
 
+## Who is editing
+
+Writes need an identified person (ADR-0011). In development `GROMA_DEV_PERSON` in `.env.dev`
+names one. In production put an authenticating proxy (OIDC, e.g. oauth2-proxy or your SSO) in
+front of the `web` service and set `GROMA_AUTH_HEADER` to the header in which it passes the
+signed-in name. The proxy must overwrite that header on every request; without
+`GROMA_AUTH_HEADER` the editor is read-only.
+
 ## Context tiles (optional, development)
 
 The viewport shows editable features as meshes and, around them, a 3D Tiles tileset as

@@ -11,6 +11,7 @@
     "@groma/db": "workspace:*",
     "@groma/geometry": "workspace:*",
     "@groma/schema": "workspace:*",
+    "@groma/validation": "workspace:*",
     "@hono/node-server": "^2",
     "hono": "^4",
     "pg": "8.23.1"

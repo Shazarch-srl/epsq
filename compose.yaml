@@ -41,6 +41,8 @@ services:
     environment:
       <<: *db-env
       PORT: "4310"
+      # Header set by the authenticating proxy in front of the editor (ADR-0011).
+      GROMA_AUTH_HEADER: ${GROMA_AUTH_HEADER:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

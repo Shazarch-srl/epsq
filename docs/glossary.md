@@ -9,7 +9,7 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Class**                | A CityGML feature class from OBJECTCLASS, written qualified: `bldg:Building`.                                    |
 | **Registry**             | In-memory model of classes, types and codelists built from 3DCityDB metadata.                                    |
 | **Effective properties** | A class's own properties plus all inherited ones.                                                                |
-| **Domain operation**     | A named, typed, replayable edit (e.g. `setProperty`, `extrudeFootprint`). The only way to change data.           |
+| **Domain operation**     | A named, typed, replayable edit (e.g. `set-property`). The only way to change data.                              |
 | **Change set**           | A unit of intent grouping operations, with sources; draft → validated → committed or rejected.                   |
 | **Intent**               | The human-readable reason for a change set; becomes `reason_for_update`.                                         |
 | **Agent**                | Who performs an operation: a person, a software process, or an LLM (with model id).                              |
@@ -21,3 +21,5 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Import package**       | Zip with `manifest.json` + `geometry.glb`, produced by the Blender add-on.                                       |
 | **Mesh batch**           | Triangulated surfaces of many features in one binary payload, with per-vertex feature and class (`GET /meshes`). |
 | **Commit**               | Writing a validated change set to 3DCityDB in one transaction; only a person can do it.                          |
+| **Property input**       | A value as a person enters it (data type, value, qualifiers, parts), turned into PROPERTY rows by the registry.  |
+| **Edit**                 | The final values a change set gives one property of one feature; later operations replace earlier ones.          |

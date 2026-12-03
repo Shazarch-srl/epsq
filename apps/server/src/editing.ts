@@ -1,0 +1,290 @@
+/**
+ * Editing: change sets from draft to commit. Each call is one transaction that loads the
+ * change set (locked), asks @groma/core whether the step is allowed, and persists the result.
+ */
+import {
+  type Agent,
+  addSource,
+  appendOperation,
+  type ChangeSet,
+  type ChangeSetStatus,
+  collectEdits,
+  commit,
+  createChangeSet,
+  type FeatureVersionRecord,
+  markValidated,
+  parseOperation,
+  reject,
+  type Source,
+} from "@groma/core";
+import {
+  type ChangeSetSummary,
+  classesOf,
+  type FeatureVersion,
+  featureHistory,
+  findOrCreatePerson,
+  insertChangeSet,
+  insertOperation,
+  insertSource,
+  linkSource,
+  listChangeSets,
+  listFindings,
+  listSources,
+  loadChangeSet,
+  type Queryable,
+  replaceFindings,
+  type StoredFinding,
+  setChangeSetStatus,
+  waiveFinding,
+  writeCommit,
+} from "@groma/db";
+import type { Registry } from "@groma/schema";
+import { type Finding, isBlocking, validateChangeSet } from "@groma/validation";
+import type { Outcome, Transact } from "./transaction.ts";
+
+export interface ChangeSetView {
+  readonly changeSet: ChangeSet;
+  readonly findings: readonly StoredFinding[];
+}
+
+/** Everything the editing routes can do; `person` is the identified person's name. */
+export interface Editing {
+  sources(): Promise<Outcome<Source[]>>;
+  createSource(person: string, source: Omit<Source, "id">): Promise<Outcome<Source>>;
+  changeSets(status?: ChangeSetStatus): Promise<Outcome<ChangeSetSummary[]>>;
+  changeSet(id: string): Promise<Outcome<ChangeSetView>>;
+  create(person: string, intent: string): Promise<Outcome<ChangeSetView>>;
+  addSource(person: string, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
+  append(
+    person: string,
+    id: string,
+    name: string,
+    params: unknown,
+  ): Promise<Outcome<ChangeSetView>>;
+  validate(person: string, id: string): Promise<Outcome<ChangeSetView>>;
+  commit(
+    person: string,
+    id: string,
+  ): Promise<Outcome<ChangeSetView & { readonly versions: readonly FeatureVersion[] }>>;
+  reject(person: string, id: string): Promise<Outcome<ChangeSetView>>;
+  waive(person: string, findingId: string, reason: string): Promise<Outcome<{ id: string }>>;
+  history(objectid: string): Promise<Outcome<FeatureVersionRecord[]>>;
+}
+
+export function createEditing(deps: {
+  readonly registry: Registry;
+  readonly transact: Transact;
+  readonly newId: () => string;
+  readonly now: () => Date;
+}): Editing {
+  const { registry, transact, newId, now } = deps;
+
+  /** Load a change set locked for this transaction, run a step on it, answer its view. */
+  const step = <T extends object = Record<string, never>>(
+    id: string,
+    work: (tx: Queryable, changeSet: ChangeSet) => Promise<Outcome<T>>,
+  ) =>
+    transact(async (tx): Promise<Outcome<ChangeSetView & T>> => {
+      if (!UUID.test(id)) return notFound;
+      const changeSet = await loadChangeSet(tx, id, { lock: true });
+      if (changeSet === undefined) return notFound;
+      const done = await work(tx, changeSet);
+      if (!done.ok) return done;
+      return ok({ ...(await view(tx, id)), ...done.value });
+    });
+
+  return {
+    sources: () => transact(async (tx) => ok(await listSources(tx))),
+
+    createSource: (person, source) =>
+      transact(async (tx) => {
+        await findOrCreatePerson(tx, person);
+        if (source.title.trim() === "") return invalid("A source needs a title.");
+        return ok(await insertSource(tx, { ...source, title: source.title.trim() }));
+      }),
+
+    changeSets: (status) => transact(async (tx) => ok(await listChangeSets(tx, status))),
+
+    changeSet: (id) =>
+      transact(async (tx) => {
+        if (!UUID.test(id) || (await loadChangeSet(tx, id)) === undefined) return notFound;
+        return ok(await view(tx, id));
+      }),
+
+    create: (person, intent) =>
+      transact(async (tx) => {
+        const author = await findOrCreatePerson(tx, person);
+        const created = createChangeSet({ id: newId(), intent, authorId: author.id }, now());
+        if (!created.ok) return invalid("Say what this change set is for: the intent is required.");
+        await insertChangeSet(tx, created.value);
+        return ok(await view(tx, created.value.id));
+      }),
+
+    addSource: (person, id, sourceId) =>
+      step(id, async (tx, changeSet) => {
+        await findOrCreatePerson(tx, person);
+        if (!UUID.test(sourceId)) return invalid("Unknown source.");
+        const next = addSource(changeSet, sourceId);
+        if (!next.ok) return frozen(changeSet);
+        if (next.value === changeSet) return ok({});
+        await reopen(tx, changeSet);
+        const exists = await tx.query("select 1 from groma.source where id = $1", [sourceId]);
+        if (exists.rows.length === 0) return invalid("Unknown source.");
+        await linkSource(tx, id, sourceId);
+        return ok({});
+      }),
+
+    append: (person, id, name, params) =>
+      step(id, async (tx, changeSet) => {
+        const agent = await findOrCreatePerson(tx, person);
+        const parsed = parseOperation(name, params);
+        if (!parsed.ok) {
+          return invalid(
+            parsed.error.code === "unknown-operation"
+              ? `There is no operation called ${parsed.error.name}.`
+              : parsed.error.message,
+          );
+        }
+        const next = appendOperation(
+          changeSet,
+          { name, params: { ...parsed.value.params }, agentId: agent.id },
+          now(),
+        );
+        if (!next.ok) return frozen(changeSet);
+        const operation = next.value.operations.at(-1);
+        if (operation === undefined) throw new Error("appendOperation added no operation");
+        await reopen(tx, changeSet);
+        await insertOperation(tx, id, operation);
+        return ok({});
+      }),
+
+    validate: (person, id) =>
+      step(id, async (tx, changeSet) => {
+        await findOrCreatePerson(tx, person);
+        if (changeSet.status === "committed" || changeSet.status === "rejected") {
+          return frozen(changeSet);
+        }
+        await reopen(tx, changeSet);
+        const draft: ChangeSet = { ...changeSet, status: "draft" };
+        const edits = collectEdits(draft.operations);
+        const classOf = await classesOf(tx, [...edits.keys()]);
+        const findings = validateChangeSet(registry, draft, classOf);
+        const waived = new Set(
+          (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),
+        );
+        const fresh = findings.filter((f) => !waived.has(findingKey(f)));
+        await replaceFindings(tx, id, fresh, now());
+        const validated = markValidated(draft, fresh.filter(isBlocking).length);
+        if (validated.ok) await setChangeSetStatus(tx, id, "validated");
+        return ok({});
+      }),
+
+    commit: (person, id) =>
+      step(id, async (tx, changeSet) => {
+        const committer = await findOrCreatePerson(tx, person);
+        const allowed = commit(changeSet, committer, now());
+        if (!allowed.ok) return commitRefused(allowed.error.code);
+        const written = await writeCommit(tx, registry, {
+          changeSetId: id,
+          intent: changeSet.intent,
+          committer: { id: committer.id, name: committer.name },
+          edits: collectEdits(changeSet.operations),
+          now: now(),
+        });
+        if (!written.ok) {
+          const e = written.error;
+          if (e.code === "invalid-edit") {
+            return {
+              ok: false,
+              status: 422,
+              error: "An edit no longer fits the schema.",
+              details: e,
+            };
+          }
+          return {
+            ok: false,
+            status: 409,
+            error: "Some features changed since this change set was validated. Validate it again.",
+            details: e,
+          };
+        }
+        return ok({ versions: written.versions });
+      }),
+
+    reject: (person, id) =>
+      step(id, async (tx, changeSet) => {
+        await findOrCreatePerson(tx, person);
+        const next = reject(changeSet);
+        if (!next.ok) return frozen(changeSet);
+        await setChangeSetStatus(tx, id, "rejected");
+        return ok({});
+      }),
+
+    waive: (person, findingId, reason) =>
+      transact(async (tx) => {
+        const waiver: Agent = await findOrCreatePerson(tx, person);
+        if (reason.trim() === "") return invalid("Say why this finding is accepted.");
+        if (!UUID.test(findingId)) return notFound;
+        const waived = await waiveFinding(tx, findingId, reason.trim(), waiver.id, now());
+        if (!waived) {
+          return { ok: false, status: 409, error: "This finding is no longer open." };
+        }
+        return ok({ id: findingId });
+      }),
+
+    history: (objectid) =>
+      transact(async (tx) => {
+        const versions = await featureHistory(tx, objectid);
+        return versions.length === 0 ? notFound : ok(versions);
+      }),
+  };
+}
+
+/** Steps that change a validated change set make it a draft again first (ledger trigger). */
+async function reopen(tx: Queryable, changeSet: ChangeSet) {
+  if (changeSet.status === "validated") await setChangeSetStatus(tx, changeSet.id, "draft");
+}
+
+async function view(tx: Queryable, id: string): Promise<ChangeSetView> {
+  const changeSet = await loadChangeSet(tx, id);
+  if (changeSet === undefined) throw new Error(`Change set ${id} vanished`);
+  return { changeSet, findings: await listFindings(tx, id) };
+}
+
+/** Same rule, feature and details: a waiver covers the finding in later runs too. */
+const findingKey = (f: Pick<Finding, "ruleId" | "ruleVersion" | "objectid" | "details">) =>
+  canonical([f.ruleId, f.ruleVersion, f.objectid ?? null, f.details]);
+
+/** JSON with object keys sorted: jsonb does not keep the order details were written in. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function commitRefused(code: string): Outcome<never> {
+  const messages: Record<string, string> = {
+    "not-validated": "Validate the change set before committing it.",
+    "no-operations": "This change set changes nothing yet.",
+    "no-sources": "Add at least one source before committing.",
+    "committer-not-person": "Only a person can commit.",
+  };
+  return {
+    ok: false,
+    status: 409,
+    error: messages[code] ?? "This change set cannot be committed.",
+  };
+}
+
+const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
+const invalid = (error: string): Outcome<never> => ({ ok: false, status: 400, error });
+const notFound: Outcome<never> = { ok: false, status: 404, error: "Not found." };
+const frozen = (changeSet: ChangeSet): Outcome<never> => ({
+  ok: false,
+  status: 409,
+  error: `This change set is ${changeSet.status} and can no longer change.`,
+});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

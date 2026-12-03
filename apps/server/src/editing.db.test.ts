@@ -1,0 +1,170 @@
+/**
+ * The editing flow against the dev 3DCityDB, from draft to history. Everything runs inside
+ * one transaction per test that is rolled back. Run with `pnpm test:db`.
+ */
+import { loadRegistry } from "@groma/db";
+import { seedBuilding } from "@groma/db/test-support";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "./app.ts";
+import { createEditing } from "./editing.ts";
+import { savepointTransact } from "./transaction.ts";
+
+const configured = process.env.PGHOST !== undefined;
+const FUNCTION_LIST =
+  "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_function.xml";
+
+describe.skipIf(!configured)("editing a feature end to end", () => {
+  let pool: pg.Pool;
+  let tx: pg.PoolClient;
+  let app: ReturnType<typeof createApp>;
+
+  beforeAll(() => {
+    pool = new pg.Pool();
+  });
+  afterAll(() => pool?.end());
+  beforeEach(async () => {
+    tx = await pool.connect();
+    await tx.query("begin");
+    await seedBuilding(tx);
+    let ids = 0;
+    let minutes = 0;
+    const editing = createEditing({
+      registry: await loadRegistry(tx),
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-0000-0000-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 3, 12, minutes++)),
+    });
+    app = createApp({
+      version: "test",
+      editing,
+      identify: (headers) => headers.get("x-test-user") ?? undefined,
+    });
+  });
+  afterEach(async () => {
+    await tx.query("rollback");
+    tx.release();
+  });
+
+  /** The parts of API answers these tests read. */
+  interface Reply {
+    readonly id: string;
+    readonly error: string;
+    readonly changeSet: {
+      readonly id: string;
+      readonly status: string;
+      readonly operations: unknown[];
+    };
+    readonly findings: { readonly id: string }[];
+    readonly versions: unknown[];
+    readonly 0?: unknown;
+  }
+  const call = async (method: string, path: string, body?: unknown, user = "Ada Surveyor") => {
+    const response = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json", "x-test-user": user },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: (await response.json()) as Reply };
+  };
+  const setFunction = (code: string, codeSpace = FUNCTION_LIST) => ({
+    name: "set-property",
+    params: {
+      objectids: ["groma-test-building"],
+      property: "bldg:function",
+      values: [{ type: "core:Code", value: code, qualifiers: { codeSpace } }],
+    },
+  });
+
+  /** A draft with a source and one edit. */
+  async function draft(code = "1000") {
+    const created = await call("POST", "/change-sets", { intent: "Fix the test building" });
+    const id: string = created.body.changeSet.id;
+    const source = await call("POST", "/sources", { kind: "survey", title: "Site visit" });
+    await call("POST", `/change-sets/${id}/sources`, { sourceId: source.body.id });
+    await call("POST", `/change-sets/${id}/operations`, setFunction(code));
+    return id;
+  }
+
+  it("goes from draft to committed and shows up in the feature's history", async () => {
+    const id = await draft();
+    const validated = await call("POST", `/change-sets/${id}/validate`);
+    expect(validated.body.changeSet.status).toBe("validated");
+    expect(validated.body.findings).toEqual([]);
+
+    const committed = await call("POST", `/change-sets/${id}/commit`);
+    expect(committed.status).toBe(200);
+    expect(committed.body.changeSet).toMatchObject({ status: "committed" });
+    expect(committed.body.versions).toHaveLength(2);
+
+    const history = await call("GET", "/history?objectid=groma-test-building");
+    expect(history.body[0]).toMatchObject({
+      reasonForUpdate: "Fix the test building",
+      updatingPerson: "Ada Surveyor",
+      changeSet: { id, committedBy: "Ada Surveyor", sources: [{ title: "Site visit" }] },
+    });
+  });
+
+  it("keeps a change set with blocking findings in draft, and refuses to commit it", async () => {
+    const id = await draft("4242");
+    const validated = await call("POST", `/change-sets/${id}/validate`);
+    expect(validated.body.changeSet.status).toBe("draft");
+    expect(validated.body.findings).toMatchObject([
+      { ruleId: "semantic.codelist-value", objectid: "groma-test-building", status: "open" },
+    ]);
+    const refused = await call("POST", `/change-sets/${id}/commit`);
+    expect(refused).toMatchObject({
+      status: 409,
+      body: { error: "Validate the change set before committing it." },
+    });
+  });
+
+  it("lets a person waive a finding, which then no longer blocks", async () => {
+    const id = await draft("4242");
+    const first = await call("POST", `/change-sets/${id}/validate`);
+    const findingId = first.body.findings[0]?.id;
+    expect((await call("POST", `/findings/${findingId}/waive`, { reason: "" })).status).toBe(400);
+    expect(
+      (await call("POST", `/findings/${findingId}/waive`, { reason: "Code list is outdated" }))
+        .status,
+    ).toBe(200);
+
+    const again = await call("POST", `/change-sets/${id}/validate`);
+    expect(again.body.changeSet.status).toBe("validated");
+    expect(again.body.findings).toMatchObject([
+      { status: "waived", waiverReason: "Code list is outdated" },
+    ]);
+    expect((await call("POST", `/change-sets/${id}/commit`)).status).toBe(200);
+  });
+
+  it("reopens a validated change set when an operation is appended", async () => {
+    const id = await draft();
+    await call("POST", `/change-sets/${id}/validate`);
+    const appended = await call("POST", `/change-sets/${id}/operations`, setFunction("1010"));
+    expect(appended.body.changeSet).toMatchObject({ status: "draft" });
+    expect(appended.body.changeSet.operations).toHaveLength(2);
+  });
+
+  it("refuses malformed operations and unknown change sets", async () => {
+    const id = await draft();
+    const bad = await call("POST", `/change-sets/${id}/operations`, { name: "drop", params: {} });
+    expect(bad).toMatchObject({
+      status: 400,
+      body: { error: "There is no operation called drop." },
+    });
+    const missing = await call(
+      "POST",
+      "/change-sets/00000000-0000-0000-0000-999999999999/validate",
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("freezes rejected change sets", async () => {
+    const id = await draft();
+    expect((await call("POST", `/change-sets/${id}/reject`)).body.changeSet.status).toBe(
+      "rejected",
+    );
+    const after = await call("POST", `/change-sets/${id}/operations`, setFunction("1010"));
+    expect(after).toMatchObject({ status: 409 });
+  });
+});

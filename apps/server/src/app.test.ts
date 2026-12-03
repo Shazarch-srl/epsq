@@ -6,6 +6,7 @@ import { buildMeshBatch, decodeMeshBatch } from "@groma/geometry";
 import { createRegistry, type Registry } from "@groma/schema";
 import { describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
+import type { Editing } from "./editing.ts";
 
 const build = createRegistry({
   classes: [{ name: "x:Thing", isAbstract: false, isTopLevel: true, properties: [] }],
@@ -115,5 +116,69 @@ describe("GET /tiles/*", () => {
     expect((await withTiles.request("/tiles/missing.glb")).status).toBe(404);
     expect((await withTiles.request("/tiles/../package.json")).status).toBe(404);
     expect((await withTiles.request("/tiles/%2e%2e/package.json")).status).toBe(404);
+  });
+});
+
+describe("editing routes", () => {
+  const received: unknown[] = [];
+  const answer = (...args: unknown[]) => {
+    received.push(args);
+    return Promise.resolve({ ok: true as const, value: { args } });
+  };
+  const editing = new Proxy({} as Editing, { get: () => answer });
+  const withPerson = createApp({ version: "test", editing, identify: () => "Ada" });
+  const anonymous = createApp({ version: "test", editing });
+  const post = (target: ReturnType<typeof createApp>, path: string, body: unknown) =>
+    target.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("says who is editing, if anyone", async () => {
+    expect(await (await withPerson.request("/me")).json()).toEqual({ person: { name: "Ada" } });
+    expect(await (await anonymous.request("/me")).json()).toEqual({ person: null });
+  });
+
+  it("refuses every write without an identified person", async () => {
+    for (const path of [
+      "/sources",
+      "/change-sets",
+      "/change-sets/x/sources",
+      "/change-sets/x/operations",
+      "/change-sets/x/validate",
+      "/change-sets/x/commit",
+      "/change-sets/x/reject",
+      "/findings/x/waive",
+    ]) {
+      expect((await post(anonymous, path, {})).status).toBe(401);
+    }
+  });
+
+  it("lets anyone read change sets, sources and history", async () => {
+    expect((await anonymous.request("/change-sets")).status).toBe(200);
+    expect((await anonymous.request("/sources")).status).toBe(200);
+    expect((await anonymous.request("/history?objectid=b1")).status).toBe(200);
+  });
+
+  it("passes the person and the request's values to the editing service", async () => {
+    await post(withPerson, "/change-sets/cs1/operations", {
+      name: "set-property",
+      params: { a: 1 },
+    });
+    expect(received.at(-1)).toEqual(["Ada", "cs1", "set-property", { a: 1 }]);
+    await post(withPerson, "/sources", {
+      kind: "survey",
+      title: "Visit",
+      accuracyMeters: -1,
+      uri: "",
+    });
+    expect(received.at(-1)).toEqual(["Ada", { kind: "survey", title: "Visit" }]);
+  });
+
+  it("checks query and body values before calling the service", async () => {
+    expect((await post(withPerson, "/sources", { kind: "rumour", title: "x" })).status).toBe(400);
+    expect((await withPerson.request("/change-sets?status=open")).status).toBe(400);
+    expect((await withPerson.request("/history")).status).toBe(400);
   });
 });

@@ -4,7 +4,8 @@
  *
  *   draft ──validate──► validated ──commit (person only)──► committed
  *     ▲                    │
- *     └──append operation──┘          draft | validated ──reject──► rejected
+ *     └─append operation───┘          draft | validated ──reject──► rejected
+ *       or add a source
  */
 
 import type { Agent, AgentKind } from "./provenance.ts";
@@ -64,11 +65,14 @@ export function createChangeSet(
   });
 }
 
-/** Record that the change set uses a source. Idempotent. */
+/**
+ * Record that the change set uses a source. Idempotent. A new source reopens a validated
+ * change set as a draft, since provenance rules depend on its sources.
+ */
 export function addSource(changeSet: ChangeSet, sourceId: string): Outcome {
   if (isFrozen(changeSet)) return err({ code: "frozen", status: changeSet.status });
   if (changeSet.sourceIds.includes(sourceId)) return ok(changeSet);
-  return ok({ ...changeSet, sourceIds: [...changeSet.sourceIds, sourceId] });
+  return ok({ ...changeSet, status: "draft", sourceIds: [...changeSet.sourceIds, sourceId] });
 }
 
 /** Append an operation. Appending to a validated change set reopens it as a draft. */

@@ -72,6 +72,17 @@ describe("appendOperation", () => {
   });
 });
 
+describe("addSource", () => {
+  it("is idempotent and reopens a validated change set when the source is new", () => {
+    const validated = readyToCommit();
+    expect(value(addSource(validated, "src1"))).toBe(validated);
+    expect(value(addSource(validated, "src2"))).toMatchObject({
+      status: "draft",
+      sourceIds: ["src1", "src2"],
+    });
+  });
+});
+
 describe("markValidated", () => {
   it("refuses while blocking findings remain", () => {
     const withOperation = value(appendOperation(draft(), setHeight, now));
