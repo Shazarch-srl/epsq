@@ -214,20 +214,34 @@ export function ViewportPanel(props: {
   }, [selectedId, feature, loadArea]);
 
   const { draft } = props;
+  /** A draft asked for before it was drawn, e.g. right after an import opened its change set. */
+  const pendingDraft = useRef<string>(undefined);
   useEffect(() => {
     const viewport = viewportRef.current;
     if (draft === undefined || viewport === undefined) return;
-    if (viewport.frameDraft(draft.feature.objectid)) return;
+    const objectid = draft.feature.objectid;
+    pendingDraft.current = undefined;
+    if (viewport.frameDraft(objectid)) return;
+    pendingDraft.current = objectid;
     // Not drawn yet (nothing shown so far): show the area around it first.
     const center = planCenter(draft.feature);
     if (center === undefined) return;
     const [x, y] = center;
     void loadArea({ kind: "bbox", bbox: [x - RADIUS, y - RADIUS, x + RADIUS, y + RADIUS] }).then(
       (loaded) => {
-        if (loaded) viewport.frameDraft(draft.feature.objectid);
+        if (loaded && pendingDraft.current === objectid && viewport.frameDraft(objectid)) {
+          pendingDraft.current = undefined;
+        }
       },
     );
   }, [draft, loadArea]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new drafts may include the pending one.
+  useEffect(() => {
+    const objectid = pendingDraft.current;
+    if (objectid !== undefined && viewportRef.current?.frameDraft(objectid)) {
+      pendingDraft.current = undefined;
+    }
+  }, [draftBatch]);
 
   const frameSelection = () => {
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);

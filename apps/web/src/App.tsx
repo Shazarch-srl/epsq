@@ -66,6 +66,7 @@ function Editor() {
         onCommitted={() => {
           if (objectid !== undefined) void selectCurrent(objectid);
         }}
+        onShow={(feature) => setDraft({ feature })}
       />
 
       <nav className="panel model-tree" aria-label="Model">

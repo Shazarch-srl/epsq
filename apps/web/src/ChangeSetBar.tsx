@@ -1,10 +1,11 @@
-import { collectCreations, collectEdits, featureObjectids } from "@gromatica/core";
+import { collectCreations, collectEdits, featureObjectids, type NewFeature } from "@gromatica/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
+import { ImportButton } from "./ImportPackage.tsx";
 
 /**
  * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
@@ -12,6 +13,8 @@ import { Term, useHelp } from "./help.tsx";
  */
 export function ChangeSetBar(props: {
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
+  /** Show a feature an import just drafted. */
+  readonly onShow: (feature: NewFeature) => void;
 }) {
   const editing = useEditing();
   const help = useHelp();
@@ -23,7 +26,7 @@ export function ChangeSetBar(props: {
       {editing.person === undefined ? (
         <span className="muted">Read-only · no person is identified, so nothing can be edited</span>
       ) : open === undefined ? (
-        <NoChangeSet />
+        <NoChangeSet onShow={props.onShow} />
       ) : (
         <OpenChangeSet onCommitted={props.onCommitted} />
       )}
@@ -43,7 +46,7 @@ export function ChangeSetBar(props: {
   );
 }
 
-function NoChangeSet() {
+function NoChangeSet(props: { readonly onShow: (feature: NewFeature) => void }) {
   const editing = useEditing();
   const [starting, setStarting] = useState(false);
   const [intent, setIntent] = useState("");
@@ -97,6 +100,7 @@ function NoChangeSet() {
       <button type="button" className="button primary" onClick={() => setStarting(true)}>
         New change set
       </button>
+      <ImportButton onShow={props.onShow} />
       {resumable.length > 0 && (
         <select
           className="input"

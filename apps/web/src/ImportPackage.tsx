@@ -1,0 +1,339 @@
+/**
+ * Importing a package from Blender (ADR-0008, docs/architecture/blender-interop.md): pick the
+ * file, see what each object would become, choose which to import and at what level of detail,
+ * and get a draft change set sourced from the package. Nothing is written before the person
+ * says so.
+ */
+import { collectCreations, type NewFeature } from "@gromatica/core";
+import { useEffect, useRef, useState } from "react";
+import { errorText } from "./api.ts";
+import type { ChangeSetView } from "./api-types.ts";
+import { useEditing } from "./editing.tsx";
+import { Term } from "./help.tsx";
+
+interface Proposal {
+  readonly node: number;
+  readonly name: string;
+  readonly triangles: number;
+  readonly hint?: string;
+  readonly proposal:
+    | {
+        readonly class: string;
+        readonly objectid: string;
+        readonly lod: 2 | 3;
+        readonly surfaces: Readonly<Record<"ground" | "wall" | "roof" | "outer-ceiling", number>>;
+        readonly closed: boolean;
+        readonly note?: string;
+      }
+    | { readonly problem: string };
+}
+
+interface Inspection {
+  readonly crs: string;
+  readonly checksum: string;
+  readonly source: {
+    readonly title: string;
+    readonly kind: string;
+    readonly capturedAt?: string;
+    readonly accuracyMeters?: number;
+    readonly blenderFile?: { readonly name: string };
+  };
+  readonly objects: readonly Proposal[];
+}
+
+/** One object's choice in the dialog. */
+interface Choice {
+  readonly include: boolean;
+  readonly objectid: string;
+  readonly lod: 2 | 3;
+}
+
+/** "Import from Blender…": a file picker, then the mapping dialog. */
+export function ImportButton(props: { readonly onShow: (feature: NewFeature) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File>();
+  return (
+    <>
+      <button type="button" className="button" onClick={() => input.current?.click()}>
+        Import from Blender…
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onChange={(e) => {
+          setFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {file !== undefined && (
+        <ImportDialog file={file} onClose={() => setFile(undefined)} onShow={props.onShow} />
+      )}
+    </>
+  );
+}
+
+function ImportDialog(props: {
+  readonly file: File;
+  readonly onClose: () => void;
+  readonly onShow: (feature: NewFeature) => void;
+}) {
+  const editing = useEditing();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [inspection, setInspection] = useState<Inspection>();
+  const [problem, setProblem] = useState<{ message: string; details: readonly string[] }>();
+  const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(new Map());
+  const [intent, setIntent] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { file } = props;
+
+  useEffect(() => {
+    if (dialog.current?.open === false) dialog.current.showModal();
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    const body = new FormData();
+    body.set("package", file);
+    void post<Inspection>("/imports/inspect", body).then((answer) => {
+      if (!current) return;
+      if (!answer.ok) {
+        setProblem(answer);
+        return;
+      }
+      setInspection(answer.data);
+      setIntent(`Import ${answer.data.source.title}`);
+      setChoices(
+        new Map(
+          answer.data.objects.flatMap((o) =>
+            "objectid" in o.proposal
+              ? [[o.node, { include: true, objectid: o.proposal.objectid, lod: o.proposal.lod }]]
+              : [],
+          ),
+        ),
+      );
+    });
+    return () => {
+      current = false;
+    };
+  }, [file]);
+
+  const choose = (node: number, change: Partial<Choice>) =>
+    setChoices((all) => {
+      const next = new Map(all);
+      const was = all.get(node);
+      if (was !== undefined) next.set(node, { ...was, ...change });
+      return next;
+    });
+  const chosen = [...choices.entries()].filter(([, c]) => c.include);
+
+  async function importChosen() {
+    setBusy(true);
+    setProblem(undefined);
+    const body = new FormData();
+    body.set("package", file);
+    body.set("intent", intent);
+    body.set(
+      "mapping",
+      JSON.stringify(
+        chosen.map(([node, c]) => ({ node, objectid: c.objectid.trim(), lod: c.lod })),
+      ),
+    );
+    const answer = await post<ChangeSetView & { created: string[] }>("/imports", body);
+    setBusy(false);
+    if (!answer.ok) {
+      setProblem(answer);
+      return;
+    }
+    editing.openChangeSet(answer.data.changeSet.id);
+    const first = [...collectCreations(answer.data.changeSet.operations).values()][0];
+    if (first !== undefined) props.onShow(first);
+    dialog.current?.close();
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="help-dialog import-dialog"
+      aria-labelledby="import-title"
+      onClose={props.onClose}
+    >
+      <header className="help-header">
+        <h2 id="import-title">Import from Blender</h2>
+        <button type="button" className="button" onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+      </header>
+      <p className="muted">{file.name}</p>
+
+      {problem !== undefined && (
+        <div className="import-problem" role="alert">
+          <p>{problem.message}</p>
+          {problem.details.length > 0 && (
+            <ul>
+              {problem.details.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {inspection === undefined && problem === undefined && (
+        <p className="muted">Reading the package…</p>
+      )}
+
+      {inspection !== undefined && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void importChosen();
+          }}
+        >
+          <h3>Source</h3>
+          <p>
+            {inspection.source.title}
+            <span className="muted">
+              {" "}
+              · {inspection.source.kind}
+              {inspection.source.capturedAt !== undefined &&
+                ` · captured ${inspection.source.capturedAt}`}
+              {inspection.source.accuracyMeters !== undefined &&
+                ` · ±${inspection.source.accuracyMeters} m`}
+              {inspection.source.blenderFile !== undefined &&
+                ` · from ${inspection.source.blenderFile.name}`}
+            </span>
+          </p>
+
+          <h3>What each object becomes</h3>
+          <ul className="import-objects">
+            {inspection.objects.map((o) => {
+              const choice = choices.get(o.node);
+              const p = o.proposal;
+              return (
+                <li key={o.node}>
+                  {"problem" in p || choice === undefined ? (
+                    <p>
+                      <strong>{o.name}</strong>{" "}
+                      <span className="muted">
+                        cannot be imported: {"problem" in p ? p.problem : ""}
+                      </span>
+                    </p>
+                  ) : (
+                    <>
+                      <label className="import-include">
+                        <input
+                          type="checkbox"
+                          checked={choice.include}
+                          onChange={(e) => choose(o.node, { include: e.target.checked })}
+                        />
+                        <strong>{o.name}</strong> → a building
+                      </label>
+                      <p className="muted">
+                        {o.triangles.toLocaleString()} triangles: {describe(p.surfaces)}.{" "}
+                        {p.closed
+                          ? "The mesh is closed, so it also becomes the building's solid."
+                          : "The mesh is open (no bottom), so it becomes surfaces only, without a solid."}
+                        {p.note !== undefined && ` ${p.note}`}
+                      </p>
+                      {choice.include && (
+                        <div className="import-fields">
+                          <label>
+                            <span className="muted">Identifier</span>
+                            <input
+                              className="input"
+                              value={choice.objectid}
+                              required
+                              onChange={(e) => choose(o.node, { objectid: e.target.value })}
+                            />
+                          </label>
+                          <label>
+                            <span className="muted">
+                              <Term topic="lod">Level of detail</Term>
+                            </span>
+                            <select
+                              className="input"
+                              value={choice.lod}
+                              onChange={(e) =>
+                                choose(o.node, { lod: e.target.value === "3" ? 3 : 2 })
+                              }
+                            >
+                              <option value={2}>LoD 2</option>
+                              <option value={3}>LoD 3</option>
+                            </select>
+                          </label>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <label className="import-intent">
+            <span className="muted">What is this import for?</span>
+            <input
+              className="input"
+              value={intent}
+              onChange={(e) => setIntent(e.target.value)}
+              required
+            />
+          </label>
+          <p className="muted">
+            This opens a new <Term topic="change-set">change set</Term> with the package as its
+            source. Nothing is committed until you review it and commit.
+          </p>
+          <div className="import-actions">
+            <button type="submit" className="button primary" disabled={busy || chosen.length === 0}>
+              {chosen.length === 1 ? "Import 1 object" : `Import ${chosen.length} objects`}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+}
+
+/** Surface counts in words, e.g. "1,727 wall, 685 roof and 630 overhang underside triangles". */
+function describe(surfaces: Readonly<Record<string, number>>): string {
+  const names: Record<string, string> = {
+    ground: "ground",
+    wall: "wall",
+    roof: "roof",
+    "outer-ceiling": "overhang underside",
+  };
+  const parts = Object.entries(surfaces)
+    .filter(([, n]) => n > 0)
+    .map(([kind, n]) => `${n.toLocaleString()} ${names[kind] ?? kind}`);
+  const last = parts.pop();
+  return parts.length === 0
+    ? `${last ?? "no"} triangles`
+    : `${parts.join(", ")} and ${last} triangles`;
+}
+
+/** POST a form; the answer, or the server's words for what went wrong. */
+async function post<T>(
+  path: string,
+  body: FormData,
+): Promise<{ ok: true; data: T } | { ok: false; message: string; details: readonly string[] }> {
+  try {
+    const response = await fetch(`/api${path}`, { method: "POST", body });
+    const answer: unknown = await response.json().catch(() => undefined);
+    if (response.ok) return { ok: true, data: answer as T };
+    const details =
+      typeof answer === "object" &&
+      answer !== null &&
+      "details" in answer &&
+      Array.isArray(answer.details)
+        ? answer.details.filter((d): d is string => typeof d === "string")
+        : [];
+    return {
+      ok: false,
+      message: errorText(answer) ?? `The Gromatica server answered HTTP ${response.status}.`,
+      details,
+    };
+  } catch {
+    return { ok: false, message: "The Gromatica server is not answering.", details: [] };
+  }
+}

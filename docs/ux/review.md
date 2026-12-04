@@ -43,6 +43,12 @@ panel), light and dark themes, 800 × 600 and wider.
   the reason; a nearly rectangular outline can be squared in one click. New buildings are
   listed in the inspector until committed, each with Remove, and the bar counts them; a
   click on one shows it in the 3D view, so a reviewer sees what they are about to commit.
+- Import from Blender (M3, 2026-12-04): "Import from Blender…" in the bar picks a package;
+  a dialog shows its source and, per object, what it becomes in plain words ("1,727 wall, 685
+  roof and 630 overhang underside triangles; open, so surfaces only"), with an identifier and
+  level of detail to change or the object to leave out. Nothing is written until "Import";
+  then the new change set opens and the 3D view flies to the building. A package that cannot
+  be imported says why, point by point. Esc or Cancel closes the dialog.
 
 - Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
   requires and the feature lacks, each one click from its editor; required properties come

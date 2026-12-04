@@ -76,7 +76,7 @@ export async function send<T>(method: "POST", path: string, body: unknown = {}):
   }
 }
 
-function errorText(body: unknown): string | undefined {
+export function errorText(body: unknown): string | undefined {
   if (typeof body === "object" && body !== null && "error" in body) {
     return typeof body.error === "string" ? body.error : undefined;
   }

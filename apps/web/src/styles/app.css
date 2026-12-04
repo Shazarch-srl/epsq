@@ -1094,3 +1094,58 @@ code {
   box-shadow: inset 2px 0 0 var(--color-draft);
   padding-left: var(--space-2);
 }
+
+/* Import from Blender: the mapping dialog. */
+.import-dialog h3 {
+  margin-top: var(--space-4);
+}
+
+.import-objects {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-objects li {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.import-objects p {
+  margin: var(--space-1) 0 0;
+}
+
+.import-include {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.import-fields {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.import-fields label,
+.import-intent {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.import-intent {
+  margin-top: var(--space-4);
+}
+
+.import-problem {
+  color: var(--color-error);
+}
+
+.import-actions {
+  display: flex;
+  justify-content: flex-end;
+}
