@@ -75,6 +75,20 @@ in what is missing; rule messages in plain language.
 
 ## M3 — LLM tools and Blender bridge
 
+Status: exit check passed on the dev data (2026-12-04). A photogrammetry-like house (gabled,
+overhanging eaves, ~3,000 jittered triangles, no bottom) built in Blender 5.0.1 and exported
+with the add-on (`integrations/blender/scripts/make_test_package.py`) became a validated
+draft in the dev database, sourced from the package (checksum, capture date, accuracy, the
+.blend file's hash): `gromatica-blender-house-01`, change set "Import the photogrammetry house
+from Blender (M3 exit)", left uncommitted for review. `apps/server/src/imports.db.test.ts`
+repeats it from the editor and through MCP `map_import`, and commits. Open — sending packages
+from Blender straight to the server; objects other than buildings; a CSV/GeoJSON/CityJSON
+`map_import`.
+
+Done: MCP at `/mcp` (ADR-0014) with `find`, `explain`, `propose`, `map_import`; models as
+agents with the person's instruction recorded; the editor's command bar (⌘K) with Anthropic
+and OpenAI-compatible adapters; import packages from the editor ("Import from Blender…").
+
 - `find`, `propose`, `map_import`, `explain` via MCP and in-app command bar.
 - Blender add-on exporting import packages; import mapping to CityGML classes.
 
