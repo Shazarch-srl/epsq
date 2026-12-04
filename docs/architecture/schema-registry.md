@@ -47,8 +47,12 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 - `registry.codelists` (by URL, entries merged when one URL serves several types) and
   `codeDefinition(registry, codeSpace, code)`; `interpretProperties` adds the `definition` of
   a code whose code space is a registered codelist, and the inspector shows it.
-- A labels/help layer for the UI (M1). Until then the UI derives labels from names
-  (`bldg:roofType` → "Roof type") and shows registry descriptions as help.
+- The presentation layer (ADR-0016, `src/presentation.ts`): `faceOf(name)` gives a class its
+  plain label, icon, module and module colour, with fallbacks to the module and to a neutral
+  face; `classLabel`, `standardUrl` and `moduleUrl` (links into OGC 20-010). Other labels are
+  still derived from names (`bldg:roofType` → "Roof type") and registry descriptions are the
+  definitions shown in the inspector.
+- `propertyViews` says which class declares each property (`declaredBy`), own or inherited.
 
 ## How the standard can change, and what we do
 

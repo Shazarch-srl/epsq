@@ -3,6 +3,7 @@ import {
   type Envelope,
   type FeatureDetail,
   type FeatureProvenance,
+  type FeatureSummary,
   type FeatureVersionRecord,
   MAX_OBJECTIDS,
   type NewFeature,
@@ -10,21 +11,29 @@ import {
   type PropertyValue,
   valueOrigin,
 } from "@gromatica/core";
-import { label, unitSymbol } from "@gromatica/schema";
+import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@gromatica/schema";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
-import { FindingMark, findingLabel, propertyOf, useOpenFindings } from "./findings.tsx";
-import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
+import { ClassTile, StandardLink } from "./face.tsx";
+import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
+import { CityGmlName, Term, useHelp, useOptionLabel } from "./help.tsx";
+import { Icon } from "./icons.tsx";
+import { Chip, IconButton, Section, Sheet, SheetRow } from "./inspector-parts.tsx";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
-import { type Generator, generatorOf, readToolInputs } from "./tool-inputs.ts";
+import { type Generator, generatorOf, readToolInputs, shapeRows } from "./tool-inputs.ts";
 import { Versions } from "./Versions.tsx";
 import { planArea } from "./viewport/sketch.ts";
 
-/** Read-only view of one feature: properties as the registry describes them, plus provenance. */
+/**
+ * One feature (docs/ux/revision-plan-2.md, R16): a header card that says what it is and what it
+ * belongs to, then sections that fold — about its class, its findings, its attributes, the data
+ * provider's attributes, its structure and shape, its history. Properties come from the
+ * registry (ADR-0002); which are attributes, parts or shapes is told by the stored data.
+ */
 export function Inspector(props: {
   /** The selected feature; undefined when nothing is selected. */
   readonly feature: Resource<FeatureDetail> | undefined;
@@ -33,11 +42,21 @@ export function Inspector(props: {
   readonly onShowCurrent: (objectid: string) => void;
   /** No change set is open: ask for one in place, then go on with `then`. */
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
+  /** Point the 3D view at the selection. */
+  readonly onFrame: () => void;
 }) {
   const { feature } = props;
 
   if (feature === undefined) {
-    return <p className="empty">Select a feature to see its properties, sources and history.</p>;
+    return (
+      <div className="inspector-empty">
+        <p className="empty">
+          Select a feature in the 3D view or in the model to see what it is, what it is made of and
+          where its values come from.
+        </p>
+        <p className="empty">Shift+click adds to the selection, to edit several at once.</p>
+      </div>
+    );
   }
   if (feature.status === "loading") return <Skeleton lines={8} />;
   if (feature.status === "error") {
@@ -47,12 +66,24 @@ export function Inspector(props: {
   const detail = feature.data;
   return (
     <div className="inspector-body">
-      <header>
-        <h3 className="feature-title">{detail.name ?? detail.objectid}</h3>
-        <p className="muted" title={nameHint(detail.className, detail.classDescription)}>
-          {label(detail.className)} <CityGmlName name={detail.className} className="muted" />
-        </p>
-      </header>
+      <FeatureHeader
+        className={detail.className}
+        name={detail.name}
+        objectid={detail.objectid}
+        parent={detail.parent}
+        onSelect={props.onSelect}
+        actions={
+          <>
+            <IconButton icon="frame" label="Frame it in the 3D view (F)" onClick={props.onFrame} />
+            <IconButton
+              icon="link"
+              label="Copy a link to it"
+              onClick={() => void navigator.clipboard?.writeText(window.location.href)}
+            />
+          </>
+        }
+        chips={<StatusChips detail={detail} />}
+      />
 
       {detail.provenance.terminationDate !== undefined && (
         <p className="notice" role="note">
@@ -68,41 +99,219 @@ export function Inspector(props: {
         </p>
       )}
 
+      <AboutClass className={detail.className} description={detail.classDescription} />
       <FeatureFindings objectid={detail.objectid} />
-
       <Properties
         detail={detail}
         onSelect={props.onSelect}
         onNeedChangeSet={props.onNeedChangeSet}
       />
 
-      <Section title="Where it comes from">
+      <Section
+        id="history"
+        icon="history"
+        title="History"
+        open={false}
+        explain={
+          <>
+            Committing never overwrites: each change leaves a <Term topic="version">version</Term>{" "}
+            with who made it, why and from what.
+          </>
+        }
+      >
         <Provenance provenance={detail.provenance} />
-        <details className="inspector-more">
-          <summary>Identifiers</summary>
-          <dl className="properties">
-            <Row term="Object ID" value={<code>{detail.objectid}</code>} />
-            {detail.identifier !== undefined && (
-              <Row term="Identifier" value={<code>{detail.identifier}</code>} />
-            )}
-          </dl>
-        </details>
-      </Section>
-
-      <Section title="Versions">
         <Versions objectid={detail.objectid} onSelect={props.onSelect} />
+        <Sheet>
+          <SheetRow
+            term="Object ID"
+            hint="Stays the same across versions"
+            value={<code>{detail.objectid}</code>}
+            actions={<CopyButton text={detail.objectid} what="the object ID" />}
+          />
+          {detail.identifier !== undefined && (
+            <SheetRow
+              term="Identifier"
+              value={<code>{detail.identifier}</code>}
+              actions={<CopyButton text={detail.identifier} what="the identifier" />}
+            />
+          )}
+        </Sheet>
       </Section>
     </div>
   );
 }
 
 /**
- * Properties grouped by name, under two headings (docs/ux/guidelines.md, "Attributes read as a
- * schema"): attributes, and geometry and parts. A property holding geometries or features the
- * feature contains is a part; the storage says so, not a list of CityGML names. With a change
- * set open, editable ones can be changed in place; pending values show as drafts until the
- * change set is committed. Unset optional properties stay out of the way until added.
+ * What is selected, at a glance: the class's face, the name (or what it is when it has none),
+ * what contains it, actions, and status chips.
  */
+function FeatureHeader(props: {
+  readonly className: string;
+  readonly name: string | undefined;
+  /** Secondary line under the name, such as the object ID. */
+  readonly objectid?: string;
+  readonly title?: string;
+  readonly parent?: FeatureSummary | undefined;
+  readonly onSelect?: (id: number) => void;
+  readonly actions?: ReactNode;
+  readonly chips?: ReactNode;
+}) {
+  const face = faceOf(props.className);
+  const { parent, onSelect } = props;
+  return (
+    <header className="feature-card" data-module={face.colour}>
+      {parent !== undefined && onSelect !== undefined && (
+        <nav className="breadcrumb" aria-label="Part of">
+          <span className="muted">Part of</span>
+          <button type="button" className="breadcrumb-link" onClick={() => onSelect(parent.id)}>
+            <ClassTile className={parent.className} size="sm" />
+            {parent.name ?? classLabel(parent.className)}
+          </button>
+        </nav>
+      )}
+      <div className="feature-card-main">
+        <ClassTile className={props.className} size="lg" />
+        <div className="feature-card-text">
+          <h3 className="feature-title">
+            {props.title ?? props.name ?? `Unnamed ${face.label.toLowerCase()}`}
+          </h3>
+          <p className="feature-class">
+            <span className="feature-class-label">{face.label}</span>
+            <CityGmlName name={props.className} />
+            {props.objectid !== undefined && (
+              <code className="feature-id" title="Object ID">
+                {props.objectid}
+              </code>
+            )}
+          </p>
+        </div>
+        {props.actions !== undefined && <div className="feature-actions">{props.actions}</div>}
+      </div>
+      {props.chips}
+    </header>
+  );
+}
+
+/** Findings, what the profile finds missing, and the levels of detail, as chips. */
+function StatusChips(props: { readonly detail: FeatureDetail }) {
+  const findings = useOpenFindings().get(props.detail.objectid) ?? [];
+  const severity = worst(findings);
+  const lods = [
+    ...new Set(
+      props.detail.properties.flatMap((p) =>
+        p.reference?.kind === "geometry"
+          ? p.qualifiers.filter((q) => q.name === "lod").map((q) => q.value)
+          : [],
+      ),
+    ),
+  ].sort();
+  if (findings.length === 0 && lods.length === 0) return null;
+  return (
+    <div className="chips">
+      {severity !== undefined && (
+        <Chip
+          icon={severity === "error" ? "error" : "warning"}
+          tone={severity}
+          title="Open findings in the change set"
+        >
+          {findings.length} finding{findings.length === 1 ? "" : "s"}
+        </Chip>
+      )}
+      {lods.map((lod) => (
+        <Chip key={lod} icon="shape" title={`Has a geometry in level of detail ${lod}`}>
+          LoD {lod}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What the class is, in plain words and in the standard's: its module, what it is a kind of,
+ * and links to OGC 20-010. Folded until asked for.
+ */
+function AboutClass(props: {
+  readonly className: string;
+  readonly description?: string | undefined;
+}) {
+  const face = faceOf(props.className);
+  const module = moduleFace(props.className);
+  const kinds = useKinds(props.className);
+  return (
+    <Section id="about" icon="info" title={`About ${face.label.toLowerCase()}`} open={false}>
+      {face.summary !== undefined && <p className="about-summary">{face.summary}</p>}
+      {props.description !== undefined && (
+        <blockquote className="definition">
+          <p>{props.description}</p>
+          <footer>
+            Definition in CityGML 3.0 · <code>{props.className}</code>
+          </footer>
+        </blockquote>
+      )}
+      <Sheet>
+        <SheetRow
+          term="Module"
+          value={
+            <span className="class-name">
+              <ClassTile className={props.className} size="sm" />
+              {face.module}
+              {module !== undefined && <span className="muted"> · {module.summary}</span>}
+            </span>
+          }
+        />
+        {kinds.length > 0 && (
+          <SheetRow
+            term="A kind of"
+            hint="The more general classes it inherits its properties from"
+            value={kinds
+              .map((k) =>
+                label(k)
+                  .replace(/^Abstract /, "")
+                  .toLowerCase(),
+              )
+              .join(" › ")}
+          />
+        )}
+      </Sheet>
+      <div className="about-links">
+        <StandardLink name={props.className} />
+        <StandardLink name={props.className} module>
+          The {face.module} module
+        </StandardLink>
+      </div>
+    </Section>
+  );
+}
+
+interface ClassInfo {
+  readonly name: string;
+  readonly superclass?: string;
+}
+
+/** The classes a class inherits from, nearest first, as the registry says. */
+function useKinds(className: string): readonly string[] {
+  const classes = useResource<ClassInfo[]>("/registry/classes");
+  if (classes?.status !== "ok") return [];
+  const byName = new Map(classes.data.map((c) => [c.name, c]));
+  const chain: string[] = [];
+  for (let c = byName.get(className)?.superclass; c !== undefined; ) {
+    chain.push(c);
+    c = byName.get(c)?.superclass;
+  }
+  // The roots every feature shares say nothing about this one.
+  return chain.slice(0, -3);
+}
+
+function CopyButton(props: { readonly text: string; readonly what: string }) {
+  return (
+    <IconButton
+      icon="link"
+      label={`Copy ${props.what}`}
+      onClick={() => void navigator.clipboard?.writeText(props.text)}
+    />
+  );
+}
+
 /**
  * A feature created in the open change set: its attributes, editable as any feature's, and
  * the shape the tool made, which the same tool can reshape. It is in the model once committed.
@@ -121,85 +330,72 @@ export function NewFeatureInspector(props: {
       ? undefined
       : generatorOf(editing.open.changeSet.operations, objectid);
   const made = readToolInputs(generator);
-  const name = label(className);
   // Nothing of it is in the database yet: every value it has is an edit of the change set.
   const detail: FeatureDetail = { id: 0, objectid, className, provenance: {}, properties: [] };
-  const metres = (text: string) => `${Number(text).toFixed(2)} m`;
   return (
     <div className="inspector-body">
-      <header>
-        <h3 className="feature-title">New {name.toLowerCase()}</h3>
-        <p className="muted">
-          {name} <CityGmlName name={className} className="muted" /> · in the model once the change
-          set is committed
-        </p>
-      </header>
+      <FeatureHeader
+        className={className}
+        name={undefined}
+        title={`New ${faceOf(className).label.toLowerCase()}`}
+        actions={<IconButton icon="frame" label="Show it in the 3D view" onClick={props.onShow} />}
+        chips={
+          <div className="chips">
+            <Chip icon="new" tone="draft" title="In the model once the change set is committed">
+              New in this change set
+            </Chip>
+          </div>
+        }
+      />
 
       <FeatureFindings objectid={objectid} />
-
       <Properties detail={detail} onSelect={() => undefined} onNeedChangeSet={() => undefined} />
 
-      <Section title="Shape">
-        {made === undefined ? (
-          <p className="muted">
-            Made by {generator?.tool ?? "an import"}; its shape is changed there, not here.
-          </p>
-        ) : (
-          <dl className="properties">
-            <Row
-              term={made.kind === "area" ? "Outline" : "Footprint"}
-              value={`${planArea(made.points).toFixed(1)} m² · ${made.points.length} corners`}
-            />
-            {made.kind === "building" ? (
-              <>
-                <Row
-                  term="Roof"
-                  value={made.shape.roof[0]?.toUpperCase() + made.shape.roof.slice(1)}
-                />
-                <Row
-                  term="Heights"
-                  hint="Ground height in the database CRS; eaves and ridge above the ground"
-                  value={[
-                    `ground ${metres(made.shape.base)}`,
-                    `${made.shape.roof === "flat" ? "height" : "eaves"} ${metres(made.shape.eaves)}`,
-                    ...(made.shape.roof === "flat" ? [] : [`ridge ${metres(made.shape.ridge)}`]),
-                  ].join(" · ")}
-                />
-                <Row term="Level of detail" value={`LoD ${made.shape.lod}`} />
-              </>
-            ) : (
-              <>
-                <Row term="Height" value={metres(made.shape.base)} />
-                <Row term="Level of detail" value={`LoD ${made.shape.areaLod}`} />
-              </>
-            )}
-          </dl>
-        )}
-        <div className="editor-actions">
-          {made !== undefined && generator !== undefined && editing.canEdit && (
+      <Section
+        id="new-shape"
+        icon="shape"
+        title="Shape"
+        explain="What the tool was given. Reshape opens the tool again on these values."
+        aside={
+          made !== undefined && generator !== undefined && editing.canEdit ? (
             <button
               type="button"
-              className="button"
+              className="button small"
               disabled={editing.busy}
               onClick={() => props.onReshape(generator)}
             >
               Reshape
             </button>
-          )}
-          <button type="button" className="button" onClick={props.onShow}>
-            Show in 3D
+          ) : undefined
+        }
+      >
+        {made === undefined ? (
+          <p className="muted">
+            Made by {generator?.tool ?? "an import"}; its shape is changed there, not here.
+          </p>
+        ) : (
+          <Sheet>
+            {shapeRows(made).map(([term, value]) => (
+              <SheetRow key={term} term={term} value={value} />
+            ))}
+            {made.points.length >= 3 && (
+              <SheetRow
+                term="Outline"
+                value={`${planArea(made.points).toFixed(1)} m² · ${made.points.length} corners`}
+              />
+            )}
+          </Sheet>
+        )}
+        {editing.canEdit && (
+          <button
+            type="button"
+            className="link-button danger-link"
+            disabled={editing.busy}
+            onClick={() => void editing.revertCreation(objectid)}
+          >
+            Remove from change set
           </button>
-          {editing.canEdit && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={editing.busy}
-              onClick={() => void editing.revertCreation(objectid)}
-            >
-              Remove from change set
-            </button>
-          )}
-        </div>
+        )}
       </Section>
     </div>
   );
@@ -248,28 +444,45 @@ export function ManyInspector(props: {
   });
   const editable = editing.canEdit && editing.registry !== undefined && !tooMany;
   const addingView = common.find((v) => v.name === adding);
+  const [only] = byClass.keys();
 
   return (
     <div className="inspector-body">
-      <header>
-        <h3 className="feature-title">{members.length.toLocaleString()} features selected</h3>
-        <p className="muted">
-          {[...byClass]
-            .map(([className, list]) => `${label(className)} ${list.length}`)
-            .join(" · ")}
-        </p>
-      </header>
+      <FeatureHeader
+        className={byClass.size === 1 && only !== undefined ? only : "core:AbstractCityObject"}
+        name={undefined}
+        title={`${members.length.toLocaleString()} features selected`}
+        actions={
+          <>
+            <IconButton icon="frame" label="Frame them in the 3D view" onClick={props.onShow} />
+            <IconButton icon="close" label="Clear the selection (Esc)" onClick={props.onClear} />
+          </>
+        }
+        chips={
+          <div className="chips">
+            {[...byClass].map(([className, list]) => (
+              <Chip key={className}>
+                <ClassTile className={className} size="sm" />
+                {classLabel(className)} {list.length.toLocaleString()}
+              </Chip>
+            ))}
+          </div>
+        }
+      />
 
       <Section
-        title={`Attributes · set on all ${members.length.toLocaleString()}`}
+        id="many-attributes"
+        icon="attributes"
+        title="Set on all of them"
+        explain="A value set here is set on every selected feature, as one change."
         aside={
           editing.person !== undefined && editing.open === undefined ? (
             <button
               type="button"
-              className="link-button section-action"
+              className="button small"
               onClick={() => props.onNeedChangeSet("Editing values", () => undefined)}
             >
-              Start a change set to edit
+              Start editing
             </button>
           ) : undefined
         }
@@ -280,35 +493,41 @@ export function ManyInspector(props: {
           </p>
         )}
         {shared.length > 0 && (
-          <dl className="properties">
+          <Sheet>
             {shared.map(({ view, values }) => (
-              <div key={view.name} className="property draft">
-                <dt>
-                  {label(view.name)} <CityGmlName name={view.name} />
-                  {editing.canEdit && (
-                    <button
-                      type="button"
-                      className="link-button property-action"
-                      title="Drop this edit from all of them"
+              <SheetRow
+                key={view.name}
+                tone="draft"
+                name={label(view.name)}
+                term={<PropertyTerm name={view.name} />}
+                value={
+                  <span className="values">
+                    <Chip tone="draft">draft</Chip>
+                    {values.map((value) => (
+                      <InputValue
+                        key={JSON.stringify(value)}
+                        value={value}
+                        registry={editing.registry}
+                        top={view.name}
+                      />
+                    ))}
+                  </span>
+                }
+                actions={
+                  editing.canEdit ? (
+                    <IconButton
+                      icon="undo"
+                      label={`Drop the edit of ${label(view.name)} from all of them`}
                       onClick={() => void editing.revertProperty(objectids, view.name)}
-                    >
-                      Undo
-                    </button>
-                  )}
-                </dt>
-                <dd className="property-values">
-                  <span className="status-chip status-draft">draft</span>
-                  {values.map((value, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
-                    <InputValue key={i} value={value} registry={editing.registry} top={view.name} />
-                  ))}
-                </dd>
-              </div>
+                    />
+                  ) : undefined
+                }
+              />
             ))}
-          </dl>
+          </Sheet>
         )}
         {addingView !== undefined && editing.registry !== undefined ? (
-          <div className="property editing">
+          <div className="sheet-editor">
             <PropertyEditor
               property={addingView}
               registry={editing.registry}
@@ -325,35 +544,16 @@ export function ManyInspector(props: {
         ) : (
           editable &&
           common.length > 0 && (
-            <select
-              className="input add-property"
-              aria-label="Set a property on all of them"
-              value=""
-              onChange={(e) => setAdding(e.target.value)}
-            >
-              <option value="" disabled>
-                Set a property on all…
-              </option>
-              {common.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {optionLabel(v.name)}
-                  {v.required === true ? " (required)" : ""}
-                </option>
-              ))}
-            </select>
+            <AddProperty
+              label="Set a property on all…"
+              names={common}
+              optionLabel={optionLabel}
+              onPick={setAdding}
+            />
           )
         )}
         {views === undefined && <Skeleton lines={2} />}
       </Section>
-
-      <div className="editor-actions">
-        <button type="button" className="button" onClick={props.onShow}>
-          Show in 3D
-        </button>
-        <button type="button" className="link-button" onClick={props.onClear}>
-          Clear the selection
-        </button>
-      </div>
     </div>
   );
 }
@@ -383,6 +583,39 @@ function useClassViews(
   return views;
 }
 
+/** "Add a property…": a choice of properties, required ones marked. */
+function AddProperty(props: {
+  readonly label: string;
+  readonly names: readonly ClassPropertyView[];
+  readonly optionLabel: (name: string) => string;
+  readonly onPick: (name: string) => void;
+}) {
+  return (
+    <select
+      className="input add-property"
+      aria-label={props.label}
+      value=""
+      onChange={(e) => props.onPick(e.target.value)}
+    >
+      <option value="" disabled>
+        {props.label}
+      </option>
+      {props.names.map((v) => (
+        <option key={v.name} value={v.name}>
+          {props.optionLabel(v.name)}
+          {v.required === true ? " (required)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * The properties of a feature, in three sections: its attributes (declared by its class in the
+ * registry), the data provider's attributes (stored but not declared: CityGML Generics), and its
+ * structure and shape (contained features and geometries, as the stored data says). With a
+ * change set open, editable ones change in place; pending values show as drafts until commit.
+ */
 function Properties(props: {
   readonly detail: FeatureDetail;
   readonly onSelect: (id: number) => void;
@@ -398,7 +631,7 @@ function Properties(props: {
   const [adding, setAdding] = useState<string>();
   const findings = useOpenFindings().get(detail.objectid) ?? [];
   const history = useResource<FeatureVersionRecord[]>(
-    `/history?objectid=${encodeURIComponent(detail.objectid)}`,
+    detail.id === 0 ? null : `/history?objectid=${encodeURIComponent(detail.objectid)}`,
     editing.dataVersion,
   );
   const originOf = (name: string): Origin =>
@@ -414,32 +647,32 @@ function Properties(props: {
       ? new Map<string, readonly PropertyInput[]>()
       : (collectEdits(editing.open.changeSet.operations).get(detail.objectid) ?? new Map());
   const byName = Map.groupBy(detail.properties, (p) => p.name);
-  const viewOf = (name: string) =>
-    views?.status === "ok" ? views.data.find((v) => v.name === name) : undefined;
+  const loaded = views?.status === "ok";
+  const viewOf = (name: string) => (loaded ? views.data.find((v) => v.name === name) : undefined);
   // Schema order, not row order: a commit copies rows, so their ids say nothing.
   const order = (name: string) => {
-    const index = views?.status === "ok" ? views.data.findIndex((v) => v.name === name) : -1;
+    const index = loaded ? views.data.findIndex((v) => v.name === name) : -1;
     return index === -1 ? Number.MAX_SAFE_INTEGER : index;
   };
   const names = [
     ...new Set([...byName.keys(), ...pending.keys(), ...(adding ? [adding] : [])]),
   ].sort((a, b) => order(a) - order(b));
-  // Required ones first, so the profile's asks are at hand.
-  const addable =
-    views?.status === "ok"
-      ? views.data
-          .filter((v) => v.editable !== undefined && !names.includes(v.name))
-          .sort((a, b) => Number(b.required === true) - Number(a.required === true))
-      : [];
   const missing =
-    current && views?.status === "ok"
+    current && loaded
       ? views.data.filter(
           (v) =>
             v.required === true &&
             (byName.get(v.name) ?? []).length === 0 &&
-            (pending.get(v.name)?.length ?? 0) === 0,
+            (pending.get(v.name)?.length ?? 0) === 0 &&
+            v.name !== adding,
         )
       : [];
+  // Required ones first, so the profile's asks are at hand.
+  const addable = loaded
+    ? views.data
+        .filter((v) => v.editable !== undefined && !names.includes(v.name))
+        .sort((a, b) => Number(b.required === true) - Number(a.required === true))
+    : [];
 
   const save = async (name: string, values: readonly PropertyInput[]) => {
     if (await editing.setProperty([detail.objectid], name, values)) {
@@ -448,14 +681,23 @@ function Properties(props: {
     }
   };
 
-  const isPart = (name: string) =>
-    (byName.get(name) ?? []).some(
-      (v) =>
-        v.reference?.kind === "geometry" ||
-        (v.reference?.kind === "feature" && v.reference.relation === "contains"),
-    );
-  const attributes = names.filter((name) => !isPart(name));
-  const parts = names.filter(isPart);
+  const kindOf = (name: string): "geometry" | "part" | "attribute" => {
+    const values = byName.get(name) ?? [];
+    if (values.length > 0 && values.every((v) => v.reference?.kind === "geometry")) {
+      return "geometry";
+    }
+    return values.some(
+      (v) => v.reference?.kind === "feature" && v.reference.relation === "contains",
+    )
+      ? "part"
+      : "attribute";
+  };
+  const attributes = names.filter((n) => kindOf(n) === "attribute");
+  // Stored but not declared by the class: the data provider's own (CityGML Generics).
+  const declared = attributes.filter((n) => !loaded || viewOf(n) !== undefined);
+  const generic = attributes.filter((n) => loaded && viewOf(n) === undefined);
+  const parts = names.filter((n) => kindOf(n) === "part");
+  const geometries = names.filter((n) => kindOf(n) === "geometry");
 
   const row = (name: string) => {
     const values = byName.get(name) ?? [];
@@ -464,7 +706,7 @@ function Properties(props: {
     const canChange = editable && view?.editable !== undefined;
     if ((editingName === name || adding === name) && view && editing.registry) {
       return (
-        <div key={name} className="property editing">
+        <div key={name} className="sheet-editor">
           <PropertyEditor
             property={view}
             registry={editing.registry}
@@ -480,10 +722,11 @@ function Properties(props: {
       );
     }
     return (
-      <PropertyGroup
+      <PropertyRow
         key={name}
         name={name}
-        description={view?.description ?? values[0]?.description}
+        view={view}
+        generic={loaded && view === undefined}
         values={values}
         draft={draft}
         findings={findings.filter((f) => propertyOf(f) === name)}
@@ -501,82 +744,139 @@ function Properties(props: {
   return (
     <>
       <Section
+        id="attributes"
+        icon="attributes"
         title="Attributes"
+        count={declared.length || undefined}
+        tone={missing.length > 0 ? "warning" : undefined}
+        explain={
+          <>
+            What the CityGML schema says this kind of feature can have. Press{" "}
+            <Icon name="info" size={14} /> on a row for its definition and where its value comes
+            from.
+          </>
+        }
         aside={
           current && editing.person !== undefined && editing.open === undefined ? (
             <button
               type="button"
-              className="link-button section-action"
+              className="button small"
+              title="Edits go into a change set: say what they are for first"
               onClick={() => props.onNeedChangeSet("Editing values", () => undefined)}
             >
-              Start a change set to edit
+              Start editing
             </button>
           ) : undefined
         }
       >
-        {attributes.length === 0 && missing.length === 0 && (
+        {declared.length === 0 && missing.length === 0 && loaded && (
           <p className="empty">No attributes are set.</p>
         )}
-        <dl className="properties">{attributes.map(row)}</dl>
-        {missing.length > 0 && (
-          <p className="required-missing">
-            <span className="required-missing-label">Missing</span>{" "}
-            {missing.map((v, i) => (
-              <span key={v.name}>
-                {i > 0 && ", "}
-                {editable && v.editable !== undefined && adding === undefined ? (
-                  <button type="button" className="link-button" onClick={() => setAdding(v.name)}>
-                    {label(v.name)}
-                  </button>
-                ) : (
-                  label(v.name)
-                )}
-              </span>
-            ))}{" "}
-            <span className="muted">required by the profile “{editing.profile?.title}”</span>
-          </p>
-        )}
+        {!loaded && views?.status !== "error" && <Skeleton lines={3} />}
+        <Sheet>
+          {declared.map(row)}
+          {missing.map((v) => (
+            <SheetRow
+              key={v.name}
+              tone="missing"
+              name={label(v.name)}
+              term={<PropertyTerm name={v.name} />}
+              value={
+                <Chip
+                  icon="missing"
+                  tone="warning"
+                  title={`Required by “${editing.profile?.title}”`}
+                >
+                  Missing · required
+                </Chip>
+              }
+              actions={
+                editable && v.editable !== undefined && adding === undefined ? (
+                  <IconButton
+                    icon="edit"
+                    label={`Fill in ${label(v.name)}`}
+                    onClick={() => setAdding(v.name)}
+                  />
+                ) : undefined
+              }
+            />
+          ))}
+        </Sheet>
         {editable && addable.length > 0 && adding === undefined && (
-          <select
-            className="input add-property"
-            aria-label="Add a property"
-            value=""
-            onChange={(e) => setAdding(e.target.value)}
-          >
-            <option value="" disabled>
-              Add a property…
-            </option>
-            {addable.map((v) => (
-              <option key={v.name} value={v.name}>
-                {optionLabel(v.name)}
-                {v.required === true ? " (required)" : ""}
-              </option>
-            ))}
-          </select>
+          <AddProperty
+            label="Add an attribute…"
+            names={addable}
+            optionLabel={optionLabel}
+            onPick={setAdding}
+          />
         )}
       </Section>
 
-      {(parts.length > 0 || detail.envelope !== undefined) && (
-        <Section title="Geometry and parts">
-          <dl className="properties">
-            {parts.map(row)}
-            {detail.envelope !== undefined && (
-              <Row
-                term="Extent"
-                hint="Width × depth × height of the bounding box, in the database CRS units"
+      {generic.length > 0 && (
+        <Section
+          id="generic"
+          icon="generic"
+          title="Data provider's attributes"
+          count={generic.length}
+          open={false}
+          explain={
+            <>
+              Name–value pairs added by whoever made the data, outside the class's schema (CityGML
+              Generics). Gromatica shows them as they are.
+            </>
+          }
+        >
+          <Sheet>{generic.map(row)}</Sheet>
+        </Section>
+      )}
+
+      {(parts.length > 0 || geometries.length > 0 || detail.envelope !== undefined) && (
+        <Section
+          id="structure"
+          icon="structure"
+          title="Structure and shape"
+          explain="The features it contains, and the geometries that give it a shape in each level of detail."
+        >
+          {parts.length > 0 && <Sheet>{parts.map(row)}</Sheet>}
+          {geometries.length > 0 && (
+            <div className="shape-list">
+              {geometries.map((name) => (
+                <Chip key={name} icon="shape" title={name}>
+                  {label(name)}
+                </Chip>
+              ))}
+            </div>
+          )}
+          {detail.envelope !== undefined && (
+            <Sheet>
+              <SheetRow
+                term="Size"
+                hint="Width × depth × height of the box around it, in the database CRS units"
                 value={extent(detail.envelope)}
               />
-            )}
-          </dl>
+            </Sheet>
+          )}
         </Section>
       )}
     </>
   );
 }
 
-function PropertyGroup(props: {
+/** A property's plain label, with its CityGML name when the person asked for names. */
+function PropertyTerm(props: { readonly name: string }) {
+  return (
+    <span className="property-term">
+      {label(props.name)}
+      <CityGmlName name={props.name} />
+    </span>
+  );
+}
+
+function PropertyRow(props: {
   readonly name: string;
-  readonly description: string | undefined;
+  readonly view: ClassPropertyView | undefined;
+  /** Not declared by the class: a data provider's attribute. */
+  readonly generic: boolean;
   readonly values: readonly PropertyValue[];
   readonly draft: readonly PropertyInput[] | undefined;
   readonly findings: readonly StoredFinding[];
@@ -587,76 +887,123 @@ function PropertyGroup(props: {
   readonly onUndo?: () => void;
 }) {
   const { registry } = props.editing;
-  const { draft } = props;
-  const [showOrigin, setShowOrigin] = useState(false);
+  const { draft, name } = props;
+  const plain = label(name);
+  const long = props.values.some((v) => v.children.length > 0 || String(v.value ?? "").length > 28);
   return (
-    <div className={`property${draft === undefined ? "" : " draft"}`}>
-      <dt>
-        <button
-          type="button"
-          className="property-label"
-          title={`${nameHint(props.name, props.description)}. Click to see where the value comes from.`}
-          aria-expanded={showOrigin}
-          onClick={() => setShowOrigin(!showOrigin)}
-        >
-          {label(props.name)}
-        </button>
-        <CityGmlName name={props.name} />
-        <FindingMark findings={props.findings} />
-        {props.onEdit !== undefined && (
-          <button type="button" className="link-button property-action" onClick={props.onEdit}>
-            Edit
-          </button>
-        )}
-        {props.onUndo !== undefined && (
-          <button
-            type="button"
-            className="link-button property-action"
-            title="Drop this edit from the change set"
-            onClick={props.onUndo}
-          >
-            Undo
-          </button>
-        )}
-      </dt>
-      {showOrigin && (
-        <dd className="property-origin">
-          <OriginNote
-            origin={props.origin}
-            draftIn={draft === undefined ? undefined : props.editing.open?.changeSet.intent}
-          />
-        </dd>
-      )}
-      {props.findings.map((f) => (
-        <dd key={f.id} className={`property-finding severity-${f.severity}`}>
-          <span className="finding-severity">{findingLabel(f)}</span> {f.message}
-        </dd>
-      ))}
-      {draft === undefined ? (
-        <Values values={props.values} onSelect={props.onSelect} />
-      ) : (
+    <SheetRow
+      name={plain}
+      tone={draft === undefined ? undefined : "draft"}
+      wide={long || props.findings.length > 0 || props.values.length > 1 || isRelated(props)}
+      term={<PropertyTerm name={name} />}
+      value={
         <>
-          <dd className="property-values">
-            <span className="status-chip status-draft">draft</span>
-            {draft.length === 0 ? (
-              <span className="muted">removed</span>
-            ) : (
-              draft.map((value, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
-                <InputValue key={i} value={value} registry={registry} top={props.name} />
-              ))
-            )}
-          </dd>
-          {props.values.length > 0 && (
-            <dd className="property-values muted">
-              was{" "}
-              {props.values.map((p) => (
-                <PropertyContent key={p.id} property={p} onSelect={props.onSelect} />
-              ))}
-            </dd>
+          {props.findings.map((f) => (
+            <span key={f.id} className={`property-finding severity-${f.severity}`}>
+              <span className="finding-severity">{findingLabel(f)}</span> {f.message}
+            </span>
+          ))}
+          {draft === undefined ? (
+            <Values values={props.values} onSelect={props.onSelect} />
+          ) : (
+            <span className="values">
+              <Chip tone="draft" title="Set in the open change set, not committed yet">
+                draft
+              </Chip>
+              {draft.length === 0 ? (
+                <span className="muted">removed</span>
+              ) : (
+                draft.map((value, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
+                  <InputValue key={i} value={value} registry={registry} top={name} />
+                ))
+              )}
+              {props.values.length > 0 && (
+                <span className="was">
+                  was{" "}
+                  {props.values.map((p) => (
+                    <PropertyContent key={p.id} property={p} onSelect={props.onSelect} />
+                  ))}
+                </span>
+              )}
+            </span>
           )}
         </>
+      }
+      details={
+        <PropertyDetails
+          name={name}
+          view={props.view}
+          generic={props.generic}
+          description={props.view?.description}
+          origin={props.origin}
+          draftIn={draft === undefined ? undefined : props.editing.open?.changeSet.intent}
+        />
+      }
+      actions={
+        <>
+          {props.onUndo !== undefined && (
+            <IconButton
+              icon="undo"
+              label={`Drop the edit of ${plain} from the change set`}
+              onClick={props.onUndo}
+            />
+          )}
+          {props.onEdit !== undefined && (
+            <IconButton icon="edit" label={`Edit ${plain}`} onClick={props.onEdit} />
+          )}
+        </>
+      }
+    />
+  );
+}
+
+const isRelated = (props: { readonly values: readonly PropertyValue[] }) =>
+  props.values.length > 0 && props.values.every((v) => v.reference?.kind === "feature");
+
+/** What a property means and where its value comes from, under its row. */
+function PropertyDetails(props: {
+  readonly name: string;
+  readonly view: ClassPropertyView | undefined;
+  readonly generic: boolean;
+  readonly description: string | undefined;
+  readonly origin: Origin;
+  readonly draftIn: string | undefined;
+}) {
+  const { view } = props;
+  const help = useHelp();
+  return (
+    <div className="property-details">
+      {props.generic ? (
+        <p>
+          An attribute the data provider added; the CityGML schema of this class does not define it,
+          so Gromatica cannot say more about what it means.
+        </p>
+      ) : (
+        props.description !== undefined && <p className="definition-text">{props.description}</p>
       )}
+      <p className="muted">
+        <OriginNote origin={props.origin} draftIn={props.draftIn} />
+      </p>
+      <p className="property-details-names">
+        <code className="citygml-name" data-module={faceOf(props.name).colour}>
+          {props.name}
+        </code>
+        {view?.declaredBy !== undefined && (
+          <span className="muted"> declared by {label(view.declaredBy).toLowerCase()}</span>
+        )}
+        {view?.required === true && <Chip tone="warning">required by the profile</Chip>}
+      </p>
+      <div className="about-links">
+        {view?.declaredBy !== undefined && (
+          <StandardLink name={view.declaredBy}>Read in the standard</StandardLink>
+        )}
+        {!help.showNames && (
+          <button type="button" className="link-button" onClick={() => help.setShowNames(true)}>
+            Show CityGML names everywhere
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -724,31 +1071,6 @@ function toInput(value: PropertyValue, registry: FormRegistry | undefined): Prop
   };
 }
 
-function Section(props: {
-  readonly title: string;
-  readonly aside?: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <section className="inspector-section">
-      <h4 className="section-title">
-        {props.title}
-        {props.aside}
-      </h4>
-      {props.children}
-    </section>
-  );
-}
-
-function Row(props: { readonly term: string; readonly hint?: string; readonly value: ReactNode }) {
-  return (
-    <div className="property">
-      <dt title={props.hint}>{props.term}</dt>
-      <dd>{props.value}</dd>
-    </div>
-  );
-}
-
 /** Many related features read as a summary by class first; the full list is one click away. */
 const SUMMARY_FROM = 4;
 
@@ -764,54 +1086,82 @@ function Values(props: {
       v.reference?.kind === "feature" ? v.reference.feature.className : "",
     );
     return (
-      <dd className="property-values">
-        {[...counts]
-          .map(([className, list]) => plural(list.length, label(className).toLowerCase()))
-          .join(", ")}{" "}
+      <span className="values">
+        {[...counts].map(([className, list]) => (
+          <Chip key={className}>
+            <ClassTile className={className} size="sm" />
+            {plural(list.length, classLabel(className).toLowerCase())}
+          </Chip>
+        ))}
         <button type="button" className="link-button" onClick={() => setAll(true)}>
-          Show all {values.length}
+          List all {values.length}
         </button>
-      </dd>
+      </span>
     );
   }
-  return values.map((p) => (
-    <dd key={p.id} className="property-values">
-      <PropertyContent property={p} onSelect={props.onSelect} />
-      {p.children.length > 0 && (
-        <dl className="properties nested">
-          {p.children.map((child) => (
-            <Property key={child.id} property={child} onSelect={props.onSelect} />
-          ))}
-        </dl>
+  return (
+    <span className={related ? "values stacked" : "values"}>
+      {values.map((p) =>
+        p.children.length > 0 ? (
+          <Nested key={p.id} property={p} onSelect={props.onSelect} />
+        ) : (
+          <PropertyContent key={p.id} property={p} onSelect={props.onSelect} />
+        ),
       )}
-    </dd>
-  ));
+    </span>
+  );
 }
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-function Property(props: {
+/**
+ * A value made of parts (a height: value, status, references) on one line, its parts one
+ * click away.
+ */
+function Nested(props: {
   readonly property: PropertyValue;
   readonly onSelect: (id: number) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const { property } = props;
+  const summary = property.children
+    .filter((c) => c.value !== undefined)
+    .slice(0, 2)
+    .map((c) => {
+      const unit = c.qualifiers.find((q) => q.name === "uom");
+      return `${c.definition ?? c.value}${unit === undefined ? "" : ` ${unitSymbol(unit.value)}`}`;
+    });
   return (
-    <div className="property">
-      <dt title={nameHint(property.name, property.description)}>
-        {label(property.name)}
-        <CityGmlName name={property.name} />
-      </dt>
-      <dd>
+    <span className="nested-value">
+      <button
+        type="button"
+        className="nested-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         <PropertyContent property={property} onSelect={props.onSelect} />
-        {property.children.length > 0 && (
-          <dl className="properties nested">
-            {property.children.map((child) => (
-              <Property key={child.id} property={child} onSelect={props.onSelect} />
-            ))}
-          </dl>
-        )}
-      </dd>
-    </div>
+        {summary.join(" · ")}
+        {property.children.length > summary.length && <span className="muted"> · …</span>}
+      </button>
+      {open && (
+        <Sheet nested>
+          {property.children.map((child) => (
+            <SheetRow
+              key={child.id}
+              term={<PropertyTerm name={child.name} />}
+              hint={child.description}
+              value={
+                child.children.length > 0 ? (
+                  <Nested property={child} onSelect={props.onSelect} />
+                ) : (
+                  <PropertyContent property={child} onSelect={props.onSelect} />
+                )
+              }
+            />
+          ))}
+        </Sheet>
+      )}
+    </span>
   );
 }
 
@@ -851,12 +1201,15 @@ function PropertyContent(props: {
       {reference?.kind === "feature" && (
         <button
           type="button"
-          className="link-button"
+          className="feature-link"
           onClick={() => props.onSelect(reference.feature.id)}
           title={`${reference.relation === "contains" ? "Contained" : "Related"} feature ${reference.feature.objectid}`}
         >
-          {label(reference.feature.className)} ·{" "}
-          {reference.feature.name ?? reference.feature.objectid}
+          <ClassTile className={reference.feature.className} size="sm" />
+          <span className="feature-link-name">
+            {reference.feature.name ?? classLabel(reference.feature.className)}
+          </span>
+          <span className="muted">{reference.feature.objectid}</span>
         </button>
       )}
       {reference !== undefined && reference.kind !== "feature" && (
@@ -893,11 +1246,11 @@ function OriginNote(props: { readonly origin: Origin; readonly draftIn: string |
     return origin.status === "loading" ? (
       <>Looking up where this value comes from…</>
     ) : (
-      <>Where this value comes from could not be looked up; see History below.</>
+      <>Where this value comes from could not be looked up; see History.</>
     );
   }
   if (origin.version === undefined) {
-    return <>Where this value comes from could not be looked up; see History below.</>;
+    return <>Where this value comes from could not be looked up; see History.</>;
   }
   const { changeSet, creationDate, reasonForUpdate } = origin.version;
   if (changeSet === undefined) {
@@ -921,9 +1274,22 @@ function OriginNote(props: { readonly origin: Origin; readonly draftIn: string |
 /** Open findings of this feature in the open change set, above its properties. */
 function FeatureFindings(props: { readonly objectid: string }) {
   const findings = useOpenFindings().get(props.objectid) ?? [];
+  const severity = worst(findings);
   if (findings.length === 0) return null;
   return (
-    <Section title="Findings">
+    <Section
+      id="findings"
+      icon={severity === "error" ? "error" : "warning"}
+      title="Findings"
+      count={findings.length}
+      tone={severity === "error" ? "error" : "warning"}
+      explain={
+        <>
+          What the checks noticed in this change set. <Term topic="finding">Findings</Term> that
+          block must be fixed before commit.
+        </>
+      }
+    >
       <ul className="finding-list">
         {findings.map((f) => (
           <li key={f.id} className={`finding severity-${f.severity}`}>
@@ -943,27 +1309,32 @@ function Provenance(props: { readonly provenance: FeatureProvenance }) {
   const p = props.provenance;
   const rows: [string, string | undefined][] = [
     ["Created", formatDate(p.creationDate)],
-    ["Last modified", formatDate(p.lastModificationDate)],
-    ["Updated by", p.updatingPerson],
-    ["Reason for update", p.reasonForUpdate],
+    [
+      "Last modified",
+      p.lastModificationDate === undefined
+        ? undefined
+        : `${formatDate(p.lastModificationDate)}${p.updatingPerson === undefined ? "" : ` · ${p.updatingPerson}`}`,
+    ],
+    ["Reason", p.reasonForUpdate],
     ["Lineage", p.lineage],
     ["Valid from", formatDate(p.validFrom)],
     ["Valid to", formatDate(p.validTo)],
-    ["Terminated", formatDate(p.terminationDate)],
   ];
   const known = rows.filter((row): row is [string, string] => row[1] !== undefined);
   if (known.length === 0) return <p className="empty">The database records no provenance.</p>;
   return (
-    <dl className="properties">
+    <Sheet>
       {known.map(([term, value]) => (
-        <Row key={term} term={term} value={value} />
+        <SheetRow key={term} term={term} value={value} />
       ))}
-    </dl>
+    </Sheet>
   );
 }
 
+/** Width × depth × height of the box around a feature, in the CRS's units (metres). */
 function extent({ min, max }: Envelope): string {
-  return [max[0] - min[0], max[1] - min[1], max[2] - min[2]].map((d) => d.toFixed(2)).join(" × ");
+  const [w, d, h] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]].map((n) => n.toFixed(1));
+  return `${w} × ${d} × ${h} m`;
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });

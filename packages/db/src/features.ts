@@ -131,10 +131,21 @@ export async function getFeature(
     [referencedIds],
   );
 
+  // The feature that contains this one (a building of its part), the same version's.
+  const parent = await db.query<SummaryRow>(
+    `select ${SUMMARY} from ${FROM}
+      where f.id = (select p.feature_id from citydb.property p
+                     where p.val_feature_id = $1 and p.val_relation_type = 1
+                     order by p.feature_id desc limit 1)`,
+    [id],
+  );
+
   const bbox = feature.bbox;
   const summary = toSummary(feature);
+  const container = parent.rows[0];
   return {
     ...summary,
+    ...(container === undefined ? {} : { parent: toSummary(container) }),
     ...optional("identifier", feature.identifier),
     ...optional("classDescription", registry.classes.get(summary.className)?.description),
     ...(bbox === null || bbox.some((v) => v === null)

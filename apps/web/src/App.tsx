@@ -15,6 +15,7 @@ import { EditingProvider, useEditing } from "./editing.tsx";
 import { HelpProvider, PanelHelp } from "./help.tsx";
 import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
+import { Section } from "./inspector-parts.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
@@ -262,12 +263,14 @@ function Editor() {
                   hidden={hiddenClasses}
                   onHidden={setHiddenClasses}
                 />
-                <section className="inspector-section" aria-labelledby="missing-title">
-                  <h3 id="missing-title" className="section-title">
-                    Missing
-                  </h3>
+                <Section
+                  id="missing"
+                  icon="missing"
+                  title="Missing"
+                  explain="What the project's profile requires and features lack. A count selects those features, to fill it in from the inspector."
+                >
                   <Completeness onSelect={selectMany} />
-                </section>
+                </Section>
               </>
             ) : (
               <ChangeSetPanel
@@ -372,6 +375,7 @@ function Editor() {
                 onSelect={select}
                 onShowCurrent={(id) => void selectCurrent(id)}
                 onNeedChangeSet={onNeedChangeSet}
+                onFrame={() => setFrameRequest((n) => n + 1)}
               />
             )))}
       </aside>

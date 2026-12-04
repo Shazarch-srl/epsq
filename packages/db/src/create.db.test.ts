@@ -287,6 +287,20 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
     ]);
   });
 
+  it("names the feature that contains a boundary surface", async () => {
+    const result = await commit([box("groma-test-depot")]);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    const building = result.created.find((c) => c.objectid === "groma-test-depot");
+    const surface = result.created.find((c) => c.objectid !== "groma-test-depot");
+    const detail = await getFeature(tx, registry, Number(surface?.id));
+    expect(detail?.parent).toMatchObject({
+      id: Number(building?.id),
+      objectid: "groma-test-depot",
+      className: "bldg:Building",
+    });
+    expect((await getFeature(tx, registry, Number(building?.id)))?.parent).toBeUndefined();
+  });
+
   it("refuses an objectid a current feature already has", async () => {
     const taken = { ...box("groma-test-depot"), objectid: "groma-test-building" };
     expect(await commit([taken])).toEqual({

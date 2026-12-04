@@ -1,11 +1,13 @@
 import type { ClassCount, FeatureSummary } from "@gromatica/core";
-import { label } from "@gromatica/schema";
+import { classLabel, faceOf } from "@gromatica/schema";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { usePublishCommands } from "./commands.tsx";
+import { ClassTile } from "./face.tsx";
 import { FindingMark, useOpenFindings } from "./findings.tsx";
+import { CityGmlName } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -93,35 +95,46 @@ export function ModelTree(props: {
       </p>
     );
   }
+  // Classes by module, so the tree shows how the model is organised (CityGML 3.0 modules).
+  const modules = Map.groupBy(counts.data, (c) => faceOf(c.className).module);
   return (
     <>
       {search}
-      <ul className="tree">
-        {counts.data.map((entry) => {
-          const others = counts.data.map((c) => c.className).filter((c) => c !== entry.className);
-          const alone = !hidden.has(entry.className) && others.every((c) => hidden.has(c));
-          return (
-            <ClassNode
-              key={entry.className}
-              entry={entry}
-              selected={props.selected?.className === entry.className ? props.selected : undefined}
-              group={props.group}
-              onSelect={props.onSelect}
-              onToggleFeature={props.onToggle}
-              version={props.version}
-              hidden={hidden.has(entry.className)}
-              alone={alone && others.length > 0}
-              canIsolate={others.length > 0}
-              onToggle={() => {
-                const next = new Set(hidden);
-                if (!next.delete(entry.className)) next.add(entry.className);
-                onHidden(next);
-              }}
-              onIsolate={() => onHidden(new Set(alone ? [] : others))}
-            />
-          );
-        })}
-      </ul>
+      {[...modules].map(([module, entries]) => (
+        <section key={module} className="tree-module" aria-label={module}>
+          <h3 className="tree-module-name">{module}</h3>
+          <ul className="tree">
+            {entries.map((entry) => {
+              const others = counts.data
+                .map((c) => c.className)
+                .filter((c) => c !== entry.className);
+              const alone = !hidden.has(entry.className) && others.every((c) => hidden.has(c));
+              return (
+                <ClassNode
+                  key={entry.className}
+                  entry={entry}
+                  selected={
+                    props.selected?.className === entry.className ? props.selected : undefined
+                  }
+                  group={props.group}
+                  onSelect={props.onSelect}
+                  onToggleFeature={props.onToggle}
+                  version={props.version}
+                  hidden={hidden.has(entry.className)}
+                  alone={alone && others.length > 0}
+                  canIsolate={others.length > 0}
+                  onToggle={() => {
+                    const next = new Set(hidden);
+                    if (!next.delete(entry.className)) next.add(entry.className);
+                    onHidden(next);
+                  }}
+                  onIsolate={() => onHidden(new Set(alone ? [] : others))}
+                />
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </>
   );
 }
@@ -144,7 +157,7 @@ function ClassNode(props: {
 }) {
   const { className, count } = props.entry;
   const { selected } = props;
-  const name = label(className);
+  const name = classLabel(className);
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const findings = useOpenFindings();
@@ -178,12 +191,13 @@ function ClassNode(props: {
           className="tree-row"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          title={className}
         >
           <span className="disclosure" aria-hidden="true">
-            {open ? "▾" : "▸"}
+            <Icon name={open ? "expand" : "collapse"} size={16} />
           </span>
+          <ClassTile className={className} />
           <span className="tree-label">{name}</span>
+          <CityGmlName name={className} />
           <span className="count">{count.toLocaleString()}</span>
         </button>
         <button
@@ -214,7 +228,7 @@ function ClassNode(props: {
           {features.status === "loading" && <Skeleton lines={Math.min(count, 3)} />}
           {features.status === "error" && (
             <ErrorState
-              what={`${label(className)} features`}
+              what={`${name} features`}
               message={features.message}
               retry={features.retry}
             />
@@ -319,7 +333,7 @@ function FeatureRow(props: {
 }) {
   const { feature } = props;
   const secondary = [
-    props.showClass ? label(feature.className) : undefined,
+    props.showClass ? classLabel(feature.className) : undefined,
     feature.name === undefined ? undefined : feature.objectid,
   ].filter((part) => part !== undefined);
   return (
@@ -330,6 +344,7 @@ function FeatureRow(props: {
       title="Shift+click adds it to the selection or takes it out"
       onClick={(event) => (event.shiftKey ? props.onToggle(feature) : props.onSelect(feature.id))}
     >
+      {props.showClass && <ClassTile className={feature.className} size="sm" />}
       <span className="tree-label">{feature.name ?? feature.objectid}</span>
       {secondary.length > 0 && <span className="tree-secondary">{secondary.join(" · ")}</span>}
       <FindingMark findings={props.findings} />

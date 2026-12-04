@@ -10,6 +10,18 @@ export {
 } from "./citydb-metadata.ts";
 export { label, unitSymbol } from "./labels.ts";
 export {
+  type ClassFace,
+  type Colour,
+  classLabel,
+  type Face,
+  faceOf,
+  type ModuleFace,
+  moduleFace,
+  moduleUrl,
+  STANDARD_URL,
+  standardUrl,
+} from "./presentation.ts";
+export {
   editableAs,
   type InputProblem,
   type InputProblemCode,

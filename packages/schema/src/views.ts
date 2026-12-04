@@ -12,6 +12,8 @@ export interface PropertyView {
   readonly type?: string;
   readonly description?: string;
   readonly editable?: "value" | "parts";
+  /** The class that declares it: the class itself, or the ancestor it inherits it from. */
+  readonly declaredBy?: string;
 }
 
 /** A data type: its own value, its qualifiers and its parts. */
@@ -42,13 +44,25 @@ export interface CodelistView {
 export function propertyViews(registry: Registry, className: string): PropertyView[] | undefined {
   return effectiveProperties(registry, className)?.map((def) => {
     const editable = editableAs(registry, def);
+    const name = `${def.namespace}:${def.name}`;
+    const declaredBy = declaringClass(registry, className, name);
     return {
-      name: `${def.namespace}:${def.name}`,
+      name,
       ...(def.type === undefined ? {} : { type: def.type }),
       ...(def.description === undefined ? {} : { description: def.description }),
       ...(editable === undefined ? {} : { editable }),
+      ...(declaredBy === undefined ? {} : { declaredBy }),
     };
   });
+}
+
+/** The nearest class, from `className` up, whose own properties include `property`. */
+function declaringClass(registry: Registry, className: string, property: string) {
+  for (let c = registry.classes.get(className); c !== undefined; ) {
+    if (c.properties.some((p) => `${p.namespace}:${p.name}` === property)) return c.name;
+    c = c.superclass === undefined ? undefined : registry.classes.get(c.superclass);
+  }
+  return undefined;
 }
 
 /** Every data type with inherited definitions resolved. */

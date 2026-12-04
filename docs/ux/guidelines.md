@@ -71,10 +71,21 @@ every addition passes the checklist at the end of this file.
   Select (V) it draws a selection box; holding Alt switches while held. In both a click
   selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every
   feature shown. ⌘Z and ⇧⌘Z undo and redo the last steps of the change set.
-- **Attributes read as a schema.** The inspector groups a feature's properties under clear
-  headings (what it is, its attributes, its geometry and parts, where it comes from), aligns
-  values with units, marks what the profile requires and what is missing, and keeps unset
-  optional properties out of the way until asked for.
+- **Attributes read as a schema.** The inspector opens on a header card (the class's face,
+  the name, what contains it, actions, status chips), then sections that fold and remember it:
+  About (plain summary, the OGC definition, module, links to the standard), Findings,
+  Attributes (the class's schema, required ones marked where missing), the data provider's
+  attributes (stored but not declared: CityGML Generics), Structure and shape (contained
+  features by class, geometries by level of detail, size) and History (provenance, versions,
+  identifiers). Values sit beside their labels with units; a value made of parts reads on
+  one line and opens on demand; edit, undo and info act from icons on hover and focus.
+- **Every class has a face.** A class shows as its icon on a tile tinted with its CityGML
+  module's colour, with a plain name (`faceOf`, ADR-0016); the same face everywhere. Module
+  colours only tint faces and CityGML name chips, never the 3D view. The model tree groups
+  classes by module.
+- **The standard one click away.** Classes and properties offer their OGC definition, the
+  class that declares them and a link to OGC 20-010; CityGML names, when shown, are chips in
+  their module's colour.
 - **Help where you are.** Every panel offers its own help (a ? that opens the right section),
   empty states point to the next step and its help, and the help is reachable from the
   command bar, from ? and from the bar. Help is short, searchable and in plain language.

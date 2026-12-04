@@ -114,3 +114,24 @@ function plan(value: unknown): Vec2[] | undefined {
   );
   return points.length === value.length ? points : undefined;
 }
+
+/** What a tool was given, as rows of a sheet: term and value in words and units. */
+export function shapeRows(
+  made: NonNullable<ReturnType<typeof readToolInputs>>,
+): readonly (readonly [string, string])[] {
+  const metres = (text: string) => `${Number(text).toFixed(2)} m`;
+  const { shape } = made;
+  if (made.kind === "area") {
+    return [
+      ["Height", metres(shape.base)],
+      ["Level of detail", `LoD ${shape.areaLod}`],
+    ];
+  }
+  return [
+    ["Roof", shape.roof.charAt(0).toUpperCase() + shape.roof.slice(1)],
+    ["Ground height", metres(shape.base)],
+    [shape.roof === "flat" ? "Height" : "Eaves", metres(shape.eaves)],
+    ...(shape.roof === "flat" ? [] : [["Ridge", metres(shape.ridge)] as const]),
+    ["Level of detail", `LoD ${shape.lod}`],
+  ];
+}

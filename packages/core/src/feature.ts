@@ -64,6 +64,8 @@ export interface Envelope {
 }
 
 export interface FeatureDetail extends FeatureSummary {
+  /** The feature that contains this one, e.g. the building of a building part. */
+  readonly parent?: FeatureSummary;
   readonly identifier?: string;
   readonly classDescription?: string;
   readonly envelope?: Envelope;

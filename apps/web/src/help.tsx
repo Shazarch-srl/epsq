@@ -1,4 +1,4 @@
-import { label } from "@gromatica/schema";
+import { faceOf, label } from "@gromatica/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { type Command, shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
 import { Icon } from "./icons.tsx";
@@ -314,11 +314,23 @@ function GettingStarted() {
   );
 }
 
-/** A CityGML name beside its plain label, when the person asked to see them. */
-export function CityGmlName(props: { readonly name: string; readonly className?: string }) {
+/**
+ * A CityGML name beside its plain label, when the person asked to see them: a chip in its
+ * module's colour, so the modules a feature draws on can be told apart at a glance.
+ */
+export function CityGmlName(props: { readonly name: string }) {
   const help = useHelp();
   if (!help.showNames) return null;
-  return <code className={props.className ?? "property-name"}>{props.name}</code>;
+  const face = faceOf(props.name);
+  return (
+    <code
+      className="citygml-name"
+      data-module={face.colour}
+      title={`${props.name} · ${face.module} module`}
+    >
+      {props.name}
+    </code>
+  );
 }
 
 /** Text for a property in a list of choices: the label, and the CityGML name if shown. */

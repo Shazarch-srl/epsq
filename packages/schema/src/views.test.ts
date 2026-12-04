@@ -19,6 +19,14 @@ describe("registry views", () => {
     expect(propertyViews(registry, "x:Nothing")).toBeUndefined();
   });
 
+  it("names the class each property is declared by", () => {
+    const views = propertyViews(registry, "bldg:Building");
+    const by = (name: string) => views?.find((p) => p.name === name)?.declaredBy;
+    expect(by("bldg:roofType")).toBe("bldg:AbstractBuilding");
+    expect(by("con:height")).toBe("con:AbstractConstruction");
+    expect(by("core:name")).toBe("core:AbstractObject");
+  });
+
   it("describes data types by value, qualifiers and parts", () => {
     const types = typeViews(registry);
     expect(types.find((t) => t.name === "core:Measure")).toMatchObject({
