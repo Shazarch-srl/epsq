@@ -12,6 +12,7 @@
     "@gromatica/core": "workspace:*",
     "@gromatica/geometry": "workspace:*",
     "@gromatica/schema": "workspace:*",
+    "@mdi/js": "7.4.47",
     "react": "^19",
     "react-dom": "^19",
     "three": "0.187.0"

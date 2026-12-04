@@ -451,7 +451,7 @@ export function ViewportPanel(props: {
     },
     {
       name: "New land use area",
-      icon: "parcel",
+      icon: "land-use",
       key: "l",
       pressed: stage !== "idle" && props.builder.kind === "area",
       unavailable: creating("areas"),
@@ -514,7 +514,7 @@ export function ViewportPanel(props: {
     [
       {
         name: "Keys and navigation",
-        icon: "help",
+        icon: "keys",
         key: "?",
         pressed: helpOpen,
         run: () => setHelpOpen((open) => !open),

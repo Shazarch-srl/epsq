@@ -25,6 +25,24 @@
   --color-viewport-edge: #46504b;
   --color-viewport-hover: #a9c7e8;
 
+  /* Faces of CityGML modules (presentation layer, ADR-0016): a mark and its tint */
+  --color-module-1: #2f5fa7;
+  --color-module-1-tint: #e8effa;
+  --color-module-2: #2b733a;
+  --color-module-2-tint: #e6f3e8;
+  --color-module-3: #0d6a80;
+  --color-module-3-tint: #e2f2f6;
+  --color-module-4: #85540f;
+  --color-module-4-tint: #f7efe0;
+  --color-module-5: #62620f;
+  --color-module-5-tint: #f1f0dc;
+  --color-module-6: #6c43a3;
+  --color-module-6-tint: #f0e9f8;
+  --color-module-7: #9c4128;
+  --color-module-7-tint: #f8e9e4;
+  --color-module-8: #4f5b66;
+  --color-module-8-tint: #ebeef1;
+
   /* Type */
   /* System fonts: nothing to download, native on every platform; Inter when installed. */
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -33,17 +51,23 @@
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
   --text-lg: 1rem;
+  --text-xl: 1.125rem;
 
   /* Space (4 px grid), shape, motion */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
+  --space-8: 32px;
   --radius-sm: 4px;
   --radius-md: 6px;
+  --radius-lg: 10px;
+  --control-height: 32px;
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.08);
   --duration-fast: 120ms;
-  --panel-width: 300px;
+  --panel-width: 340px;
   --bar-height: 44px;
   --status-height: 24px;
   /* A folded side panel. */
@@ -69,6 +93,23 @@
     --color-viewport-roof: #574f4a;
     --color-viewport-edge: #0d1112;
     --color-viewport-hover: #4f7299;
+    --color-module-1: #8db4f0;
+    --color-module-1-tint: #1d2a3b;
+    --color-module-2: #7fcb8b;
+    --color-module-2-tint: #1b2d20;
+    --color-module-3: #6cc9de;
+    --color-module-3-tint: #152c32;
+    --color-module-4: #dfb064;
+    --color-module-4-tint: #32291b;
+    --color-module-5: #cdcb6a;
+    --color-module-5-tint: #2b2b18;
+    --color-module-6: #c2a5ee;
+    --color-module-6-tint: #2a2337;
+    --color-module-7: #eda08a;
+    --color-module-7-tint: #37231e;
+    --color-module-8: #a9b4be;
+    --color-module-8-tint: #242a2f;
+    --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.35);
   }
 }
 

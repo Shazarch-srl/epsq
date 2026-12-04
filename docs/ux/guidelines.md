@@ -54,9 +54,10 @@ every addition passes the checklist at the end of this file.
   corner mark lists them all, each with its key, so the bar does not grow with every class. Each
   is an icon with a tooltip giving its name and shortcut, and an accessible name. Nothing
   important lives only in a menu or only behind a key.
-- **One icon set.** Icons are drawn for Gromatica (`apps/web/src/icons.tsx`): SVG on a 20 px
-  grid, 1.5 px strokes, round joins, `currentColor`, no fills except for state. One icon,
-  one meaning, everywhere. An icon never stands alone where a word is clearer.
+- **One icon set.** Material Design Icons (`@mdi/js`), filled glyphs on a 24 px grid in
+  `currentColor`, used through `apps/web/src/icons.tsx`, which names each icon by its meaning
+  (`frame`, `history`, `tree`…). One icon, one meaning, everywhere; use icons generously
+  (tools, sections, actions, classes), but an icon never stands alone where a word is clearer.
 - **Layers and classes at hand.** The model panel is also the layer list: each class shows
   its count and can be shown, hidden or isolated in the 3D view in one click; the state is
   visible at a glance. Classes read in plain words, CityGML names on demand.
@@ -123,7 +124,9 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 - Neutral, cartographic palette; colour is reserved for meaning: selection, severity
   (error / warning / info), state (draft / committed).
 - Severity is never colour-only: icon + text as well.
-- One type family, a tight type scale, generous whitespace in panels, dense but legible tables.
+- One type family, a tight type scale (14 px body in panels, 12 px secondary). Space is
+  airy: panels padded 16–20 px, controls and rows at least 32 px high, sections apart by
+  24 px. Raised surfaces (tool bar, menus, tooltips) use `--shadow-raised`.
 - Motion only to explain change (selection, panel open), under 200 ms, respecting
   `prefers-reduced-motion`.
 - All values come from design tokens (`apps/web/src/styles/tokens.css`). Light and dark themes.

@@ -54,6 +54,12 @@ const PAIRS: [string, string, number][] = [
   ["selection", "viewport-background", 3],
   // The snap mark while drawing, over the 3D view.
   ["draft", "viewport-background", 3],
+  // Module faces: their mark and CityGML names on the panels and on their own tint.
+  ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n): [string, string, number][] => [
+    [`module-${n}`, "surface", 4.5],
+    [`module-${n}`, "bg", 4.5],
+    [`module-${n}`, `module-${n}-tint`, 4.5],
+  ]),
 ];
 
 describe.each([
