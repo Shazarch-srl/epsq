@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "gromatica_export"
+version = "0.1.0"
+name = "Gromatica import package"
+tagline = "Export selected meshes as a Gromatica import package"
+maintainer = "Gromatica"
+type = "add-on"
+blender_version_min = "4.2.0"
+# Add-ons import bpy, so Blender requires a GPL-compatible licence.
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export"]
+
+[permissions]
+files = "Writes the package file"

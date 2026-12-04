@@ -61,6 +61,6 @@ for a model (ADR-0014). Only buildings are mapped so far
 
 ## Add-on scope
 
-Select objects → fill source fields (prefilled from the scene) → write package, or send it to a
-running Gromatica server. Nothing else. Origin and CRS are read from BlenderGIS / scene properties
+Select objects → fill source fields (prefilled from the scene) → write package. Nothing else (sending
+it straight to a running Gromatica server is not built yet). Origin and CRS are read from BlenderGIS / scene properties
 when present.

@@ -22,7 +22,7 @@ identified person only `find` and `explain` work.
 | `find`       | Done: counts per class, or a class's features filtered by a property and value.    |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
-| `map_import` | Planned with the Blender import package.                                           |
+| `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 
 ## Rules
 
