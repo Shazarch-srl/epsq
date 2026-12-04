@@ -1,12 +1,14 @@
 import type { FeatureDetail, NewFeature } from "@gromatica/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { send } from "../api.ts";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { useHelp, Welcome } from "../help.tsx";
 import { Icon } from "../icons.tsx";
 import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
+import type { ViewStatus } from "../StatusBar.tsx";
 import { ErrorState } from "../states.tsx";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
@@ -17,6 +19,8 @@ const RADIUS = 400;
 /** Most features one area load shows; more means the area is shown partially. */
 const LIMIT = 3000;
 const TILESET = "/api/tiles/tileset.json";
+/** Where the camera last stopped (Earth-centred), so the editor opens where you left it. */
+const VIEW_KEY = "gromatica.viewAt";
 
 type Area =
   | { readonly kind: "bbox"; readonly bbox: readonly [number, number, number, number] }
@@ -35,7 +39,11 @@ type Load =
 export function ViewportPanel(props: {
   readonly selectedId: number | undefined;
   readonly feature: FeatureDetail | undefined;
+  /** Selects a feature of the model; undefined clears any selection, a new feature's too. */
   readonly onSelect: (id: number | undefined) => void;
+  /** The feature created in the open change set that is selected, by objectid. */
+  readonly selectedNew: string | undefined;
+  readonly onSelectNew: (objectid: string) => void;
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
   readonly builder: NewBuilding;
@@ -45,6 +53,10 @@ export function ViewportPanel(props: {
   readonly onImport: () => void;
   /** Classes whose layer is off. */
   readonly hiddenClasses: ReadonlySet<string>;
+  /** No change set is open: ask for one in place, then go on with `then`. */
+  readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
+  /** Reports what the view shows and where the pointer is, for the status bar. */
+  readonly onStatus: (patch: Partial<ViewStatus>) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -55,6 +67,10 @@ export function ViewportPanel(props: {
   const abort = useRef<AbortController>(undefined);
   const onSelect = useRef(props.onSelect);
   onSelect.current = props.onSelect;
+  const onSelectNew = useRef(props.onSelectNew);
+  onSelectNew.current = props.onSelectNew;
+  const onStatus = useRef(props.onStatus);
+  onStatus.current = props.onStatus;
   const builder = useRef(props.builder);
   builder.current = props.builder;
   const [load, setLoad] = useState<Load>({ status: "idle" });
@@ -100,18 +116,50 @@ export function ViewportPanel(props: {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
+    // The pointer's coordinates come from the server (PostGIS); one request at a time, and
+    // only the latest point counts.
+    const pointer = {
+      next: null as Vec3 | undefined | null,
+      busy: false,
+      async follow() {
+        if (pointer.busy || pointer.next === null) return;
+        const point = pointer.next;
+        pointer.next = null;
+        if (point === undefined) {
+          onStatus.current({ pointer: undefined });
+          return;
+        }
+        pointer.busy = true;
+        const sent = await send<{ points: Vec3[]; srid: number }>("POST", "/transform", {
+          to: "database",
+          points: [point],
+        });
+        pointer.busy = false;
+        const at = sent.ok ? sent.data.points[0] : undefined;
+        if (sent.ok && at !== undefined && pointer.next === null) {
+          onStatus.current({ pointer: { at, srid: sent.data.srid } });
+        }
+        void pointer.follow();
+      },
+    };
     const viewport = createThreeViewport(canvas, tokenColors(), {
       onPick: (id) => {
         pickedInView.current = true;
         onSelect.current(id);
       },
+      onPickDraft: (objectid) => onSelectNew.current(objectid),
       onMoveEnd: (target) => {
+        localStorage.setItem(VIEW_KEY, JSON.stringify(target));
         const at = loadedAt.current;
         if (at !== undefined && distance(at, target) > RADIUS / 2) {
           void loadArea({ kind: "near", point: target });
         }
       },
       onHeading: setHeading,
+      onPointer: (point) => {
+        pointer.next = point;
+        void pointer.follow();
+      },
       onDrawPoint: (point) => builder.current.addCorner(point),
     });
     viewportRef.current = viewport;
@@ -127,6 +175,16 @@ export function ViewportPanel(props: {
       })
       .catch(() => undefined);
 
+    // Open on the city: where the camera last stopped, or around the model's first feature.
+    // Not when the address names a feature: selecting it loads its area.
+    if (!window.location.hash.includes("feature=")) {
+      void startingArea().then(async (area) => {
+        // A selection made meanwhile has loaded its own area; this one must not replace it.
+        if (area === undefined || abort.current !== undefined) return;
+        if (await loadArea(area)) viewport.frameAll();
+      });
+    }
+
     return () => {
       abort.current?.abort();
       scheme.removeEventListener("change", recolor);
@@ -134,6 +192,19 @@ export function ViewportPanel(props: {
       viewportRef.current = undefined;
     };
   }, [loadArea]);
+
+  useEffect(() => {
+    onStatus.current({
+      area:
+        load.status === "loading"
+          ? "Loading features in this area…"
+          : load.status === "ok"
+            ? load.partial
+              ? `Showing ${load.count.toLocaleString()} features; this area has more, not loaded`
+              : `${load.count.toLocaleString()} feature${load.count === 1 ? "" : "s"} in this area`
+            : undefined,
+    });
+  }, [load]);
 
   const findings = useOpenFindings();
   const marks = new Map<string, MarkSeverity>();
@@ -163,7 +234,19 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.showDrafts(draftBatch);
   }, [draftBatch]);
+  const { selectedNew } = props;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new drafts are painted afresh.
+  useEffect(() => {
+    viewportRef.current?.selectDraft(selectedNew);
+  }, [selectedNew, draftBatch]);
   const editing = useEditing();
+
+  // A length typed while drawing puts the next corner that far towards the pointer.
+  const [typed, setTyped] = useState("");
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new corner or step starts afresh.
+  useEffect(() => setTyped(""), [drawing, corners.length]);
 
   // While drawing, the keys work wherever focus is, except where they type or press.
   useEffect(() => {
@@ -172,12 +255,25 @@ export function ViewportPanel(props: {
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (target instanceof HTMLSelectElement) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const pressing = target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
       const b = builder.current;
+      const length = typedRef.current;
+      if (/^[0-9.,]$/.test(event.key)) {
+        event.preventDefault();
+        setTyped((t) => (t + event.key.replace(",", ".")).slice(0, 9));
+        return;
+      }
       const action = {
-        Enter: pressing ? undefined : b.finish,
-        Escape: b.cancel,
-        Backspace: b.undo,
+        Enter: pressing
+          ? undefined
+          : length === ""
+            ? b.finish
+            : () => {
+                const metres = Number(length);
+                if (viewportRef.current?.putCornerAlong(metres) !== true) setTyped("");
+              },
+        Backspace: length === "" ? b.undo : () => setTyped((t) => t.slice(0, -1)),
       }[event.key];
       if (action === undefined) return;
       event.preventDefault();
@@ -256,11 +352,32 @@ export function ViewportPanel(props: {
 
   const frameSelection = () => {
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);
+    if (selectedNew !== undefined) viewportRef.current?.frameDraft(selectedNew);
   };
+  const nothingSelected =
+    selectedId === undefined && selectedNew === undefined ? "Nothing is selected" : undefined;
   const frameAll = () => viewportRef.current?.frameAll();
   const faceNorth = () => viewportRef.current?.faceNorth();
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
+
+  /** Why a creation tool cannot start; with no change set open, it offers to start one. */
+  const creating = (what: string) =>
+    editing.person === undefined
+      ? "Read-only: no person is identified"
+      : editing.open !== undefined && !editing.canEdit
+        ? `This change set is closed to edits; close it to add ${what}`
+        : stage === "idle"
+          ? undefined
+          : "A new feature is under way";
+  const startTool = (kind: "building" | "area") => {
+    const start = () => {
+      props.builder.start(kind);
+      canvasRef.current?.focus();
+    };
+    if (editing.canEdit) start();
+    else props.onNeedChangeSet(kind === "building" ? "A new building" : "A new area", start);
+  };
 
   const tools: Tool[][] = [
     [
@@ -276,30 +393,16 @@ export function ViewportPanel(props: {
         icon: "building",
         key: "b",
         pressed: stage !== "idle" && props.builder.kind === "building",
-        unavailable: editing.canEdit
-          ? stage === "idle"
-            ? undefined
-            : "A new feature is under way"
-          : "Start or resume a change set to add buildings",
-        run: () => {
-          props.builder.start("building");
-          canvasRef.current?.focus();
-        },
+        unavailable: creating("buildings"),
+        run: () => startTool("building"),
       },
       {
         name: "New land use area",
         icon: "parcel",
         key: "l",
         pressed: stage !== "idle" && props.builder.kind === "area",
-        unavailable: editing.canEdit
-          ? stage === "idle"
-            ? undefined
-            : "A new feature is under way"
-          : "Start or resume a change set to add areas",
-        run: () => {
-          props.builder.start("area");
-          canvasRef.current?.focus();
-        },
+        unavailable: creating("areas"),
+        run: () => startTool("area"),
       },
       {
         name: "Import from Blender…",
@@ -315,7 +418,7 @@ export function ViewportPanel(props: {
         name: "Frame the selection",
         icon: "frame",
         key: "f",
-        unavailable: selectedId === undefined ? "Select a feature first" : undefined,
+        unavailable: nothingSelected && "Select a feature first",
         run: frameSelection,
       },
       {
@@ -325,6 +428,13 @@ export function ViewportPanel(props: {
         also: ["Home"],
         unavailable: nothingShown,
         run: frameAll,
+      },
+      {
+        name: "Top view",
+        icon: "top",
+        key: "t",
+        unavailable: nothingShown,
+        run: () => viewportRef.current?.topView(),
       },
     ],
     [
@@ -343,7 +453,21 @@ export function ViewportPanel(props: {
     unavailable: nothingShown,
     run: faceNorth,
   };
-  usePublishCommands("viewport", [...tools.flat(), north]);
+  // Esc, one ladder: what has its own Esc (fields, dialogs, panels) handles it first; then the
+  // keys sheet closes, then the tool under way stops, then the selection clears.
+  const onEscape: Command = helpOpen
+    ? { name: "Close the keys", key: "Escape", run: closeHelp }
+    : typed !== ""
+      ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
+      : stage !== "idle"
+        ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
+        : {
+            name: "Clear the selection",
+            key: "Escape",
+            unavailable: nothingSelected,
+            run: () => props.onSelect(undefined),
+          };
+  usePublishCommands("viewport", [...tools.flat(), north, onEscape]);
 
   return (
     <div className="viewport-stage">
@@ -353,12 +477,24 @@ export function ViewportPanel(props: {
         tabIndex={0}
         aria-label={
           drawing
-            ? "3D view, drawing a footprint. Click the ground to put down corners. Enter finishes, Backspace removes the last corner, Escape cancels."
+            ? "3D view, drawing an outline. Click the ground to put down corners; with Shift, the next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. Enter finishes, Backspace removes the last corner, Escape cancels."
             : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. Question mark lists the keys."
         }
       />
-      <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
+      <ViewportStatus load={load} />
+      <Welcome />
       <ToolBar groups={tools} />
+      {stage !== "idle" && (
+        <ToolStrip
+          name={
+            props.builder.replacing
+              ? `Reshape ${props.builder.kind === "building" ? "building" : "area"}`
+              : (tools.flat().find((t) => t.pressed && t.key !== "v")?.name ?? "New feature")
+          }
+          builder={props.builder}
+          typed={typed}
+        />
+      )}
       {severities.length > 0 && (
         <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
           <li className="muted">Open findings</li>
@@ -389,15 +525,53 @@ export function ViewportPanel(props: {
   );
 }
 
+/**
+ * What the tool under way needs now, where the pointer is (docs/ux/guidelines.md, "Tools
+ * speak where the pointer is"): its step, the keys that help, a typed length, and problems.
+ */
+function ToolStrip(props: {
+  readonly name: string;
+  readonly builder: NewBuilding;
+  readonly typed: string;
+}) {
+  const { builder, typed } = props;
+  const count = builder.corners.length;
+  const outline = builder.kind === "building" ? "footprint" : "outline";
+  const hint =
+    builder.stage === "shaping"
+      ? "Set the heights in the inspector · Esc cancels"
+      : typed !== ""
+        ? `Next edge ${typed} m · Enter puts the corner · Esc clears`
+        : count === 0
+          ? "Click the first corner on the ground · Esc cancels"
+          : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
+  return (
+    <section className="viewport-overlay tool-strip" aria-label={props.name}>
+      <p>
+        <strong>{props.name}</strong>{" "}
+        <span className="muted">
+          {builder.stage === "shaping"
+            ? "· step 2 of 2"
+            : `· ${outline} · ${count} corner${count === 1 ? "" : "s"}`}
+        </span>
+      </p>
+      <p className="muted" aria-live="polite">
+        {hint}
+      </p>
+      {builder.problems.length > 0 && (
+        <ul className="bar-problem" role="alert">
+          {builder.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** The keys and gestures of the 3D view and its tools: the shortcut sheet where you are. */
 function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClose: () => void }) {
-  const { onClose } = props;
   const help = useHelp();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
     <section id="viewport-help" className="viewport-overlay viewport-help" aria-label="Keys">
       <dl>
@@ -438,32 +612,15 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
   );
 }
 
-function ViewportStatus(props: { readonly load: Load; readonly hasSelection: boolean }) {
+/** A failed area load, with its cause and a retry; loading and counts are in the status bar. */
+function ViewportStatus(props: { readonly load: Load }) {
   const { load } = props;
-  switch (load.status) {
-    case "idle":
-      return props.hasSelection ? null : <Welcome />;
-    case "loading":
-      return (
-        <p className="viewport-overlay viewport-status" role="status">
-          Loading features in this area…
-        </p>
-      );
-    case "error":
-      return (
-        <div className="viewport-overlay viewport-status">
-          <ErrorState what="this area" message={load.message} retry={load.retry} />
-        </div>
-      );
-    case "ok":
-      return (
-        <p className="viewport-overlay viewport-status" role="status">
-          {load.partial
-            ? `Showing ${load.count.toLocaleString()} features; this area has more, which are not loaded.`
-            : `${load.count.toLocaleString()} feature${load.count === 1 ? "" : "s"} in this area`}
-        </p>
-      );
-  }
+  if (load.status !== "error") return null;
+  return (
+    <div className="viewport-overlay viewport-status">
+      <ErrorState what="this area" message={load.message} retry={load.retry} />
+    </div>
+  );
 }
 
 /** Viewport colours come from design tokens, like every other colour in the UI. */
@@ -483,6 +640,39 @@ function tokenColors(): ViewportColors {
     info: token("--color-info"),
     draft: token("--color-draft"),
   };
+}
+
+/** The area to open on: the saved camera target, else the box around the first feature. */
+async function startingArea(): Promise<Area | undefined> {
+  const saved = savedViewAt();
+  if (saved !== undefined) return { kind: "near", point: saved };
+  const json = async <T,>(path: string): Promise<T | undefined> => {
+    const response = await fetch(`/api${path}`).catch(() => undefined);
+    return response?.ok ? ((await response.json()) as T) : undefined;
+  };
+  const counts = await json<{ className: string }[]>("/features/counts");
+  const className = counts?.[0]?.className;
+  if (className === undefined) return undefined;
+  const [first] =
+    (await json<{ id: number }[]>(`/features?class=${encodeURIComponent(className)}&limit=1`)) ??
+    [];
+  if (first === undefined) return undefined;
+  const envelope = (await json<FeatureDetail>(`/features/${first.id}`))?.envelope;
+  if (envelope === undefined) return undefined;
+  const cx = (envelope.min[0] + envelope.max[0]) / 2;
+  const cy = (envelope.min[1] + envelope.max[1]) / 2;
+  return { kind: "bbox", bbox: [cx - RADIUS, cy - RADIUS, cx + RADIUS, cy + RADIUS] };
+}
+
+function savedViewAt(): Vec3 | undefined {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
+    return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
+      ? [value[0], value[1], value[2]]
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

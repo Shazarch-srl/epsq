@@ -31,3 +31,7 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Footprint**            | A building's outline as a simple polygon in the CRS's horizontal plane, checked and turned counter-clockwise.                                              |
 | **Building tool**        | `buildBuilding` in `@gromatica/geometry`: footprint, heights and roof type → a classified Building tree.                                                   |
 | **Creation**             | A new feature tree a change set adds (`create-feature`, ADR-0012), with every class, objectid and coordinate.                                              |
+| **Reshape**              | Open the tool that made a creation on the inputs it was given, so adding again replaces the creation and keeps its attribute edits.                        |
+| **Status bar**           | The thin bar under the editor: what the 3D view shows, what is selected, and the point under the pointer in the database CRS.                              |
+| **Fold** (a panel)       | Put a panel away to a narrow rail that brings it back; the editor keeps panel widths and folds between visits.                                             |
+| **Tool strip**           | The bar at the foot of the 3D view while a tool is under way: its step, the keys that help now, a typed length, its problems.                              |

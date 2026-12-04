@@ -1,20 +1,26 @@
 import type { ClassCount, FeatureSummary } from "@gromatica/core";
 import { label } from "@gromatica/schema";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
+import type { StoredFinding } from "./api-types.ts";
 import { usePublishCommands } from "./commands.tsx";
 import { FindingMark, useOpenFindings } from "./findings.tsx";
 import { Icon } from "./icons.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
-const PAGE = 50;
+/** Features listed per class at a time; "Show more" adds as many again. */
+const PAGE = 200;
+/** Search results shown at most; more means the search should be narrowed. */
+const FOUND = 50;
 
 /**
- * Current top-level features grouped by class; selecting one opens it in the inspector. Each
- * class is also a layer of the 3D view, shown, hidden or shown alone in one click.
+ * Current top-level features grouped by class, or found by name or identifier; selecting one
+ * opens it in the inspector. Each class is also a layer of the 3D view, shown, hidden or shown
+ * alone in one click.
  */
 export function ModelTree(props: {
-  readonly selectedId: number | undefined;
+  /** The selected feature, revealed in its class when it is a top-level one. */
+  readonly selected: FeatureSummary | undefined;
   readonly onSelect: (id: number) => void;
   /** A new value reloads the tree, e.g. after a commit replaced feature versions. */
   readonly version: number;
@@ -24,10 +30,47 @@ export function ModelTree(props: {
 }) {
   const counts = useResource<ClassCount[]>("/features/counts", props.version);
   const { hidden, onHidden } = props;
-  usePublishCommands(
-    "layers",
-    hidden.size === 0 ? [] : [{ name: "Show every class", run: () => onHidden(new Set()) }],
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  usePublishCommands("layers", [
+    {
+      name: "Find a feature by name or identifier",
+      key: "/",
+      run: () => searchRef.current?.focus(),
+    },
+    ...(hidden.size === 0 ? [] : [{ name: "Show every class", run: () => onHidden(new Set()) }]),
+  ]);
+
+  const search = (
+    <input
+      ref={searchRef}
+      className="input tree-search"
+      type="search"
+      aria-label="Find a feature by name or identifier"
+      aria-keyshortcuts="/"
+      placeholder="Find by name or identifier"
+      value={query}
+      onChange={(e) => setQuery(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        setQuery("");
+        e.currentTarget.blur();
+      }}
+    />
   );
+  if (query.trim() !== "") {
+    return (
+      <>
+        {search}
+        <SearchResults
+          query={query.trim()}
+          selectedId={props.selected?.id}
+          onSelect={props.onSelect}
+        />
+      </>
+    );
+  }
 
   if (counts === undefined || counts.status === "loading") return <Skeleton lines={4} />;
   if (counts.status === "error") {
@@ -42,36 +85,40 @@ export function ModelTree(props: {
     );
   }
   return (
-    <ul className="tree">
-      {counts.data.map((entry) => {
-        const others = counts.data.map((c) => c.className).filter((c) => c !== entry.className);
-        const alone = !hidden.has(entry.className) && others.every((c) => hidden.has(c));
-        return (
-          <ClassNode
-            key={entry.className}
-            entry={entry}
-            selectedId={props.selectedId}
-            onSelect={props.onSelect}
-            version={props.version}
-            hidden={hidden.has(entry.className)}
-            alone={alone && others.length > 0}
-            canIsolate={others.length > 0}
-            onToggle={() => {
-              const next = new Set(hidden);
-              if (!next.delete(entry.className)) next.add(entry.className);
-              onHidden(next);
-            }}
-            onIsolate={() => onHidden(new Set(alone ? [] : others))}
-          />
-        );
-      })}
-    </ul>
+    <>
+      {search}
+      <ul className="tree">
+        {counts.data.map((entry) => {
+          const others = counts.data.map((c) => c.className).filter((c) => c !== entry.className);
+          const alone = !hidden.has(entry.className) && others.every((c) => hidden.has(c));
+          return (
+            <ClassNode
+              key={entry.className}
+              entry={entry}
+              selected={props.selected?.className === entry.className ? props.selected : undefined}
+              onSelect={props.onSelect}
+              version={props.version}
+              hidden={hidden.has(entry.className)}
+              alone={alone && others.length > 0}
+              canIsolate={others.length > 0}
+              onToggle={() => {
+                const next = new Set(hidden);
+                if (!next.delete(entry.className)) next.add(entry.className);
+                onHidden(next);
+              }}
+              onIsolate={() => onHidden(new Set(alone ? [] : others))}
+            />
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
 function ClassNode(props: {
   readonly entry: ClassCount;
-  readonly selectedId: number | undefined;
+  /** The selected feature, when it is of this class. */
+  readonly selected: FeatureSummary | undefined;
   readonly onSelect: (id: number) => void;
   readonly version: number;
   readonly hidden: boolean;
@@ -83,13 +130,32 @@ function ClassNode(props: {
   readonly onIsolate: () => void;
 }) {
   const { className, count } = props.entry;
+  const { selected } = props;
   const name = label(className);
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(PAGE);
   const findings = useOpenFindings();
   const features = useResource<FeatureSummary[]>(
-    open ? `/features?class=${encodeURIComponent(className)}&limit=${PAGE}` : null,
+    open ? `/features?class=${encodeURIComponent(className)}&limit=${shown}` : null,
     props.version,
   );
+  const list = useRef<HTMLDivElement>(null);
+  // Reveal a feature selected elsewhere (the 3D view, a finding): open its class, scroll to it.
+  useEffect(() => {
+    if (selected !== undefined) setOpen(true);
+  }, [selected]);
+  const loaded = features?.status === "ok";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll once the rows are there.
+  useEffect(() => {
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [selected, loaded]);
+  // A selected feature beyond the rows loaded so far is listed first, so it is never missing.
+  const rows =
+    features?.status !== "ok"
+      ? []
+      : selected === undefined || features.data.some((f) => f.id === selected.id)
+        ? features.data
+        : [selected, ...features.data];
 
   return (
     <li>
@@ -131,7 +197,7 @@ function ClassNode(props: {
         )}
       </div>
       {open && features !== undefined && (
-        <div className="tree-children">
+        <div className="tree-children" ref={list}>
           {features.status === "loading" && <Skeleton lines={Math.min(count, 3)} />}
           {features.status === "error" && (
             <ErrorState
@@ -142,22 +208,25 @@ function ClassNode(props: {
           )}
           {features.status === "ok" && (
             <ul className="tree">
-              {features.data.map((feature) => (
+              {rows.map((feature) => (
                 <li key={feature.id}>
-                  <button
-                    type="button"
-                    className="tree-row"
-                    aria-current={feature.id === props.selectedId}
-                    onClick={() => props.onSelect(feature.id)}
-                  >
-                    {feature.name ?? feature.objectid}
-                    <FindingMark findings={findings.get(feature.objectid) ?? []} />
-                  </button>
+                  <FeatureRow
+                    feature={feature}
+                    current={feature.id === selected?.id}
+                    findings={findings.get(feature.objectid) ?? []}
+                    onSelect={props.onSelect}
+                  />
                 </li>
               ))}
-              {count > PAGE && (
-                <li className="muted">
-                  Showing {PAGE} of {count}.
+              {count > shown && (
+                <li>
+                  <button
+                    type="button"
+                    className="link-button tree-more"
+                    onClick={() => setShown((n) => n + PAGE)}
+                  >
+                    Show more · {shown.toLocaleString()} of {count.toLocaleString()} listed
+                  </button>
                 </li>
               )}
             </ul>
@@ -165,5 +234,74 @@ function ClassNode(props: {
         </div>
       )}
     </li>
+  );
+}
+
+/** Features of any class whose name or identifier holds the query, as the server finds them. */
+function SearchResults(props: {
+  readonly query: string;
+  readonly selectedId: number | undefined;
+  readonly onSelect: (id: number) => void;
+}) {
+  const [debounced, setDebounced] = useState(props.query);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(props.query), 200);
+    return () => clearTimeout(timer);
+  }, [props.query]);
+  const found = useResource<FeatureSummary[]>(
+    `/features?search=${encodeURIComponent(debounced)}&limit=${FOUND}`,
+  );
+  const findings = useOpenFindings();
+  if (found === undefined || found.status === "loading") return <Skeleton lines={3} />;
+  if (found.status === "error") {
+    return <ErrorState what="the search" message={found.message} retry={found.retry} />;
+  }
+  if (found.data.length === 0) {
+    return <p className="empty">No feature's name or identifier contains “{debounced}”.</p>;
+  }
+  return (
+    <ul className="tree" aria-label={`Features matching ${debounced}`}>
+      {found.data.map((feature) => (
+        <li key={feature.id}>
+          <FeatureRow
+            feature={feature}
+            current={feature.id === props.selectedId}
+            findings={findings.get(feature.objectid) ?? []}
+            onSelect={props.onSelect}
+            showClass
+          />
+        </li>
+      ))}
+      {found.data.length === FOUND && (
+        <li className="muted">The first {FOUND} matches; type more to narrow them down.</li>
+      )}
+    </ul>
+  );
+}
+
+/** A feature in a list: its name first, its identifier beside it, its class when asked. */
+function FeatureRow(props: {
+  readonly feature: FeatureSummary;
+  readonly current: boolean;
+  readonly findings: readonly StoredFinding[];
+  readonly onSelect: (id: number) => void;
+  readonly showClass?: boolean;
+}) {
+  const { feature } = props;
+  const secondary = [
+    props.showClass ? label(feature.className) : undefined,
+    feature.name === undefined ? undefined : feature.objectid,
+  ].filter((part) => part !== undefined);
+  return (
+    <button
+      type="button"
+      className="tree-row feature-row"
+      aria-current={props.current}
+      onClick={() => props.onSelect(feature.id)}
+    >
+      <span className="tree-label">{feature.name ?? feature.objectid}</span>
+      {secondary.length > 0 && <span className="tree-secondary">{secondary.join(" · ")}</span>}
+      <FindingMark findings={props.findings} />
+    </button>
   );
 }

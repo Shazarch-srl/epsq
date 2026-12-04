@@ -44,8 +44,11 @@ M2 lets people create buildings (roadmap). Until now Gromatica only modified fea
 - A new domain operation, **`create-feature`**, records the **result**: a feature tree
   with every class, property name, objectid and coordinate spelled out. Optional
   `generator` parameters (tool name, version, inputs such as footprint and roof type) are
-  kept for provenance only; they are never re-run. **`revert-creation`** drops a creation
-  from a draft, like `revert-property` drops an edit.
+  kept for provenance only; they are never re-run. The editor may read them to open the
+  tool again on a feature of the draft (Reshape); what the person then adds is a new
+  `create-feature` with the same objectid, which replaces the earlier one. **`revert-creation`**
+  drops a creation from a draft, like `revert-property` drops an edit, and the property edits
+  made on it with it.
 - The tree (`NewFeature`, declared in `@gromatica/geometry` so tools can build it) is generic: a
   feature has `objectid`, `className`, `geometries` (property name,
   LoD, and either a MultiSurface of polygons or a Solid whose shell lists polygons) and

@@ -101,7 +101,24 @@ describe("GET /features", () => {
 
   it("clamps paging parameters", async () => {
     await app.request("/features?class=x:Thing&limit=5000&offset=-3");
-    expect(calls.at(-1)).toEqual({ className: "x:Thing", limit: 200, offset: 0 });
+    expect(calls.at(-1)).toEqual({
+      className: "x:Thing",
+      search: undefined,
+      limit: 200,
+      offset: 0,
+    });
+  });
+
+  it("searches every class by name or objectid, and needs a class or a search", async () => {
+    await app.request("/features?search=%20viadukt%20");
+    expect(calls.at(-1)).toEqual({
+      className: undefined,
+      search: "viadukt",
+      limit: 50,
+      offset: 0,
+    });
+    expect((await app.request("/features")).status).toBe(400);
+    expect((await app.request("/features?search=%20")).status).toBe(400);
   });
 });
 
@@ -257,7 +274,7 @@ describe("POST /transform", () => {
       body: JSON.stringify(body),
     });
 
-  it("transforms points either way, in order", async () => {
+  it("transforms points either way, in order, naming the database CRS", async () => {
     const response = await post({
       to: "ecef",
       points: [
@@ -270,9 +287,10 @@ describe("POST /transform", () => {
         [2, 2, 3],
         [5, 5, 6],
       ],
+      srid: 25833,
     });
     const back = await post({ to: "database", points: [[2, 2, 3]] });
-    expect(await back.json()).toEqual({ points: [[1, 2, 3]] });
+    expect(await back.json()).toEqual({ points: [[1, 2, 3]], srid: 25833 });
   });
 
   it.each([

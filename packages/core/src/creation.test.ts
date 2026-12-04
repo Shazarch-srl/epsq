@@ -162,4 +162,17 @@ describe("collectCreations", () => {
     expect([...collectEdits(operations).keys()]).toEqual(["b1"]);
     expect([...collectCreations(operations).keys()]).toEqual(["b1"]);
   });
+
+  it("drops the edits of a removed feature with it, so the commit never edits a missing one", () => {
+    const operations = [
+      at("create-feature", { feature: building }),
+      at("set-property", {
+        objectids: ["b1"],
+        property: "bldg:roofType",
+        values: [{ type: "core:Code", value: "1000" }],
+      }),
+      at("revert-creation", { objectid: "b1" }),
+    ];
+    expect(collectEdits(operations).size).toBe(0);
+  });
 });

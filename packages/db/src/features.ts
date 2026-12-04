@@ -43,16 +43,33 @@ export async function countByClass(db: Queryable): Promise<ClassCount[]> {
   return rows.map((r) => ({ className: r.class_name, count: r.count }));
 }
 
-/** Current features of one class, ordered by objectid. */
+/**
+ * Current top-level features of one class, or of every class, whose name or objectid contains
+ * `search` (case ignored) when given; named ones first, then by objectid.
+ */
 export async function listFeatures(
   db: Queryable,
-  query: { readonly className: string; readonly limit: number; readonly offset: number },
+  query: {
+    readonly className?: string | undefined;
+    readonly search?: string | undefined;
+    readonly limit: number;
+    readonly offset: number;
+  },
 ): Promise<FeatureSummary[]> {
+  const params: unknown[] = [query.limit, query.offset];
+  const where = [CURRENT, "o.is_toplevel = 1"];
+  if (query.className !== undefined) {
+    params.push(query.className);
+    where.push(`${CLASS_NAME} = $${params.length}`);
+  }
+  if (query.search !== undefined && query.search !== "") {
+    params.push(`%${query.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    where.push(`(f.objectid ilike $${params.length} or ${DISPLAY_NAME} ilike $${params.length})`);
+  }
   const { rows } = await db.query<SummaryRow>(
-    `select ${SUMMARY} from ${FROM}
-      where ${CURRENT} and ${CLASS_NAME} = $1
-      order by f.objectid limit $2 offset $3`,
-    [query.className, query.limit, query.offset],
+    `select * from (select ${SUMMARY} from ${FROM} where ${where.join(" and ")}) s
+      order by s.name is null, s.name, s.objectid limit $1 offset $2`,
+    params,
   );
   return rows.map(toSummary);
 }

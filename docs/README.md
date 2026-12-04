@@ -7,6 +7,7 @@
 | [product/roadmap.md](product/roadmap.md)                             | To know what comes next and when it is done.          |
 | [ux/guidelines.md](ux/guidelines.md)                                 | Before any UI work.                                   |
 | [ux/review.md](ux/review.md)                                         | To see which UI gaps are open.                        |
+| [ux/revision-plan.md](ux/revision-plan.md)                           | Before R8–R13: the planned revision of the editor.    |
 | [architecture/overview.md](architecture/overview.md)                 | Before any code.                                      |
 | [architecture/data-reliability.md](architecture/data-reliability.md) | Before touching change sets, the ledger or commits.   |
 | [architecture/schema-registry.md](architecture/schema-registry.md)   | Before touching classes, properties, codelists, ADEs. |

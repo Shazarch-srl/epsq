@@ -84,7 +84,11 @@ function NoChangeSet() {
           className="input"
           value={intent}
           onChange={(e) => setIntent(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && setStarting(false)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            setStarting(false);
+          }}
           placeholder="e.g. Update building functions from the 2026 survey"
           required
           // biome-ignore lint/a11y/noAutofocus: the field is the only thing the person asked for.
@@ -275,3 +279,64 @@ function OpenChangeSet(props: {
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * Asked where a change set is needed (a creation tool, an edit) instead of a disabled control:
+ * say what the change is for, and the action goes on (docs/ux/revision-plan.md, "No dead ends").
+ */
+export function StartChangeSet(props: {
+  /** What needs it, as a sentence start: "A new building". */
+  readonly purpose: string;
+  readonly onStarted: () => void;
+  readonly onCancel: () => void;
+}) {
+  const editing = useEditing();
+  const [intent, setIntent] = useState("");
+  return (
+    <section className="new-building" aria-labelledby="start-change-set-title">
+      <header>
+        <h3 id="start-change-set-title" className="feature-title">
+          Start a change set
+        </h3>
+        <p className="muted">
+          {props.purpose} goes into a <Term topic="change-set">change set</Term>: it keeps what you
+          change, why and from which sources, until you commit it.
+        </p>
+      </header>
+      <form
+        className="fields"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await editing.create(intent)) props.onStarted();
+        }}
+      >
+        <div className="field">
+          <label htmlFor="start-intent">What is this change for?</label>
+          <input
+            id="start-intent"
+            className="input"
+            value={intent}
+            onChange={(e) => setIntent(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              props.onCancel();
+            }}
+            placeholder="e.g. New buildings from the 2026 survey"
+            required
+            // biome-ignore lint/a11y/noAutofocus: the field is the only thing the person asked for.
+            autoFocus
+          />
+        </div>
+        <div className="editor-actions">
+          <button type="submit" className="button primary" disabled={editing.busy}>
+            Start and go on
+          </button>
+          <button type="button" className="link-button" onClick={props.onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

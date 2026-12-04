@@ -4,6 +4,7 @@ import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/pl
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { type FeatureRange, featureRanges, visibleIndices } from "./feature-ranges.ts";
+import { crossesOutline, type PlanPoint, planArea, squareTo } from "./sketch.ts";
 import type {
   MarkSeverity,
   Tool,
@@ -48,6 +49,8 @@ const DRAFT_OPACITY = 0.78;
 const CORNER_PIXELS = 9;
 /** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
 const LOCAL_GROUND_RADIUS = 40;
+/** Side of the cells (m) building corners are filed in, so snapping looks only nearby. */
+const SNAP_CELL = 10;
 
 interface Flight {
   readonly start: number;
@@ -95,8 +98,10 @@ export function createThreeViewport(
     opacity: GRID_OPACITY,
     depthWrite: false,
   });
-  // Drafts and the sketch: one colour, the sketch always on top so it is never lost behind walls.
+  // Drafts: the draft colour, the selected one the selection colour. The sketch is one colour,
+  // always on top so it is never lost behind walls.
   const draftMaterial = new THREE.MeshStandardMaterial({
+    vertexColors: true,
     roughness: 0.92,
     transparent: true,
     opacity: DRAFT_OPACITY,
@@ -153,6 +158,16 @@ export function createThreeViewport(
   let drafts: THREE.Mesh | undefined;
   let draftBatch: MeshBatch | undefined;
   let draftEdges: THREE.LineSegments | undefined;
+  let selectedDraft: string | undefined;
+  /** Corners of the shown buildings by plan cell, for snapping. */
+  let cornerCells = new Map<string, THREE.Vector3[]>();
+  /** What the cursor snapped to while drawing, if anything. */
+  let snapped: Snap | undefined;
+  // Lengths, the area and the snap mark are HTML over the canvas: crisp text at any zoom.
+  const labels = document.createElement("div");
+  labels.className = "sketch-labels";
+  labels.setAttribute("aria-hidden", "true");
+  canvas.parentElement?.append(labels);
   const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
   const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
   for (const object of [sketchLine, sketchCorners]) {
@@ -169,7 +184,6 @@ export function createThreeViewport(
     groundMaterial.color.copy(palette.ground);
     gridMaterial.color.copy(palette.edge);
     edgeMaterial.color.copy(palette.edge);
-    draftMaterial.color.copy(palette.draft);
     sketchMaterial.color.copy(palette.draft);
     cornerMaterial.color.copy(palette.draft);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
@@ -205,6 +219,7 @@ export function createThreeViewport(
       tiles.update();
     }
     renderer.render(scene, camera);
+    placeLabels();
   }
 
   const resize = () => {
@@ -340,6 +355,20 @@ export function createThreeViewport(
     invalidate();
   };
 
+  /** Every draft in the draft colour, the selected one in the selection colour. */
+  const paintDrafts = () => {
+    const attribute = drafts?.geometry.getAttribute("color");
+    if (draftBatch === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
+    const array = attribute.array as Float32Array;
+    draftBatch.featureIndex.forEach((index, vertex) => {
+      const color =
+        draftBatch?.features[index]?.objectid === selectedDraft ? palette.selection : palette.draft;
+      array.set([color.r, color.g, color.b], vertex * 3);
+    });
+    attribute.needsUpdate = true;
+    invalidate();
+  };
+
   /** Selection wins over hover; anything else shows its base colour. */
   const repaint = (featureId: number | undefined) => {
     const range = featureId === undefined ? undefined : ranges.get(featureId);
@@ -381,27 +410,96 @@ export function createThreeViewport(
     return out;
   };
 
-  /** The FEATURE id under a point on the canvas. */
-  const pick = (clientX: number, clientY: number): number | undefined => {
-    if (mesh === undefined || batch === undefined) return undefined;
+  /** The Earth-centred point under the canvas point: on a shown feature, else on the ground. */
+  const pointAt = (clientX: number, clientY: number): Vec3 | undefined => {
+    if (frameOrigin === undefined) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      camera,
+    );
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, ground.position);
+    const hit =
+      (mesh === undefined ? undefined : raycaster.intersectObject(mesh)[0]?.point) ??
+      raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ??
+      undefined;
+    const o = frameOrigin;
+    return hit === undefined ? undefined : [hit.x + o[0], hit.y + o[1], hit.z + o[2]];
+  };
+
+  /** What is under a point on the canvas: a FEATURE id, or the objectid of a draft. */
+  const pick = (clientX: number, clientY: number): Picked | undefined => {
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     raycaster.setFromCamera(pointer, camera);
-    const face = raycaster.intersectObject(mesh)[0]?.face;
-    const index = face == null ? undefined : batch.featureIndex[face.a];
-    return index === undefined ? undefined : batch.features[index]?.id;
+    // The nearest hit wins: a draft standing in front of a building is the one clicked.
+    const hits = raycaster.intersectObjects([mesh, drafts].filter((o) => o !== undefined));
+    const hit = hits[0];
+    const from = hit?.object === drafts ? draftBatch : batch;
+    const index = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
+    const feature = index === undefined ? undefined : from?.features[index];
+    if (feature === undefined) return undefined;
+    return from === draftBatch ? { draft: feature.objectid } : { featureId: feature.id };
+  };
+  /** The FEATURE id under a point, drafts aside: what hover and double click look at. */
+  const pickFeature = (clientX: number, clientY: number) => {
+    const picked = pick(clientX, clientY);
+    return picked !== undefined && "featureId" in picked ? picked.featureId : undefined;
+  };
+
+  /** Plan coordinates (east, north) of a local point, for the snapping cells. */
+  const cellOf = (point: THREE.Vector3) =>
+    [Math.floor(point.dot(east) / SNAP_CELL), Math.floor(point.dot(north) / SNAP_CELL)] as const;
+
+  /** File every corner of the shown buildings by plan cell. */
+  const indexCorners = () => {
+    cornerCells = new Map();
+    if (mesh === undefined || batch === undefined) return;
+    const positions = batch.positions;
+    for (let i = 0; i < positions.length; i += 3) {
+      const v = new THREE.Vector3(
+        positions[i] ?? 0,
+        positions[i + 1] ?? 0,
+        positions[i + 2] ?? 0,
+      ).add(mesh.position);
+      const key = cellOf(v).join(",");
+      const cell = cornerCells.get(key);
+      if (cell === undefined) cornerCells.set(key, [v]);
+      else cell.push(v);
+    }
+  };
+
+  /** Building corners within `radius` (m, in plan) of a local point. */
+  const cornersNear = (point: THREE.Vector3, radius: number): THREE.Vector3[] => {
+    const [e, n] = cellOf(point);
+    const reach = Math.ceil(radius / SNAP_CELL);
+    const found: THREE.Vector3[] = [];
+    for (let i = e - reach; i <= e + reach; i++) {
+      for (let j = n - reach; j <= n + reach; j++)
+        found.push(...(cornerCells.get(`${i},${j}`) ?? []));
+    }
+    return found;
   };
 
   /**
-   * Where a point on the canvas meets the ground, snapped to the first sketch corner (to
-   * close the footprint) or to a building corner seen from above, within SNAP_PIXELS. The
-   * first corner sits at the foot of nearby buildings, so a new one stands where they stand
-   * (with none near, on the ground plane); later corners keep its level.
+   * Where a point on the canvas meets the ground while drawing, and what it snapped to. With
+   * Shift (`square`), the next edge keeps a right angle or runs parallel to the last one (the
+   * first edge runs east–west or north–south). Otherwise it snaps to the first corner (to close
+   * the outline) or to a building corner seen from above, within SNAP_PIXELS. The first corner
+   * sits at the foot of nearby buildings, so a new one stands where they stand (with none
+   * near, on the ground plane); later corners keep its level.
    */
-  const groundPoint = (clientX: number, clientY: number): THREE.Vector3 | undefined => {
+  const groundPoint = (
+    clientX: number,
+    clientY: number,
+    square: boolean,
+  ): { point: THREE.Vector3; snap: Snap | undefined } | undefined => {
     if (frameOrigin === undefined || !ground.visible) return undefined;
     const rect = canvas.getBoundingClientRect();
     raycaster.setFromCamera(
@@ -411,23 +509,12 @@ export function createThreeViewport(
       ),
       camera,
     );
-    const vertices: THREE.Vector3[] = [];
-    if (mesh !== undefined && batch !== undefined) {
-      const positions = batch.positions;
-      for (let i = 0; i < positions.length; i += 3) {
-        vertices.push(
-          new THREE.Vector3(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0).add(
-            mesh.position,
-          ),
-        );
-      }
-    }
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, sketch[0] ?? ground.position);
     const hit = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
     if (hit === null) return undefined;
     if (sketch.length === 0) {
       let foot = Number.POSITIVE_INFINITY;
-      for (const v of vertices) {
+      for (const v of cornersNear(hit, LOCAL_GROUND_RADIUS)) {
         if (plane.projectPoint(v, new THREE.Vector3()).distanceTo(hit) < LOCAL_GROUND_RADIUS) {
           foot = Math.min(foot, plane.distanceToPoint(v));
         }
@@ -437,22 +524,88 @@ export function createThreeViewport(
         if (raycaster.ray.intersectPlane(plane, hit) === null) return undefined;
       }
     }
+    const last = sketch.at(-1);
+    if (square && last !== undefined) {
+      const before = sketch.at(-2);
+      const from = plan(last);
+      const [x, y] = squareTo(from, before === undefined ? undefined : plan(before), plan(hit));
+      const point = last
+        .clone()
+        .addScaledVector(east, x - from[0])
+        .addScaledVector(north, y - from[1]);
+      return { point, snap: "square" };
+    }
     const perPixel =
       (2 * camera.position.distanceTo(hit) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
       rect.height;
     const tolerance = SNAP_PIXELS * perPixel;
     const first = sketch[0];
     if (sketch.length >= 3 && first !== undefined && first.distanceTo(hit) < tolerance) {
-      return first.clone();
+      return { point: first.clone(), snap: "close" };
     }
-    let best = hit;
+    let best: THREE.Vector3 | undefined;
     let bestDistance = tolerance;
-    for (const v of vertices) {
+    for (const v of cornersNear(hit, tolerance)) {
       const candidate = plane.projectPoint(v, new THREE.Vector3());
       const d = candidate.distanceTo(hit);
       if (d < bestDistance) [best, bestDistance] = [candidate, d];
     }
-    return best;
+    return best === undefined ? { point: hit, snap: undefined } : { point: best, snap: "corner" };
+  };
+
+  /** A local point in plan: metres east and north of the frame origin. */
+  const plan = (point: THREE.Vector3): PlanPoint => [point.dot(east), point.dot(north)];
+
+  /** Lengths beside each edge, the area inside, and the snap mark, over the canvas. */
+  const placeLabels = () => {
+    const points = tool === "draw" && cursor !== undefined ? [...sketch, cursor] : sketch;
+    const wanted: { text: string; at: THREE.Vector3; kind: string }[] = [];
+    if (tool === "draw") {
+      // The edge to the pointer, if it would cross the outline, says so before the click.
+      const crossing = cursor !== undefined && crossesOutline(sketch.map(plan), plan(cursor));
+      sketchMaterial.color.copy(crossing ? palette.error : palette.draft);
+      points.slice(1).forEach((p, i) => {
+        const q = points[i];
+        if (q === undefined) return;
+        if (crossing && i === points.length - 2) {
+          wanted.push({
+            text: `${metres(p.distanceTo(q))} · crosses the outline`,
+            at: p.clone().add(q).multiplyScalar(0.5),
+            kind: "length crossing",
+          });
+          return;
+        }
+        wanted.push({
+          text: metres(p.distanceTo(q)),
+          at: p.clone().add(q).multiplyScalar(0.5),
+          kind: "length",
+        });
+      });
+      if (points.length >= 3) {
+        const middle = points
+          .reduce((m, p) => m.add(p), new THREE.Vector3())
+          .divideScalar(points.length);
+        wanted.push({
+          text: `${planArea(points.map(plan)).toFixed(1)} m²`,
+          at: middle,
+          kind: "area",
+        });
+      }
+      if (cursor !== undefined && snapped !== undefined) {
+        wanted.push({ text: "", at: cursor, kind: `snap snap-${snapped}` });
+      }
+    }
+    while (labels.children.length > wanted.length) labels.lastChild?.remove();
+    while (labels.children.length < wanted.length) labels.append(document.createElement("span"));
+    const { clientWidth: width, clientHeight: height } = canvas;
+    wanted.forEach((label, i) => {
+      const element = labels.children[i] as HTMLElement;
+      const screen = label.at.clone().project(camera);
+      element.className = `sketch-label ${label.kind}`;
+      element.textContent = label.text;
+      element.hidden = screen.z > 1;
+      element.style.translate = `${((screen.x + 1) / 2) * width}px ${((1 - screen.y) / 2) * height}px`;
+    });
   };
 
   /** The drawn corners, a line through them, and one on to the pointer. */
@@ -488,40 +641,72 @@ export function createThreeViewport(
     down = undefined;
     if (moved > CLICK_TOLERANCE) return;
     if (tool === "draw") {
-      const corner = groundPoint(event.clientX, event.clientY);
-      if (corner !== undefined && frameOrigin !== undefined) {
-        const o = frameOrigin;
-        callbacks.onDrawPoint([corner.x + o[0], corner.y + o[1], corner.z + o[2]]);
-      }
+      const corner = groundPoint(event.clientX, event.clientY, event.shiftKey)?.point;
+      if (corner !== undefined) putCorner(corner);
       return;
     }
-    if (mesh === undefined) return;
-    callbacks.onPick(pick(event.clientX, event.clientY));
+    const picked = pick(event.clientX, event.clientY);
+    if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
+    else callbacks.onPick(picked?.featureId);
+  };
+  /** Report a corner put down, Earth-centred. */
+  const putCorner = (corner: THREE.Vector3) => {
+    const o = frameOrigin;
+    if (o !== undefined) callbacks.onDrawPoint([corner.x + o[0], corner.y + o[1], corner.z + o[2]]);
+  };
+  // While drawing, the rubber band follows every frame the pointer moves, not a rest.
+  let drawFrame = 0;
+  let lastPointer: { x: number; y: number; shift: boolean } | undefined;
+  const followCursor = () => {
+    drawFrame = 0;
+    const found =
+      lastPointer === undefined
+        ? undefined
+        : groundPoint(lastPointer.x, lastPointer.y, lastPointer.shift);
+    cursor = found?.point;
+    snapped = found?.snap;
+    drawSketch();
   };
   const onPointerMove = (event: PointerEvent) => {
     clearTimeout(hoverTimer);
     if (event.buttons !== 0 || event.pointerType === "touch") return;
+    if (tool === "draw") {
+      lastPointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
+      if (drawFrame === 0) drawFrame = requestAnimationFrame(followCursor);
+    }
     hoverTimer = setTimeout(() => {
-      if (tool === "draw") {
-        cursor = groundPoint(event.clientX, event.clientY);
-        drawSketch();
-      } else {
-        setHovered(pick(event.clientX, event.clientY));
-      }
+      callbacks.onPointer(pointAt(event.clientX, event.clientY));
+      if (tool !== "draw") setHovered(pickFeature(event.clientX, event.clientY));
     }, HOVER_DELAY_MS);
   };
+  // Shift pressed or let go with the pointer at rest still changes where the corner goes.
+  const onShift = (event: KeyboardEvent) => {
+    if (event.key !== "Shift" || tool !== "draw" || lastPointer === undefined) return;
+    lastPointer = { ...lastPointer, shift: event.type === "keydown" };
+    if (drawFrame === 0) drawFrame = requestAnimationFrame(followCursor);
+  };
+  document.addEventListener("keydown", onShift);
+  document.addEventListener("keyup", onShift);
   const onPointerLeave = () => {
     clearTimeout(hoverTimer);
+    callbacks.onPointer(undefined);
     setHovered(undefined);
+    lastPointer = undefined;
     cursor = undefined;
+    snapped = undefined;
     drawSketch();
   };
   const onDoubleClick = (event: MouseEvent) => {
     if (tool === "draw") return;
-    const featureId = pick(event.clientX, event.clientY);
-    if (featureId === undefined) return;
-    callbacks.onPick(featureId);
-    frameFeature(featureId);
+    const picked = pick(event.clientX, event.clientY);
+    if (picked === undefined) return;
+    if ("draft" in picked) {
+      callbacks.onPickDraft(picked.draft);
+      viewport.frameDraft(picked.draft);
+      return;
+    }
+    callbacks.onPick(picked.featureId);
+    frameFeature(picked.featureId);
   };
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointerup", onPointerUp);
@@ -602,7 +787,7 @@ export function createThreeViewport(
     ground.visible = Number.isFinite(lowest);
   };
 
-  return {
+  const viewport: Viewport = {
     showFeatures(next) {
       const first = frameOrigin === undefined;
       if (first) establishFrame(next.origin);
@@ -631,6 +816,7 @@ export function createThreeViewport(
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
       scene.add(mesh, edges);
+      indexCorners();
       for (const featureId of marked.keys()) repaint(featureId);
       repaint(selected);
 
@@ -656,6 +842,11 @@ export function createThreeViewport(
       selected = featureId;
       repaint(previous);
       repaint(selected);
+    },
+
+    selectDraft(objectid) {
+      selectedDraft = objectid;
+      paintDrafts();
     },
 
     frame: frameFeature,
@@ -717,8 +908,31 @@ export function createThreeViewport(
       } else {
         delete canvas.dataset.tool;
         cursor = undefined;
+        snapped = undefined;
       }
       drawSketch();
+    },
+
+    putCornerAlong(distance) {
+      const last = sketch.at(-1);
+      if (last === undefined || cursor === undefined || !(distance > 0)) return false;
+      const direction = cursor.clone().sub(last);
+      if (direction.lengthSq() === 0) return false;
+      putCorner(last.clone().addScaledVector(direction.normalize(), distance));
+      return true;
+    },
+
+    topView() {
+      if (controls === undefined) return;
+      const distance = camera.position.distanceTo(controls.target);
+      // Straight down, north at the top: a hair to the south keeps "up" defined.
+      flyTo(
+        controls.target.clone(),
+        up
+          .clone()
+          .multiplyScalar(distance)
+          .addScaledVector(north, -distance * 1e-3),
+      );
     },
 
     showSketch(points) {
@@ -742,6 +956,10 @@ export function createThreeViewport(
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
         geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
+        geometry.setAttribute(
+          "color",
+          new THREE.BufferAttribute(new Float32Array(next.positions.length), 3),
+        );
         geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
         geometry.computeBoundingSphere();
         drafts = new THREE.Mesh(geometry, draftMaterial);
@@ -753,6 +971,7 @@ export function createThreeViewport(
         );
         draftEdges.position.copy(drafts.position);
         scene.add(drafts, draftEdges);
+        paintDrafts();
       }
       invalidate();
     },
@@ -760,6 +979,7 @@ export function createThreeViewport(
     setColors(next) {
       palette = parse(next);
       applyPalette();
+      paintDrafts();
       if (batch !== undefined) {
         baseColors = baseColorsOf(batch.normals);
         const attribute = mesh?.geometry.getAttribute("color");
@@ -786,6 +1006,10 @@ export function createThreeViewport(
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("dblclick", onDoubleClick);
+      document.removeEventListener("keydown", onShift);
+      document.removeEventListener("keyup", onShift);
+      cancelAnimationFrame(drawFrame);
+      labels.remove();
       controls?.dispose();
       tiles?.dispose();
       mesh?.geometry.dispose();
@@ -810,9 +1034,19 @@ export function createThreeViewport(
       renderer.dispose();
     },
   };
+  return viewport;
 }
 
 /** Marks by FEATURE id for the features of a batch. */
+/** What a click found: a feature of the model, or a draft by objectid. */
+type Picked = { readonly featureId: number } | { readonly draft: string };
+
+/** What a drawn corner snapped to: a building corner, the first corner, or Shift's square. */
+type Snap = "corner" | "close" | "square";
+
+/** A length as the panels show it: metres to the centimetre. */
+const metres = (m: number) => `${m.toFixed(2)} m`;
+
 function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
   const out = new Map<number, MarkSeverity>();
   if (marks.size === 0) return out;

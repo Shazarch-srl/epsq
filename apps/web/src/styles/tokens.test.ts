@@ -52,6 +52,8 @@ const PAIRS: [string, string, number][] = [
   // Focus rings and control borders against what they sit on.
   ["selection", "surface", 3],
   ["selection", "viewport-background", 3],
+  // The snap mark while drawing, over the 3D view.
+  ["draft", "viewport-background", 3],
 ];
 
 describe.each([

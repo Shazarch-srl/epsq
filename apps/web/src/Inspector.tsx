@@ -4,6 +4,7 @@ import {
   type FeatureDetail,
   type FeatureProvenance,
   type FeatureVersionRecord,
+  type NewFeature,
   type PropertyInput,
   type PropertyValue,
   valueOrigin,
@@ -17,6 +18,8 @@ import { FindingMark, findingLabel, propertyOf, useOpenFindings } from "./findin
 import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
+import { type Generator, generatorOf, readToolInputs } from "./tool-inputs.ts";
+import { planArea } from "./viewport/sketch.ts";
 
 /** Read-only view of one feature: properties as the registry describes them, plus provenance. */
 export function Inspector(props: {
@@ -25,6 +28,8 @@ export function Inspector(props: {
   readonly onSelect: (id: number) => void;
   /** Show the current version of a feature, by objectid. */
   readonly onShowCurrent: (objectid: string) => void;
+  /** No change set is open: ask for one in place, then go on with `then`. */
+  readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
 }) {
   const { feature } = props;
 
@@ -62,7 +67,11 @@ export function Inspector(props: {
 
       <FeatureFindings objectid={detail.objectid} />
 
-      <Properties detail={detail} onSelect={props.onSelect} />
+      <Properties
+        detail={detail}
+        onSelect={props.onSelect}
+        onNeedChangeSet={props.onNeedChangeSet}
+      />
 
       <Section title="Where it comes from">
         <Provenance provenance={detail.provenance} />
@@ -87,9 +96,112 @@ export function Inspector(props: {
  * set open, editable ones can be changed in place; pending values show as drafts until the
  * change set is committed. Unset optional properties stay out of the way until added.
  */
+/**
+ * A feature created in the open change set: its attributes, editable as any feature's, and
+ * the shape the tool made, which the same tool can reshape. It is in the model once committed.
+ */
+export function NewFeatureInspector(props: {
+  readonly feature: NewFeature;
+  /** Point the 3D view at it. */
+  readonly onShow: () => void;
+  /** Open the tool that made it on the inputs it was made with. */
+  readonly onReshape: (generator: Generator) => void;
+}) {
+  const editing = useEditing();
+  const { objectid, className } = props.feature;
+  const generator =
+    editing.open === undefined
+      ? undefined
+      : generatorOf(editing.open.changeSet.operations, objectid);
+  const made = readToolInputs(generator);
+  const name = label(className);
+  // Nothing of it is in the database yet: every value it has is an edit of the change set.
+  const detail: FeatureDetail = { id: 0, objectid, className, provenance: {}, properties: [] };
+  const metres = (text: string) => `${Number(text).toFixed(2)} m`;
+  return (
+    <div className="inspector-body">
+      <header>
+        <h3 className="feature-title">New {name.toLowerCase()}</h3>
+        <p className="muted">
+          {name} <CityGmlName name={className} className="muted" /> · in the model once the change
+          set is committed
+        </p>
+      </header>
+
+      <FeatureFindings objectid={objectid} />
+
+      <Properties detail={detail} onSelect={() => undefined} onNeedChangeSet={() => undefined} />
+
+      <Section title="Shape">
+        {made === undefined ? (
+          <p className="muted">
+            Made by {generator?.tool ?? "an import"}; its shape is changed there, not here.
+          </p>
+        ) : (
+          <dl className="properties">
+            <Row
+              term={made.kind === "area" ? "Outline" : "Footprint"}
+              value={`${planArea(made.points).toFixed(1)} m² · ${made.points.length} corners`}
+            />
+            {made.kind === "building" ? (
+              <>
+                <Row
+                  term="Roof"
+                  value={made.shape.roof[0]?.toUpperCase() + made.shape.roof.slice(1)}
+                />
+                <Row
+                  term="Heights"
+                  hint="Ground height in the database CRS; eaves and ridge above the ground"
+                  value={[
+                    `ground ${metres(made.shape.base)}`,
+                    `${made.shape.roof === "flat" ? "height" : "eaves"} ${metres(made.shape.eaves)}`,
+                    ...(made.shape.roof === "flat" ? [] : [`ridge ${metres(made.shape.ridge)}`]),
+                  ].join(" · ")}
+                />
+                <Row term="Level of detail" value={`LoD ${made.shape.lod}`} />
+              </>
+            ) : (
+              <>
+                <Row term="Height" value={metres(made.shape.base)} />
+                <Row term="Level of detail" value={`LoD ${made.shape.areaLod}`} />
+              </>
+            )}
+          </dl>
+        )}
+        <div className="editor-actions">
+          {made !== undefined && generator !== undefined && editing.canEdit && (
+            <button
+              type="button"
+              className="button"
+              disabled={editing.busy}
+              onClick={() => props.onReshape(generator)}
+            >
+              Reshape
+            </button>
+          )}
+          <button type="button" className="button" onClick={props.onShow}>
+            Show in 3D
+          </button>
+          {editing.canEdit && (
+            <button
+              type="button"
+              className="link-button"
+              disabled={editing.busy}
+              onClick={() => void editing.revertCreation(objectid)}
+            >
+              Remove from change set
+            </button>
+          )}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
 function Properties(props: {
   readonly detail: FeatureDetail;
   readonly onSelect: (id: number) => void;
+  readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
 }) {
   const { detail } = props;
   const editing = useEditing();
@@ -206,8 +318,14 @@ function Properties(props: {
       <Section
         title="Attributes"
         aside={
-          current && editing.person !== undefined && !editing.canEdit ? (
-            <span className="muted">Start or resume a change set to edit</span>
+          current && editing.person !== undefined && editing.open === undefined ? (
+            <button
+              type="button"
+              className="link-button section-action"
+              onClick={() => props.onNeedChangeSet("Editing values", () => undefined)}
+            >
+              Start a change set to edit
+            </button>
           ) : undefined
         }
       >
@@ -517,6 +635,7 @@ function PropertyContent(props: {
   readonly onSelect: (id: number) => void;
 }) {
   const { value, definition, qualifiers, reference } = props.property;
+  const { registry } = useEditing();
   const unit = qualifiers.find((q) => q.name === "uom");
   // A resolved code shows its definition; the code space is then implied by the codelist.
   const others = qualifiers.filter(
@@ -533,6 +652,15 @@ function PropertyContent(props: {
         <span className="value">
           {value}
           {unit !== undefined && <span title={unit.value}> {unitSymbol(unit.value)}</span>}
+          {isCode(props.property, registry) && (
+            <span
+              className="muted"
+              title="No registered code list defines this code, so its meaning cannot be shown"
+            >
+              {" "}
+              · <Term topic="codelist">code list</Term> unknown
+            </span>
+          )}
         </span>
       )}
       {reference?.kind === "feature" && (
@@ -558,6 +686,12 @@ function PropertyContent(props: {
       ))}
     </>
   );
+}
+
+/** A value of a code type (one whose qualifiers name a code list), by the registry. */
+function isCode(property: PropertyValue, registry: FormRegistry | undefined): boolean {
+  const type = property.type === undefined ? undefined : registry?.types.get(property.type);
+  return type?.qualifiers.some((q) => q.namesCodelist === true) ?? false;
 }
 
 type Origin =

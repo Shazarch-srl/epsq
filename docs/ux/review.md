@@ -99,7 +99,48 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   Findings and rule messages use plain labels ("Roof type is missing…"); CityGML names stay
   in the details.
 
+- Start in the city (R8, 2026-12-04; `revision-plan.md`): the editor opens on the area where
+  the camera last stopped, or around the model's first feature, instead of an empty view. The
+  model panel finds features by name or identifier (<kbd>/</kbd>, any class), lists named
+  features first with their identifier beside them, 200 at a time with "Show more", and
+  reveals a feature selected in the 3D view. A status bar shows what the view holds, what is
+  selected and the pointer's x, y, z in the database CRS. Side panels resize by their edge
+  (drag or arrow keys, double-click resets) and, like the bottom panel, fold away
+  (<kbd>[</kbd>, <kbd>]</kbd>); widths and folds are kept. Esc clears the selection once
+  nothing nearer needs it, and cancels a new feature in either step. Codes no registered
+  code list defines say so. The "CityGML names" switch moved into the help.
+
+- Drawing you can trust (R9, first part, 2026-12-04): while an outline is drawn, a strip at
+  the foot of the 3D view names the tool, its step and corner count, and the keys that help
+  now; its problems show there too, so the inspector keeps only buttons and, in step 2, the
+  parameters. Each edge carries its length (0.01 m) and the outline its area; a mark shows
+  when the pointer snaps to a building corner (square), closes the outline (ring) or follows
+  Shift, which keeps the next edge at a right angle or parallel to the last one (the first
+  edge east–west or north–south). Typing a number and Enter puts the next corner that far
+  towards the pointer, so a 12 × 8 m footprint needs no pixel hunting. The rubber band
+  follows every frame; snapping looks up building corners by 10 m cell instead of scanning
+  every vertex. <kbd>T</kbd> (tool bar) looks straight down, north up. A land use area's level
+  of detail is folded away, LoD 1 by default. An edge that would cross the outline turns the
+  sketch red and says so beside its length, before the click.
+- No dead ends (R10, first part, 2026-12-04): with no change set open, New building, New land
+  use area and the inspector's "Start a change set to edit" no longer stop at a disabled
+  control: the inspector column asks what the change is for, starts the change set and goes
+  on with what was asked. Codes no registered code list defines read "code list unknown".
+- New features are features (R10, second part, 2026-12-04): a building or area added to the
+  change set is picked in the 3D view like any other (the nearest hit wins, so a draft in
+  front of a building is the one clicked) and shows in the selection colour. Adding selects
+  it, so its attributes, with the profile's missing ones, are the next thing in the
+  inspector, edited as on any feature; Shape lists what the tool was given (outline, roof,
+  heights, level of detail), **Reshape** reopens the tool on those inputs and replaces the
+  creation, keeping its attributes, and **Remove from change set** drops it with its edits
+  (before, those edits stayed in the journal and the commit refused them). On commit the
+  committed feature stays selected. Attributes are set after Add rather than in the tool:
+  one place to edit attributes, and the tool stays about geometry.
+
 ## Gaps, in order of impact
+
+The gaps found on 2026-12-04 after M4.4, and the phases that close them (R8–R13), are in
+`revision-plan.md`.
 
 | #   | Gap                                                                                                          | Guideline                      | Plan |
 | --- | ------------------------------------------------------------------------------------------------------------ | ------------------------------ | ---- |

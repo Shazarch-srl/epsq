@@ -37,8 +37,10 @@ export interface ReadStore {
   /** Per profile requirement and concrete class: features, and features missing it. */
   completeness(): Promise<RequirementCount[]>;
   countByClass(): Promise<ClassCount[]>;
+  /** Top-level features of a class, or of all, whose name or objectid holds `search`. */
   listFeatures(query: {
-    className: string;
+    className?: string | undefined;
+    search?: string | undefined;
     limit: number;
     offset: number;
   }): Promise<FeatureSummary[]>;
@@ -184,12 +186,13 @@ export function createApp(deps: {
 
   app.get("/features", async (c) => {
     const className = c.req.query("class");
-    if (className === undefined || !store.registry.classes.has(className)) {
-      return c.json({ error: "Query parameter `class` must be a registered class name." }, 400);
+    const search = c.req.query("search")?.trim() || undefined;
+    if (className === undefined ? search === undefined : !store.registry.classes.has(className)) {
+      return c.json({ error: "Give `class`, a registered class name, or `search`, or both." }, 400);
     }
     const limit = clamp(Number(c.req.query("limit") ?? 50), 1, MAX_PAGE);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-    return c.json(await store.listFeatures({ className, limit, offset }));
+    return c.json(await store.listFeatures({ className, search, limit, offset }));
   });
 
   // Before /features/:id. Answers up to as many objectids as one operation may edit.
@@ -263,7 +266,8 @@ export function createApp(deps: {
       );
     }
     const direction = to === "ecef" ? "to-ecef" : "to-database";
-    return c.json({ points: await store.transform(points as Vec3[], direction) });
+    // The EPSG code tells the editor which CRS the database points are in, to label them.
+    return c.json({ points: await store.transform(points as Vec3[], direction), srid: store.srid });
   });
 
   return app;

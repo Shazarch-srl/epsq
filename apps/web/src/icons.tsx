@@ -30,6 +30,13 @@ const PATHS = {
   area: (
     <path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4M6.5 13.5v-3l2-1.5v4.5m0-3h2v3m0-5 2.5-1.5 1 1v5.5" />
   ),
+  /** A square seen from straight above, an arrow down into it: the top (plan) view. */
+  top: (
+    <>
+      <rect x="4" y="8" width="12" height="8.5" rx="1.5" />
+      <path d="M10 2.5v7.5m-2.5-2.5L10 10l2.5-2.5" />
+    </>
+  ),
   /** A compass needle, filled half to the north. */
   north: (
     <>
@@ -51,6 +58,27 @@ const PATHS = {
     <>
       <circle cx="10" cy="10" r="6.5" strokeDasharray="2 2.1" />
       <circle cx="10" cy="10" r="2.5" fill="currentColor" />
+    </>
+  ),
+  /** A window with its left panel marked: fold or unfold the left panel. */
+  "fold-left": (
+    <>
+      <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
+      <path d="M8 4.5v11" />
+    </>
+  ),
+  /** A window with its right panel marked: fold or unfold the right panel. */
+  "fold-right": (
+    <>
+      <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
+      <path d="M12 4.5v11" />
+    </>
+  ),
+  /** A window with its bottom panel marked: fold or unfold the bottom panel. */
+  "fold-bottom": (
+    <>
+      <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
+      <path d="M3.5 11.5h13" />
     </>
   ),
   /** A question in a circle: help. */

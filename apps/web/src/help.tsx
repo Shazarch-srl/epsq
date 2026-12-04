@@ -41,7 +41,7 @@ const TOPICS = [
   {
     id: "codelist",
     term: "Code list",
-    text: "The allowed values of a property, such as building functions. Gromatica shows a code's meaning next to the code.",
+    text: "The allowed values of a property, such as building functions. Gromatica shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
   },
   {
     id: "citygml",
@@ -172,6 +172,17 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
     >
       <header className="help-header">
         <h2 id="help-title">Help</h2>
+        <label
+          className="checkbox muted"
+          title="Show CityGML names beside plain labels, e.g. bldg:roofType"
+        >
+          <input
+            type="checkbox"
+            checked={help.showNames}
+            onChange={(e) => help.setShowNames(e.target.checked)}
+          />
+          CityGML names
+        </label>
         <button type="button" className="button" onClick={() => dialog.current?.close()}>
           Close
         </button>
@@ -288,8 +299,8 @@ function GettingStarted() {
   return (
     <ol className="steps">
       <li>
-        <strong>Find a feature.</strong> Pick it in the model tree on the left, or click it in the
-        3D view.
+        <strong>Find a feature.</strong> Click it in the 3D view, pick it in the model tree on the
+        left, or type its name in the search box above the tree.
       </li>
       <li>
         <strong>Read it.</strong> The inspector on the right shows its properties; click a
@@ -335,16 +346,10 @@ export function Term(props: { readonly topic: HelpTopic; readonly children: Reac
   );
 }
 
-/** First run: what Gromatica is and the next step. Afterwards a one-line hint. */
+/** First run: what Gromatica is and the next step, over the 3D view until dismissed. */
 export function Welcome() {
   const help = useHelp();
-  if (help.welcomed) {
-    return (
-      <p className="viewport-overlay viewport-empty">
-        Select a feature in the model tree to see it and its surroundings in 3D.
-      </p>
-    );
-  }
+  if (help.welcomed) return null;
   return (
     <section className="viewport-overlay welcome" aria-labelledby="welcome-title">
       <h2 id="welcome-title">Welcome to Gromatica</h2>

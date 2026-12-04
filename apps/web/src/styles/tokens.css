@@ -45,6 +45,9 @@
   --duration-fast: 120ms;
   --panel-width: 300px;
   --bar-height: 44px;
+  --status-height: 24px;
+  /* A folded side panel. */
+  --rail-width: 40px;
 }
 
 @media (prefers-color-scheme: dark) {

@@ -38,7 +38,11 @@ export function PropertyEditor(props: {
         event.preventDefault();
         props.onSave(values.map(clean));
       }}
-      onKeyDown={(event) => event.key === "Escape" && props.onCancel()}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        props.onCancel();
+      }}
     >
       {values.map((value, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: values have no identity until saved.

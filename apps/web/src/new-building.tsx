@@ -28,6 +28,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
+import {
+  DEFAULT_SHAPE,
+  type Generator,
+  type Kind,
+  type RoofType,
+  readToolInputs,
+  type Shape,
+  toolInputs,
+} from "./tool-inputs.ts";
 
 /** A footprint corner where it was put down (Earth-centred) and in the database CRS. */
 interface Corner {
@@ -35,27 +44,13 @@ interface Corner {
   readonly crs: Vec3;
 }
 
-export type RoofType = "flat" | "shed" | "gable" | "hip";
-
-/** What is being made: a building, or a flat area such as land use. */
-export type Kind = "building" | "area";
-
-interface Shape {
-  readonly lod: 1 | 2;
-  /** The level of detail of an area, among those its class has. */
-  readonly areaLod: 1 | 2 | 3;
-  readonly roof: RoofType;
-  /** Text as typed, in metres: ground height, eaves and ridge above the ground. */
-  readonly base: string;
-  readonly eaves: string;
-  readonly ridge: string;
-}
-
 type Stage = "idle" | "drawing" | "shaping";
 
 export interface NewBuilding {
   readonly stage: Stage;
   readonly kind: Kind;
+  /** A feature already in the change set is being reshaped: adding replaces it. */
+  readonly replacing: boolean;
   readonly corners: readonly Corner[];
   /** Why the footprint cannot be finished, or why a corner was not added. */
   readonly problems: readonly string[];
@@ -66,6 +61,8 @@ export interface NewBuilding {
     | { readonly ok: false; readonly problems: readonly BuildingProblem[] }
     | undefined;
   start(kind?: Kind): void;
+  /** Open the tool that made a feature of the change set on its inputs; false if it cannot. */
+  reshape(objectid: string, generator: Generator | undefined): Promise<boolean>;
   addCorner(ecef: Vec3): void;
   undo(): void;
   finish(): void;
@@ -77,18 +74,6 @@ export interface NewBuilding {
   add(): Promise<boolean>;
 }
 
-const TOOL: Readonly<Record<Kind, { tool: string; version: string }>> = {
-  building: { tool: "gromatica-web building tool", version: "1" },
-  area: { tool: "gromatica-web area tool", version: "1" },
-};
-const DEFAULT_SHAPE: Shape = {
-  lod: 2,
-  areaLod: 1,
-  roof: "gable",
-  base: "",
-  eaves: "6",
-  ridge: "9",
-};
 /** The class the area tool makes; the tool offers land use only so far. */
 export const AREA_CLASS = AREA_CLASSES[0];
 /** A second click this close to the last corner (m) is a double click, not a corner. */
@@ -100,8 +85,11 @@ async function transform(points: readonly Vec3[], to: "ecef" | "database") {
   return sent.ok ? sent.data.points : undefined;
 }
 
-/** State and actions of the flow, shared by the 3D view and the inspector column. */
-export function useNewBuilding(): NewBuilding {
+/**
+ * State and actions of the flow, shared by the 3D view and the inspector column. `onAdded`
+ * hears of each feature added to the change set, by objectid.
+ */
+export function useNewBuilding(onAdded: (objectid: string) => void): NewBuilding {
   const editing = useEditing();
   const [stage, setStage] = useState<Stage>("idle");
   const [kind, setKind] = useState<Kind>("building");
@@ -115,6 +103,7 @@ export function useNewBuilding(): NewBuilding {
   const [problems, setProblems] = useState<string[]>([]);
   const [shape, setShapeState] = useState<Shape>(DEFAULT_SHAPE);
   const [objectid, setObjectid] = useState("");
+  const [replacing, setReplacing] = useState(false);
   // Corner work runs in order, so a fast click or key cannot overtake a corner being placed.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -182,6 +171,7 @@ export function useNewBuilding(): NewBuilding {
   return {
     stage,
     kind,
+    replacing,
     corners,
     problems,
     shape,
@@ -190,10 +180,27 @@ export function useNewBuilding(): NewBuilding {
     start(next = "building") {
       setKind(next);
       setObjectid(`gromatica-${crypto.randomUUID()}`);
+      setReplacing(false);
       setCorners([]);
       setProblems([]);
       setShapeState(DEFAULT_SHAPE);
       setStage("drawing");
+    },
+    async reshape(target, generator) {
+      const read = readToolInputs(generator);
+      if (read === undefined) return false;
+      const height = Number(read.shape.base);
+      const crs = read.points.map(([x, y]): Vec3 => [x, y, height]);
+      const ecef = await transform(crs, "ecef");
+      if (ecef === undefined) return false;
+      setKind(read.kind);
+      setObjectid(target);
+      setReplacing(true);
+      setCorners(crs.map((c, i) => ({ crs: c, ecef: ecef[i] ?? [0, 0, 0] })));
+      setShapeState(read.shape);
+      setProblems([]);
+      setStage("shaping");
+      return true;
     },
     addCorner(ecef) {
       queue.current = queue.current.then(async () => {
@@ -259,23 +266,14 @@ export function useNewBuilding(): NewBuilding {
     },
     async add() {
       if (built?.ok !== true || footprint === undefined) return false;
-      const added = await editing.createFeature(built.feature, {
-        ...TOOL[kind],
-        inputs:
-          kind === "area"
-            ? { outline: footprint.points, height: Number(shape.base), lod: shape.areaLod }
-            : {
-                footprint: footprint.points,
-                baseHeight: Number(shape.base),
-                eavesHeight: Number(shape.eaves),
-                ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
-                roof: shape.roof,
-                lod: shape.lod,
-              },
-      });
+      const added = await editing.createFeature(
+        built.feature,
+        toolInputs(kind, footprint.points, shape),
+      );
       if (added) {
         setStage("idle");
         setCorners([]);
+        onAdded(objectid);
       }
       return added;
     },
@@ -299,7 +297,12 @@ export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefine
   const { open } = useEditing();
   const live = open?.changeSet.status === "draft" || open?.changeSet.status === "validated";
   const trees = useMemo(() => {
-    const created = live ? [...collectCreations(open.changeSet.operations).values()] : [];
+    // A feature being reshaped is drawn as its preview only.
+    const created = live
+      ? [...collectCreations(open.changeSet.operations).values()].filter(
+          (c) => c.objectid !== preview?.objectid,
+        )
+      : [];
     return preview === undefined ? created : [...created, preview];
   }, [live, open, preview]);
   const [batch, setBatch] = useState<MeshBatch>();
@@ -394,7 +397,7 @@ export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
     <section className="new-building" aria-labelledby="new-building-title">
       <header>
         <h3 id="new-building-title" className="feature-title">
-          New {label(BUILDING_CLASS).toLowerCase()}
+          {builder.replacing ? "Reshape" : "New"} {label(BUILDING_CLASS).toLowerCase()}
         </h3>
         <p className="muted">
           {stage === "drawing" ? "Step 1 of 2 · Footprint" : "Step 2 of 2 · Height and roof"}{" "}
@@ -403,22 +406,10 @@ export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
       </header>
 
       {stage === "drawing" ? (
-        <>
-          <ol className="steps">
-            <li>Click the corners of the footprint on the ground, in order.</li>
-            <li>Corners snap to nearby building corners.</li>
-            <li>
-              Click the first corner or press <kbd>Enter</kbd> to finish.
-            </li>
-          </ol>
-          <p className="muted" aria-live="polite">
-            {builder.corners.length === 0
-              ? "No corners yet."
-              : `${builder.corners.length} corner${builder.corners.length === 1 ? "" : "s"}`}
-            {" · "}
-            <kbd>Backspace</kbd> removes the last · <kbd>Esc</kbd> cancels
-          </p>
-        </>
+        <p className="muted">
+          Click the corners of the footprint on the ground, in order; they snap to the corners of
+          nearby buildings. The bar over the 3D view shows each step and its keys.
+        </p>
       ) : (
         <form
           className="fields"
@@ -509,7 +500,7 @@ export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
               className="button primary"
               disabled={builder.built?.ok !== true || editing.busy}
             >
-              Add to change set
+              {builder.replacing ? "Update in change set" : "Add to change set"}
             </button>
             <button type="button" className="button" onClick={builder.redraw}>
               Redraw footprint
@@ -543,13 +534,6 @@ export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
           </button>
         </div>
       )}
-      {builder.problems.length > 0 && (
-        <ul className="bar-problem" role="alert">
-          {builder.problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }
@@ -574,7 +558,7 @@ function NewAreaPanel(props: { readonly builder: NewBuilding }) {
     <section className="new-building" aria-labelledby="new-area-title">
       <header>
         <h3 id="new-area-title" className="feature-title">
-          New {name} area
+          {builder.replacing ? "Reshape" : "New"} {name} area
         </h3>
         <p className="muted">
           {stage === "drawing"
@@ -586,18 +570,9 @@ function NewAreaPanel(props: { readonly builder: NewBuilding }) {
 
       {stage === "drawing" ? (
         <>
-          <ol className="steps">
-            <li>Click the corners of the area on the ground, in order.</li>
-            <li>
-              Click the first corner or press <kbd>Enter</kbd> to finish.
-            </li>
-          </ol>
-          <p className="muted" aria-live="polite">
-            {builder.corners.length === 0
-              ? "No corners yet."
-              : `${builder.corners.length} corner${builder.corners.length === 1 ? "" : "s"}`}
-            {" · "}
-            <kbd>Backspace</kbd> removes the last · <kbd>Esc</kbd> cancels
+          <p className="muted">
+            Click the corners of the area on the ground, in order. The bar over the 3D view shows
+            each step and its keys.
           </p>
           <div className="editor-actions">
             <button
@@ -636,21 +611,24 @@ function NewAreaPanel(props: { readonly builder: NewBuilding }) {
               surface
             </p>
           )}
-          <fieldset className="value-fields">
-            <legend>Level of detail</legend>
-            {lods.length === 0 && <p className="muted">Reading the class from the registry…</p>}
-            {lods.map((lod) => (
-              <label key={lod} className="checkbox">
-                <input
-                  type="radio"
-                  name="area-lod"
-                  checked={shape.areaLod === lod}
-                  onChange={() => builder.setShape({ areaLod: lod })}
-                />
-                LoD {lod} <CityGmlName name={areaProperty(lod)} />
-              </label>
-            ))}
-          </fieldset>
+          <details className="inspector-more">
+            <summary>Level of detail · LoD {shape.areaLod}</summary>
+            <fieldset className="value-fields">
+              <legend className="visually-hidden">Level of detail</legend>
+              {lods.length === 0 && <p className="muted">Reading the class from the registry…</p>}
+              {lods.map((lod) => (
+                <label key={lod} className="checkbox">
+                  <input
+                    type="radio"
+                    name="area-lod"
+                    checked={shape.areaLod === lod}
+                    onChange={() => builder.setShape({ areaLod: lod })}
+                  />
+                  LoD {lod} <CityGmlName name={areaProperty(lod)} />
+                </label>
+              ))}
+            </fieldset>
+          </details>
           <Metres
             label="Height"
             hint="Of the flat area; the lowest corner by default."
@@ -670,7 +648,7 @@ function NewAreaPanel(props: { readonly builder: NewBuilding }) {
               className="button primary"
               disabled={builder.built?.ok !== true || editing.busy || !lods.includes(shape.areaLod)}
             >
-              Add to change set
+              {builder.replacing ? "Update in change set" : "Add to change set"}
             </button>
             <button type="button" className="button" onClick={builder.redraw}>
               Redraw outline
@@ -680,13 +658,6 @@ function NewAreaPanel(props: { readonly builder: NewBuilding }) {
             </button>
           </div>
         </form>
-      )}
-      {builder.problems.length > 0 && (
-        <ul className="bar-problem" role="alert">
-          {builder.problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
       )}
     </section>
   );
@@ -721,7 +692,11 @@ function Metres(props: {
 }
 
 /** Buildings added in the open change set, each removable until commit (guidelines rule 2). */
-export function CreatedInChangeSet(props: { readonly onShow: (feature: NewFeature) => void }) {
+export function CreatedInChangeSet(props: {
+  /** The one selected, by objectid. */
+  readonly selected: string | undefined;
+  readonly onShow: (feature: NewFeature) => void;
+}) {
   const editing = useEditing();
   const open = editing.open;
   if (open === undefined || !editing.canEdit) return null;
@@ -739,8 +714,9 @@ export function CreatedInChangeSet(props: { readonly onShow: (feature: NewFeatur
               <button
                 type="button"
                 className="link-button"
+                aria-current={feature.objectid === props.selected}
                 onClick={() => props.onShow(feature)}
-                aria-label={`Show ${label(feature.className).toLowerCase()} ${i + 1} in 3D`}
+                aria-label={`Select ${label(feature.className).toLowerCase()} ${i + 1} and show it in 3D`}
               >
                 {label(feature.className)} {i + 1}
               </button>

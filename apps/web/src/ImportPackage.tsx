@@ -165,7 +165,11 @@ function ImportPanel(props: {
     <section
       className="import-panel"
       aria-labelledby="import-title"
-      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        props.onClose();
+      }}
     >
       <header className="import-header">
         <h3 id="import-title" ref={heading} tabIndex={-1}>

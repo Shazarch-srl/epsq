@@ -4,7 +4,7 @@
  */
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { countMissing, propertyNamesOf, selectFeatures } from "./features.ts";
+import { countMissing, listFeatures, propertyNamesOf, selectFeatures } from "./features.ts";
 import { loadRegistry } from "./metadata.ts";
 import { seedBuilding } from "./test-support.ts";
 
@@ -38,6 +38,20 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
     expect(byCode.total).toBe(byCode.objectids.length);
     const none = await select({ property: "bldg:function", value: "no such code" });
     expect(none).toEqual({ total: 0, objectids: [] });
+  });
+
+  it("lists by search over objectids, top-level features only, with LIKE signs taken literally", async () => {
+    const found = await listFeatures(tx, { search: "GROMA-TEST", limit: 50, offset: 0 });
+    expect(found.map((f) => f.objectid)).toContain("groma-test-building");
+    expect(found.map((f) => f.objectid)).not.toContain("groma-test-roof");
+    expect(await listFeatures(tx, { search: "groma%test", limit: 50, offset: 0 })).toEqual([]);
+    const ofClass = await listFeatures(tx, {
+      className: BUILDING,
+      search: "groma-test",
+      limit: 50,
+      offset: 0,
+    });
+    expect(ofClass.map((f) => f.objectid)).toEqual(["groma-test-building"]);
   });
 
   it("selects features without a property", async () => {

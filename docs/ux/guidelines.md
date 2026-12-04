@@ -20,6 +20,8 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
 │ tree       │                                         │  driven form) │
 ├────────────┴─────────────────────────────────────────┴───────────────┤
 │ Findings · History · Sources                                         │  ← bottom panel
+├──────────────────────────────────────────────────────────────────────┤
+│ 420 features in this area · Selected: … · x … y … z … · EPSG:25833  │  ← status bar
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -27,6 +29,12 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
 - The **tool bar** over the viewport holds the tools of the moment, as icons with names.
 - **Command bar** (⌘K / Ctrl+K) reaches every action and hosts the LLM tools. Typing a
   request and typing a command use the same box.
+- **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
+  away to a rail (<kbd>[</kbd> model, <kbd>]</kbd> inspector), so the 3D view can take the
+  room; the editor remembers both. The **status bar** says what the view shows, what is
+  selected and where the pointer is, in the database CRS.
+- The editor **opens on the city**: where the camera last stopped, or around the model's
+  first feature. Nothing important waits for a pick in a list.
 
 ## A professional tool, kept minimal
 
@@ -45,8 +53,11 @@ every addition passes the checklist at the end of this file.
   its count and can be shown, hidden or isolated in the 3D view in one click; the state is
   visible at a glance. Classes read in plain words, CityGML names on demand.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (V select,
-  B new building, I import, F frame selection, A show all, ? shortcuts), shown in tooltips,
-  in the command bar next to each command, and on one shortcut sheet in the help.
+  B new building, I import, F frame selection, A show all, T top view, / find a feature, [ and ] fold
+  the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
+  on one shortcut sheet in the help.
+- **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
+  the keys sheet, then the tool under way, then the selection.
 - **Attributes read as a schema.** The inspector groups a feature's properties under clear
   headings (what it is, its attributes, its geometry and parts, where it comes from), aligns
   values with units, marks what the profile requires and what is missing, and keeps unset
@@ -54,6 +65,10 @@ every addition passes the checklist at the end of this file.
 - **Help where you are.** Every panel offers its own help (a ? that opens the right section),
   empty states point to the next step and its help, and the help is reachable from the
   command bar, from ? and from the bar. Help is short, searchable and in plain language.
+- **Tools speak where the pointer is.** A tool under way says its step, the keys that help
+  and its problems in a strip over the 3D view, and shows measures (lengths, area) and snaps
+  on the drawing itself; the inspector holds only what is being made. Precision never needs
+  pixel hunting: Shift for right angles, a typed length for the next edge, a top view (T).
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.
@@ -61,7 +76,9 @@ every addition passes the checklist at the end of this file.
 ## Interaction rules
 
 1. **Class first.** Creation starts by choosing what you make ("Building · LoD2"), then the
-   tool guides the geometry. Never "draw a mesh, classify later".
+   tool guides the geometry. Never "draw a mesh, classify later". Once added, a new feature is
+   a feature: selected in the view or the list like any other, its attributes edited the same
+   way, and reshaped with the tool that made it until commit.
 2. **Reversible until commit.** Every operation can be undone inside a draft change set.
    Committing is the only irreversible act and is always explicit.
 3. **Provenance one click away.** Every value in the inspector can reveal its source,

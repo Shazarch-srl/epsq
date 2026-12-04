@@ -90,7 +90,8 @@ export function parseOperation(
 
 /**
  * The value each edited property ends up with, per feature: later operations win, and a
- * revert drops the property (and the feature, when nothing else of it is edited).
+ * revert drops the property (and the feature, when nothing else of it is edited). Removing a
+ * created feature drops its edits too, or the commit would edit a feature that is not there.
  * Operations come from a journal, so they were parsed when appended.
  */
 export function collectEdits(
@@ -101,9 +102,11 @@ export function collectEdits(
     const parsed = parseOperation(operation.name, operation.params);
     if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
     const parsedOperation = parsed.value;
-    if (parsedOperation.name === "create-feature" || parsedOperation.name === "revert-creation") {
+    if (parsedOperation.name === "revert-creation") {
+      edits.delete(parsedOperation.params.objectid);
       continue;
     }
+    if (parsedOperation.name === "create-feature") continue;
     for (const objectid of parsedOperation.params.objectids) {
       const byProperty = edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>();
       if (parsedOperation.name === "set-property") {

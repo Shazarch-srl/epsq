@@ -7,6 +7,7 @@ import { Completeness } from "./Completeness.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
 import { PanelHelp, Term } from "./help.tsx";
+import { FoldButton } from "./layout.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 type Tab = "findings" | "history" | "sources" | "completeness" | "bulk";
@@ -27,6 +28,9 @@ export function BottomPanel(props: {
   readonly objectid: string | undefined;
   readonly onSelect: (id: number) => void;
   readonly onSelectObject: (objectid: string) => void;
+  /** Unfolded; folded, only the tabs show, and choosing one unfolds the panel. */
+  readonly open: boolean;
+  readonly onToggle: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("findings");
   // What "Fill in the missing" asked the bulk edit to start from.
@@ -40,38 +44,47 @@ export function BottomPanel(props: {
             type="button"
             role="tab"
             id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
+            aria-selected={props.open && tab === t.id}
             aria-controls={`tabpanel-${t.id}`}
             className="tab"
             onClick={() => {
               setTab(t.id);
               setMissing(undefined);
+              if (!props.open) props.onToggle();
             }}
           >
             {t.label}
           </button>
         ))}
         <PanelHelp topic="bottom" name="findings, history and sources" />
+        <FoldButton
+          panel="bottom"
+          name="the bottom panel"
+          open={props.open}
+          onToggle={props.onToggle}
+        />
       </div>
-      <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "findings" && <Findings onSelectObject={props.onSelectObject} />}
-        {tab === "history" && <History objectid={props.objectid} onSelect={props.onSelect} />}
-        {tab === "sources" && <Sources />}
-        {tab === "completeness" && (
-          <Completeness
-            onFillIn={(preset) => {
-              setMissing(preset);
-              setTab("bulk");
-            }}
-          />
-        )}
-        {tab === "bulk" && (
-          <BulkEdit
-            key={missing === undefined ? "" : `${missing.className} ${missing.property}`}
-            {...(missing === undefined ? {} : { missing })}
-          />
-        )}
-      </div>
+      {props.open && (
+        <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          {tab === "findings" && <Findings onSelectObject={props.onSelectObject} />}
+          {tab === "history" && <History objectid={props.objectid} onSelect={props.onSelect} />}
+          {tab === "sources" && <Sources />}
+          {tab === "completeness" && (
+            <Completeness
+              onFillIn={(preset) => {
+                setMissing(preset);
+                setTab("bulk");
+              }}
+            />
+          )}
+          {tab === "bulk" && (
+            <BulkEdit
+              key={missing === undefined ? "" : `${missing.className} ${missing.property}`}
+              {...(missing === undefined ? {} : { missing })}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -146,7 +159,11 @@ function Finding(props: {
               placeholder="Why is this acceptable?"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setWaiving(false)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                setWaiving(false);
+              }}
               required
               // biome-ignore lint/a11y/noAutofocus: the reason is what the person asked to give.
               autoFocus

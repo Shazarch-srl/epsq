@@ -29,10 +29,14 @@ export type MarkSeverity = "error" | "warning" | "info";
 export interface ViewportCallbacks {
   /** The FEATURE id under a click, or undefined for empty space. */
   readonly onPick: (featureId: number | undefined) => void;
+  /** A draft (a feature created in the open change set) under a click, by objectid. */
+  readonly onPickDraft: (objectid: string) => void;
   /** The camera stopped moving; `target` is the Earth-centred point it looks at. */
   readonly onMoveEnd: (target: Vec3) => void;
   /** The camera turned: radians clockwise from north, 0 when it looks north. */
   readonly onHeading: (heading: number) => void;
+  /** The point under the resting pointer, on a feature or the ground (Earth-centred). */
+  readonly onPointer: (point: Vec3 | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
   readonly onDrawPoint: (point: Vec3) => void;
 }
@@ -59,10 +63,19 @@ export interface Viewport {
   /** Turn the camera to look north, keeping its distance and pitch. */
   faceNorth(): void;
   setTool(tool: Tool): void;
+  /**
+   * Put the next corner `distance` metres from the last one, towards the pointer (a typed
+   * length); false when there is no last corner or no pointer to aim with.
+   */
+  putCornerAlong(distance: number): boolean;
+  /** Look straight down, north up, keeping the distance: the plan view for drawing. */
+  topView(): void;
   /** The footprint being drawn (Earth-centred corners), as a line; empty hides it. */
   showSketch(points: readonly Vec3[]): void;
-  /** Features not in the database yet, drawn apart and never picked; undefined hides them. */
+  /** Features not in the database yet, drawn apart; undefined hides them. */
   showDrafts(batch: MeshBatch | undefined): void;
+  /** Highlight one draft by objectid, or none. */
+  selectDraft(objectid: string | undefined): void;
   /** Point the camera at a shown draft; false when it is not shown. */
   frameDraft(objectid: string): boolean;
   setColors(colors: ViewportColors): void;
