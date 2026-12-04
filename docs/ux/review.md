@@ -4,7 +4,9 @@ Where the editor stands against `guidelines.md` and principles 7–8. Updated as
 the order is the order of work.
 
 Reviewed 2026-12-03 on the M1 editor (tree, viewport, inspector, change-set bar, bottom
-panel), light and dark themes, 800 × 600 and wider.
+panel), light and dark themes, 800 × 600 and wider. Reviewed again 2026-12-04 after the
+interface revision (R2–R6: tool bar, commands, layers, inspector schema, help), light and
+dark, keyboard only, 800 × 600 and 1280 × 800.
 
 ## What already works
 
@@ -43,12 +45,13 @@ panel), light and dark themes, 800 × 600 and wider.
   the reason; a nearly rectangular outline can be squared in one click. New buildings are
   listed in the inspector until committed, each with Remove, and the bar counts them; a
   click on one shows it in the 3D view, so a reviewer sees what they are about to commit.
-- Import from Blender (M3, 2026-12-04): "Import from Blender…" (tool bar, <kbd>I</kbd>) picks a package;
-  a panel in the inspector column (no modal, since R6) shows its source and, per object, what it becomes in plain words ("1,727 wall, 685
-  roof and 630 overhang underside triangles; open, so surfaces only"), with an identifier and
-  level of detail folded away to change, or the object to leave out. Nothing is written until "Import";
-  then the new change set opens and the 3D view flies to the building. A package that cannot
-  be imported says why, point by point. Esc or Cancel closes the panel.
+- Import from Blender (M3, 2026-12-04): "Import from Blender…" (tool bar, <kbd>I</kbd>)
+  picks a package; a panel in the inspector column (no modal, since R6) shows its source and,
+  per object, what it becomes in plain words ("1,727 wall, 685 roof and 630 overhang
+  underside triangles; open, so surfaces only"), with an identifier and level of detail
+  folded away to change, or the object to leave out. Nothing is written until "Import"; then
+  the new change set opens and the 3D view flies to the building. A package that cannot be
+  imported says why, point by point. Esc or Cancel closes the panel.
 
 - Tool bar (R2, 2026-12-04): the 3D view's tools sit in one tool bar at its top left, in
   three groups (select, new building, import · frame the selection, show the whole area ·
@@ -57,6 +60,9 @@ panel), light and dark themes, 800 × 600 and wider.
   keys work anywhere except where you type: <kbd>V</kbd> <kbd>B</kbd> <kbd>I</kbd>
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
+
+- Narrow windows (R7, 2026-12-04): under 900 px the panels stack and the change-set bar
+  wraps instead of widening the page; panel headings keep their "?" and switches aligned.
 
 - Help where you are (R6, 2026-12-04): the Model, Inspector and bottom panels each have a
   "?" that opens the help at what that panel does; the 3D view's keys sheet links to its own
