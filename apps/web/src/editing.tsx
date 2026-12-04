@@ -10,14 +10,16 @@ import {
   useState,
 } from "react";
 import { send, useResource } from "./api.ts";
-import type { ChangeSetView, FeatureVersion } from "./api-types.ts";
+import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
 const OPEN_KEY = "groma.openChangeSet";
 
-/** The registry parts forms are built from. */
+/** The registry parts forms are built from, with the profile's code list bindings. */
 export interface FormRegistry {
   readonly types: ReadonlyMap<string, TypeView>;
   readonly codelists: ReadonlyMap<string, CodelistView>;
+  /** Property → the code list its codes without a code space come from (the profile's). */
+  readonly defaultCodeLists: Readonly<Record<string, string>>;
 }
 
 export interface Editing {
@@ -31,6 +33,8 @@ export interface Editing {
   /** What went wrong with the last action, in words for the person. */
   readonly problem: string | undefined;
   readonly registry: FormRegistry | undefined;
+  /** The project's completeness profile, once loaded. */
+  readonly profile: Profile | undefined;
   /** Bumped by every commit, so views fetch the new versions. */
   readonly dataVersion: number;
   create(intent: string): Promise<boolean>;
@@ -65,6 +69,7 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
   const me = useResource<{ person: { name: string } | null }>("/me");
   const types = useResource<TypeView[]>("/registry/types");
   const codelists = useResource<CodelistView[]>("/registry/codelists");
+  const profile = useResource<Profile>("/profile");
   const [openId, setOpenId] = useState<string | undefined>(
     () => localStorage.getItem(OPEN_KEY) ?? undefined,
   );
@@ -134,8 +139,10 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
           ? {
               types: new Map(types.data.map((t) => [t.name, t])),
               codelists: new Map(codelists.data.map((c) => [c.url, c])),
+              defaultCodeLists: profile?.status === "ok" ? profile.data.codeLists : {},
             }
           : undefined,
+      profile: profile?.status === "ok" ? profile.data : undefined,
       dataVersion,
       async create(intent) {
         const created = await act<ChangeSetView>("/change-sets", { intent });
@@ -176,7 +183,7 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
         return true;
       },
     };
-  }, [me, types, codelists, open, busy, problem, dataVersion, act, id, openChangeSet]);
+  }, [me, types, codelists, profile, open, busy, problem, dataVersion, act, id, openChangeSet]);
 
   return <EditingContext.Provider value={editing}>{props.children}</EditingContext.Provider>;
 }

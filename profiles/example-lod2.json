@@ -1,0 +1,8 @@
+{
+  "id": "example-lod2",
+  "version": 1,
+  "title": "Example LoD 2",
+  "required": [{ "class": "bldg:Building", "properties": ["bldg:function", "bldg:roofType"] }],
+  "codeLists": {},
+  "blocking": []
+}

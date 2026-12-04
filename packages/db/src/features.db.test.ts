@@ -1,10 +1,11 @@
 /**
- * Feature selection against the dev 3DCityDB, inside a rolled-back transaction.
+ * Feature selection and completeness counts against the dev 3DCityDB, inside a rolled-back transaction.
  * Run with `pnpm test:db`.
  */
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { selectFeatures } from "./features.ts";
+import { countMissing, propertyNamesOf, selectFeatures } from "./features.ts";
+import { loadRegistry } from "./metadata.ts";
 import { seedBuilding } from "./test-support.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -56,5 +57,52 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
     const one = await selectFeatures(tx, { className: BUILDING, limit: 1 });
     expect(one.objectids).toHaveLength(1);
     expect(one.total).toBe(all.total - 1);
+  });
+});
+
+describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
+  let pool: pg.Pool;
+  let tx: pg.PoolClient;
+
+  beforeAll(() => {
+    pool = new pg.Pool();
+  });
+  afterAll(() => pool?.end());
+  beforeEach(async () => {
+    tx = await pool.connect();
+    await tx.query("begin");
+    await seedBuilding(tx);
+  });
+  afterEach(async () => {
+    await tx.query("rollback");
+    tx.release();
+  });
+
+  it("names the top-level properties of current versions", async () => {
+    const names = await propertyNamesOf(tx, ["groma-test-building", "no-such-feature"]);
+    expect(names.get("groma-test-building")?.has("bldg:function")).toBe(true);
+    expect(names.get("groma-test-building")?.has("bldg:roofType")).toBe(false);
+    expect(names.has("no-such-feature")).toBe(false);
+  });
+
+  it("counts features missing a required property per concrete class", async () => {
+    const registry = await loadRegistry(tx);
+    const counts = await countMissing(tx, registry, [
+      { class: "bldg:AbstractBuilding", properties: ["bldg:roofType"] },
+    ]);
+    const building = counts.find((c) => c.className === BUILDING);
+    const without = await selectFeatures(tx, {
+      className: BUILDING,
+      limit: 1,
+      where: { property: "bldg:roofType" },
+    });
+    const all = await selectFeatures(tx, { className: BUILDING, limit: 1 });
+    expect(building).toEqual({
+      className: BUILDING,
+      property: "bldg:roofType",
+      features: all.total,
+      missing: without.total,
+    });
+    expect(counts.every((c) => c.property === "bldg:roofType")).toBe(true);
   });
 });

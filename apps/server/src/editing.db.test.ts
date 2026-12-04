@@ -4,6 +4,7 @@
  */
 import { loadRegistry } from "@groma/db";
 import { seedBuilding } from "@groma/db/test-support";
+import { NO_PROFILE, type Profile } from "@groma/validation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -23,14 +24,14 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     pool = new pg.Pool();
   });
   afterAll(() => pool?.end());
-  beforeEach(async () => {
-    tx = await pool.connect();
-    await tx.query("begin");
-    await seedBuilding(tx);
-    let ids = 0;
-    let minutes = 0;
+  /** An app over this transaction, validating under `profile`. */
+  // Shared by every app a test starts, so change set ids never repeat within its transaction.
+  let ids = 0;
+  let minutes = 0;
+  async function start(profile: Profile) {
     const editing = createEditing({
       registry: await loadRegistry(tx),
+      profile,
       transact: savepointTransact(tx),
       newId: () => `00000000-0000-0000-0000-${String(++ids).padStart(12, "0")}`,
       now: () => new Date(Date.UTC(2026, 11, 3, 12, minutes++)),
@@ -40,6 +41,14 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       editing,
       identify: (headers) => headers.get("x-test-user") ?? undefined,
     });
+  }
+  beforeEach(async () => {
+    tx = await pool.connect();
+    await tx.query("begin");
+    await seedBuilding(tx);
+    ids = 0;
+    minutes = 0;
+    await start(NO_PROFILE);
   });
   afterEach(async () => {
     await tx.query("rollback");
@@ -103,6 +112,32 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       updatingPerson: "Ada Surveyor",
       changeSet: { id, committedBy: "Ada Surveyor", sources: [{ title: "Site visit" }] },
     });
+  });
+
+  it("reports what the profile requires, blocking only when the profile says so", async () => {
+    const roofType: Profile = {
+      ...NO_PROFILE,
+      id: "test",
+      version: 1,
+      title: "Test",
+      required: [{ class: "bldg:Building", properties: ["bldg:roofType", "bldg:function"] }],
+    };
+    await start(roofType);
+    const lenient = await call("POST", `/change-sets/${await draft()}/validate`);
+    expect(lenient.body.changeSet.status).toBe("validated");
+    expect(lenient.body.findings).toMatchObject([
+      {
+        ruleId: "completeness.required-property",
+        severity: "warning",
+        blocking: false,
+        details: { property: "bldg:roofType", profile: "test@1" },
+      },
+    ]);
+
+    await start({ ...roofType, blocking: ["completeness.required-property"] });
+    const strict = await call("POST", `/change-sets/${await draft()}/validate`);
+    expect(strict.body.changeSet.status).toBe("draft");
+    expect(strict.body.findings).toMatchObject([{ blocking: true }]);
   });
 
   it("keeps a change set with blocking findings in draft, and refuses to commit it", async () => {

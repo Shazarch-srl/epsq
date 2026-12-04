@@ -8,6 +8,7 @@ export {
   type NamespaceRow,
   type ObjectClassRow,
 } from "./citydb-metadata.ts";
+export { label, unitSymbol } from "./labels.ts";
 export {
   editableAs,
   type InputProblem,
@@ -24,6 +25,7 @@ export {
   createRegistry,
   effectiveProperties,
   effectiveType,
+  isSubclass,
   isSubtype,
   type PropertyDef,
   type Registry,

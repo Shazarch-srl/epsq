@@ -6,9 +6,10 @@ import {
   MAX_OBJECTIDS,
   type SourceKind,
 } from "@groma/core";
-import type { SelectionQuery } from "@groma/db";
+import type { RequirementCount, SelectionQuery } from "@groma/db";
 import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
-import { codelistViews, propertyViews, type Registry, typeViews } from "@groma/schema";
+import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@groma/schema";
+import type { Profile } from "@groma/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import type { Editing } from "./editing.ts";
@@ -19,6 +20,10 @@ type BBox = readonly [number, number, number, number];
 /** What the API needs from the database; injected so routes are testable without one. */
 export interface ReadStore {
   readonly registry: Registry;
+  /** The project's completeness profile (NO_PROFILE when it has none). */
+  readonly profile: Profile;
+  /** Per profile requirement and concrete class: features, and features missing it. */
+  completeness(): Promise<RequirementCount[]>;
   countByClass(): Promise<ClassCount[]>;
   listFeatures(query: {
     className: string;
@@ -93,12 +98,23 @@ export function createApp(deps: {
     ),
   );
 
+  // Properties the profile requires of the class are marked `required`.
   app.get("/registry/classes/:name/properties", (c) => {
-    const views = propertyViews(store.registry, c.req.param("name"));
-    return views === undefined ? c.json({ error: "Unknown class." }, 404) : c.json(views);
+    const name = c.req.param("name");
+    const views = propertyViews(store.registry, name);
+    if (views === undefined) return c.json({ error: "Unknown class." }, 404);
+    const required = new Set(
+      store.profile.required
+        .filter((r) => isSubclass(store.registry, name, r.class))
+        .flatMap((r) => r.properties),
+    );
+    return c.json(views.map((v) => (required.has(v.name) ? { ...v, required: true } : v)));
   });
   app.get("/registry/types", (c) => c.json(typeViews(store.registry)));
   app.get("/registry/codelists", (c) => c.json(codelistViews(store.registry)));
+
+  app.get("/profile", (c) => c.json(store.profile));
+  app.get("/completeness", async (c) => c.json(await store.completeness()));
 
   app.get("/features/counts", async (c) => c.json(await store.countByClass()));
 

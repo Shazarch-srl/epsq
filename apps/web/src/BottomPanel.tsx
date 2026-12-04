@@ -2,21 +2,26 @@ import type { FeatureVersionRecord, Source, SourceKind } from "@groma/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
-import { BulkEdit } from "./BulkEdit.tsx";
+import { BulkEdit, type MissingPreset } from "./BulkEdit.tsx";
+import { Completeness } from "./Completeness.tsx";
 import { useEditing } from "./editing.tsx";
-import { SEVERITY } from "./findings.tsx";
+import { findingLabel } from "./findings.tsx";
 import { Term } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
-type Tab = "findings" | "history" | "sources" | "bulk";
+type Tab = "findings" | "history" | "sources" | "completeness" | "bulk";
 const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: "findings", label: "Findings" },
   { id: "history", label: "History" },
   { id: "sources", label: "Sources" },
+  { id: "completeness", label: "Completeness" },
   { id: "bulk", label: "Bulk edit" },
 ];
 
-/** Findings of the open change set, history of the selected feature, and evidence. */
+/**
+ * Findings of the open change set, history of the selected feature, evidence, how complete
+ * the model is, and bulk edits.
+ */
 export function BottomPanel(props: {
   /** Objectid of the selected feature, if any. */
   readonly objectid: string | undefined;
@@ -24,6 +29,8 @@ export function BottomPanel(props: {
   readonly onSelectObject: (objectid: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>("findings");
+  // What "Fill in the missing" asked the bulk edit to start from.
+  const [missing, setMissing] = useState<MissingPreset>();
   return (
     <>
       <div className="tabs" role="tablist" aria-label="Bottom panel">
@@ -36,7 +43,10 @@ export function BottomPanel(props: {
             aria-selected={tab === t.id}
             aria-controls={`tabpanel-${t.id}`}
             className="tab"
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              setMissing(undefined);
+            }}
           >
             {t.label}
           </button>
@@ -46,7 +56,20 @@ export function BottomPanel(props: {
         {tab === "findings" && <Findings onSelectObject={props.onSelectObject} />}
         {tab === "history" && <History objectid={props.objectid} onSelect={props.onSelect} />}
         {tab === "sources" && <Sources />}
-        {tab === "bulk" && <BulkEdit />}
+        {tab === "completeness" && (
+          <Completeness
+            onFillIn={(preset) => {
+              setMissing(preset);
+              setTab("bulk");
+            }}
+          />
+        )}
+        {tab === "bulk" && (
+          <BulkEdit
+            key={missing === undefined ? "" : `${missing.className} ${missing.property}`}
+            {...(missing === undefined ? {} : { missing })}
+          />
+        )}
       </div>
     </>
   );
@@ -92,7 +115,7 @@ function Finding(props: {
 
   return (
     <li className={`finding severity-${finding.severity} finding-${finding.status}`}>
-      <span className="finding-severity">{SEVERITY[finding.severity]}</span>
+      <span className="finding-severity">{findingLabel(finding)}</span>
       <span className="finding-message">{finding.message}</span>
       {finding.objectid !== undefined && (
         <button

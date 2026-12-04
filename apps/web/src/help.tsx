@@ -1,5 +1,5 @@
+import { label } from "@groma/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { label } from "./labels.ts";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to

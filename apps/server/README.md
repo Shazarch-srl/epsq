@@ -9,6 +9,7 @@ Reading:
 | ---------------------------------------------- | ------------------------------------------------------------------------- |
 | `GET /health`                                  | status, version, whether a database is attached                           |
 | `GET /registry/classes`                        | every registered feature class                                            |
+| `GET /registry/classes/:name/properties`       | own and inherited properties; `required` where the profile asks for them  |
 | `GET /features/counts`                         | current top-level features per class                                      |
 | `GET /features?class=&limit=&offset=`          | feature summaries of one class (`limit` ≤ 200)                            |
 | `GET /features/select?class=&property=&value=` | objectids for a bulk edit (≤ 10,000, plus the total); see below           |
@@ -21,6 +22,8 @@ Reading:
 | `GET /sources`                                 | every source                                                              |
 | `GET /change-sets?status=`                     | change sets, newest first                                                 |
 | `GET /change-sets/:id`                         | a change set with its journal and findings                                |
+| `GET /profile`                                 | the project's completeness profile (ADR-0013)                             |
+| `GET /completeness`                            | per required property and class: current features, and how many lack it   |
 | `POST /transform` (`to`, `points`)             | points between the database CRS and EPSG:4978, by PostGIS (≤ 20,000)      |
 
 `/features/select` keeps current top-level features of `class`; with `property` and `value`,

@@ -1,5 +1,9 @@
 /** Shapes of API answers the editor reads, as apps/server sends them. */
 import type { ChangeSet } from "@groma/core";
+import type { PropertyView } from "@groma/schema";
+
+/** A property of a class, marked when the project's profile requires it. */
+export type ClassPropertyView = PropertyView & { readonly required?: true };
 
 export interface StoredFinding {
   readonly id: string;
@@ -13,6 +17,27 @@ export interface StoredFinding {
   readonly waiverReason?: string;
   /** False when the finding guards an invariant and must be fixed, not accepted. */
   readonly waivable: boolean;
+  /** Whether it prevents the commit, under the project's profile. */
+  readonly blocking: boolean;
+}
+
+/** The project's completeness profile, as `GET /profile` sends it. */
+export interface Profile {
+  readonly id: string;
+  readonly version: number;
+  readonly title: string;
+  readonly required: readonly { readonly class: string; readonly properties: readonly string[] }[];
+  /** Property → code list URL for its codes without a code space. */
+  readonly codeLists: Readonly<Record<string, string>>;
+  readonly blocking: readonly string[];
+}
+
+/** One profile requirement for one concrete class, as `GET /completeness` sends it. */
+export interface RequirementCount {
+  readonly className: string;
+  readonly property: string;
+  readonly features: number;
+  readonly missing: number;
 }
 
 export interface ChangeSetView {

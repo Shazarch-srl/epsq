@@ -1,10 +1,10 @@
 import { type ClassCount, MAX_OBJECTIDS } from "@groma/core";
 import type { PropertyView } from "@groma/schema";
-import { useState } from "react";
+import { label } from "@groma/schema";
+import { useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { useOptionLabel } from "./help.tsx";
-import { label } from "./labels.ts";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 
 type Filter = "all" | "equals" | "missing";
@@ -14,33 +14,34 @@ interface Selection {
   readonly objectids: readonly string[];
 }
 
+/** Features of a class without a property, to fill it in on all of them. */
+export interface MissingPreset {
+  readonly className: string;
+  readonly property: string;
+}
+
 /**
  * Select current features with a query, then set one property on all of them, as a single
- * operation in the open change set (roadmap M1).
+ * operation in the open change set (roadmap M1). With `missing`, starts by finding the
+ * features of a class that lack a property, ready to set it.
  */
-export function BulkEdit() {
+export function BulkEdit(props: { readonly missing?: MissingPreset }) {
+  const { missing } = props;
   const editing = useEditing();
   const optionLabel = useOptionLabel();
   const counts = useResource<ClassCount[]>("/features/counts", editing.dataVersion);
-  const [className, setClassName] = useState("");
+  const [className, setClassName] = useState(missing?.className ?? "");
   const views = useResource<PropertyView[]>(
     className === "" ? null : `/registry/classes/${encodeURIComponent(className)}/properties`,
   );
-  const [filter, setFilter] = useState<Filter>("all");
-  const [filterProperty, setFilterProperty] = useState("");
+  const [filter, setFilter] = useState<Filter>(missing === undefined ? "all" : "missing");
+  const [filterProperty, setFilterProperty] = useState(missing?.property ?? "");
   const [value, setValue] = useState("");
   const [selection, setSelection] = useState<Selection>();
   const [finding, setFinding] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(missing?.property ?? "");
   const [done, setDone] = useState<string>();
-
-  if (!editing.canEdit) {
-    return <p className="empty">Start or resume a change set to edit many features at once.</p>;
-  }
-  const properties = views?.status === "ok" ? views.data : [];
-  const targetView = properties.find((v) => v.name === target);
-  const tooMany = selection !== undefined && selection.total > MAX_OBJECTIDS;
 
   const find = async () => {
     const query = new URLSearchParams({ class: className });
@@ -60,6 +61,18 @@ export function BulkEdit() {
       setFinding(false);
     }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs the preset query once, on mount.
+  useEffect(() => {
+    if (missing !== undefined && editing.canEdit) void find();
+  }, []);
+
+  if (!editing.canEdit) {
+    return <p className="empty">Start or resume a change set to edit many features at once.</p>;
+  }
+  const properties = views?.status === "ok" ? views.data : [];
+  const targetView = properties.find((v) => v.name === target);
+  const tooMany = selection !== undefined && selection.total > MAX_OBJECTIDS;
+
   const reset = () => {
     setSelection(undefined);
     setDone(undefined);

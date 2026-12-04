@@ -128,6 +128,21 @@ describe("interpretProperties", () => {
     expect(byName("bldg:roofType")?.definition).toBeUndefined();
   });
 
+  it("reads codes without a code space with the code list the profile binds", () => {
+    const bare = rows.map((r) => (r.id === 14 ? { ...r, val_codespace: null } : r));
+    const read = (lists: Record<string, string>) =>
+      interpretProperties(registry(), "bldg:Building", bare, new Map([[2, roof]]), lists).find(
+        (p) => p.name === "bldg:function",
+      )?.definition;
+    expect(read({})).toBeUndefined();
+    expect(
+      read({
+        "bldg:function":
+          "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_function.xml",
+      }),
+    ).toBe("residential building");
+  });
+
   it("attaches help text from the class or type definition", () => {
     expect(byName("bldg:roofType")?.description).toMatch(/roof/i);
   });

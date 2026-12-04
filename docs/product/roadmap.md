@@ -59,7 +59,10 @@ Done so far: creating features in change sets (ADR-0012); val3dity-aligned ring,
 shell rules; the building tool (footprint, flat/shed/gable/hip roof, LoD 1 or 2) and the
 editor's "New building" flow: draw the footprint in the 3D view (snapping to building
 corners, squaring a nearly rectangular outline), heights and roof with a live preview, then
-validate and commit like any other change.
+validate and commit like any other change. Completeness profiles (ADR-0013): required
+properties per class, the code list for codes without a code space, rules that block; shown
+in the inspector, counted for the whole model in a Completeness tab with a bulk edit to fill
+in what is missing; rule messages in plain language.
 
 ## M3 — LLM tools and Blender bridge
 

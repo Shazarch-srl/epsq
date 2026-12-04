@@ -9,7 +9,7 @@ full on the server before commit.
 | -------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `geometry`     | non-planar polygon, ring self-intersection, shell not closed, wrong orientation, opening outside its host surface | error            |
 | `semantic`     | property type mismatch, invalid codelist value, wrong relation target, LoD inconsistency                          | error / warning  |
-| `completeness` | required properties missing according to the active **profile**                                                   | warning          |
+| `completeness` | required properties missing according to the project's **profile** (`completeness.required-property`)             | warning          |
 | `provenance`   | change set without source, value without source in a strict profile                                               | error            |
 
 Geometry rules align with **val3dity** error codes
@@ -41,14 +41,33 @@ changes: findings in the ledger reference `(id, version)`.
 
 ## Completeness profiles
 
-"Complete" depends on the project. A **profile** declares, per class and LoD, which properties
-are required, which codelists are allowed, and which rules are blocking. Example intent:
+"Complete" depends on the project. A **profile** (ADR-0013) is a versioned JSON file in the
+project, comparable in spirit to buildingSMART IDS for IFC, named by `GROMA_PROFILE` and
+checked against the registry when the server starts:
 
-> Municipal LoD2 profile: every `Building` has `function`, `roofType`, `measuredHeight` with a
-> source; roof surfaces are planar within 2 cm.
+```json
+{
+  "id": "example-lod2",
+  "version": 1,
+  "title": "Example LoD 2",
+  "required": [{ "class": "bldg:Building", "properties": ["bldg:function", "bldg:roofType"] }],
+  "codeLists": {},
+  "blocking": []
+}
+```
 
-Profiles are versioned files in the project, comparable in spirit to buildingSMART IDS for IFC.
-The database completeness view (M2) summarises open findings by class, area and profile rule.
+- `required`: properties every current feature of the class, or of a subclass, must have.
+  `completeness.required-property` (warning) reports the ones a change set leaves missing on
+  the features it creates or edits; the finding names the profile as `id@version`.
+- `codeLists`: the registered code list a property's codes without a code space come from.
+  `semantic.codelist-value` checks those codes against it, and the inspector and editor show
+  and offer its entries.
+- `blocking`: rules whose warnings block a commit, for stricter projects.
+
+The editor shows the profile's requirements where they apply: missing required properties in
+the inspector, required ones first when adding a property, and a Completeness tab that counts,
+per class and requirement, the current features that lack it, with a bulk edit to fill them
+in. Not yet: requirements per level of detail, value ranges, per-rule tolerances.
 
 ## Finding lifecycle
 

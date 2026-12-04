@@ -2,7 +2,7 @@
  * Read-only access to features. Every read of "the model" goes through CURRENT (ADR-0003).
  */
 import type { ClassCount, FeatureDetail, FeatureSummary } from "@groma/core";
-import type { Registry } from "@groma/schema";
+import { isSubclass, type Registry } from "@groma/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -57,11 +57,15 @@ export async function listFeatures(
   return rows.map(toSummary);
 }
 
-/** One feature version (current or terminated) with its interpreted properties. */
+/**
+ * One feature version (current or terminated) with its interpreted properties; codes without
+ * a code space are read with the profile's `defaultCodeLists`.
+ */
 export async function getFeature(
   db: Queryable,
   registry: Registry,
   id: number,
+  defaultCodeLists: Readonly<Record<string, string>> = {},
 ): Promise<FeatureDetail | undefined> {
   const { rows } = await db.query<
     SummaryRow & {
@@ -139,6 +143,7 @@ export async function getFeature(
       summary.className,
       properties.rows,
       new Map(referenced.rows.map((r) => [r.id, toSummary(r)])),
+      defaultCodeLists,
     ),
   };
 }
@@ -209,4 +214,70 @@ function toSummary(row: SummaryRow): FeatureSummary {
 
 function optional<K extends string, V>(key: K, value: V | null | undefined) {
   return (value === null || value === undefined ? {} : { [key]: value }) as Partial<Record<K, V>>;
+}
+
+/** Qualified names of the top-level properties of each objectid's current version. */
+export async function propertyNamesOf(
+  db: Queryable,
+  objectids: readonly string[],
+): Promise<Map<string, Set<string>>> {
+  const { rows } = await db.query<{ objectid: string; name: string }>(
+    `select distinct f.objectid, pn.alias || ':' || p.name as name
+       from citydb.feature f
+       join citydb.property p on p.feature_id = f.id and p.parent_id is null
+       join citydb.namespace pn on pn.id = p.namespace_id
+      where ${CURRENT} and f.objectid = any($1)`,
+    [objectids],
+  );
+  const names = new Map<string, Set<string>>();
+  for (const r of rows) names.set(r.objectid, (names.get(r.objectid) ?? new Set()).add(r.name));
+  return names;
+}
+
+/** How many current features of a class have a property the profile requires. */
+export interface RequirementCount {
+  readonly className: string;
+  readonly property: string;
+  readonly features: number;
+  readonly missing: number;
+}
+
+/**
+ * For each required property, per concrete class that must have it: how many current
+ * features there are and how many lack the property (as a top-level property).
+ */
+export async function countMissing(
+  db: Queryable,
+  registry: Registry,
+  required: readonly { readonly class: string; readonly properties: readonly string[] }[],
+): Promise<RequirementCount[]> {
+  const counts: RequirementCount[] = [];
+  for (const requirement of required) {
+    const classes = [...registry.classes.keys()].filter((c) =>
+      isSubclass(registry, c, requirement.class),
+    );
+    for (const property of requirement.properties) {
+      const [alias, name] = property.split(":");
+      const { rows } = await db.query<{ class_name: string; features: number; missing: number }>(
+        `select ${CLASS_NAME} as class_name, count(*)::int as features,
+                count(*) filter (where not exists (
+                  select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
+                   where p.feature_id = f.id and p.parent_id is null
+                     and pn.alias = $2 and p.name = $3))::int as missing
+           from ${FROM}
+          where ${CURRENT} and ${CLASS_NAME} = any($1)
+          group by 1 order by 1`,
+        [classes, alias, name],
+      );
+      counts.push(
+        ...rows.map((r) => ({
+          className: r.class_name,
+          property,
+          features: r.features,
+          missing: r.missing,
+        })),
+      );
+    }
+  }
+  return counts;
 }

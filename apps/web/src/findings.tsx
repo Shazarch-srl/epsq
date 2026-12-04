@@ -8,6 +8,10 @@ export const SEVERITY: Record<StoredFinding["severity"], string> = {
   info: "Note",
 };
 
+/** What a finding means for the commit: the profile may make a warning block it too. */
+export const findingLabel = (finding: StoredFinding) =>
+  finding.blocking ? SEVERITY.error : SEVERITY[finding.severity];
+
 const RANK: Record<StoredFinding["severity"], number> = { error: 0, warning: 1, info: 2 };
 
 /**
@@ -39,7 +43,8 @@ export function FindingMark(props: { readonly findings: readonly StoredFinding[]
   const severity = worst(props.findings);
   if (severity === undefined) return null;
   const count = props.findings.length;
-  const text = `${count} open finding${count === 1 ? "" : "s"}${severity === "error" ? ", blocks commit" : ""}`;
+  const blocks = props.findings.some((f) => f.blocking);
+  const text = `${count} open finding${count === 1 ? "" : "s"}${blocks ? ", blocks commit" : ""}`;
   return (
     <span className={`finding-mark mark-${severity}`} title={text}>
       <span aria-hidden="true">{severity === "info" ? "i" : "!"}</span>

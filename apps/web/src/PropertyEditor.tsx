@@ -1,8 +1,8 @@
 import type { NamedPropertyInput, PropertyInput } from "@groma/core";
 import type { PropertyView, TypeView } from "@groma/schema";
+import { label } from "@groma/schema";
 import { type ReactNode, useId, useState } from "react";
 import type { FormRegistry } from "./editing.tsx";
-import { label } from "./labels.ts";
 
 /** Most levels of parts a form shows; deeper complex types are edited elsewhere. */
 const MAX_DEPTH = 3;
@@ -51,6 +51,7 @@ export function PropertyEditor(props: {
             value={value}
             onChange={(v) => replace(index, v)}
             depth={0}
+            defaultCodeList={registry.defaultCodeLists[property.name]}
           />
           {values.length > 1 && (
             <button
@@ -97,6 +98,8 @@ function ValueFields(props: {
   readonly value: PropertyInput;
   readonly onChange: (value: PropertyInput) => void;
   readonly depth: number;
+  /** The profile's code list for codes without a code space, for a top-level value. */
+  readonly defaultCodeList?: string | undefined;
 }) {
   const { registry, value, onChange } = props;
   const type = registry.types.get(value.type);
@@ -110,13 +113,14 @@ function ValueFields(props: {
   const codelist =
     codeSpaceQualifier === undefined
       ? undefined
-      : registry.codelists.get(qualifier(codeSpaceQualifier.name));
+      : registry.codelists.get(qualifier(codeSpaceQualifier.name) || (props.defaultCodeList ?? ""));
 
   return (
     <div className="fields">
       {codeSpaceQualifier !== undefined && (
         <CodeSpaceField
           registry={registry}
+          defaultCodeList={props.defaultCodeList}
           name={codeSpaceQualifier.name}
           value={qualifier(codeSpaceQualifier.name)}
           onChange={(text) => setQualifier(codeSpaceQualifier.name, text)}
@@ -318,6 +322,7 @@ function ValueInput(props: {
 /** Code space: a registered codelist (then codes are picked from it), another URI, or none. */
 function CodeSpaceField(props: {
   readonly registry: FormRegistry;
+  readonly defaultCodeList: string | undefined;
   readonly name: string;
   readonly value: string;
   readonly onChange: (text: string) => void;
@@ -337,7 +342,9 @@ function CodeSpaceField(props: {
               props.onChange(e.target.value === OTHER ? "" : e.target.value);
             }}
           >
-            <option value="">None</option>
+            <option value="">
+              {props.defaultCodeList === undefined ? "None" : "None: the project's list"}
+            </option>
             {[...props.registry.codelists.values()].map((c) => (
               <option key={c.url} value={c.url}>
                 {c.types.map(label).join(", ")}

@@ -4,12 +4,23 @@ import { join } from "node:path";
 import type { FeatureDetail } from "@groma/core";
 import { buildMeshBatch, decodeMeshBatch } from "@groma/geometry";
 import { createRegistry, type Registry } from "@groma/schema";
+import { NO_PROFILE } from "@groma/validation";
 import { describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import type { Editing } from "./editing.ts";
 
 const build = createRegistry({
-  classes: [{ name: "x:Thing", isAbstract: false, isTopLevel: true, properties: [] }],
+  classes: [
+    {
+      name: "x:Thing",
+      isAbstract: false,
+      isTopLevel: true,
+      properties: [
+        { name: "size", namespace: "x" },
+        { name: "colour", namespace: "x" },
+      ],
+    },
+  ],
 });
 if (!build.ok) throw new Error("fixture registry");
 const registry: Registry = build.registry;
@@ -25,6 +36,14 @@ const thing: FeatureDetail = {
 const calls: unknown[] = [];
 const store: ReadStore = {
   registry,
+  profile: {
+    ...NO_PROFILE,
+    id: "p",
+    version: 1,
+    title: "P",
+    required: [{ class: "x:Thing", properties: ["x:size"] }],
+  },
+  completeness: async () => [{ className: "x:Thing", property: "x:size", features: 3, missing: 1 }],
   countByClass: async () => [{ className: "x:Thing", count: 1 }],
   listFeatures: async (query) => {
     calls.push(query);
@@ -52,9 +71,22 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /profile and /completeness", () => {
+  it("serves the project's profile and how complete the model is", async () => {
+    expect(await (await app.request("/profile")).json()).toMatchObject({ id: "p", version: 1 });
+    expect(await (await app.request("/completeness")).json()).toEqual([
+      { className: "x:Thing", property: "x:size", features: 3, missing: 1 },
+    ]);
+  });
+});
+
 describe("GET /registry", () => {
   it("serves the properties of a class, data types and codelists", async () => {
-    expect(await (await app.request("/registry/classes/x:Thing/properties")).json()).toEqual([]);
+    const views = (await (await app.request("/registry/classes/x:Thing/properties")).json()) as {
+      readonly required?: true;
+    }[];
+    expect(views).toMatchObject([{ name: "x:size", required: true }, { name: "x:colour" }]);
+    expect(views[1]?.required).toBeUndefined();
     expect((await app.request("/registry/classes/x:Nope/properties")).status).toBe(404);
     expect(await (await app.request("/registry/types")).json()).toEqual([]);
     expect(await (await app.request("/registry/codelists")).json()).toEqual([]);

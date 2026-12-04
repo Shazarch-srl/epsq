@@ -43,6 +43,10 @@ services:
       PORT: "4310"
       # Header set by the authenticating proxy in front of the editor (ADR-0011).
       GROMA_AUTH_HEADER: ${GROMA_AUTH_HEADER:-}
+      # Completeness profile (ADR-0013): a file in ./profiles, e.g. /profiles/municipal.json.
+      GROMA_PROFILE: ${GROMA_PROFILE:-}
+    volumes:
+      - ./profiles:/profiles:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

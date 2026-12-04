@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import {
   bboxAround,
   countByClass,
+  countMissing,
   getFeature,
   listFeatures,
   loadRegistry,
@@ -9,6 +11,7 @@ import {
   selectFeatures,
   transformPoints,
 } from "@groma/db";
+import { NO_PROFILE, type Profile, parseProfile } from "@groma/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
@@ -20,12 +23,28 @@ const pool = new pg.Pool();
 const registry = await loadRegistry(pool);
 console.log(`registry: ${registry.classes.size} classes, ${registry.types.size} data types`);
 
+// The project's completeness profile (ADR-0013): a JSON file, checked against the registry.
+// A profile that does not fit the database stops the server rather than check the wrong things.
+const profilePath = process.env.GROMA_PROFILE || undefined;
+let profile: Profile = NO_PROFILE;
+if (profilePath !== undefined) {
+  const parsed = parseProfile(JSON.parse(await readFile(profilePath, "utf8")), registry);
+  if (!parsed.ok) {
+    console.error(`profile ${profilePath} does not fit the database:\n${parsed.error.join("\n")}`);
+    process.exit(1);
+  }
+  profile = parsed.value;
+}
+console.log(`profile: ${profile.title} (${profile.id}@${profile.version})`);
+
 const store: ReadStore = {
   registry,
+  profile,
+  completeness: () => countMissing(pool, registry, profile.required),
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
   selectFeatures: (query) => selectFeatures(pool, query),
-  getFeature: (id) => getFeature(pool, registry, id),
+  getFeature: (id) => getFeature(pool, registry, id, profile.codeLists),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
@@ -34,6 +53,7 @@ const tilesDir = process.env.GROMA_TILES_DIR || undefined;
 
 const editing = createEditing({
   registry,
+  profile,
   transact: poolTransact(pool),
   newId: randomUUID,
   now: () => new Date(),

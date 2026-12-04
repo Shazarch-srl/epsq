@@ -45,6 +45,15 @@ front of the `web` service and set `GROMA_AUTH_HEADER` to the header in which it
 signed-in name. The proxy must overwrite that header on every request; without
 `GROMA_AUTH_HEADER` the editor is read-only.
 
+## Completeness profile
+
+What the project requires of its model beyond the schema (ADR-0013) lives in a JSON file in
+`profiles/`. `GROMA_PROFILE` names it as the server sees it: in development
+`/app/profiles/example-lod2.json` by default, in production a file mounted at `/profiles`
+(e.g. `GROMA_PROFILE=/profiles/municipal.json`). The server checks the profile against the
+database's registry at start and refuses to start with one that names unknown classes,
+properties or code lists. Restart the server after changing the file.
+
 ## Context tiles (optional, development)
 
 The viewport shows editable features as meshes and, around them, a 3D Tiles tileset as

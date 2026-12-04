@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ClassDef, createRegistry, effectiveProperties } from "./registry.ts";
+import { type ClassDef, createRegistry, effectiveProperties, isSubclass } from "./registry.ts";
 
 // Illustrative fixture shaped like 3DCityDB v5 OBJECTCLASS metadata (not a full extract).
 const fixture: ClassDef[] = [
@@ -61,6 +61,15 @@ describe("effectiveProperties", () => {
 
   it("returns undefined for an unknown class", () => {
     expect(effectiveProperties(registry(), "bldg:Nope")).toBeUndefined();
+  });
+});
+
+describe("isSubclass", () => {
+  it("follows the superclass chain, the class itself included", () => {
+    expect(isSubclass(registry(), "bldg:Building", "bldg:Building")).toBe(true);
+    expect(isSubclass(registry(), "bldg:Building", "core:AbstractFeature")).toBe(true);
+    expect(isSubclass(registry(), "core:AbstractFeature", "bldg:Building")).toBe(false);
+    expect(isSubclass(registry(), "bldg:Nope", "core:AbstractObject")).toBe(false);
   });
 });
 

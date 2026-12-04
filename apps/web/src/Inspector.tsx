@@ -8,14 +8,13 @@ import {
   type PropertyValue,
   valueOrigin,
 } from "@groma/core";
-import type { PropertyView } from "@groma/schema";
+import { label, unitSymbol } from "@groma/schema";
 import { type ReactNode, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
-import type { StoredFinding } from "./api-types.ts";
+import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
-import { FindingMark, propertyOf, SEVERITY, useOpenFindings } from "./findings.tsx";
+import { FindingMark, findingLabel, propertyOf, useOpenFindings } from "./findings.tsx";
 import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
-import { label, unitSymbol } from "./labels.ts";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -99,7 +98,7 @@ function Properties(props: {
   const { detail } = props;
   const editing = useEditing();
   const optionLabel = useOptionLabel();
-  const views = useResource<PropertyView[]>(
+  const views = useResource<ClassPropertyView[]>(
     `/registry/classes/${encodeURIComponent(detail.className)}/properties`,
   );
   const [editingName, setEditingName] = useState<string>();
@@ -132,9 +131,21 @@ function Properties(props: {
   const names = [
     ...new Set([...byName.keys(), ...pending.keys(), ...(adding ? [adding] : [])]),
   ].sort((a, b) => order(a) - order(b));
+  // Required ones first, so the profile's asks are at hand.
   const addable =
     views?.status === "ok"
-      ? views.data.filter((v) => v.editable !== undefined && !names.includes(v.name))
+      ? views.data
+          .filter((v) => v.editable !== undefined && !names.includes(v.name))
+          .sort((a, b) => Number(b.required === true) - Number(a.required === true))
+      : [];
+  const missing =
+    current && views?.status === "ok"
+      ? views.data.filter(
+          (v) =>
+            v.required === true &&
+            (byName.get(v.name) ?? []).length === 0 &&
+            (pending.get(v.name)?.length ?? 0) === 0,
+        )
       : [];
 
   const save = async (name: string, values: readonly PropertyInput[]) => {
@@ -196,6 +207,24 @@ function Properties(props: {
           );
         })}
       </dl>
+      {missing.length > 0 && (
+        <p className="required-missing">
+          <span className="required-missing-label">Missing</span>{" "}
+          {missing.map((v, i) => (
+            <span key={v.name}>
+              {i > 0 && ", "}
+              {editable && v.editable !== undefined && adding === undefined ? (
+                <button type="button" className="link-button" onClick={() => setAdding(v.name)}>
+                  {label(v.name)}
+                </button>
+              ) : (
+                label(v.name)
+              )}
+            </span>
+          ))}{" "}
+          <span className="muted">required by the profile “{editing.profile?.title}”</span>
+        </p>
+      )}
       {editable && addable.length > 0 && adding === undefined && (
         <select
           className="input add-property"
@@ -209,6 +238,7 @@ function Properties(props: {
           {addable.map((v) => (
             <option key={v.name} value={v.name}>
               {optionLabel(v.name)}
+              {v.required === true ? " (required)" : ""}
             </option>
           ))}
         </select>
@@ -229,6 +259,7 @@ function PropertyGroup(props: {
   readonly onEdit?: () => void;
   readonly onUndo?: () => void;
 }) {
+  const { registry } = props.editing;
   const { draft } = props;
   const [showOrigin, setShowOrigin] = useState(false);
   return (
@@ -271,7 +302,7 @@ function PropertyGroup(props: {
       )}
       {props.findings.map((f) => (
         <dd key={f.id} className={`property-finding severity-${f.severity}`}>
-          <span className="finding-severity">{SEVERITY[f.severity]}</span> {f.message}
+          <span className="finding-severity">{findingLabel(f)}</span> {f.message}
         </dd>
       ))}
       {draft === undefined ? (
@@ -285,7 +316,7 @@ function PropertyGroup(props: {
             ) : (
               draft.map((value, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
-                <InputValue key={i} value={value} registry={props.editing.registry} />
+                <InputValue key={i} value={value} registry={registry} top={props.name} />
               ))
             )}
           </dd>
@@ -307,12 +338,19 @@ function PropertyGroup(props: {
 function InputValue(props: {
   readonly value: PropertyInput;
   readonly registry: FormRegistry | undefined;
+  /** The property, for a top-level value: its codes without a code space use the profile's list. */
+  readonly top?: string;
 }) {
   const { value, registry } = props;
   const codeSpace = registry?.types
     .get(value.type)
     ?.qualifiers.find((q) => q.namesCodelist === true);
-  const list = codeSpace && registry?.codelists.get(value.qualifiers?.[codeSpace.name] ?? "");
+  const list =
+    codeSpace &&
+    registry?.codelists.get(
+      value.qualifiers?.[codeSpace.name] ??
+        (props.top === undefined ? "" : (registry.defaultCodeLists[props.top] ?? "")),
+    );
   const definition = list?.entries.find((e) => e.code === String(value.value))?.definition;
   const unit = value.qualifiers?.uom;
   return (
@@ -546,7 +584,7 @@ function FeatureFindings(props: { readonly objectid: string }) {
       <ul className="finding-list">
         {findings.map((f) => (
           <li key={f.id} className={`finding severity-${f.severity}`}>
-            <span className="finding-severity">{SEVERITY[f.severity]}</span>
+            <span className="finding-severity">{findingLabel(f)}</span>
             <span className="finding-message">{f.message}</span>
             {propertyOf(f) !== undefined && (
               <span className="muted">{label(propertyOf(f) ?? "")}</span>

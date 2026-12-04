@@ -9,8 +9,11 @@ export {
   CURRENT,
   classesOf,
   countByClass,
+  countMissing,
   getFeature,
   listFeatures,
+  propertyNamesOf,
+  type RequirementCount,
   type SelectionQuery,
   selectFeatures,
 } from "./features.ts";

@@ -19,7 +19,8 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Ledger**               | The `groma` schema: agents, sources, change sets, operations, feature changes, findings.                         |
 | **Finding**              | A validation result for a feature or change set; open, resolved or waived.                                       |
 | **Waiver**               | An explicit acceptance of a finding, with reason and person.                                                     |
-| **Profile**              | A project's completeness and strictness rules per class and LoD.                                                 |
+| **Profile**              | A project's file of requirements beyond the schema: required properties, code lists, blocking rules (ADR-0013).  |
+| **Completeness**         | How many current features have what the profile requires, per class and property (`GET /completeness`).          |
 | **Import package**       | Zip with `manifest.json` + `geometry.glb`, produced by the Blender add-on.                                       |
 | **Mesh batch**           | Triangulated surfaces of many features in one binary payload, with per-vertex feature and class (`GET /meshes`). |
 | **Commit**               | Writing a validated change set to 3DCityDB in one transaction; only a person can do it.                          |

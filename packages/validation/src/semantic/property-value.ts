@@ -1,5 +1,5 @@
 import type { PropertyInput } from "@groma/core";
-import { effectiveProperties, type Registry, toPropertyRows } from "@groma/schema";
+import { effectiveProperties, label, type Registry, toPropertyRows } from "@groma/schema";
 import type { Finding, Rule } from "../rule.ts";
 
 /** One edited property of one feature, as a change set would leave it. */
@@ -38,14 +38,14 @@ export const propertyValue: Rule<PropertyEditSubject, Record<string, never>> = {
     if (def === undefined) {
       return [
         finding(
-          `${subject.className} has no property ${subject.property}. Choose a property of this class.`,
+          `A ${label(subject.className).toLowerCase()} has no property “${label(subject.property)}”. Choose one of its properties.`,
           { problem: "unknown-property" },
         ),
       ];
     }
     return subject.values.flatMap((value, index) =>
       toPropertyRows(subject.registry, def, value).problems.map((problem) =>
-        finding(`${problem.path}: ${problem.message}`, {
+        finding(`${label(problem.path.split("/").at(-1) ?? problem.path)}: ${problem.message}`, {
           problem: problem.code,
           path: problem.path,
           valueIndex: index,

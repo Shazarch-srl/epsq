@@ -5,7 +5,7 @@
  * and are checked against the registry. Runs inside the commit's transaction.
  */
 import type { NewFeature, NewGeometry, NewPolygon } from "@groma/core";
-import { effectiveProperties, type PropertyDef, type Registry } from "@groma/schema";
+import { effectiveProperties, isSubclass, type PropertyDef, type Registry } from "@groma/schema";
 import { type Ids, idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -95,7 +95,7 @@ function check(registry: Registry, feature: NewFeature): CreationError | undefin
     if (def?.target === undefined || !registry.classes.has(def.target)) {
       return invalid(`${feature.className} has no feature property ${c.property}.`);
     }
-    if (!isA(registry, c.feature.className, def.target)) {
+    if (!isSubclass(registry, c.feature.className, def.target)) {
       return invalid(`${c.property} of ${feature.className} cannot hold a ${c.feature.className}.`);
     }
     const problem = check(registry, c.feature);
@@ -227,17 +227,6 @@ function geometryProperties(geometry: NewGeometry): string {
 
 const find = (declared: readonly PropertyDef[], qualified: string) =>
   declared.find((p) => `${p.namespace}:${p.name}` === qualified);
-
-function isA(registry: Registry, className: string, target: string): boolean {
-  for (
-    let c: string | undefined = className;
-    c !== undefined;
-    c = registry.classes.get(c)?.superclass
-  ) {
-    if (c === target) return true;
-  }
-  return false;
-}
 
 function required(map: ReadonlyMap<string, number>, key: string): number {
   const id = map.get(key);

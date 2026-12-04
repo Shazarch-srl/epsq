@@ -1,8 +1,8 @@
 import type { ClassCount, FeatureSummary } from "@groma/core";
+import { label } from "@groma/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import { FindingMark, useOpenFindings } from "./findings.tsx";
-import { label } from "./labels.ts";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 const PAGE = 50;

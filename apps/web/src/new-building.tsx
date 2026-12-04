@@ -4,6 +4,7 @@
  * then add it to the open change set as one `create-feature` operation (ADR-0012).
  * The building tool in `@groma/geometry` names the classes; this file never does.
  */
+
 import { collectCreations, type NewFeature } from "@groma/core";
 import {
   BUILDING_CLASS,
@@ -18,11 +19,11 @@ import {
   toFootprint,
   type Vec3,
 } from "@groma/geometry";
+import { label } from "@groma/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
-import { label } from "./labels.ts";
 
 /** A footprint corner where it was put down (Earth-centred) and in the database CRS. */
 interface Corner {

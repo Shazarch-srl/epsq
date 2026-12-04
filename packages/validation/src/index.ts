@@ -1,8 +1,15 @@
-export { isBlocking, isWaivable, validateChangeSet } from "./change-set.ts";
+export {
+  isBlocking,
+  isWaivable,
+  type ValidationContext,
+  validateChangeSet,
+} from "./change-set.ts";
+export { type FeatureSubject, requiredProperty } from "./completeness/required-property.ts";
 export { foldedPolygon } from "./geometry/folded-polygon.ts";
 export { invalidRing } from "./geometry/invalid-ring.ts";
 export { invalidShell, type ShellSubject } from "./geometry/invalid-shell.ts";
 export { nonPlanarPolygon, type PolygonSubject } from "./geometry/non-planar-polygon.ts";
+export { NO_PROFILE, type Profile, parseProfile, type Requirement } from "./profile.ts";
 export { changeSetSource } from "./provenance/change-set-source.ts";
 export type { Finding, Rule, RuleCategory, Severity } from "./rule.ts";
 export { codelistValue } from "./semantic/codelist-value.ts";

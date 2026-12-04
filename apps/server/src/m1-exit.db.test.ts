@@ -3,9 +3,11 @@
  * attribute on 500 buildings in one change set, commits it, and every new value can be traced
  * to who, why and which source. Rolled back afterwards. Run with `pnpm test:db`.
  */
+
 import { type FeatureVersionRecord, MAX_OBJECTIDS } from "@groma/core";
 import { getFeature, loadRegistry, selectFeatures } from "@groma/db";
 import type { Registry } from "@groma/schema";
+import { NO_PROFILE } from "@groma/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -57,6 +59,7 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
       version: "test",
       editing: createEditing({
         registry,
+        profile: NO_PROFILE,
         transact: savepointTransact(tx),
         newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
         now: () => new Date(Date.UTC(2026, 11, 3, 12, ids)),

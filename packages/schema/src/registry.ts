@@ -103,6 +103,12 @@ export function isSubtype(registry: Registry, typeName: string, ancestor: string
   return chain?.some((t) => t.name === ancestor) ?? false;
 }
 
+/** True when `className` is `ancestor` or inherits from it. */
+export function isSubclass(registry: Registry, className: string, ancestor: string): boolean {
+  const chain = lineage(registry.classes, className, (c) => c.superclass);
+  return chain?.some((c) => c.name === ancestor) ?? false;
+}
+
 /** The definition of a code in the codelist its code space names, if registered. */
 export function codeDefinition(
   registry: Registry,

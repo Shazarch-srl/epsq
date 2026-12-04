@@ -43,6 +43,13 @@ panel), light and dark themes, 800 × 600 and wider.
   the reason; a nearly rectangular outline can be squared in one click. New buildings are
   listed in the inspector until committed, each with Remove, and the bar counts them.
 
+- Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
+  requires and the feature lacks, each one click from its editor; required properties come
+  first when adding one. A Completeness tab counts what the whole model lacks, per class and
+  property, with "Fill in the missing" opening a bulk edit already set to those features.
+  Findings and rule messages use plain labels ("Roof type is missing…"); CityGML names stay
+  in the details.
+
 ## Gaps, in order of impact
 
 | #   | Gap                                                                                                          | Guideline                      | Plan |

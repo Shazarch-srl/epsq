@@ -4,6 +4,7 @@ import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@groma/s
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
 import { isBlocking, isWaivable, validateChangeSet } from "./change-set.ts";
+import { NO_PROFILE, type Profile } from "./profile.ts";
 
 const build = fromCityDbMetadata(fixture as unknown as CityDbMetadata);
 if (!build.ok) throw new Error(build.problems.join("\n"));
@@ -163,7 +164,7 @@ describe("validateChangeSet", () => {
         details: { code: "4242" },
       },
     ]);
-    expect(findings.every(isBlocking)).toBe(true);
+    expect(findings.every((f) => isBlocking(f))).toBe(true);
     expect(findings.every(isWaivable)).toBe(true);
   });
 
@@ -189,5 +190,88 @@ describe("validateChangeSet", () => {
   it("reports features that are no longer current", () => {
     const cs = changeSet([setFunction({ type: "core:Code", value: "1000" }, ["b1", "gone"])]);
     expect(rules(cs)).toEqual([["semantic.feature-current", "gone", undefined]]);
+  });
+});
+
+describe("validateChangeSet with a profile", () => {
+  const profile: Profile = {
+    ...NO_PROFILE,
+    id: "municipal",
+    version: 2,
+    title: "Municipal",
+    required: [{ class: "bldg:AbstractBuilding", properties: ["bldg:function", "bldg:roofType"] }],
+    codeLists: { "bldg:function": FUNCTION_LIST },
+  };
+  const withProfile = (cs: ChangeSet, p: Profile, propertiesOf = new Map<string, Set<string>>()) =>
+    validateChangeSet(registry, cs, classes, { profile: p, propertiesOf });
+  const create = {
+    name: "create-feature",
+    params: {
+      feature: { objectid: "new1", className: "bldg:Building", geometries: [], children: [] },
+    },
+  };
+  const roofType = (objectid: string, values: unknown[]) => ({
+    name: "set-property",
+    params: { objectids: [objectid], property: "bldg:roofType", values },
+  });
+
+  it("checks codes without a code space against the list the profile binds", () => {
+    const cs = changeSet([setFunction({ type: "core:Code", value: "99999" })]);
+    const has = new Map([["b1", new Set(["bldg:roofType"])]]);
+    expect(withProfile(cs, profile, has)).toMatchObject([
+      { ruleId: "semantic.codelist-value", details: { code: "99999", codeSpace: FUNCTION_LIST } },
+    ]);
+    expect(
+      withProfile(changeSet([setFunction({ type: "core:Code", value: "1000" })]), profile, has),
+    ).toEqual([]);
+    expect(validateChangeSet(registry, cs, classes)).toEqual([]);
+  });
+
+  it("warns about required properties a created feature lacks, inherited requirements included", () => {
+    const findings = withProfile(
+      changeSet([create, setFunction({ type: "core:Code", value: "1000" }, ["new1"])]),
+      profile,
+    );
+    expect(findings).toMatchObject([
+      {
+        ruleId: "completeness.required-property",
+        objectid: "new1",
+        severity: "warning",
+        details: { property: "bldg:roofType", profile: "municipal@2" },
+      },
+    ]);
+    expect(findings[0]?.message).toBe(
+      "Roof type is missing: the profile “Municipal” asks for it on every building. Add it in the inspector.",
+    );
+    expect(findings.some((f) => isBlocking(f, profile))).toBe(false);
+    const strict = { ...profile, blocking: ["completeness.required-property"] };
+    expect(findings.every((f) => isBlocking(f, strict))).toBe(true);
+  });
+
+  it("judges edited features by their current properties and the change set's edits", () => {
+    const has = new Map([["b1", new Set(["bldg:function", "bldg:roofType"])]]);
+    expect(
+      withProfile(
+        changeSet([roofType("b1", [{ type: "core:Code", value: "1000" }])]),
+        profile,
+        has,
+      ),
+    ).toEqual([]);
+    expect(withProfile(changeSet([roofType("b1", [])]), profile, has)).toMatchObject([
+      {
+        ruleId: "completeness.required-property",
+        objectid: "b1",
+        details: { property: "bldg:roofType" },
+      },
+    ]);
+    expect(
+      withProfile(changeSet([roofType("b1", [{ type: "core:Code", value: "1000" }])]), profile),
+    ).toMatchObject([
+      { ruleId: "completeness.required-property", details: { property: "bldg:function" } },
+    ]);
+  });
+
+  it("asks nothing when the profile requires nothing", () => {
+    expect(withProfile(changeSet([create]), NO_PROFILE)).toEqual([]);
   });
 });

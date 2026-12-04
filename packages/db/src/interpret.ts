@@ -24,12 +24,17 @@ export interface PropertyRow {
   readonly [column: `val_${string}`]: unknown;
 }
 
-/** Interpret a feature's properties as a tree (nested properties under their parent). */
+/**
+ * Interpret a feature's properties as a tree (nested properties under their parent).
+ * `defaultCodeLists` (the project profile's) says which code list a top-level property's
+ * codes without a code space come from.
+ */
 export function interpretProperties(
   registry: Registry,
   className: string,
   rows: readonly PropertyRow[],
   referenced: ReadonlyMap<number, FeatureSummary>,
+  defaultCodeLists: Readonly<Record<string, string>> = {},
 ): PropertyValue[] {
   const byParent = Map.groupBy(rows, (row) => row.parent_id);
 
@@ -48,7 +53,9 @@ export function interpretProperties(
     const description = def?.description ?? type?.description;
     // 3DCityDB keeps the code space of a code in val_codespace and links it to a codelist by
     // URL (https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/).
-    const codeSpace = row.val_codespace;
+    const codeSpace =
+      row.val_codespace ??
+      (row.parent_id === null ? defaultCodeLists[`${row.namespace}:${row.name}`] : undefined);
     const definition =
       typeof codeSpace === "string" && value !== undefined
         ? codeDefinition(registry, codeSpace, String(value))

@@ -32,6 +32,7 @@ import {
   listFindings,
   listSources,
   loadChangeSet,
+  propertyNamesOf,
   type Queryable,
   replaceFindings,
   type StoredFinding,
@@ -40,12 +41,22 @@ import {
   writeCommit,
 } from "@groma/db";
 import type { Registry } from "@groma/schema";
-import { type Finding, isBlocking, isWaivable, validateChangeSet } from "@groma/validation";
+import {
+  type Finding,
+  isBlocking,
+  isWaivable,
+  type Profile,
+  validateChangeSet,
+} from "@groma/validation";
 import type { Outcome, Transact } from "./transaction.ts";
 
 export interface ChangeSetView {
   readonly changeSet: ChangeSet;
-  readonly findings: readonly (StoredFinding & { readonly waivable: boolean })[];
+  readonly findings: readonly (StoredFinding & {
+    readonly waivable: boolean;
+    /** Whether it prevents the commit, under the project's profile. */
+    readonly blocking: boolean;
+  })[];
 }
 
 /** Everything the editing routes can do; `person` is the identified person's name. */
@@ -81,11 +92,13 @@ export interface Editing {
 
 export function createEditing(deps: {
   readonly registry: Registry;
+  /** The project's completeness profile (NO_PROFILE when it has none). */
+  readonly profile: Profile;
   readonly transact: Transact;
   readonly newId: () => string;
   readonly now: () => Date;
 }): Editing {
-  const { registry, transact, newId, now } = deps;
+  const { registry, profile, transact, newId, now } = deps;
 
   /** Load a change set locked for this transaction, run a step on it, answer its view. */
   const step = <T extends object = Record<string, never>>(
@@ -98,7 +111,7 @@ export function createEditing(deps: {
       if (changeSet === undefined) return notFound;
       const done = await work(tx, changeSet);
       if (!done.ok) return done;
-      return ok({ ...(await view(tx, id)), ...done.value });
+      return ok({ ...(await view(tx, id, profile)), ...done.value });
     });
 
   return {
@@ -116,7 +129,7 @@ export function createEditing(deps: {
     changeSet: (id) =>
       transact(async (tx) => {
         if (!UUID.test(id) || (await loadChangeSet(tx, id)) === undefined) return notFound;
-        return ok(await view(tx, id));
+        return ok(await view(tx, id, profile));
       }),
 
     create: (person, intent) =>
@@ -125,7 +138,7 @@ export function createEditing(deps: {
         const created = createChangeSet({ id: newId(), intent, authorId: author.id }, now());
         if (!created.ok) return invalid("Say what this change set is for: the intent is required.");
         await insertChangeSet(tx, created.value);
-        return ok(await view(tx, created.value.id));
+        return ok(await view(tx, created.value.id, profile));
       }),
 
     addSource: (person, id, sourceId) =>
@@ -175,14 +188,16 @@ export function createEditing(deps: {
         await reopen(tx, changeSet);
         const draft: ChangeSet = { ...changeSet, status: "draft" };
         const edits = collectEdits(draft.operations);
-        const classOf = await classesOf(tx, [...edits.keys()]);
-        const findings = validateChangeSet(registry, draft, classOf);
+        const objectids = [...edits.keys()];
+        const classOf = await classesOf(tx, objectids);
+        const propertiesOf = await propertyNamesOf(tx, objectids);
+        const findings = validateChangeSet(registry, draft, classOf, { profile, propertiesOf });
         const waived = new Set(
           (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),
         );
         const fresh = findings.filter((f) => !waived.has(findingKey(f)));
         await replaceFindings(tx, id, fresh, now());
-        const validated = markValidated(draft, fresh.filter(isBlocking).length);
+        const validated = markValidated(draft, fresh.filter((f) => isBlocking(f, profile)).length);
         if (validated.ok) await setChangeSetStatus(tx, id, "validated");
         return ok({});
       }),
@@ -274,11 +289,18 @@ async function reopen(tx: Queryable, changeSet: ChangeSet) {
   if (changeSet.status === "validated") await setChangeSetStatus(tx, changeSet.id, "draft");
 }
 
-async function view(tx: Queryable, id: string): Promise<ChangeSetView> {
+async function view(tx: Queryable, id: string, profile: Profile): Promise<ChangeSetView> {
   const changeSet = await loadChangeSet(tx, id);
   if (changeSet === undefined) throw new Error(`Change set ${id} vanished`);
   const findings = await listFindings(tx, id);
-  return { changeSet, findings: findings.map((f) => ({ ...f, waivable: isWaivable(f) })) };
+  return {
+    changeSet,
+    findings: findings.map((f) => ({
+      ...f,
+      waivable: isWaivable(f),
+      blocking: isBlocking(f, profile),
+    })),
+  };
 }
 
 /** Same rule, feature and details: a waiver covers the finding in later runs too. */

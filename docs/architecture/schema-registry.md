@@ -77,15 +77,16 @@ follows that at this stage:
   AdV codes such as `31001_1010` and no
   `codeSpace`; their lists are fixed by the AdV profile, not by the values.
 
-Planned (M2, with completeness profiles): register further code lists (e.g. the AdV ones) in
-3DCityDB's codelist tables, and let a project declare which list applies to a property's
-codes that have no code space. That declaration is project data, never code (ADR-0002).
+A project can declare in its profile which registered list applies to a property's codes that
+have no code space (`codeLists`, ADR-0013); those codes are then checked and shown like the
+others. That declaration is project data, never code (ADR-0002). Registering further code
+lists (e.g. the AdV ones) in 3DCityDB's codelist tables is still to do.
 
 ## Known limitations
 
 - Choosing a code needs to know which codelist a property uses. When the value already has a
   code space, that codelist is used. Otherwise the binding comes from the project's
-  completeness profile ("which codelists are allowed", see `validation.md`), never from code.
+  completeness profile (`codeLists`, see `validation.md`), never from code.
 - ADE registration in 3DCityDB v5 is manual SQL today and citydb-tool does not yet import or
   export ADE data. Groma can edit ADE properties once registered; import/export of ADE content
   is a later milestone.

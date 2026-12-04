@@ -55,6 +55,8 @@ services:
       PORT: "4310"
       # Optional 3D Tiles context, a path inside the container (the repo is mounted at /app).
       GROMA_TILES_DIR: ${GROMA_TILES_DIR:-}
+      # Completeness profile (ADR-0013), a path inside the container.
+      GROMA_PROFILE: ${GROMA_PROFILE:-/app/profiles/example-lod2.json}
       GROMA_DEV_PERSON: ${GROMA_DEV_PERSON}
     ports:
       - "${GROMA_SERVER_PORT}:4310"

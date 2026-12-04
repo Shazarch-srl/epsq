@@ -3,6 +3,7 @@
  * only the registry: each data type names its value column and its qualifier columns.
  * The same function checks input (validation) and builds rows (commit), so they cannot drift.
  */
+import { label } from "./labels.ts";
 import { effectiveType, isSubtype, type PropertyDef, type Registry } from "./registry.ts";
 
 /** A value for one property, shaped by its data type. */
@@ -101,14 +102,18 @@ function build(
   }
   const type = effectiveType(registry, input.type);
   if (type === undefined) {
-    problem("unknown-type", `Data type ${input.type} is not registered.`);
+    problem("unknown-type", `${label(input.type)} is not a registered data type.`);
     return { ...empty, children: [] };
   }
   if (!isSubtype(registry, input.type, def.type)) {
-    problem("wrong-type", `Expected a ${def.type} value, got ${input.type}.`);
+    problem(
+      "wrong-type",
+      `Expected ${label(def.type).toLowerCase()}, got ${label(input.type).toLowerCase()}.`,
+    );
     return { ...empty, children: [] };
   }
-  if (type.isAbstract) problem("abstract-type", `Data type ${input.type} is abstract.`);
+  if (type.isAbstract)
+    problem("abstract-type", `${label(input.type)} is abstract: choose one of its kinds.`);
   if (type.join !== undefined) {
     problem("not-editable", "References are not edited as values.");
     return { ...empty, children: [] };
@@ -117,7 +122,10 @@ function build(
   const columns: Record<string, string | number> = {};
   if (type.valueColumn !== undefined) {
     if (type.valueType === undefined || !EDITABLE_VALUE_TYPES.has(type.valueType)) {
-      problem("not-editable", `Values of type ${input.type} cannot be edited yet.`);
+      problem(
+        "not-editable",
+        `Values of type ${label(input.type).toLowerCase()} cannot be edited yet.`,
+      );
     } else if (input.value === undefined || input.value === "") {
       problem("missing-value", "A value is required.");
     } else {
@@ -132,18 +140,21 @@ function build(
       }
     }
   } else if (input.value !== undefined) {
-    problem("unexpected-value", `${input.type} has no value of its own; set its parts instead.`);
+    problem(
+      "unexpected-value",
+      `${label(input.type)} has no value of its own; set its parts instead.`,
+    );
   }
 
   for (const [name, value] of Object.entries(input.qualifiers ?? {})) {
     const qualifier = type.properties.find((p) => p.name === name && p.column !== undefined);
     if (qualifier?.column === undefined || qualifier.column === type.valueColumn) {
-      problem("unknown-qualifier", `${input.type} has no qualifier ${name}.`);
+      problem("unknown-qualifier", `${label(input.type)} has no ${label(name).toLowerCase()}.`);
       continue;
     }
     const stored = storedValue(qualifier.type ?? "string", value);
     if (stored === undefined)
-      problem("invalid-value", `${name} ${JSON.stringify(value)} is invalid.`);
+      problem("invalid-value", `${label(name)} ${JSON.stringify(value)} is invalid.`);
     else columns[qualifier.column] = stored;
   }
 
@@ -155,7 +166,7 @@ function build(
       problems.push({
         code: "unknown-child",
         path: `${path}/${child.name}`,
-        message: `${input.type} has no part ${child.name}.`,
+        message: `${label(input.type)} has no part ${label(child.name).toLowerCase()}.`,
       });
       return [];
     }
@@ -168,7 +179,7 @@ function build(
       problems.push({
         code: "missing-value",
         path: `${path}/${mainName}`,
-        message: `${input.type} needs its ${mainName}.`,
+        message: `${label(input.type)} needs its ${label(mainName).toLowerCase()}.`,
       });
     }
   }

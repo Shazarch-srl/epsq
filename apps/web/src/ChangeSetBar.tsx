@@ -139,7 +139,7 @@ function OpenChangeSet(props: {
     .filter((part) => part !== undefined)
     .join(" and ");
   const open = findings.filter((f) => f.status === "open");
-  const blocking = open.filter((f) => f.severity === "error").length;
+  const blocking = open.filter((f) => f.blocking).length;
   const frozen = !editing.canEdit;
 
   return (
