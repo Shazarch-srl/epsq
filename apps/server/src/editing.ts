@@ -15,9 +15,11 @@ import {
   type FeatureVersionRecord,
   featureObjectids,
   markValidated,
+  type ProvDocument,
   parseOperation,
   reject,
   type Source,
+  toProvJson,
 } from "@gromatica/core";
 import {
   type ChangeSetSummary,
@@ -35,6 +37,7 @@ import {
   listSources,
   loadChangeSet,
   propertyNamesOf,
+  provChangeSets,
   type Queryable,
   replaceFindings,
   type StoredFinding,
@@ -102,6 +105,10 @@ export interface Editing {
   reject(person: string, id: string): Promise<Outcome<ChangeSetView>>;
   waive(person: string, findingId: string, reason: string): Promise<Outcome<{ id: string }>>;
   history(objectid: string): Promise<Outcome<FeatureVersionRecord[]>>;
+  /** The ledger as PROV-JSON: one committed change set, or every one that changed a feature. */
+  prov(
+    query: { readonly changeSetId: string } | { readonly objectid: string },
+  ): Promise<Outcome<ProvDocument>>;
 }
 
 export function createEditing(deps: {
@@ -310,6 +317,14 @@ export function createEditing(deps: {
       transact(async (tx) => {
         const versions = await featureHistory(tx, objectid);
         return versions.length === 0 ? notFound : ok(versions);
+      }),
+
+    prov: (query) =>
+      transact(async (tx) => {
+        if ("changeSetId" in query && !UUID.test(query.changeSetId)) return notFound;
+        const changeSets = await provChangeSets(tx, query);
+        if ("changeSetId" in query && changeSets.length === 0) return notFound;
+        return ok(toProvJson(changeSets));
       }),
   };
 }

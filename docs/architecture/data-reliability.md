@@ -63,7 +63,21 @@ columns, is the record of history.
 
 These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export writes
 `creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
-exit block, 2026-12-04). Provenance leaves Gromatica with the ledger's PROV export (M4).
+exit block, 2026-12-04). Provenance leaves Gromatica with the ledger's PROV export.
+
+## PROV export
+
+`GET /prov?changeSet=<id>` or `?objectid=<objectid>` (and "Download its provenance" in the
+editor's History tab) answers W3C PROV-JSON (PROV-DM; PROV-JSON, W3C Member Submission
+2013-04-30) for committed change sets (`packages/core/src/prov.ts`):
+
+- a change set is a `prov:Activity` (label = intent, start = opened, end = committed),
+  associated with its author, committer and any other agent that appended operations;
+- each FEATURE row it writes is an entity (`citydb:<row id>`) `wasGeneratedBy` it, a
+  `prov:Revision` (`wasDerivedFrom`) of the row it replaces, which `wasInvalidatedBy` it;
+- its sources are entities it `used` (with kind, location and checksum);
+- people are `prov:Person`, software and models `prov:SoftwareAgent` (with provider and model
+  id); a model `actedOnBehalfOf` the person whose instruction it followed (ADR-0014).
 
 ## Import and bulk loads
 

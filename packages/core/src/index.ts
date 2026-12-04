@@ -41,5 +41,11 @@ export {
   type RevertPropertyParams,
   type SetPropertyParams,
 } from "./operations.ts";
+export {
+  type ProvAgent,
+  type ProvChangeSet,
+  type ProvDocument,
+  toProvJson,
+} from "./prov.ts";
 export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";
 export { err, ok, type Result } from "./result.ts";

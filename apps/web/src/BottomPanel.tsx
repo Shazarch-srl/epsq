@@ -186,35 +186,47 @@ function History(props: {
   if (versions.status === "error") {
     return <ErrorState what="the history" message={versions.message} retry={versions.retry} />;
   }
+  const edited = versions.data.some((v) => v.changeSet !== undefined);
   return (
-    <ol className="history">
-      {versions.data.map((v) => (
-        <li key={v.id}>
-          <button type="button" className="link-button" onClick={() => props.onSelect(v.id)}>
-            {v.terminationDate === undefined ? "Current version" : "Earlier version"}
-          </button>{" "}
-          <span className="muted">
-            {formatDate(v.creationDate)}
-            {v.updatingPerson !== undefined && ` · ${v.updatingPerson}`}
-          </span>
-          {v.changeSet === undefined ? (
+    <>
+      <ol className="history">
+        {versions.data.map((v) => (
+          <li key={v.id}>
+            <button type="button" className="link-button" onClick={() => props.onSelect(v.id)}>
+              {v.terminationDate === undefined ? "Current version" : "Earlier version"}
+            </button>{" "}
             <span className="muted">
-              {" "}
-              · {v.reasonForUpdate ?? "imported, not edited in Gromatica"}
+              {formatDate(v.creationDate)}
+              {v.updatingPerson !== undefined && ` · ${v.updatingPerson}`}
             </span>
-          ) : (
-            <span>
-              {" "}
-              · {v.changeSet.intent}{" "}
+            {v.changeSet === undefined ? (
               <span className="muted">
-                committed by {v.changeSet.committedBy} · sources:{" "}
-                {v.changeSet.sources.map((s) => s.title).join(", ")}
+                {" "}
+                · {v.reasonForUpdate ?? "imported, not edited in Gromatica"}
               </span>
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
+            ) : (
+              <span>
+                {" "}
+                · {v.changeSet.intent}{" "}
+                <span className="muted">
+                  committed by {v.changeSet.committedBy} · sources:{" "}
+                  {v.changeSet.sources.map((s) => s.title).join(", ")}
+                </span>
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {edited && (
+        <a
+          className="link-button"
+          href={`/api/prov?objectid=${encodeURIComponent(props.objectid)}`}
+          download={`${props.objectid}.prov.json`}
+        >
+          Download its provenance (W3C PROV-JSON)
+        </a>
+      )}
+    </>
   );
 }
 

@@ -373,6 +373,21 @@ function routeEditing(
     write((person, body, c) => editing.waive(person, idOf(c), text(body.reason))),
   );
 
+  // W3C PROV-JSON of committed change sets (docs/architecture/data-reliability.md).
+  app.get("/prov", async (c) => {
+    const changeSetId = c.req.query("changeSet");
+    const objectid = c.req.query("objectid");
+    if ((changeSetId === undefined) === (objectid === undefined)) {
+      return c.json({ error: "Give either `changeSet` (an id) or `objectid`." }, 400);
+    }
+    return answer(
+      c,
+      await editing.prov(
+        changeSetId === undefined ? { objectid: objectid ?? "" } : { changeSetId },
+      ),
+    );
+  });
+
   app.get("/history", async (c) => {
     const objectid = c.req.query("objectid");
     if (objectid === undefined || objectid === "") {

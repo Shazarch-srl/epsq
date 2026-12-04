@@ -140,5 +140,19 @@ describe.skipIf(!configured)("MCP propose", () => {
     // ...and the person commits it.
     const committed = await editing.commit("Cleo Planner", proposed.changeSet.id);
     expect(committed.ok).toBe(true);
+
+    // PROV says who did what: the model drafted for Cleo, who committed.
+    const prov = await editing.prov({ changeSetId: proposed.changeSet.id });
+    if (!prov.ok) throw new Error(prov.error);
+    const [delegation] = Object.values(prov.value.actedOnBehalfOf);
+    expect(prov.value.agent[String(delegation?.["prov:delegate"])]).toMatchObject({
+      "prov:type": "prov:SoftwareAgent",
+      "gromatica:modelId": "test-model-1",
+    });
+    expect(prov.value.agent[String(delegation?.["prov:responsible"])]).toMatchObject({
+      "prov:type": "prov:Person",
+      "prov:label": "Cleo Planner",
+    });
+    expect(Object.values(prov.value.wasGeneratedBy).length).toBeGreaterThan(0);
   });
 });
