@@ -1,12 +1,12 @@
 /**
  * The command bar (⌘K / Ctrl+K, docs/ux/guidelines.md and docs/architecture/llm-tools.md):
- * find any command by name and run it, go to a feature by name or identifier, or ask Gromatica
+ * find any command by name and run it, go to a feature by name or identifier, or ask EPSq
  * in words. A configured model answers,
  * using the same tools as MCP clients; any change it prepares is a draft change set you open,
  * review and commit yourself (ADR-0007).
  */
-import type { FeatureSummary } from "@gromatica/core";
-import { classLabel } from "@gromatica/schema";
+import type { FeatureSummary } from "@epsq/core";
+import { classLabel } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
@@ -109,7 +109,7 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     ),
   ];
   const ask: Command = {
-    name: query.trim() === "" ? "Ask Gromatica…" : `Ask Gromatica: “${query.trim()}”`,
+    name: query.trim() === "" ? "Ask EPSq…" : `Ask EPSq: “${query.trim()}”`,
     run: () => {
       setAsking(true);
       if (query.trim() !== "") void askModel(query);
@@ -150,7 +150,7 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     <dialog
       ref={dialog}
       className="help-dialog command-bar"
-      aria-label={asking ? "Ask Gromatica" : "Commands"}
+      aria-label={asking ? "Ask EPSq" : "Commands"}
       onClose={props.onClose}
     >
       {!asking ? (
@@ -167,7 +167,7 @@ export function CommandBar(props: { readonly onClose: () => void }) {
             aria-expanded="true"
             aria-controls="command-list"
             aria-activedescendant={`command-${current}`}
-            aria-label="Find a command or a feature, or ask Gromatica"
+            aria-label="Find a command or a feature, or ask EPSq"
             placeholder="Find a command or a feature, or type a question…"
             value={query}
             onChange={(e) => {

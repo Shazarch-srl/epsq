@@ -4,7 +4,7 @@
  * whose source is the package. Only buildings are mapped so far.
  */
 import { createHash } from "node:crypto";
-import type { SourceKind } from "@gromatica/core";
+import type { SourceKind } from "@epsq/core";
 import {
   type MeshSurfaceKind,
   meshBuilding,
@@ -13,12 +13,12 @@ import {
   type Triangle,
   type Vec3,
   zUp,
-} from "@gromatica/geometry";
+} from "@epsq/geometry";
 import type { Actor, ChangeSetView, Editing } from "./editing.ts";
 import type { Outcome } from "./transaction.ts";
 import { readZip } from "./zip.ts";
 
-export const PACKAGE_FORMAT = "gromatica-import-package";
+export const PACKAGE_FORMAT = "epsq-import-package";
 /** The class objects map to; the mesh tool makes buildings only. */
 const BUILDING = "bldg:Building";
 const SOURCE_KINDS: readonly SourceKind[] = ["dataset", "survey", "import", "derived", "manual"];
@@ -168,7 +168,7 @@ export interface ObjectProposal {
 /** A proposed mapping for every object: a building at LoD 2 with a fresh objectid. */
 export function proposeMapping(pkg: ImportPackage, newId: () => string): ObjectProposal[] {
   return pkg.objects.map((o) => {
-    const objectid = `gromatica-${slug(o.name)}-${newId().slice(0, 8)}`;
+    const objectid = `epsq-${slug(o.name)}-${newId().slice(0, 8)}`;
     const made = meshBuilding({ objectid, triangles: o.triangles, lod: 2 });
     const base = {
       node: o.node,
@@ -243,13 +243,18 @@ export async function draftImport(
   const id = opened.value.changeSet.id;
   const linked = await editing.addSource(actor, id, created.value.id);
   if (!linked.ok) return linked;
-  for (const f of features) {
-    const appended = await editing.append(actor, id, "create-feature", {
-      feature: f.feature,
-      generator: { tool: "gromatica import", version: "1", inputs: f.inputs },
-    });
-    if (!appended.ok) return appended;
-  }
+  const appended = await editing.appendAll(
+    actor,
+    id,
+    features.map((f) => ({
+      name: "create-feature",
+      params: {
+        feature: f.feature,
+        generator: { tool: "epsq import", version: "1", inputs: f.inputs },
+      },
+    })),
+  );
+  if (!appended.ok) return appended;
   const validated = await editing.validate(actor, id);
   if (!validated.ok) return validated;
   return {

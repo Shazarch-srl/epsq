@@ -5,8 +5,8 @@ import {
   type PropertyInput,
   type Source,
   type SourceKind,
-} from "@gromatica/core";
-import { classLabel, label } from "@gromatica/schema";
+} from "@epsq/core";
+import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";

@@ -10,8 +10,8 @@ import {
   type PropertyInput,
   type PropertyValue,
   valueOrigin,
-} from "@gromatica/core";
-import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@gromatica/schema";
+} from "@epsq/core";
+import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@epsq/schema";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
@@ -70,7 +70,7 @@ export function Inspector(props: {
         className={detail.className}
         name={detail.name}
         objectid={detail.objectid}
-        parent={detail.parent}
+        ancestors={detail.ancestors}
         onSelect={props.onSelect}
         actions={
           <>
@@ -151,22 +151,34 @@ function FeatureHeader(props: {
   /** Secondary line under the name, such as the object ID. */
   readonly objectid?: string;
   readonly title?: string;
-  readonly parent?: FeatureSummary | undefined;
+  /** What contains the feature, outermost first. */
+  readonly ancestors?: readonly FeatureSummary[] | undefined;
   readonly onSelect?: (id: number) => void;
   readonly actions?: ReactNode;
   readonly chips?: ReactNode;
 }) {
   const face = faceOf(props.className);
-  const { parent, onSelect } = props;
+  const { ancestors = [], onSelect } = props;
   return (
     <header className="feature-card" data-module={face.colour}>
-      {parent !== undefined && onSelect !== undefined && (
+      {ancestors.length > 0 && onSelect !== undefined && (
         <nav className="breadcrumb" aria-label="Part of">
           <span className="muted">Part of</span>
-          <button type="button" className="breadcrumb-link" onClick={() => onSelect(parent.id)}>
-            <ClassTile className={parent.className} size="sm" />
-            {parent.name ?? classLabel(parent.className)}
-          </button>
+          <ol>
+            {ancestors.map((ancestor) => (
+              <li key={ancestor.id}>
+                <button
+                  type="button"
+                  className="breadcrumb-link"
+                  onClick={() => onSelect(ancestor.id)}
+                  title={`Select the ${classLabel(ancestor.className).toLowerCase()} (Esc goes up one level)`}
+                >
+                  <ClassTile className={ancestor.className} size="sm" />
+                  {ancestor.name ?? classLabel(ancestor.className)}
+                </button>
+              </li>
+            ))}
+          </ol>
         </nav>
       )}
       <div className="feature-card-main">
@@ -331,7 +343,14 @@ export function NewFeatureInspector(props: {
       : generatorOf(editing.open.changeSet.operations, objectid);
   const made = readToolInputs(generator);
   // Nothing of it is in the database yet: every value it has is an edit of the change set.
-  const detail: FeatureDetail = { id: 0, objectid, className, provenance: {}, properties: [] };
+  const detail: FeatureDetail = {
+    id: 0,
+    objectid,
+    className,
+    ancestors: [],
+    provenance: {},
+    properties: [],
+  };
   return (
     <div className="inspector-body">
       <FeatureHeader
@@ -822,7 +841,7 @@ function Properties(props: {
           explain={
             <>
               Name–value pairs added by whoever made the data, outside the class's schema (CityGML
-              Generics). Gromatica shows them as they are.
+              Generics). EPSq shows them as they are.
             </>
           }
         >
@@ -977,7 +996,7 @@ function PropertyDetails(props: {
       {props.generic ? (
         <p>
           An attribute the data provider added; the CityGML schema of this class does not define it,
-          so Gromatica cannot say more about what it means.
+          so EPSq cannot say more about what it means.
         </p>
       ) : (
         props.description !== undefined && <p className="definition-text">{props.description}</p>
@@ -1256,7 +1275,7 @@ function OriginNote(props: { readonly origin: Origin; readonly draftIn: string |
   if (changeSet === undefined) {
     return (
       <>
-        From the data Gromatica started with
+        From the data EPSq started with
         {creationDate === undefined ? "" : `, in the model since ${formatDate(creationDate)}`}
         {reasonForUpdate === undefined ? "." : `. Recorded reason: “${reasonForUpdate}”.`}
       </>

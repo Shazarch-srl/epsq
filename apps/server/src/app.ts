@@ -6,21 +6,21 @@ import {
   type FeatureSummary,
   MAX_OBJECTIDS,
   type SourceKind,
-} from "@gromatica/core";
-import type { RequirementCount, SelectionQuery } from "@gromatica/db";
-import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
-import {
-  codelistViews,
-  isSubclass,
-  propertyViews,
-  type Registry,
-  typeViews,
-} from "@gromatica/schema";
-import type { Profile } from "@gromatica/validation";
+} from "@epsq/core";
+import type { RequirementCount, SelectionQuery } from "@epsq/db";
+import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
+import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
+import type { Profile } from "@epsq/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { type ChatProvider, converse } from "./assistant.ts";
 import type { Editing } from "./editing.ts";
+import {
+  draftFootprints,
+  openFootprints,
+  parseFootprintMapping,
+  suggestGround,
+} from "./footprints.ts";
 import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
 import type { Outcome } from "./transaction.ts";
@@ -52,6 +52,10 @@ export interface ReadStore {
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
   /** Points between the database CRS and EPSG:4978. */
   transform(points: readonly Vec3[], direction: "to-ecef" | "to-database"): Promise<Vec3[]>;
+  /** Plan points from EPSG:`srid` into the database CRS; undefined for an unknown CRS. */
+  reproject(points: readonly Vec2[], srid: number): Promise<Vec2[] | undefined>;
+  /** The likely ground height in a plan box of the database CRS, from the features there. */
+  groundIn(box: BBox): Promise<number | undefined>;
 }
 
 const MAX_PAGE = 200;
@@ -455,6 +459,73 @@ function routeImports(
       pkg,
       mapping: parsed,
       intent: String(form?.get("intent") ?? ""),
+    });
+    return drafted.ok
+      ? c.json(drafted.value)
+      : c.json({ error: drafted.error, details: drafted.details }, drafted.status);
+  });
+
+  /** The uploaded GeoJSON of a form, its footprints placed in the database CRS, or an answer. */
+  const footprintsOf = async (c: Context) => {
+    const form = await c.req.formData().catch(() => undefined);
+    const upload = form?.get("file");
+    if (!(upload instanceof File)) {
+      return { error: c.json({ error: "Send the GeoJSON file as the form field `file`." }, 400) };
+    }
+    const read = await openFootprints(store, new Uint8Array(await upload.arrayBuffer()));
+    if (!read.ok) {
+      return { error: c.json({ error: read.error, details: read.details }, 422) };
+    }
+    return { form, name: upload.name, ...read.value };
+  };
+
+  app.post("/imports/footprints/inspect", async (c) => {
+    const read = await footprintsOf(c);
+    if (read.error !== undefined) return read.error;
+    const { file, placed, skipped } = read;
+    const ground = placed.every((p) => p.source.ground !== undefined)
+      ? undefined
+      : await suggestGround(store, placed);
+    return c.json({
+      name: read.name,
+      crs: `EPSG:${file.srid}`,
+      checksum: file.checksum,
+      footprints: placed.map(({ source, footprint }) => ({
+        index: source.index,
+        label: source.label,
+        area: footprint.area,
+        numbers: source.numbers,
+        ...(source.ground === undefined ? {} : { ground: source.ground }),
+      })),
+      skipped,
+      ...(ground === undefined ? {} : { ground }),
+    });
+  });
+
+  app.post("/imports/footprints", async (c) => {
+    const person = identify(c.req.raw.headers);
+    if (person === undefined) {
+      return c.json({ error: "Sign in to edit: this request does not identify a person." }, 401);
+    }
+    const read = await footprintsOf(c);
+    if (read.error !== undefined) return read.error;
+    let mapping: unknown;
+    try {
+      mapping = JSON.parse(String(read.form?.get("mapping") ?? ""));
+    } catch {
+      return c.json({ error: "Send the mapping as JSON in the form field `mapping`." }, 400);
+    }
+    const parsed = parseFootprintMapping(mapping);
+    if (typeof parsed === "string") return c.json({ error: parsed }, 400);
+    const drafted = await draftFootprints(editing, {
+      actor: person,
+      person,
+      file: read.file,
+      fileName: read.name,
+      placed: read.placed,
+      mapping: parsed,
+      intent: String(read.form?.get("intent") ?? ""),
+      newId,
     });
     return drafted.ok
       ? c.json(drafted.value)

@@ -1,10 +1,10 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FeatureDetail } from "@gromatica/core";
-import { buildMeshBatch, decodeMeshBatch } from "@gromatica/geometry";
-import { createRegistry, type Registry } from "@gromatica/schema";
-import { NO_PROFILE } from "@gromatica/validation";
+import type { FeatureDetail } from "@epsq/core";
+import { buildMeshBatch, decodeMeshBatch } from "@epsq/geometry";
+import { createRegistry, type Registry } from "@epsq/schema";
+import { NO_PROFILE } from "@epsq/validation";
 import { describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import type { Editing } from "./editing.ts";
@@ -29,6 +29,7 @@ const thing: FeatureDetail = {
   id: 7,
   objectid: "T7",
   className: "x:Thing",
+  ancestors: [],
   provenance: {},
   properties: [],
 };
@@ -62,6 +63,10 @@ const store: ReadStore = {
   bboxAround: async ([x, y], radius) => [x - radius, y - radius, x + radius, y + radius],
   transform: async (points, direction) =>
     points.map(([x, y, z]) => (direction === "to-ecef" ? [x + 1, y, z] : [x - 1, y, z])),
+  // Degrees become metres around a false origin; only WGS 84 is known.
+  reproject: async (points, srid) =>
+    srid === 4326 ? points.map(([x, y]) => [x * 1000, y * 1000]) : undefined,
+  groundIn: async () => 34.5,
 };
 const app = createApp({ version: "test", store });
 
@@ -300,5 +305,76 @@ describe("POST /transform", () => {
     { to: "ecef" },
   ])("refuses %j", async (body) => {
     expect((await post(body)).status).toBe(400);
+  });
+});
+
+describe("POST /imports/footprints/inspect", () => {
+  // Inspecting writes nothing; the editing service only has to be there.
+  const withImports = createApp({ version: "test", store, editing: {} as Editing });
+  const upload = (geojson: unknown) => {
+    const body = new FormData();
+    body.set("file", new File([JSON.stringify(geojson)], "blocks.geojson"));
+    return withImports.request("/imports/footprints/inspect", { method: "POST", body });
+  };
+  const polygon = (x: number, size: number, extra: object = {}) => ({
+    type: "Feature",
+    properties: { height: 12, ...extra },
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [x, 0],
+          [x + size, 0],
+          [x + size, size],
+          [x, size],
+          [x, 0],
+        ],
+      ],
+    },
+  });
+
+  it("places the footprints in the database CRS and suggests the ground", async () => {
+    const res = await upload({
+      type: "FeatureCollection",
+      features: [polygon(0, 0.01, { name: "A" }), polygon(1, 0.0001), { type: "Feature" }],
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      crs: string;
+      name: string;
+      ground: number;
+      footprints: { index: number; label: string; area: number; numbers: object }[];
+      skipped: { index: number; problem: string }[];
+    };
+    expect(body).toMatchObject({ crs: "EPSG:4326", name: "blocks.geojson", ground: 34.5 });
+    expect(body.footprints).toEqual([
+      { index: 0, label: "A", area: expect.closeTo(100, 6), numbers: { height: 12 } },
+    ]);
+    // 0.1 m square once reprojected: too small; the third feature has no geometry.
+    expect(body.skipped.map((s) => s.index)).toEqual([1, 2]);
+  });
+
+  it("refuses a file in a CRS the database does not know", async () => {
+    const res = await upload({
+      type: "FeatureCollection",
+      crs: { type: "name", properties: { name: "EPSG:31468" } },
+      features: [polygon(0, 10)],
+    });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "EPSG:31468 is not a CRS this database knows." });
+  });
+
+  it("refuses what is not GeoJSON, saying why", async () => {
+    const res = await upload([1, 2]);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ details: [expect.stringContaining("GeoJSON")] });
+  });
+
+  it("needs a person to import", async () => {
+    const res = await withImports.request("/imports/footprints", {
+      method: "POST",
+      body: new FormData(),
+    });
+    expect(res.status).toBe(401);
   });
 });

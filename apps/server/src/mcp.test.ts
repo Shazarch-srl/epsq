@@ -1,5 +1,5 @@
-import { createRegistry } from "@gromatica/schema";
-import { NO_PROFILE } from "@gromatica/validation";
+import { createRegistry } from "@epsq/schema";
+import { NO_PROFILE } from "@epsq/validation";
 import { describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import type { Editing } from "./editing.ts";
@@ -66,7 +66,7 @@ describe("MCP endpoint", () => {
       params: { protocolVersion: "2025-06-18", capabilities: {} },
     });
     expect(known.body.result.protocolVersion).toBe("2025-06-18");
-    expect(known.body.result.serverInfo?.name).toBe("gromatica");
+    expect(known.body.result.serverInfo?.name).toBe("epsq");
     const unknown = await rpc(readOnly, {
       jsonrpc: "2.0",
       id: 2,

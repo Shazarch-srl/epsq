@@ -2,7 +2,7 @@
  * Renderer-independent benchmark for ADR-0009: both engines get the same data, the same
  * camera path, the same edits and the same pick targets. Results are printed in the page.
  */
-import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
+import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
 
 /** Camera pose in the batch frame (EPSG:4978 offsets from `batch.origin`). */
 export interface Pose {

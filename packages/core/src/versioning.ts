@@ -30,7 +30,7 @@ export interface VersioningCommit {
 export const VERSIONING_NAMESPACE = "http://www.opengis.net/citygml/versioning/3.0";
 const VERSIONING_SCHEMA = "https://schemas.opengis.net/citygml/versioning/3.0/versioning.xsd";
 /** Code space of the shared `gml:identifier`: the 3DCityDB objectid. */
-export const OBJECTID_CODE_SPACE = "urn:gromatica:objectid";
+export const OBJECTID_CODE_SPACE = "urn:epsq:objectid";
 
 const time = (iso: string) => Date.parse(iso);
 

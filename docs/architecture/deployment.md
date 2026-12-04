@@ -1,4 +1,4 @@
-# Running Gromatica in Docker
+# Running EPSq in Docker
 
 One `Dockerfile` with three targets (`dev`, `server`, `web`) and two compose stacks.
 
@@ -93,7 +93,7 @@ rebuilds are not set up yet.
   (`.dockerignore`).
 - Backups: dump the `db-data` volume's database with `pg_dump` from the `db` container; the
   ledger (`groma` schema) and the model (`citydb` schema) must be backed up together.
-- The project was renamed from Groma to Gromatica (2026-12-04). Names that running
+- The project was renamed from Groma to Gromatica, then to EPSq (both 2026-12-04). Names that running
   deployments depend on keep the old spelling so nothing breaks: the `GROMA_*` environment
   variables, the `groma` ledger schema, the database name and user, and the Docker Compose
   project and volume names.

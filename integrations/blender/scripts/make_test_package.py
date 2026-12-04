@@ -16,7 +16,7 @@ import bmesh
 import bpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import gromatica_export  # noqa: E402
+import epsq_export  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1 :]
 out = os.path.abspath(args[0])
@@ -58,14 +58,14 @@ for v in bm.verts:
 bm.to_mesh(mesh)
 bm.free()
 house = bpy.data.objects.new("House.001", mesh)
-house["gromatica_class"] = "Building"
+house["epsq_class"] = "Building"
 bpy.context.scene.collection.objects.link(house)
 house.select_set(True)
 bpy.context.view_layer.objects.active = house
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "house.blend"))
-gromatica_export.register()
-result = bpy.ops.export_scene.gromatica_package(
+epsq_export.register()
+result = bpy.ops.export_scene.epsq_package(
     filepath=os.path.join(out, "house.zip"),
     source_title="Synthetic photogrammetry house (Blender test)",
     source_kind="import",
@@ -76,4 +76,4 @@ result = bpy.ops.export_scene.gromatica_package(
     origin_y=origin[1],
     origin_z=origin[2],
 )
-print("gromatica export:", result, len(mesh.polygons), "triangles")
+print("epsq export:", result, len(mesh.polygons), "triangles")

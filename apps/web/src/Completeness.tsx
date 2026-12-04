@@ -3,7 +3,7 @@
  * "Completeness profiles"): per required property and class, how many current features lack
  * it. Each count is a click that selects those features, so the inspector can fill them in.
  */
-import { classLabel, label } from "@gromatica/schema";
+import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { RequirementCount } from "./api-types.ts";
@@ -36,7 +36,7 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
     const query = new URLSearchParams({ class: c.className, property: c.property });
     const response = await fetch(`/api/features/select?${query}`);
     if (!response.ok) {
-      setProblem("Could not find those features: the Gromatica server did not answer.");
+      setProblem("Could not find those features: the EPSq server did not answer.");
       return;
     }
     const found = (await response.json()) as { objectids: string[] };

@@ -1,7 +1,7 @@
-/** Point transforms against the dev 3DCityDB (PostGIS). Run with `pnpm test:db`. */
+/** Meshes and point transforms against the dev 3DCityDB (PostGIS). Run with `pnpm test:db`. */
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { transformPoints } from "./meshes.ts";
+import { type BBox, readMeshes, transformPoints } from "./meshes.ts";
 
 const configured = process.env.PGHOST !== undefined;
 
@@ -30,5 +30,46 @@ describe.skipIf(!configured)("transformPoints on 3DCityDB", () => {
 
   it("answers nothing for no points", async () => {
     expect(await transformPoints(pool, [], "to-ecef")).toEqual([]);
+  });
+});
+
+describe.skipIf(!configured)("readMeshes on 3DCityDB", () => {
+  let pool: pg.Pool;
+  beforeAll(() => {
+    pool = new pg.Pool();
+  });
+  afterAll(() => pool?.end());
+
+  it("sends the features buildings contain, depth first, each drawn once", async () => {
+    // A building with a part, from the dev data (Berlin LoD 2 has 962 of them).
+    const { rows } = await pool.query<{ objectid: string; bbox: BBox }>(
+      `select b.objectid, array[st_xmin(b.envelope), st_ymin(b.envelope),
+                                st_xmax(b.envelope), st_ymax(b.envelope)] as bbox
+         from citydb.feature b
+         join citydb.objectclass bo on bo.id = b.objectclass_id and bo.classname = 'Building'
+         join citydb.property p on p.feature_id = b.id and p.val_relation_type = 1
+         join citydb.feature part on part.id = p.val_feature_id and part.termination_date is null
+         join citydb.objectclass po on po.id = part.objectclass_id and po.classname = 'BuildingPart'
+        where b.termination_date is null limit 1`,
+    );
+    const sample = rows[0];
+    if (sample === undefined) return; // no building parts in this database
+    const batch = await readMeshes(pool, sample.bbox, 50);
+    const { features, featureIndex } = batch;
+
+    const building = features.findIndex((f) => f.objectid === sample.objectid);
+    const part = features.findIndex(
+      (f) => f.parent === building && f.className === "bldg:BuildingPart",
+    );
+    expect(part).toBeGreaterThan(building);
+    // The part's surfaces are features of their own, under the part.
+    expect(features.some((f) => f.parent === part)).toBe(true);
+    // A parent comes before what it contains, and vertices follow the features' order, so
+    // every feature's vertices are one run.
+    expect(features.every((f, i) => f.parent === undefined || f.parent < i)).toBe(true);
+    expect(featureIndex.every((f, i) => i === 0 || f >= (featureIndex[i - 1] ?? 0))).toBe(true);
+    // No feature that contains drawn features draws its own geometry (the xlinked solid copy).
+    const containing = new Set(features.flatMap((f) => (f.parent === undefined ? [] : [f.parent])));
+    expect(featureIndex.some((f) => containing.has(f))).toBe(false);
   });
 });

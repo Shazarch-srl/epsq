@@ -1,16 +1,9 @@
 /**
  * Reads and writes of the `groma` ledger (ADR-0004). State transitions are decided by
- * `@gromatica/core`; these functions persist them, and the ledger's triggers refuse anything the
+ * `@epsq/core`; these functions persist them, and the ledger's triggers refuse anything the
  * core would not allow.
  */
-import type {
-  Agent,
-  ChangeSet,
-  ChangeSetStatus,
-  Operation,
-  Source,
-  SourceKind,
-} from "@gromatica/core";
+import type { Agent, ChangeSet, ChangeSetStatus, Operation, Source, SourceKind } from "@epsq/core";
 import type { Queryable } from "./queryable.ts";
 
 /** Find the person with this name, registering them on first use (ADR-0011). */
@@ -123,23 +116,22 @@ export async function loadChangeSet(
   );
   const row = rows[0];
   if (row === undefined) return undefined;
-  const [sources, operations] = await Promise.all([
-    db.query<{ source_id: string }>(
-      "select source_id::text from groma.change_set_source where change_set_id = $1 order by source_id",
-      [id],
-    ),
-    db.query<{
-      seq: number;
-      name: string;
-      params: Record<string, unknown>;
-      agent_id: string;
-      created_at: Date | string;
-    }>(
-      `select seq, name, params, agent_id::text, created_at from groma.operation
-        where change_set_id = $1 order by seq`,
-      [id],
-    ),
-  ]);
+  // One after another: inside a transaction `db` is a client that runs one query at a time.
+  const sources = await db.query<{ source_id: string }>(
+    "select source_id::text from groma.change_set_source where change_set_id = $1 order by source_id",
+    [id],
+  );
+  const operations = await db.query<{
+    seq: number;
+    name: string;
+    params: Record<string, unknown>;
+    agent_id: string;
+    created_at: Date | string;
+  }>(
+    `select seq, name, params, agent_id::text, created_at from groma.operation
+      where change_set_id = $1 order by seq`,
+    [id],
+  );
   return {
     id: row.id,
     intent: row.intent,

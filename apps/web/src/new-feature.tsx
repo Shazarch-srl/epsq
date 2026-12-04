@@ -3,10 +3,10 @@
  * choose what to make from the tool catalogue (`makers.ts`), draw its outline or click where it
  * stands in the 3D view, give its sizes with a live preview, then add it to the open change set
  * as one `create-feature` operation (ADR-0012). Tools that place at a point keep placing until
- * Esc. The tools in `@gromatica/geometry` name the classes; this file never does.
+ * Esc. The tools in `@epsq/geometry` name the classes; this file never does.
  */
 
-import { collectCreations, type NewFeature } from "@gromatica/core";
+import { collectCreations, type NewFeature } from "@epsq/core";
 import {
   areaProperty,
   buildArea,
@@ -23,7 +23,7 @@ import {
   treeAttributes,
   type Vec2,
   type Vec3,
-} from "@gromatica/geometry";
+} from "@epsq/geometry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
@@ -196,7 +196,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
     setStage("shaping");
   }, []);
 
-  const newObjectid = () => setObjectid(`gromatica-${crypto.randomUUID()}`);
+  const newObjectid = () => setObjectid(`epsq-${crypto.randomUUID()}`);
 
   return {
     stage,
@@ -252,9 +252,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
         if (last !== undefined && distance(last.ecef, ecef) < SAME_CORNER) return;
         const [crs] = (await transform([ecef], "database")) ?? [];
         if (crs === undefined) {
-          setProblems([
-            "Could not place the point: the Gromatica server did not answer. Try again.",
-          ]);
+          setProblems(["Could not place the point: the EPSq server did not answer. Try again."]);
           return;
         }
         setProblems([]);

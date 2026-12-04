@@ -1,5 +1,5 @@
 /**
- * Gromatica's one icon set (docs/ux/guidelines.md, "One icon set"): Material Design Icons
+ * EPSq's one icon set (docs/ux/guidelines.md, "One icon set"): Material Design Icons
  * (`@mdi/js`, Apache 2.0) on a 24 px grid, filled, in `currentColor`. Code names icons by
  * meaning; this file is the only place that knows which glyph stands for which meaning, so one
  * icon keeps one meaning everywhere. Only the glyphs imported here reach the bundle.

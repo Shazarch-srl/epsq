@@ -4,13 +4,13 @@
     {
       "name": "web",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "@gromatica/web", "dev"],
+      "runtimeArgs": ["pnpm", "--filter", "@epsq/web", "dev"],
       "port": 4300
     },
     {
       "name": "spike-renderer",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "@gromatica/spike-renderer", "dev"],
+      "runtimeArgs": ["pnpm", "--filter", "@epsq/spike-renderer", "dev"],
       "port": 4320
     }
   ]

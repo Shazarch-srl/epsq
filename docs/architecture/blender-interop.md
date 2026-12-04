@@ -1,9 +1,9 @@
 # Blender interoperability
 
-Blender prepares spatial raw material; Gromatica turns it into classified, validated, sourced
+Blender prepares spatial raw material; EPSq turns it into classified, validated, sourced
 CityGML (ADR-0008).
 
-## Gromatica import package (v1)
+## EPSq import package (v1)
 
 A `.zip` with:
 
@@ -16,7 +16,7 @@ geometry.glb
 
 ```json
 {
-  "format": "gromatica-import-package",
+  "format": "epsq-import-package",
   "version": 1,
   "crs": "EPSG:25833",
   "origin": [292345.12, 4641234.56, 0.0],
@@ -35,8 +35,8 @@ geometry.glb
 
 - `origin` is added to glTF coordinates (Blender works in a local frame) to obtain CRS
   coordinates. glTF Y-up is converted to Z-up on import.
-- `hint` is optional and advisory; classification is confirmed in Gromatica.
-- `crs` must be the database CRS (Gromatica does not reproject) and `units` metres.
+- `hint` is optional and advisory; classification is confirmed in EPSq.
+- `crs` must be the database CRS (EPSq does not reproject) and `units` metres.
 - The package's SHA-256 becomes the source's `checksum`; the Blender file's name and hash
   are recorded with each created feature (the operation's `generator.inputs`).
 
@@ -62,5 +62,5 @@ for a model (ADR-0014). Only buildings are mapped so far
 ## Add-on scope
 
 Select objects → fill source fields (prefilled from the scene) → write package. Nothing else (sending
-it straight to a running Gromatica server is not built yet). Origin and CRS are read from BlenderGIS / scene properties
+it straight to a running EPSq server is not built yet). Origin and CRS are read from BlenderGIS / scene properties
 when present.

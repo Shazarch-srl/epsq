@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "gromatica_export"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "epsq_export"))
 import package  # noqa: E402
 
 
@@ -46,7 +46,7 @@ class ManifestTest(unittest.TestCase):
             glb=data,
             hints={"Balcony": "BuildingInstallation"},
         )
-        self.assertEqual(result["format"], "gromatica-import-package")
+        self.assertEqual(result["format"], "epsq-import-package")
         self.assertEqual(result["crs"], "EPSG:25833")
         self.assertEqual(result["origin"], [1.0, 2.0, 3.0])
         self.assertNotIn("license", result["source"])

@@ -1,5 +1,5 @@
 /**
- * Read model of features as the editor shows them. Produced by @gromatica/db, consumed by the UI.
+ * Read model of features as the editor shows them. Produced by @epsq/db, consumed by the UI.
  * Dates are ISO 8601 strings; coordinates are in the database CRS.
  */
 
@@ -64,8 +64,11 @@ export interface Envelope {
 }
 
 export interface FeatureDetail extends FeatureSummary {
-  /** The feature that contains this one, e.g. the building of a building part. */
-  readonly parent?: FeatureSummary;
+  /**
+   * The features that contain this one, outermost first: a building and its part for a wall
+   * of the part; empty for a top-level feature.
+   */
+  readonly ancestors: readonly FeatureSummary[];
   readonly identifier?: string;
   readonly classDescription?: string;
   readonly envelope?: Envelope;
@@ -73,7 +76,7 @@ export interface FeatureDetail extends FeatureSummary {
   readonly properties: readonly PropertyValue[];
 }
 
-/** One version of a feature and, when Gromatica committed it, why, by whom and from what. */
+/** One version of a feature and, when EPSq committed it, why, by whom and from what. */
 export interface FeatureVersionRecord {
   /** FEATURE row id of this version. */
   readonly id: number;
@@ -99,7 +102,7 @@ export interface FeatureVersionRecord {
 
 /**
  * Where the value of `property` in version `versionId` comes from: the newest version at or
- * before it whose change set set the property, else the oldest version (the data Gromatica
+ * before it whose change set set the property, else the oldest version (the data EPSq
  * started from). `history` is newest first, as `GET /history` returns it.
  */
 export function valueOrigin(

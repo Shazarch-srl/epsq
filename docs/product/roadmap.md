@@ -53,8 +53,10 @@ footprints, given a function and a roof type, validated with zero findings under
 profile and committed (`apps/server/src/m2-exit.db.test.ts`). The same block, committed
 through the editor in the dev database (`groma-block-01` to `-20`), exports with
 citydb-tool 1.4.1 to CityGML 3.0: 20 buildings, 20 ground, 39 roof and 82 wall surfaces,
-each `lod2Solid` a closed shell of `xlink:href`s to its surfaces. Open — footprint import,
-BuildingParts, openings, split/merge.
+each `lod2Solid` a closed shell of `xlink:href`s to its surfaces. Footprint import done
+(2026-12-04): a GeoJSON file of polygons becomes LoD 1 buildings in a sourced draft, the
+height from a property of the file or one value (`architecture/footprint-import.md`). Open —
+BuildingParts, openings, split/merge; courtyards in imported footprints.
 
 - Class-first tools: footprint (draw, snap, import), extrusion, parametric roofs (AdV roof
   types), BuildingParts, openings on walls, split/merge.
@@ -79,15 +81,16 @@ Status: exit check passed on the dev data (2026-12-04). A photogrammetry-like ho
 overhanging eaves, ~3,000 jittered triangles, no bottom) built in Blender 5.0.1 and exported
 with the add-on (`integrations/blender/scripts/make_test_package.py`) became a validated
 draft in the dev database, sourced from the package (checksum, capture date, accuracy, the
-.blend file's hash): `gromatica-blender-house-01`, change set "Import the photogrammetry house
+.blend file's hash): `epsq-blender-house-01`, change set "Import the photogrammetry house
 from Blender (M3 exit)", left uncommitted for review. `apps/server/src/imports.db.test.ts`
 repeats it from the editor and through MCP `map_import`, and commits. Open — sending packages
 from Blender straight to the server; objects other than buildings; a CSV/GeoJSON/CityJSON
-`map_import`.
+`map_import` beyond footprints (GeoJSON footprints are imported from the editor and through
+`map_import`, 2026-12-04).
 
 Done: MCP at `/mcp` (ADR-0014) with `find`, `explain`, `propose`, `map_import`; models as
 agents with the person's instruction recorded; the editor's command bar (⌘K) with Anthropic
-and OpenAI-compatible adapters; import packages from the editor ("Import from Blender…").
+and OpenAI-compatible adapters; import packages from the editor ("Import from Blender or GeoJSON…").
 
 - `find`, `propose`, `map_import`, `explain` via MCP and in-app command bar.
 - Blender add-on exporting import packages; import mapping to CityGML classes.

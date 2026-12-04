@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { featureRanges, visibleIndices } from "./feature-ranges.ts";
+import { chainOf, featureRanges, levelOf, rootsOf, visibleIndices } from "./feature-ranges.ts";
 
 const features = [
   { id: 10, objectid: "a", className: "x:Building" },
   { id: 20, objectid: "b", className: "x:Bridge" },
 ];
+
+/** A building (0) with a wall (1) and a part (2) that has a roof (3) and a wall (4); a tree (5). */
+const tree = [
+  { id: 100, objectid: "house", className: "x:Building" },
+  { id: 101, objectid: "house-wall", className: "x:Wall", parent: 0 },
+  { id: 102, objectid: "house-part", className: "x:Part", parent: 0 },
+  { id: 103, objectid: "part-roof", className: "x:Roof", parent: 2 },
+  { id: 104, objectid: "part-wall", className: "x:Wall", parent: 2 },
+  { id: 200, objectid: "lime", className: "x:Tree" },
+];
+const nested = { features: tree, featureIndex: Uint32Array.from([1, 1, 3, 3, 4, 4, 5]) };
 
 describe("featureRanges", () => {
   it("finds the contiguous vertices of each feature", () => {
@@ -17,8 +28,24 @@ describe("featureRanges", () => {
     );
   });
 
+  it("gives a containing feature the vertices of everything it contains", () => {
+    const ranges = featureRanges(nested);
+    expect(ranges.get(100)).toEqual({ start: 0, count: 6 });
+    expect(ranges.get(102)).toEqual({ start: 2, count: 4 });
+    expect(ranges.get(103)).toEqual({ start: 2, count: 2 });
+    expect(ranges.get(200)).toEqual({ start: 6, count: 1 });
+  });
+
   it("is empty for an empty batch", () => {
     expect(featureRanges({ features: [], featureIndex: new Uint32Array() }).size).toBe(0);
+  });
+});
+
+describe("rootsOf and chainOf", () => {
+  it("know the top-level feature and the chain down to any feature", () => {
+    expect([...rootsOf(nested)]).toEqual([0, 0, 0, 0, 0, 5]);
+    expect(chainOf(nested, 4)).toEqual([0, 2, 4]);
+    expect(chainOf(nested, 5)).toEqual([5]);
   });
 });
 
@@ -36,5 +63,42 @@ describe("visibleIndices", () => {
   it("drops the triangles of a hidden class only", () => {
     expect([...visibleIndices(batch, new Set(["x:Bridge"]))]).toEqual([0, 1, 2]);
     expect([...visibleIndices(batch, new Set(["x:Building", "x:Bridge"]))]).toEqual([]);
+  });
+
+  it("hides a layer's features with everything they contain", () => {
+    const shown = visibleIndices(
+      { ...nested, indices: Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 6, 6]) },
+      new Set(["x:Building"]),
+    );
+    expect([...shown]).toEqual([6, 6, 6]);
+  });
+});
+
+describe("levelOf", () => {
+  const click = (owner: number, selected: number | undefined, deep = false, further = true) =>
+    levelOf(nested, owner, selected, { deep, further });
+
+  it("selects the top-level feature first", () => {
+    expect(click(3, undefined)).toBe(0);
+    expect(click(5, 3)).toBe(5);
+  });
+
+  it("goes one level further in with each separate click on the selection", () => {
+    expect(click(3, 0)).toBe(2);
+    expect(click(3, 2)).toBe(3);
+    expect(click(3, 3)).toBe(3);
+  });
+
+  it("stays on the selection for the second click of a double-click", () => {
+    expect(click(3, 0, false, false)).toBe(0);
+  });
+
+  it("selects at the selection's level beside it, inside the same container", () => {
+    expect(click(1, 2)).toBe(1);
+    expect(click(4, 3)).toBe(4);
+  });
+
+  it("goes straight to the surface with ⌘ or Ctrl", () => {
+    expect(click(4, undefined, true)).toBe(4);
   });
 });

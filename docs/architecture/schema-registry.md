@@ -33,17 +33,17 @@ Upstream anomaly (3DCityDB 5.1.4): in `core:AbstractObject` the `codeSpace` prop
 index 1 (`objectId`) instead of 2 (`identifier`). We keep the spec's semantics and pin the
 anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test change.
 
-## What `@gromatica/schema` provides
+## What `@epsq/schema` provides
 
 - `fromCityDbMetadata(rows)` — build a registry from the metadata tables, returning every
   problem (unknown namespace, missing superclass, cycle) instead of guessing.
 - `createRegistry({classes, types})`, `effectiveProperties(registry, className)`,
   `effectiveType(registry, typeName)` — own + inherited definitions, nearest one wins.
-- `@gromatica/db`: `readMetadata(db)` / `loadRegistry(db)` read the rows from a live database;
+- `@epsq/db`: `readMetadata(db)` / `loadRegistry(db)` read the rows from a live database;
   `interpretProperties` turns PROPERTY rows into values using the registry alone, with no
   class-specific code.
 - Reference fixture: `packages/schema/fixtures/citydb-metadata.json`, exported from the dev
-  database with `pnpm --filter @gromatica/db fixture` (PG\* variables pointing at it).
+  database with `pnpm --filter @epsq/db fixture` (PG\* variables pointing at it).
 - `registry.codelists` (by URL, entries merged when one URL serves several types) and
   `codeDefinition(registry, codeSpace, code)`; `interpretProperties` adds the `definition` of
   a code whose code space is a registered codelist, and the inspector shows it.
@@ -56,7 +56,7 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 
 ## How the standard can change, and what we do
 
-| Change                                         | Effect in Gromatica                                                    |
+| Change                                         | Effect in EPSq                                                         |
 | ---------------------------------------------- | ---------------------------------------------------------------------- |
 | 3DCityDB minor release adds/adjusts metadata   | Regenerate fixture, review diff, no code change expected               |
 | ADE registered in the database                 | New classes/properties appear in forms and `find` automatically        |
@@ -69,12 +69,12 @@ In CityGML 3.0 a code list is an enumeration whose valid values are defined in a
 register; a code list value is the value plus a link or identifier of that register (OGC
 20-010 §6.2.1). The basic type `Code` carries it: a string with an optional `codeSpace`, a URI
 of "an authority that controls the term" (§8.2.2.1, `codeSpace: URI [0..1]`); in GML it is
-`gml:CodeType` (OGC 21-006r2). Any authority's code space is therefore valid. Gromatica
+`gml:CodeType` (OGC 21-006r2). Any authority's code space is therefore valid. EPSq
 follows that at this stage:
 
 - A code in a **registered** code space (a `CODELIST.url`) is resolved to its definition and
   must be one of the list's entries (`semantic.codelist-value`).
-- A code in **any other** code space is accepted as is and not checked: Gromatica cannot know its
+- A code in **any other** code space is accepted as is and not checked: EPSq cannot know its
   entries. The editor offers "Another code space…" for it.
 - A code **without** a code space is shown raw and not checked. Real data does this: Berlin and
   Bavarian LoD2 (AdV profile, delivered as CityGML 1.0 and mapped to 3.0 by citydb-tool) give
@@ -92,5 +92,5 @@ lists (e.g. the AdV ones) in 3DCityDB's codelist tables is still to do.
   code space, that codelist is used. Otherwise the binding comes from the project's
   completeness profile (`codeLists`, see `validation.md`), never from code.
 - ADE registration in 3DCityDB v5 is manual SQL today and citydb-tool does not yet import or
-  export ADE data. Gromatica can edit ADE properties once registered; import/export of ADE content
+  export ADE data. EPSq can edit ADE properties once registered; import/export of ADE content
   is a later milestone.

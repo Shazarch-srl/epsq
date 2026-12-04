@@ -1,6 +1,6 @@
-import type { FeatureDetail, NewFeature } from "@gromatica/core";
-import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
-import { classLabel, faceOf } from "@gromatica/schema";
+import type { FeatureDetail, NewFeature } from "@epsq/core";
+import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
+import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../api.ts";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
@@ -29,7 +29,7 @@ const RADIUS = 400;
 const LIMIT = 3000;
 const TILESET = "/api/tiles/tileset.json";
 /** Where the camera last stopped (Earth-centred), so the editor opens where you left it. */
-const VIEW_KEY = "gromatica.viewAt";
+const VIEW_KEY = "epsq.viewAt";
 
 type Area =
   | { readonly kind: "bbox"; readonly bbox: readonly [number, number, number, number] }
@@ -116,7 +116,7 @@ export function ViewportPanel(props: {
       const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error(`the Gromatica server answered HTTP ${response.status}.`);
+      if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
       const batch = decodeMeshBatch(await response.arrayBuffer());
       viewportRef.current?.showFeatures(batch);
       // Drafts are drawn in the frame the first area sets: draw any that came before it.
@@ -125,8 +125,8 @@ export function ViewportPanel(props: {
       loadedAt.current = area.kind === "near" ? area.point : batch.origin;
       setLoad({
         status: "ok",
-        count: batch.features.length,
-        partial: batch.features.length >= LIMIT,
+        count: batch.features.filter((f) => f.parent === undefined).length,
+        partial: batch.features.filter((f) => f.parent === undefined).length >= LIMIT,
       });
       return true;
     } catch (error: unknown) {
@@ -496,7 +496,7 @@ export function ViewportPanel(props: {
     [
       ...(slot === undefined ? [] : [{ ...slot, more: makers }]),
       {
-        name: "Import from Blender…",
+        name: "Import from Blender or GeoJSON…",
         icon: "import",
         key: "i",
         unavailable:
@@ -544,20 +544,32 @@ export function ViewportPanel(props: {
     unavailable: nothingShown,
     run: faceNorth,
   };
+  // A part or a surface selected: Esc goes up a level before it clears the selection.
+  const container =
+    feature !== undefined && feature.id === selectedId && group.size === 0
+      ? feature.ancestors.at(-1)
+      : undefined;
   // Esc, one ladder: what has its own Esc (fields, dialogs, panels) handles it first; then the
-  // keys sheet closes, then the tool under way stops, then the selection clears.
+  // keys sheet closes, then the tool under way stops, then a part or surface selected goes up
+  // to what contains it, then the selection clears.
   const onEscape: Command = helpOpen
     ? { name: "Close the keys", key: "Escape", run: closeHelp }
     : typed !== ""
       ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
       : stage !== "idle"
         ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
-        : {
-            name: "Clear the selection",
-            key: "Escape",
-            unavailable: nothingSelected,
-            run: () => props.onSelect(undefined),
-          };
+        : container !== undefined
+          ? {
+              name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+              key: "Escape",
+              run: () => props.onSelect(container.id),
+            }
+          : {
+              name: "Clear the selection",
+              key: "Escape",
+              unavailable: nothingSelected,
+              run: () => props.onSelect(undefined),
+            };
   usePublishCommands("viewport", [
     ...tools.flat().map(({ more: _more, ...tool }) => tool),
     ...makers.filter((m) => m.name !== slot?.name),
@@ -718,7 +730,7 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         <dt>
           <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
         </dt>
-        <dd>Ask Gromatica</dd>
+        <dd>Ask EPSq</dd>
       </dl>
       <div className="viewport-help-actions">
         <button type="button" className="link-button" onClick={() => help.open("view")}>

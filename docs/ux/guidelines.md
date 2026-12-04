@@ -1,6 +1,6 @@
 # UX and UI guidelines
 
-Gromatica must feel like a precise instrument: calm, predictable, honest. People trust tools that
+EPSq must feel like a precise instrument: calm, predictable, honest. People trust tools that
 never surprise them and never hide problems.
 
 It must also feel like a finished product that people want to use and recommend: a curated,
@@ -44,7 +44,7 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
 
 ## A professional tool, kept minimal
 
-Gromatica should read as high-end, desktop-class software, like the GIS and BIM editors
+EPSq should read as high-end, desktop-class software, like the GIS and BIM editors
 professionals already know, without their clutter. Minimalism and clarity stay the rules:
 every addition passes the checklist at the end of this file.
 
@@ -68,7 +68,16 @@ every addition passes the checklist at the end of this file.
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
-  the keys sheet, then the tool under way, then the selection.
+  the keys sheet, then the tool under way; a part or a surface selected goes up to what
+  contains it; then the selection clears.
+- **Selection across levels.** A model is a tree (a building, its parts, their walls and
+  roofs), and every level can be selected wherever it is listed or shown. In the 3D view a
+  click selects the top-level feature; another click on the selection, separate from a
+  double-click, goes one level in, where the pointer is; a click beside the selection, in the
+  same container, selects at the same level; ⌘-click (Ctrl-click) goes straight to the
+  surface. Hover shows what a click would select. The inspector names the whole path ("Part
+  of Building › Building part"), each step one click away; Esc goes up one step. A box and ⌘A
+  select top-level features.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
   Select (V) it draws a selection box; holding Alt switches while held. In both a click
   selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every
@@ -144,8 +153,10 @@ action), partial (some data failed — say which), success (quiet confirmation, 
   `prefers-reduced-motion`.
 - All values come from design tokens (`apps/web/src/styles/tokens.css`). Light and dark themes.
   A new colour pair joins `tokens.test.ts`, which holds every pair to WCAG AA contrast.
-- The mark is a groma seen from above (`apps/web/src/Brand.tsx`, `public/favicon.svg`): the
-  accent tile, never recoloured or redrawn. System fonts; Inter when installed.
+- The mark is a groma seen from above, the Roman surveyor's instrument for laying out cities
+  (`apps/web/src/Brand.tsx`, `public/favicon.svg`): the accent tile, never recoloured or
+  redrawn. Name and subtitles: EPSq, "CityGML editor", and the motto _Effigies parvae
+  simulacraque_ (docs/product/vision.md). System fonts; Inter when installed.
 
 ## The 3D view
 
@@ -166,7 +177,7 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 
 - Show what things are, not how the standard names them: "Building · Roof type: gable", with
   `bldg:Building` and `bldg:roofType` as secondary text or on hover.
-- Explain the few Gromatica concepts (change set, source, finding, version) where they first
+- Explain the few EPSq concepts (change set, source, finding, version) where they first
   appear, in one sentence, and in an always-available help.
 - The first run teaches the next step: what the model contains, how to look around, how to
   make a first change.

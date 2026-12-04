@@ -1,5 +1,5 @@
 {
-  "name": "@gromatica/db",
+  "name": "@epsq/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,9 +12,9 @@
     "versioning": "node scripts/versioning.ts"
   },
   "dependencies": {
-    "@gromatica/core": "workspace:*",
-    "@gromatica/geometry": "workspace:*",
-    "@gromatica/schema": "workspace:*",
+    "@epsq/core": "workspace:*",
+    "@epsq/geometry": "workspace:*",
+    "@epsq/schema": "workspace:*",
     "pg": "8.23.1"
   },
   "devDependencies": {

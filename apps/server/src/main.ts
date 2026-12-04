@@ -5,13 +5,15 @@ import {
   countByClass,
   countMissing,
   getFeature,
+  groundIn,
   listFeatures,
   loadRegistry,
   readMeshes,
+  reprojectPlan,
   selectFeatures,
   transformPoints,
-} from "@gromatica/db";
-import { NO_PROFILE, type Profile, parseProfile } from "@gromatica/validation";
+} from "@epsq/db";
+import { NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
@@ -54,6 +56,8 @@ const store: ReadStore = {
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
+  reproject: (points, srid) => reprojectPlan(pool, points, srid),
+  groundIn: (box) => groundIn(pool, box),
 };
 const tilesDir = process.env.GROMA_TILES_DIR || undefined;
 
@@ -119,6 +123,6 @@ serve(
     port,
   },
   () => {
-    console.log(`gromatica server listening on http://localhost:${port}`);
+    console.log(`epsq server listening on http://localhost:${port}`);
   },
 );

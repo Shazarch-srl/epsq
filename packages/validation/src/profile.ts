@@ -4,8 +4,8 @@
  * checks it against the registry, so it can name classes and properties without code doing so
  * (ADR-0002).
  */
-import { err, ok, type Result } from "@gromatica/core";
-import { effectiveProperties, type Registry } from "@gromatica/schema";
+import { err, ok, type Result } from "@epsq/core";
+import { effectiveProperties, type Registry } from "@epsq/schema";
 
 /** Properties every current feature of a class, or of a subclass, must have. */
 export interface Requirement {

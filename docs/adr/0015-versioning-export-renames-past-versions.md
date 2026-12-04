@@ -13,7 +13,7 @@ the next through `vers:Transaction`s (`insert`, `delete`, `replace`). In the GML
 so each version needs a `gml:id` of its own. All versions of a feature share its
 `gml:identifier`. The id suffixes in the annex (`B1020_t1`) are examples, not a rule.
 
-Gromatica already keeps every version (ADR-0003, ADR-0010), and the ledger says what each
+EPSq already keeps every version (ADR-0003, ADR-0010), and the ledger says what each
 committed change set replaced, created and terminated (ADR-0004). citydb-tool 1.4.1 exports
 every version with `export citygml --validity=all`, and the output has two problems:
 
@@ -27,8 +27,8 @@ Only top-level features carry `core:creationDate` and `core:terminationDate`.
 
 ## Decision
 
-Gromatica post-processes citydb-tool's export (`@gromatica/core` `toVersioning`; command
-`pnpm --filter @gromatica/db versioning <in> <out>`):
+EPSq post-processes citydb-tool's export (`@epsq/core` `toVersioning`; command
+`pnpm --filter @epsq/db versioning <in> <out>`):
 
 - **Ids.**
   - The current version of a feature keeps `gml:id` = objectid, as in a normal export.
@@ -36,7 +36,7 @@ Gromatica post-processes citydb-tool's export (`@gromatica/core` `toVersioning`;
   - Every id defined inside that version's `cityObjectMember` (parts, geometries) takes the
     same suffix, and so do the version's own references to them.
   - A reference to a part written by another version follows the part to its new id.
-  - Every version gets `gml:identifier codeSpace="urn:gromatica:objectid"` with the objectid.
+  - Every version gets `gml:identifier codeSpace="urn:epsq:objectid"` with the objectid.
   - A block is matched to its FEATURE row by objectid, creation date and termination date.
 - **Versions.**
   - One `vers:Version` holds the imported data: the top-level versions valid just before the
@@ -62,7 +62,7 @@ Gromatica post-processes citydb-tool's export (`@gromatica/core` `toVersioning`;
   for a version, because versions are only ever added.
 - When a version references a part written by an earlier version, it gets that part's content,
   as citydb-tool wrote it. A part edited in a later commit therefore shows its first content in
-  every version. If that matters, citydb-tool needs to write each version's parts, or Gromatica
+  every version. If that matters, citydb-tool needs to write each version's parts, or EPSq
   needs to write the CityGML itself.
 - The post-processing reads the export as text: it relies on citydb-tool's layout (one
   top-level feature per `cityObjectMember`, lifespan dates before the parts). Check it again

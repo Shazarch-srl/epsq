@@ -1,7 +1,7 @@
 /**
  * The catalogue of tools that make features (docs/ux/revision-plan-2.md, "Tools for more
  * classes"): which class each makes, how it is drawn, and its key. The classes come from the
- * geometry tools (`@gromatica/geometry`); this file never names one.
+ * geometry tools (`@epsq/geometry`); this file never names one.
  */
 import {
   AREA_CLASSES,
@@ -12,7 +12,7 @@ import {
   type ObjectClass,
   TREE_CLASS,
   TREE_PRESETS,
-} from "@gromatica/geometry";
+} from "@epsq/geometry";
 import { objectFields, type Shape, treeFields } from "./tool-inputs.ts";
 
 /** One tool: what it makes, how it is drawn (`kind`) and its single-key shortcut. */

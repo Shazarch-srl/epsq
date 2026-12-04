@@ -213,7 +213,7 @@ export interface Step {
 }
 
 const SYSTEM =
-  "You help a person edit a CityGML 3.0 city model in Gromatica. Use find and explain to " +
+  "You help a person edit a CityGML 3.0 city model in EPSq. Use find and explain to " +
   "look things up, and propose to prepare changes as a draft change set; you cannot commit, " +
   "the person reviews and commits. Coordinates are in the database CRS, in metres. Answer " +
   "briefly in plain language, naming features by their objectid.";

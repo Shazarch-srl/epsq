@@ -1,5 +1,5 @@
 {
-  "name": "@gromatica/web",
+  "name": "@epsq/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,9 +9,9 @@
   },
   "dependencies": {
     "3d-tiles-renderer": "0.5.4",
-    "@gromatica/core": "workspace:*",
-    "@gromatica/geometry": "workspace:*",
-    "@gromatica/schema": "workspace:*",
+    "@epsq/core": "workspace:*",
+    "@epsq/geometry": "workspace:*",
+    "@epsq/schema": "workspace:*",
     "@mdi/js": "7.4.47",
     "react": "^19",
     "react-dom": "^19",

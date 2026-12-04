@@ -1,4 +1,4 @@
-import { buildBuilding, toFootprint } from "@gromatica/geometry";
+import { buildBuilding, toFootprint } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
 import type { NewFeature, NewPolygon } from "./creation.ts";
 import { collectCreations, collectEdits, parseOperation } from "./operations.ts";

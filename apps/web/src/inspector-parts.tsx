@@ -6,7 +6,7 @@
 import { type ReactNode, useId, useState } from "react";
 import { Icon, type IconName } from "./icons.tsx";
 
-const FOLDED_KEY = "gromatica.folded";
+const FOLDED_KEY = "epsq.folded";
 
 function readFolded(): Record<string, boolean> {
   try {
@@ -76,7 +76,6 @@ export function Section(props: {
           <span className="section-name">{props.title}</span>
           {props.count !== undefined && <span className="section-count">{props.count}</span>}
         </button>
-        {props.aside}
         {props.explain !== undefined && (
           <IconButton
             icon="help"
@@ -89,6 +88,7 @@ export function Section(props: {
             }}
           />
         )}
+        {props.aside}
       </div>
       {open && (
         <div className="section-body" id={bodyId}>

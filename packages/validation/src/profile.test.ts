@@ -1,4 +1,4 @@
-import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@gromatica/schema";
+import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@epsq/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
 import { parseProfile } from "./profile.ts";

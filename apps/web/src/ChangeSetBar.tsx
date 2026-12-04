@@ -1,4 +1,4 @@
-import { collectCreations, collectEdits, featureObjectids } from "@gromatica/core";
+import { collectCreations, collectEdits, featureObjectids } from "@epsq/core";
 import { useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
@@ -44,7 +44,7 @@ export function ChangeSetBar(props: {
       <button
         type="button"
         className="button shortcut-button"
-        title="Find a command or ask Gromatica (⌘K / Ctrl+K)"
+        title="Find a command or ask EPSq (⌘K / Ctrl+K)"
         onClick={() => command.setOpen(true)}
       >
         Commands <kbd className="shortcut">⌘K</kbd>
@@ -138,7 +138,7 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
   const editing = useEditing();
   const view = editing.open;
   const frozen = !editing.canEdit;
-  const busy = editing.busy ? "Gromatica is busy with the change set" : undefined;
+  const busy = editing.busy ? "EPSq is busy with the change set" : undefined;
   const { undoName, redoName, undo, redo } = editing;
   usePublishCommands("change-set", [
     ...(frozen

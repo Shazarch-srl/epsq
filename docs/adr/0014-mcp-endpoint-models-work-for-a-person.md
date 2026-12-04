@@ -29,7 +29,7 @@ which model it runs; the model itself can state its model id.
   them in each writing call. The change set it opens is authored by that agent; every
   operation it appends is attributed to it and carries the person's instruction and name
   (`instruction`, `requestedBy`) in its parameters.
-- In `@gromatica/server` a draft step is taken by an `Actor`: a person or a model working for
+- In `@epsq/server` a draft step is taken by an `Actor`: a person or a model working for
   one. Commit, reject and waive accept only a person, so the type system and the ledger
   trigger (`committed_by` must be a person) both keep models from committing.
 - In the editor's command bar the server calls the configured model itself, so it records
@@ -39,7 +39,7 @@ which model it runs; the model itself can state its model id.
 
 ## Consequences
 
-- Any MCP client works with no Gromatica-specific code; nothing new to install on the server.
+- Any MCP client works with no EPSq-specific code; nothing new to install on the server.
 - The recorded model id is what the model says it is. It is evidence, not proof; the person
   who committed remains accountable.
 - Streaming progress, resources, prompts and sampling are not offered. Adding them means

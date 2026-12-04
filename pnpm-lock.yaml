@@ -200,19 +200,19 @@ importers:
 
   apps/server:
     dependencies:
-      '@gromatica/core':
+      '@epsq/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@gromatica/db':
+      '@epsq/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
-      '@gromatica/schema':
+      '@epsq/schema':
         specifier: workspace:*
         version: link:../../packages/schema
-      '@gromatica/validation':
+      '@epsq/validation':
         specifier: workspace:*
         version: link:../../packages/validation
       '@hono/node-server':
@@ -234,13 +234,13 @@ importers:
       3d-tiles-renderer:
         specifier: 0.5.4
         version: 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@gromatica/core':
+      '@epsq/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
-      '@gromatica/schema':
+      '@epsq/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       '@mdi/js':
@@ -274,22 +274,22 @@ importers:
 
   packages/core:
     dependencies:
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@gromatica/schema':
+      '@epsq/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/db:
     dependencies:
-      '@gromatica/core':
+      '@epsq/core':
         specifier: workspace:*
         version: link:../core
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@gromatica/schema':
+      '@epsq/schema':
         specifier: workspace:*
         version: link:../schema
       pg:
@@ -313,13 +313,13 @@ importers:
 
   packages/validation:
     dependencies:
-      '@gromatica/core':
+      '@epsq/core':
         specifier: workspace:*
         version: link:../core
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@gromatica/schema':
+      '@epsq/schema':
         specifier: workspace:*
         version: link:../schema
 
@@ -328,7 +328,7 @@ importers:
       3d-tiles-renderer:
         specifier: 0.5.4
         version: 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@gromatica/geometry':
+      '@epsq/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
       cesium:

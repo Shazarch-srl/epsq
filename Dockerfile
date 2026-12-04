@@ -21,11 +21,11 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 
 FROM manifests AS web-build
-RUN pnpm install --frozen-lockfile --filter "@gromatica/web..."
+RUN pnpm install --frozen-lockfile --filter "@epsq/web..."
 COPY packages packages
 COPY apps/web apps/web
 COPY tsconfig.json ./
-RUN pnpm --filter @gromatica/web build
+RUN pnpm --filter @epsq/web build
 
 FROM nginx:stable-alpine AS web
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
@@ -33,7 +33,7 @@ COPY --from=web-build /app/apps/web/dist /usr/share/nginx/html
 
 FROM manifests AS server
 ENV NODE_ENV=production
-RUN pnpm install --frozen-lockfile --prod --filter "@gromatica/server..."
+RUN pnpm install --frozen-lockfile --prod --filter "@epsq/server..."
 COPY packages packages
 COPY apps/server apps/server
 USER node

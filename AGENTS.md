@@ -4,10 +4,10 @@ Instructions for coding agents (Codex, Claude Code, Cursor, …) and humans. Thi
 canonical; `CLAUDE.md` only imports it. Folders may add a short `AGENTS.md` with local rules;
 the closest one wins on conflicts.
 
-## What Gromatica is
+## What EPSq is
 
 A native editor for **CityGML 3.0** city models stored in **3DCityDB v5**. The database is the model;
-Gromatica lets people create and edit features with the right CityGML classes, keeps every change
+EPSq lets people create and edit features with the right CityGML classes, keeps every change
 traceable to sources, people and processes, and validates continuously.
 
 Read before non-trivial work: `docs/product/principles.md`, `docs/architecture/overview.md`,
@@ -54,7 +54,7 @@ Never point a dev command at `.env`, and never commit `.env`.
    from the registry. If you are typing `"bldg:` in UI or validation code, stop.
 3. **No in-place UPDATE or DELETE of committed features** (ADR-0003). Changes go through
    change sets; old versions are terminated.
-4. **Every mutation is a domain operation** in `@gromatica/core`, recorded in a change set with an
+4. **Every mutation is a domain operation** in `@epsq/core`, recorded in a change set with an
    agent and at least one source (ADR-0004).
 5. **Agents propose, people commit** (ADR-0007). No code path lets an LLM or script commit.
 6. **Geometry is created already classified and valid** (ADR-0006).

@@ -5,10 +5,10 @@
  * afterwards. Run with `pnpm test:db`.
  */
 
-import { getFeature, loadRegistry } from "@gromatica/db";
-import type { Triangle, Vec3 } from "@gromatica/geometry";
-import { photogrammetryHouse, writeGlb } from "@gromatica/geometry/test-support";
-import { NO_PROFILE } from "@gromatica/validation";
+import { getFeature, loadRegistry } from "@epsq/db";
+import type { Triangle, Vec3 } from "@epsq/geometry";
+import { photogrammetryHouse, writeGlb } from "@epsq/geometry/test-support";
+import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
@@ -35,7 +35,7 @@ function housePackage(): Uint8Array {
       seed,
     }).map((t) => t.map(([x, y, z]) => yUp([x + dx, y, z])) as unknown as Triangle);
   const manifest = {
-    format: "gromatica-import-package",
+    format: "epsq-import-package",
     version: 1,
     crs: "EPSG:25833",
     origin: ORIGIN,

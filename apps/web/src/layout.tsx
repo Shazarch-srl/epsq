@@ -7,7 +7,7 @@ import { type CSSProperties, useCallback, useState } from "react";
 import { usePublishCommands } from "./commands.tsx";
 import { Icon } from "./icons.tsx";
 
-const KEY = "gromatica.layout";
+const KEY = "epsq.layout";
 const MIN = 220;
 const MAX = 560;
 const DEFAULT = 300;

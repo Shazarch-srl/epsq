@@ -24,7 +24,7 @@ the same edits and pick targets.
   EPSG:25833 (`generate-buildings.ts`). They were imported with citydb-tool 1.4.1 in 7 s.
   Each building has 11 surfaces, for 220,000 triangles in total.
 - **Geometry path.** `GET /meshes` reads `GEOMETRY_DATA` and PostGIS transforms it to
-  EPSG:4978. `@gromatica/geometry` then triangulates it, and the result is sent as one binary
+  EPSG:4978. `@epsq/geometry` then triangulates it, and the result is sent as one binary
   mesh batch: 12.8 MB, of which the database query takes about 2.3 s.
 - **How each engine draws it.**
   - three.js: one indexed mesh, with an edit updating a sub-range of the buffer.
@@ -149,7 +149,7 @@ Still worth checking, but not blocking:
 - `spikes/renderer` has served its purpose. Its numbers live in this ADR, and the folder is
   deleted once the real viewport lands in `apps/web`. The hide-in-tiles and metadata-picking
   code is the reference for that work.
-- `GET /meshes` and the mesh batch format (`@gromatica/geometry`) are engine-neutral and stay
+- `GET /meshes` and the mesh batch format (`@epsq/geometry`) are engine-neutral and stay
   whichever engine is chosen. Before production they need compression and area-based
   caching.
 - City context comes from pg2b3dm over a current-only view, tiled per project area. The

@@ -1,5 +1,5 @@
 {
-  "name": "@gromatica/spike-renderer",
+  "name": "@epsq/spike-renderer",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "3d-tiles-renderer": "0.5.4",
-    "@gromatica/geometry": "workspace:*",
+    "@epsq/geometry": "workspace:*",
     "cesium": "1.148.1",
     "three": "0.187.0"
   },

@@ -21,7 +21,7 @@ export function writeGlb(
     return view;
   });
   const json = {
-    asset: { version: "2.0", generator: "gromatica test-support" },
+    asset: { version: "2.0", generator: "epsq test-support" },
     scene: 0,
     scenes: [{ nodes: objects.map((_, i) => i) }],
     nodes: objects.map((o, i) => ({

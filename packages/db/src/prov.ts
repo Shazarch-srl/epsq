@@ -1,5 +1,5 @@
-/** Committed change sets as `@gromatica/core` maps them to W3C PROV (docs/architecture/data-reliability.md). */
-import type { ProvAgent, ProvChangeSet } from "@gromatica/core";
+/** Committed change sets as `@epsq/core` maps them to W3C PROV (docs/architecture/data-reliability.md). */
+import type { ProvAgent, ProvChangeSet } from "@epsq/core";
 import type { Queryable } from "./queryable.ts";
 
 interface AgentRow {

@@ -38,25 +38,28 @@ The editor is correct and honest, but it reads as a list of facts, not as a mode
 
 ## Findings
 
-| #   | What we see                                                                                          | Where                        | Sev.   |
-| --- | ---------------------------------------------------------------------------------------------------- | ---------------------------- | ------ |
-| I1  | No visual anchor in the inspector: no class icon, no header card, title is often an identifier.      | `Inspector.tsx` header       | high   |
-| I2  | Sections cannot fold and have no icon, count or one-line explanation of what they hold.              | `Inspector.tsx` `Section`    | high   |
-| I3  | Label-above-value for every scalar: twice the height of a two-column property sheet.                 | `app.css` `.property`        | medium |
-| I4  | Generic attributes mixed with schema attributes, explained by their data type.                       | `Properties`                 | high   |
-| I5  | Nested values (height) take one line per part instead of one summary line.                           | `Values`                     | medium |
-| I6  | "Where the value comes from" hides behind a click on the label; nothing signals it.                  | `PropertyGroup`              | medium |
-| I7  | "Edit" and "Undo" as text links on every row.                                                        | `PropertyGroup`              | low    |
-| I8  | Provenance is eight rows of dates; versions are a separate section; identifiers are a third place.   | `Provenance`, `Versions`     | medium |
-| M1  | A part does not show its parent; a parent shows its parts as identifiers.                            | `FeatureDetail`, `Inspector` | high   |
-| M2  | Levels of detail held by a feature are not summarised.                                               | "Geometry and parts"         | high   |
-| M3  | Classes have no module, icon or colour; CityGML names are grey text.                                 | `ModelTree`, `CityGmlName`   | medium |
-| M4  | The OGC definitions of classes and properties are tooltips only; the standard is never linked.       | `help.tsx` `nameHint`        | medium |
-| V1  | Icon set limited to 13 drawn icons; inspector, tree and menus use none.                              | `icons.tsx`                  | medium |
-| V2  | 13 px text and 4–12 px gaps everywhere; panels feel cramped next to the 3D view.                     | `tokens.css`, `app.css`      | medium |
-| T1  | Only buildings and land use can be made; every new tool means a branch in one hook.                  | `new-building.tsx`           | high   |
-| T2  | The area tool is bound to one class and to LoD 1–3, although space classes keep flat areas in LoD 0. | `geometry/area.ts`           | medium |
-| T3  | The make-a-feature menu is a flat list without groups or icons per class.                            | `ToolBar.tsx` `ToolSlot`     | low    |
+| #   | What we see                                                                                                          | Where                                | Sev.   |
+| --- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------ |
+| I1  | No visual anchor in the inspector: no class icon, no header card, title is often an identifier.                      | `Inspector.tsx` header               | high   |
+| I2  | Sections cannot fold and have no icon, count or one-line explanation of what they hold.                              | `Inspector.tsx` `Section`            | high   |
+| I3  | Label-above-value for every scalar: twice the height of a two-column property sheet.                                 | `app.css` `.property`                | medium |
+| I4  | Generic attributes mixed with schema attributes, explained by their data type.                                       | `Properties`                         | high   |
+| I5  | Nested values (height) take one line per part instead of one summary line.                                           | `Values`                             | medium |
+| I6  | "Where the value comes from" hides behind a click on the label; nothing signals it.                                  | `PropertyGroup`                      | medium |
+| I7  | "Edit" and "Undo" as text links on every row.                                                                        | `PropertyGroup`                      | low    |
+| I8  | Provenance is eight rows of dates; versions are a separate section; identifiers are a third place.                   | `Provenance`, `Versions`             | medium |
+| M1  | A part does not show its parent; a parent shows its parts as identifiers.                                            | `FeatureDetail`, `Inspector`         | high   |
+| M2  | Levels of detail held by a feature are not summarised.                                                               | "Geometry and parts"                 | high   |
+| M3  | Classes have no module, icon or colour; CityGML names are grey text.                                                 | `ModelTree`, `CityGmlName`           | medium |
+| M4  | The OGC definitions of classes and properties are tooltips only; the standard is never linked.                       | `help.tsx` `nameHint`                | medium |
+| V1  | Icon set limited to 13 drawn icons; inspector, tree and menus use none.                                              | `icons.tsx`                          | medium |
+| V2  | 13 px text and 4–12 px gaps everywhere; panels feel cramped next to the 3D view.                                     | `tokens.css`, `app.css`              | medium |
+| T1  | Only buildings and land use can be made; every new tool means a branch in one hook.                                  | `new-building.tsx`                   | high   |
+| T2  | The area tool is bound to one class and to LoD 1–3, although space classes keep flat areas in LoD 0.                 | `geometry/area.ts`                   | medium |
+| T3  | The make-a-feature menu is a flat list without groups or icons per class.                                            | `ToolBar.tsx` `ToolSlot`             | low    |
+| S1  | A building part or a surface selected in a panel does not show in the 3D view: meshes carry only top-level features. | `db/meshes.ts`, `three-viewport.ts`  | high   |
+| S2  | Building parts are drawn twice: their surfaces and the stored copy of their `lod2Solid`.                             | `db/meshes.ts`                       | medium |
+| S3  | The 3D view selects whole buildings only; the path to a part is one step ("Part of").                                | `three-viewport.ts`, `Inspector.tsx` | medium |
 
 ## The target design
 
@@ -78,7 +81,7 @@ The editor is correct and honest, but it reads as a list of facts, not as a mode
 ### A presentation layer (ADR-0016)
 
 ADR-0002 foresaw "a separate, translatable layer keyed by qualified class/property name" for
-labels and help. It becomes a data file in `@gromatica/schema`
+labels and help. It becomes a data file in `@epsq/schema`
 (`presentation/citygml-3.0.json`): for each **module** (namespace alias) a plain name, an
 icon, a colour slot and its section in OGC 20-010; for some **classes** a plainer label, an
 icon and a one-line plain description. Nothing branches on it: a class it does not list
@@ -144,7 +147,7 @@ on 2026-12-04), only for classes of a standard namespace.
 
 ### Tools for more classes
 
-`@gromatica/geometry` declares, per kind of tool, its target classes, its builder and its
+`@epsq/geometry` declares, per kind of tool, its target classes, its builder and its
 presets; the editor's **tool catalogue** (`apps/web/src/makers.ts`) lists the tools with their
 input (an **outline** or a **point**) and key, and a panel per input.
 
@@ -176,6 +179,7 @@ input (an **outline** or a **point**) and key, and a panel per input.
 | R16 ✓ | An inspector you can read | Header card, breadcrumb, folding sections, property sheet, one-line nested values, info popovers, generic attributes apart, structure and shape, history. | I1–I8, M1, M2 |
 | R17 ✓ | More things to make       | Tool catalogue; area tool for five classes; tree, city furniture and other-object tools; grouped tool menu.                                               | T1–T3         |
 | R18   | Check and record          | Guidelines, glossary, review; light and dark, keyboard, 800 × 600 and 1440 × 900.                                                                         | —             |
+| R19 ✓ | Selection across levels   | Meshes carry every level (parent per feature, one run of vertices each); click again to go in, ⌘-click to the surface, Esc up; full breadcrumb.           | S1–S3         |
 
 ## Decisions
 

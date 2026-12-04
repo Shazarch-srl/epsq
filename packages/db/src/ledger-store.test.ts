@@ -1,5 +1,5 @@
 import type { PGlite } from "@electric-sql/pglite";
-import { appendOperation, type ChangeSet, createChangeSet } from "@gromatica/core";
+import { appendOperation, type ChangeSet, createChangeSet } from "@epsq/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   findOrCreatePerson,

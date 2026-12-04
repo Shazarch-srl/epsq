@@ -1,8 +1,8 @@
 /**
  * Read-only access to features. Every read of "the model" goes through CURRENT (ADR-0003).
  */
-import type { ClassCount, FeatureDetail, FeatureSummary } from "@gromatica/core";
-import { isSubclass, type Registry } from "@gromatica/schema";
+import type { ClassCount, FeatureDetail, FeatureSummary } from "@epsq/core";
+import { isSubclass, type Registry } from "@epsq/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -131,21 +131,26 @@ export async function getFeature(
     [referencedIds],
   );
 
-  // The feature that contains this one (a building of its part), the same version's.
-  const parent = await db.query<SummaryRow>(
-    `select ${SUMMARY} from ${FROM}
-      where f.id = (select p.feature_id from citydb.property p
-                     where p.val_feature_id = $1 and p.val_relation_type = 1
-                     order by p.feature_id desc limit 1)`,
+  // The features that contain this one (a building and its part, for a wall of the part),
+  // each the version that contains it, outermost first.
+  const ancestors = await db.query<SummaryRow>(
+    `with recursive up (id, depth) as (
+       select $1::bigint, 0
+       union all
+       select (select p.feature_id from citydb.property p
+                where p.val_feature_id = up.id and p.val_relation_type = 1
+                order by p.feature_id desc limit 1), up.depth + 1
+         from up where up.id is not null and up.depth < 16)
+     select ${SUMMARY} from up join ${FROM} on f.id = up.id
+      where up.depth > 0 order by up.depth desc`,
     [id],
   );
 
   const bbox = feature.bbox;
   const summary = toSummary(feature);
-  const container = parent.rows[0];
   return {
     ...summary,
-    ...(container === undefined ? {} : { parent: toSummary(container) }),
+    ancestors: ancestors.rows.map(toSummary),
     ...optional("identifier", feature.identifier),
     ...optional("classDescription", registry.classes.get(summary.className)?.description),
     ...(bbox === null || bbox.some((v) => v === null)

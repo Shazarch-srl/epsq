@@ -1,7 +1,7 @@
-"""Export selected Blender objects as a Gromatica import package (ADR-0008).
+"""Export selected Blender objects as an EPSq import package (ADR-0008).
 
-Blender prepares the geometry; Gromatica classifies, validates and sources it. This add-on
-only writes the package: File > Export > Gromatica import package (.zip).
+Blender prepares the geometry; EPSq classifies, validates and sources it. This add-on
+only writes the package: File > Export > EPSq import package (.zip).
 """
 
 import os
@@ -14,11 +14,11 @@ from bpy_extras.io_utils import ExportHelper
 from . import package
 
 
-class EXPORT_OT_gromatica_package(bpy.types.Operator, ExportHelper):
-    """Write the selected meshes and a description of their source for Gromatica"""
+class EXPORT_OT_epsq_package(bpy.types.Operator, ExportHelper):
+    """Write the selected meshes and a description of their source for EPSq"""
 
-    bl_idname = "export_scene.gromatica_package"
-    bl_label = "Export Gromatica import package"
+    bl_idname = "export_scene.epsq_package"
+    bl_label = "Export EPSq import package"
     bl_options = {"PRESET"}
 
     filename_ext = ".zip"
@@ -95,7 +95,7 @@ class EXPORT_OT_gromatica_package(bpy.types.Operator, ExportHelper):
                 "sha256": package.sha256_file(bpy.data.filepath),
             }
         hints = {
-            o.name: str(o["gromatica_class"]) for o in meshes if "gromatica_class" in o
+            o.name: str(o["epsq_class"]) for o in meshes if "epsq_class" in o
         }
         try:
             manifest = package.manifest(
@@ -117,15 +117,15 @@ class EXPORT_OT_gromatica_package(bpy.types.Operator, ExportHelper):
 
 def menu(self, context):
     self.layout.operator(
-        EXPORT_OT_gromatica_package.bl_idname, text="Gromatica import package (.zip)"
+        EXPORT_OT_epsq_package.bl_idname, text="EPSq import package (.zip)"
     )
 
 
 def register():
-    bpy.utils.register_class(EXPORT_OT_gromatica_package)
+    bpy.utils.register_class(EXPORT_OT_epsq_package)
     bpy.types.TOPBAR_MT_file_export.append(menu)
 
 
 def unregister():
     bpy.types.TOPBAR_MT_file_export.remove(menu)
-    bpy.utils.unregister_class(EXPORT_OT_gromatica_package)
+    bpy.utils.unregister_class(EXPORT_OT_epsq_package)

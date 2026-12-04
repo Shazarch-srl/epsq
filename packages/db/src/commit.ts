@@ -3,14 +3,14 @@
  * as a new version, the edits are applied to the copy, and the old rows are terminated.
  * The only code that writes to `citydb`. Runs inside the caller's transaction.
  */
-import { featureObjectids, type NewFeature, type PropertyInput } from "@gromatica/core";
+import { featureObjectids, type NewFeature, type PropertyInput } from "@epsq/core";
 import {
   effectiveProperties,
   type InputProblem,
   type PropertyRowInput,
   type Registry,
   toPropertyRows,
-} from "@gromatica/schema";
+} from "@epsq/schema";
 import { type CreationError, insertCreations } from "./create.ts";
 import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";

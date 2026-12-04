@@ -4,13 +4,8 @@
  * GEOMETRY_DATA row with `geometry_properties`. Class and property names come from the tree
  * and are checked against the registry. Runs inside the commit's transaction.
  */
-import type { NewFeature, NewGeometry, NewPolygon } from "@gromatica/core";
-import {
-  effectiveProperties,
-  isSubclass,
-  type PropertyDef,
-  type Registry,
-} from "@gromatica/schema";
+import type { NewFeature, NewGeometry, NewPolygon } from "@epsq/core";
+import { effectiveProperties, isSubclass, type PropertyDef, type Registry } from "@epsq/schema";
 import { type Ids, idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 

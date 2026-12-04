@@ -1,10 +1,4 @@
-import {
-  newellNormal,
-  openRing,
-  selfIntersection,
-  type Vec2,
-  type Vec3,
-} from "@gromatica/geometry";
+import { newellNormal, openRing, selfIntersection, type Vec2, type Vec3 } from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 import type { PolygonSubject } from "./non-planar-polygon.ts";
 

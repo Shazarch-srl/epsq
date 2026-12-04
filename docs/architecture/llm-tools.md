@@ -23,12 +23,13 @@ identified person only `find` and `explain` work.
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
+|              | GeoJSON footprints (`geojson`, `height`) become LoD 1 buildings; footprint-import. |
 
 ## Command bar
 
 ⌘K (Ctrl+K) in the editor finds any command by name (every command the UI offers at that
 moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
-entry, "Ask Gromatica", asks the model configured on the server (`GROMA_LLM_*`, see
+entry, "Ask EPSq", asks the model configured on the server (`GROMA_LLM_*`, see
 deployment.md) through a provider adapter: Anthropic's Messages API, or OpenAI's Chat
 Completions and compatible local servers. It uses `find`, `explain` and `propose`; the server
 fills in the model id and the person's words itself, so they are recorded exactly. A draft it
@@ -49,4 +50,5 @@ prepares opens with one click for review. Up to 8 tool rounds per instruction.
 - "Select residential buildings in block 12 without roof type" → `find`.
 - "Set storeys above ground to 4 for the selection, source: survey 2026-11" → `propose`.
 - "Import this Blender package as building installations on building X" → `map_import`.
+- "Import these cadastre footprints, heights from `hoehe`" → `map_import` with `geojson`.
 - "Why is this wall flagged?" → `explain`.

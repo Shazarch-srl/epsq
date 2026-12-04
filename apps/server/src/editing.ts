@@ -1,6 +1,6 @@
 /**
  * Editing: change sets from draft to commit. Each call is one transaction that loads the
- * change set (locked), asks @gromatica/core whether the step is allowed, and persists the result.
+ * change set (locked), asks @epsq/core whether the step is allowed, and persists the result.
  */
 import {
   type Agent,
@@ -15,12 +15,13 @@ import {
   type FeatureVersionRecord,
   featureObjectids,
   markValidated,
+  type Operation,
   type ProvDocument,
   parseOperation,
   reject,
   type Source,
   toProvJson,
-} from "@gromatica/core";
+} from "@epsq/core";
 import {
   type ChangeSetSummary,
   classesOf,
@@ -44,8 +45,8 @@ import {
   setChangeSetStatus,
   waiveFinding,
   writeCommit,
-} from "@gromatica/db";
-import type { Registry } from "@gromatica/schema";
+} from "@epsq/db";
+import type { Registry } from "@epsq/schema";
 import {
   type Finding,
   isBlocking,
@@ -53,7 +54,7 @@ import {
   type OpenDraft,
   type Profile,
   validateChangeSet,
-} from "@gromatica/validation";
+} from "@epsq/validation";
 import type { Outcome, Transact } from "./transaction.ts";
 
 export interface ChangeSetView {
@@ -90,6 +91,12 @@ export interface Editing {
   create(actor: Actor, intent: string): Promise<Outcome<ChangeSetView>>;
   addSource(actor: Actor, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
   append(actor: Actor, id: string, name: string, params: unknown): Promise<Outcome<ChangeSetView>>;
+  /** Append operations in order, in one transaction: all of them, or none when one is invalid. */
+  appendAll(
+    actor: Actor,
+    id: string,
+    operations: readonly { readonly name: string; readonly params: unknown }[],
+  ): Promise<Outcome<ChangeSetView>>;
   validate(actor: Actor, id: string): Promise<Outcome<ChangeSetView>>;
   commit(
     person: string,
@@ -135,6 +142,53 @@ export function createEditing(deps: {
       return ok({ ...(await view(tx, id, profile)), ...done.value });
     });
 
+  /** One step appending `operations`, so a large import loads the change set once. */
+  const appendAll = (
+    actor: Actor,
+    id: string,
+    operations: readonly { readonly name: string; readonly params: unknown }[],
+  ) =>
+    step(id, async (tx, loaded) => {
+      const agent = await agentOf(tx, actor);
+      let changeSet = loaded;
+      const appended: Operation[] = [];
+      for (const { name, params } of operations) {
+        const parsed = parseOperation(name, params);
+        if (!parsed.ok) {
+          return invalid(
+            parsed.error.code === "unknown-operation"
+              ? `There is no operation called ${parsed.error.name}.`
+              : parsed.error.message,
+          );
+        }
+        const next = appendOperation(
+          changeSet,
+          {
+            name,
+            params:
+              typeof actor === "string"
+                ? { ...parsed.value.params }
+                : {
+                    ...parsed.value.params,
+                    instruction: actor.instruction,
+                    requestedBy: actor.person,
+                  },
+            agentId: agent.id,
+          },
+          now(),
+        );
+        if (!next.ok) return frozen(changeSet);
+        const operation = next.value.operations.at(-1);
+        if (operation === undefined) throw new Error("appendOperation added no operation");
+        appended.push(operation);
+        changeSet = next.value;
+      }
+      if (appended.length === 0) return ok({});
+      await reopen(tx, loaded);
+      for (const operation of appended) await insertOperation(tx, id, operation);
+      return ok({});
+    });
+
   return {
     sources: () => transact(async (tx) => ok(await listSources(tx))),
 
@@ -176,40 +230,9 @@ export function createEditing(deps: {
         return ok({});
       }),
 
-    append: (actor, id, name, params) =>
-      step(id, async (tx, changeSet) => {
-        const agent = await agentOf(tx, actor);
-        const parsed = parseOperation(name, params);
-        if (!parsed.ok) {
-          return invalid(
-            parsed.error.code === "unknown-operation"
-              ? `There is no operation called ${parsed.error.name}.`
-              : parsed.error.message,
-          );
-        }
-        const next = appendOperation(
-          changeSet,
-          {
-            name,
-            params:
-              typeof actor === "string"
-                ? { ...parsed.value.params }
-                : {
-                    ...parsed.value.params,
-                    instruction: actor.instruction,
-                    requestedBy: actor.person,
-                  },
-            agentId: agent.id,
-          },
-          now(),
-        );
-        if (!next.ok) return frozen(changeSet);
-        const operation = next.value.operations.at(-1);
-        if (operation === undefined) throw new Error("appendOperation added no operation");
-        await reopen(tx, changeSet);
-        await insertOperation(tx, id, operation);
-        return ok({});
-      }),
+    append: (actor, id, name, params) => appendAll(actor, id, [{ name, params }]),
+
+    appendAll: (actor, id, operations) => appendAll(actor, id, operations),
 
     validate: (actor, id) =>
       step(id, async (tx, changeSet) => {

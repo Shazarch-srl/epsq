@@ -2,7 +2,7 @@
  * Created features (ADR-0012) against a real 3DCityDB (the dev stack), in a transaction that
  * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
-import type { NewFeature, NewPolygon } from "@gromatica/core";
+import type { NewFeature, NewPolygon } from "@epsq/core";
 import {
   buildArea,
   buildBuilding,
@@ -11,8 +11,8 @@ import {
   toFootprint,
   treeAttributes,
   type Vec3,
-} from "@gromatica/geometry";
-import type { Registry } from "@gromatica/schema";
+} from "@epsq/geometry";
+import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { writeCommit } from "./commit.ts";
@@ -301,12 +301,10 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
     const building = result.created.find((c) => c.objectid === "groma-test-depot");
     const surface = result.created.find((c) => c.objectid !== "groma-test-depot");
     const detail = await getFeature(tx, registry, Number(surface?.id));
-    expect(detail?.parent).toMatchObject({
-      id: Number(building?.id),
-      objectid: "groma-test-depot",
-      className: "bldg:Building",
-    });
-    expect((await getFeature(tx, registry, Number(building?.id)))?.parent).toBeUndefined();
+    expect(detail?.ancestors).toMatchObject([
+      { id: Number(building?.id), objectid: "groma-test-depot", className: "bldg:Building" },
+    ]);
+    expect((await getFeature(tx, registry, Number(building?.id)))?.ancestors).toEqual([]);
   });
 
   it("refuses an objectid a current feature already has", async () => {

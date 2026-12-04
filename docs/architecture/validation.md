@@ -36,7 +36,7 @@ shares with a boundary surface is checked once, on the surface.
 
 Planarity and folds are checked only on polygons whose rings are sound. Not checked yet:
 shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
-(601). Geometry of features that already exist is not re-checked: Gromatica does not change it.
+(601). Geometry of features that already exist is not re-checked: EPSq does not change it.
 
 ## Rules
 

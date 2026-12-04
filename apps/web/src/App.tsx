@@ -3,8 +3,8 @@ import {
   type FeatureDetail,
   type FeatureVersionRecord,
   type NewFeature,
-} from "@gromatica/core";
-import { classLabel } from "@gromatica/schema";
+} from "@epsq/core";
+import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
@@ -187,7 +187,7 @@ function Editor() {
     }
   }, [selectedId]);
   useEffect(() => {
-    document.title = title === undefined ? "Gromatica" : `${title} · Gromatica`;
+    document.title = title === undefined ? "EPSq · CityGML editor" : `${title} · EPSq`;
   }, [title]);
 
   const onCommitted = () => {

@@ -12,11 +12,11 @@ treat Blender as the working copy of the city model.
 
 ## Decision
 
-- The Blender integration exports a **Gromatica import package**: `manifest.json` (CRS, origin
+- The Blender integration exports a **EPSq import package**: `manifest.json` (CRS, origin
   offset, units, source description, file checksum, per-object hints) plus `geometry.glb`.
-- The package enters Gromatica as a `source` of kind `import`; mapping to CityGML classes happens
-  in Gromatica (by the user or `map_import`), producing a draft change set.
-- Gromatica does not round-trip its working model through Blender.
+- The package enters EPSq as a `source` of kind `import`; mapping to CityGML classes happens
+  in EPSq (by the user or `map_import`), producing a draft change set.
+- EPSq does not round-trip its working model through Blender.
 
 ## Consequences
 

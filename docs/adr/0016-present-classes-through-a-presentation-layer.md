@@ -25,7 +25,7 @@ BuildingPart, SolitaryVegetationObject, PlantCover, LandUse, Road, WaterBody, He
 
 ## Decision
 
-- `@gromatica/schema` holds the **presentation layer** (`src/presentation.ts`): data keyed by
+- `@epsq/schema` holds the **presentation layer** (`src/presentation.ts`): data keyed by
   namespace alias (modules: plain name, icon name, one of eight colours, one-line summary,
   section anchor in OGC 20-010) and by qualified class name (an optional plainer label, icon,
   one-line summary). It is the layer ADR-0002 foresaw; nothing branches on it.

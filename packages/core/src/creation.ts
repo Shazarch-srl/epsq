@@ -1,11 +1,11 @@
 /**
  * The `create-feature` operation (ADR-0012) records a feature tree as a geometry tool built it
- * (`NewFeature`, from `@gromatica/geometry`), so replay is exact. The registry checks class and
+ * (`NewFeature`, from `@epsq/geometry`), so replay is exact. The registry checks class and
  * property names when committing.
  */
-import type { NewFeature } from "@gromatica/geometry";
+import type { NewFeature } from "@epsq/geometry";
 
-export type { NewFeature, NewGeometry, NewPolygon } from "@gromatica/geometry";
+export type { NewFeature, NewGeometry, NewPolygon } from "@epsq/geometry";
 
 export interface CreateFeatureParams {
   readonly feature: NewFeature;
@@ -16,6 +16,12 @@ export interface CreateFeatureParams {
     readonly inputs: Readonly<Record<string, unknown>>;
   };
 }
+
+/**
+ * The generator of buildings imported from footprints. Its inputs are the editor's building
+ * tool's (footprint, heights, roof, LoD) plus where they came from, so the tool can reshape them.
+ */
+export const FOOTPRINT_IMPORT = { tool: "epsq footprint import", version: "1" } as const;
 
 export interface RevertCreationParams {
   readonly objectid: string;

@@ -1,5 +1,5 @@
-import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@gromatica/core";
-import type { Registry } from "@gromatica/schema";
+import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@epsq/core";
+import type { Registry } from "@epsq/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
 import {
   changedSinceOpened,

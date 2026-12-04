@@ -30,7 +30,7 @@ describe("valueOrigin", () => {
     expect(valueOrigin(history, 2, "bldg:function")?.id).toBe(1);
   });
 
-  it("falls back to the oldest version for values Gromatica never changed", () => {
+  it("falls back to the oldest version for values EPSq never changed", () => {
     expect(valueOrigin(history, 3, "bldg:roofType")?.id).toBe(1);
   });
 

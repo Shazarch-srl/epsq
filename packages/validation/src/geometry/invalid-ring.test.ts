@@ -1,4 +1,4 @@
-import type { Vec3 } from "@gromatica/geometry";
+import type { Vec3 } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
 import { invalidRing } from "./invalid-ring.ts";
 

@@ -1,4 +1,4 @@
-import type { MeshBatch, Vec3 } from "@gromatica/geometry";
+import type { MeshBatch, Vec3 } from "@epsq/geometry";
 
 /** Colours the viewport draws with, read from design tokens by the caller. */
 export interface ViewportColors {

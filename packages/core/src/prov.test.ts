@@ -29,28 +29,28 @@ describe("toProvJson", () => {
   const values = (relation: keyof typeof doc) => Object.values(doc[relation]);
 
   it("makes the change set an activity associated with its author and committer", () => {
-    expect(doc.activity["gromatica:change-set/cs1"]).toMatchObject({
+    expect(doc.activity["epsq:change-set/cs1"]).toMatchObject({
       "prov:label": "Set roof types",
       "prov:startTime": "2026-12-04T10:00:00.000Z",
       "prov:endTime": "2026-12-04T11:00:00.000Z",
     });
     expect(values("wasAssociatedWith").map((r) => r["prov:role"])).toEqual([
-      "gromatica:author",
-      "gromatica:committer",
+      "epsq:author",
+      "epsq:committer",
     ]);
-    expect(doc.agent["gromatica:agent/m1"]).toMatchObject({
+    expect(doc.agent["epsq:agent/m1"]).toMatchObject({
       "prov:type": "prov:SoftwareAgent",
-      "gromatica:modelId": "m",
+      "epsq:modelId": "m",
     });
-    expect(doc.agent["gromatica:agent/p1"]?.["prov:type"]).toBe("prov:Person");
+    expect(doc.agent["epsq:agent/p1"]?.["prov:type"]).toBe("prov:Person");
   });
 
   it("records the model acting for the person who asked", () => {
     expect(values("actedOnBehalfOf")).toEqual([
       {
-        "prov:delegate": "gromatica:agent/m1",
-        "prov:responsible": "gromatica:agent/p1",
-        "prov:activity": "gromatica:change-set/cs1",
+        "prov:delegate": "epsq:agent/m1",
+        "prov:responsible": "epsq:agent/p1",
+        "prov:activity": "epsq:change-set/cs1",
       },
     ]);
   });
@@ -69,8 +69,8 @@ describe("toProvJson", () => {
       }),
     ]);
     expect(values("used")).toEqual([
-      { "prov:activity": "gromatica:change-set/cs1", "prov:entity": "gromatica:source/s1" },
+      { "prov:activity": "epsq:change-set/cs1", "prov:entity": "epsq:source/s1" },
     ]);
-    expect(doc.entity["gromatica:source/s1"]).toMatchObject({ "gromatica:checksum": "sha256:ab" });
+    expect(doc.entity["epsq:source/s1"]).toMatchObject({ "epsq:checksum": "sha256:ab" });
   });
 });

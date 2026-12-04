@@ -4,12 +4,13 @@
  * and get a draft change set sourced from the package. Nothing is written before the person
  * says so.
  */
-import { collectCreations, type NewFeature } from "@gromatica/core";
+import { collectCreations, type NewFeature } from "@epsq/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorText } from "./api.ts";
 import type { ChangeSetView } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
+import { FootprintPanel } from "./ImportFootprints.tsx";
 
 interface Proposal {
   readonly node: number;
@@ -49,8 +50,9 @@ interface Choice {
 }
 
 /**
- * "Import from Blender…": `pick` opens the file picker, `input` is its hidden field, and
- * `panel` is the mapping panel once a file is picked (shown inline, guidelines rule 5).
+ * "Import…": `pick` opens the file picker, `input` is its hidden field, and `panel` is the
+ * mapping panel once a file is picked (shown inline, guidelines rule 5): a package from
+ * Blender (.zip) or building footprints (GeoJSON).
  */
 export function useImportPicker(onShow: (feature: NewFeature) => void): {
   readonly pick: () => void;
@@ -65,7 +67,7 @@ export function useImportPicker(onShow: (feature: NewFeature) => void): {
       <input
         ref={input}
         type="file"
-        accept=".zip,application/zip"
+        accept=".zip,application/zip,.geojson,.json,application/geo+json"
         hidden
         onChange={(e) => {
           setFile(e.target.files?.[0]);
@@ -74,8 +76,15 @@ export function useImportPicker(onShow: (feature: NewFeature) => void): {
       />
     ),
     panel:
-      file === undefined ? undefined : (
+      file === undefined ? undefined : /\.zip$/i.test(file.name) ? (
         <ImportPanel
+          key={`${file.name}-${file.lastModified}`}
+          file={file}
+          onClose={() => setFile(undefined)}
+          onShow={onShow}
+        />
+      ) : (
+        <FootprintPanel
           key={`${file.name}-${file.lastModified}`}
           file={file}
           onClose={() => setFile(undefined)}
@@ -105,7 +114,7 @@ function ImportPanel(props: {
     let current = true;
     const body = new FormData();
     body.set("package", file);
-    void post<Inspection>("/imports/inspect", body).then((answer) => {
+    void postForm<Inspection>("/imports/inspect", body).then((answer) => {
       if (!current) return;
       if (!answer.ok) {
         setProblem(answer);
@@ -149,7 +158,7 @@ function ImportPanel(props: {
         chosen.map(([node, c]) => ({ node, objectid: c.objectid.trim(), lod: c.lod })),
       ),
     );
-    const answer = await post<ChangeSetView & { created: string[] }>("/imports", body);
+    const answer = await postForm<ChangeSetView & { created: string[] }>("/imports", body);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer);
@@ -332,7 +341,7 @@ function describe(surfaces: Readonly<Record<string, number>>): string {
 }
 
 /** POST a form; the answer, or the server's words for what went wrong. */
-async function post<T>(
+export async function postForm<T>(
   path: string,
   body: FormData,
 ): Promise<{ ok: true; data: T } | { ok: false; message: string; details: readonly string[] }> {
@@ -349,10 +358,10 @@ async function post<T>(
         : [];
     return {
       ok: false,
-      message: errorText(answer) ?? `The Gromatica server answered HTTP ${response.status}.`,
+      message: errorText(answer) ?? `The EPSq server answered HTTP ${response.status}.`,
       details,
     };
   } catch {
-    return { ok: false, message: "The Gromatica server is not answering.", details: [] };
+    return { ok: false, message: "The EPSq server is not answering.", details: [] };
   }
 }

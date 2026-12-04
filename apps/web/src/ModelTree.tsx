@@ -1,5 +1,5 @@
-import type { ClassCount, FeatureSummary } from "@gromatica/core";
-import { classLabel, faceOf } from "@gromatica/schema";
+import type { ClassCount, FeatureSummary } from "@epsq/core";
+import { classLabel, faceOf } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";

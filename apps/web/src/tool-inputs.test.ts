@@ -1,3 +1,4 @@
+import { FOOTPRINT_IMPORT } from "@epsq/core";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHAPE,
@@ -27,6 +28,26 @@ describe("readToolInputs", () => {
   it("keeps the default ridge for a flat roof, which records none", () => {
     const shape: Shape = { ...DEFAULT_SHAPE, lod: 1, roof: "flat", base: "30", eaves: "12" };
     expect(readToolInputs(toolInputs("building", square, shape))?.shape).toEqual(shape);
+  });
+
+  it("reads an imported footprint as the building tool's, to reshape it", () => {
+    const generator = {
+      ...FOOTPRINT_IMPORT,
+      inputs: {
+        footprint: square,
+        baseHeight: 36,
+        eavesHeight: 11.5,
+        roof: "flat",
+        lod: 1,
+        file: "sha256:00",
+        feature: 0,
+      },
+    };
+    expect(readToolInputs(generator)).toEqual({
+      kind: "building",
+      points: square,
+      shape: { ...DEFAULT_SHAPE, lod: 1, roof: "flat", base: "36", eaves: "11.5" },
+    });
   });
 
   it("reads back what the area tool records", () => {

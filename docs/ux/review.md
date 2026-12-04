@@ -23,15 +23,15 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   for a full 3,000-building area load.
 - For people new to CityGML (U4, 2026-12-03): plain labels only, CityGML names on hover or
   with the "CityGML names" switch; levels of detail read "LoD 2"; a first-run welcome with
-  three steps; a Help dialog with getting started and the words Gromatica uses; those words are
+  three steps; a Help dialog with getting started and the words EPSq uses; those words are
   explained where they first appear (change set, source, finding, version).
 - Problems where they are (U5, 2026-12-03): features with open findings carry a mark in the
   tree, a severity colour in the 3D view (with a legend) and a Findings section in the
   inspector; a property a finding names shows it under the value. Clicking a property's name
   tells where its value comes from: the change set, person, date and sources that set it, or
-  the data Gromatica started with. The address names the selected feature (`#feature=…`), so a
+  the data EPSq started with. The address names the selected feature (`#feature=…`), so a
   selection can be shared.
-- Identity and contrast (U6, 2026-12-03): the Gromatica mark (a groma seen from above: the
+- Identity and contrast (U6, 2026-12-03): the EPSq mark (a groma seen from above: the
   surveyor's cross with four plumb lines) in the bar and as favicon; system fonts, nothing to
   download; the tab title names the selected feature; long lists of related features read as
   a summary ("2 roof surfaces, 8 wall surfaces…") with the full list one click away.
@@ -52,6 +52,14 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   folded away to change, or the object to leave out. Nothing is written until "Import"; then
   the new change set opens and the 3D view flies to the building. A package that cannot be
   imported says why, point by point. Esc or Cancel closes the panel.
+- Import footprints (M2, 2026-12-04): the same tool, now "Import from Blender or GeoJSON…",
+  takes a GeoJSON file of footprints. The panel says what each polygon becomes (an LoD 1
+  block), lists the ones that cannot be imported with the reason (a courtyard, a point),
+  offers the file's numeric properties as the height, each with its range ("From “height”
+  (9.5 m–21.5 m, 5 of 6)") or one height for all, and asks for the ground only where the
+  file has none, suggesting it from the buildings nearby. Footprints without a height are
+  shown and left out. Imported buildings open in the inspector like drawn ones, with
+  Reshape.
 
 - Tool bar (R2, 2026-12-04): the 3D view's tools sit in one tool bar at its top left, in
   three groups (select, new building, import · frame the selection, show the whole area ·
@@ -71,7 +79,7 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
 
 - Help where you are (R6, 2026-12-04): the Model, Inspector and bottom panels each have a
   "?" that opens the help at what that panel does; the 3D view's keys sheet links to its own
-  entry. The help has a search box over the parts of the editor, the words Gromatica uses and
+  entry. The help has a search box over the parts of the editor, the words EPSq uses and
   the keys, and says when nothing matches. Import is an inline panel, its identifiers and
   levels of detail folded as advanced options.
 
@@ -89,7 +97,7 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
 
 - Commands (R3, 2026-12-04): ⌘K / Ctrl+K (the "Commands" button in the bar) finds every
   command the editor offers at that moment by name, with its key, and says why one cannot
-  run; Enter runs it. "Ask Gromatica" is the last entry and is the only part that needs a
+  run; Enter runs it. "Ask EPSq" is the last entry and is the only part that needs a
   language model. The Help lists every key on one sheet, built from the same commands.
 
 - Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
@@ -181,6 +189,13 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   kiosk, fountain), previews the solid, adds it with <kbd>Enter</kbd> and stays on for the
   next, keeping the sizes, until Esc. A tree's sizes are also its `veg:height`,
   `veg:trunkDiameter` and `veg:crownDiameter`. Every tool's panel starts with the class's face.
+- Selection across levels (R19, 2026-12-04): a building part or a surface chosen in the
+  inspector now lights up alone in the 3D view and is framed; before, the view knew only
+  top-level features and showed nothing. Building parts are no longer drawn twice (their
+  surfaces and their stored solid). In the view a second click on the selection goes into
+  the part or surface under the pointer, ⌘-click goes straight to the surface, hover shows
+  what a click would select, and findings tint the surface they name; Esc goes back up. The
+  inspector shows the whole path, "Part of Building › Building part".
 
 ## Gaps, in order of impact
 

@@ -2,10 +2,10 @@
  * Turns a citydb-tool export of every version into CityGML 3.0 Versioning (ADR-0015), reading
  * history from the connected database (PG* environment variables):
  *   citydb export citygml --validity=all -o all.gml …
- *   pnpm --filter @gromatica/db versioning all.gml versioned.gml
+ *   pnpm --filter @epsq/db versioning all.gml versioned.gml
  */
 import { readFile, writeFile } from "node:fs/promises";
-import { toVersioning } from "@gromatica/core";
+import { toVersioning } from "@epsq/core";
 import pg from "pg";
 import { versioningHistory } from "../src/versioning.ts";
 

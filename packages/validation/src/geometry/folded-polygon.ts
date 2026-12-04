@@ -1,4 +1,4 @@
-import { triangulate, type Vec3 } from "@gromatica/geometry";
+import { triangulate, type Vec3 } from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 import type { PolygonSubject } from "./non-planar-polygon.ts";
 

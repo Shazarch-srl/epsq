@@ -1,5 +1,5 @@
-/** What the Versioning export needs from 3DCityDB and the ledger (`@gromatica/core` versioning). */
-import type { FeatureVersionRow, VersioningCommit } from "@gromatica/core";
+/** What the Versioning export needs from 3DCityDB and the ledger (`@epsq/core` versioning). */
+import type { FeatureVersionRow, VersioningCommit } from "@epsq/core";
 import type { Queryable } from "./queryable.ts";
 
 /** Every version of every top-level feature, and every committed change set in commit order. */

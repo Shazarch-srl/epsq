@@ -6,8 +6,8 @@ import {
   type PropertyInput,
   parseOperation,
   type Source,
-} from "@gromatica/core";
-import { type CodelistView, classLabel, label, type TypeView } from "@gromatica/schema";
+} from "@epsq/core";
+import { type CodelistView, classLabel, label, type TypeView } from "@epsq/schema";
 import {
   createContext,
   type ReactNode,
@@ -20,7 +20,7 @@ import {
 import { send, useResource } from "./api.ts";
 import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
-const OPEN_KEY = "gromatica.openChangeSet";
+const OPEN_KEY = "epsq.openChangeSet";
 
 /** The registry parts forms are built from, with the profile's code list bindings. */
 export interface FormRegistry {

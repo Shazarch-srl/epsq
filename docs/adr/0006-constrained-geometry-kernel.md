@@ -12,7 +12,7 @@ must be re-validated and re-classified afterwards.
 
 ## Decision
 
-- `@gromatica/geometry` offers only operations that keep CityGML validity by construction:
+- `@epsq/geometry` offers only operations that keep CityGML validity by construction:
   planar polygons, closed shells, consistent orientation, openings inside their host surface.
 - Authoring is **class-first**: the user picks what they are making (e.g. a Building at LoD2)
   and the tool produces correctly classified surfaces (GroundSurface, WallSurface,

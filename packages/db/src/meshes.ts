@@ -1,6 +1,7 @@
 /**
- * Renderable meshes of current top-level features in an area. Geometry is read from
- * GEOMETRY_DATA, transformed to EPSG:4978 by PostGIS and triangulated by @gromatica/geometry.
+ * Renderable meshes of current top-level features in an area, with the features they contain.
+ * Geometry is read from GEOMETRY_DATA, transformed to EPSG:4978 by PostGIS and triangulated by
+ * @epsq/geometry.
  */
 import {
   type BatchSurface,
@@ -8,7 +9,7 @@ import {
   type MeshBatch,
   type Polygon,
   type Vec3,
-} from "@gromatica/geometry";
+} from "@epsq/geometry";
 import { CURRENT } from "./features.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -28,21 +29,23 @@ export async function bboxAround(db: Queryable, ecef: Vec3, radius: number): Pro
   return [center.x - radius, center.y - radius, center.x + radius, center.y + radius];
 }
 
-interface SurfaceRow {
+interface NodeRow {
   readonly root: number;
+  readonly id: number;
+  readonly parent: number | null;
   readonly objectid: string;
-  readonly top_class: string;
-  readonly own: boolean;
   readonly class_name: string;
-  readonly polygon: { readonly coordinates: readonly (readonly Vec3[])[] };
+  readonly polygon: { readonly coordinates: readonly (readonly Vec3[])[] } | null;
 }
 
 /**
- * Meshes of up to `limit` top-level features whose envelope meets `bbox`.
+ * Meshes of up to `limit` top-level features whose envelope meets `bbox`, with the features
+ * they contain (parts, surfaces), so any of them can be selected and framed in the view.
  *
- * A feature is drawn from the geometries of the features it contains (thematic surfaces),
- * which carry their class; its own geometry is used only when it contains none. 3DCityDB
- * stores a solid that xlinks its surfaces as a full copy, so drawing both would double it.
+ * Each polygon belongs to the feature whose geometry it is. A feature's own geometry is drawn
+ * only when it contains no feature with geometry: 3DCityDB stores a solid that xlinks its
+ * surfaces as a full copy (a building's or a building part's `lod2Solid`), so drawing both
+ * would double it. Features come depth first, so each one's vertices are contiguous.
  */
 export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Promise<MeshBatch> {
   const { rows: origins } = await db.query<{ x: number; y: number; z: number }>(
@@ -54,54 +57,91 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
   const origin = origins[0];
   if (origin === undefined) throw new Error("PostGIS returned no origin");
 
-  const { rows } = await db.query<SurfaceRow>(
+  // One row per polygon, and one with no polygon for a feature that has none of its own.
+  const { rows } = await db.query<NodeRow>(
     `with recursive
      top as (
-       select f.id, f.objectid, tn.alias || ':' || o.classname as class_name
+       select f.id
          from citydb.feature f
          join citydb.objectclass o on o.id = f.objectclass_id
-         join citydb.namespace tn on tn.id = o.namespace_id
         where ${CURRENT} and o.is_toplevel = 1
           and f.envelope && st_makeenvelope($1, $2, $3, $4, (select srid from citydb.database_srs))
         order by f.id
         limit $5),
-     tree (root, id) as (
-       select id, id from top
+     tree (root, id, parent) as (
+       select id, id, null::bigint from top
        union all
-       select t.root, p.val_feature_id
+       select t.root, p.val_feature_id, t.id
          from tree t join citydb.property p on p.feature_id = t.id
         where p.val_relation_type = 1 and p.val_feature_id is not null)
-     select t.root::int as root, top.objectid, top.class_name as top_class, t.id = t.root as own,
-            n.alias || ':' || o.classname as class_name,
-            st_asgeojson(d.geom)::json as polygon
+     select t.root::int as root, t.id::int as id, t.parent::int as parent, f.objectid,
+            n.alias || ':' || o.classname as class_name, st_asgeojson(d.geom)::json as polygon
        from tree t
-       join top on top.id = t.root
        join citydb.feature f on f.id = t.id and ${CURRENT}
        join citydb.objectclass o on o.id = f.objectclass_id
        join citydb.namespace n on n.id = o.namespace_id
-       join citydb.geometry_data g on g.feature_id = t.id
-      cross join lateral st_dump(st_transform(g.geometry, 4978)) d
-      where st_geometrytype(d.geom) = 'ST_Polygon'
+       left join citydb.geometry_data g on g.feature_id = t.id
+       left join lateral (
+         select x.geom from st_dump(st_transform(g.geometry, 4978)) x
+          where st_geometrytype(x.geom) = 'ST_Polygon') d on true
       order by t.root, t.id`,
     [...bbox, limit],
   );
+  return buildMeshBatch([origin.x, origin.y, origin.z], ...treesOf(rows));
+}
 
-  const contained = new Set(rows.filter((r) => !r.own).map((r) => r.root));
-  const featureIndex = new Map<number, number>();
+/** The features of the rows, depth first, and the polygons each one draws. */
+function treesOf(rows: readonly NodeRow[]): [MeshBatch["features"][number][], BatchSurface[]] {
+  const nodes = new Map<number, NodeRow>();
+  const polygons = new Map<number, NodeRow[]>();
+  const children = new Map<number, number[]>();
+  const add = <T>(map: Map<number, T[]>, key: number, value: T) => {
+    const list = map.get(key);
+    if (list === undefined) map.set(key, [value]);
+    else list.push(value);
+  };
+  for (const row of rows) {
+    if (!nodes.has(row.id)) {
+      nodes.set(row.id, row);
+      if (row.parent !== null) add(children, row.parent, row.id);
+    }
+    if (row.polygon !== null) add(polygons, row.id, row);
+  }
+  // Whether a feature or one it contains has a polygon: features without any are left out.
+  const drawn = new Map<number, boolean>();
+  const draws = (id: number): boolean => {
+    let known = drawn.get(id);
+    if (known === undefined) {
+      const parts = (children.get(id) ?? []).map(draws);
+      known = polygons.has(id) || parts.some(Boolean);
+      drawn.set(id, known);
+    }
+    return known;
+  };
   const features: MeshBatch["features"][number][] = [];
   const surfaces: BatchSurface[] = [];
-  for (const row of rows) {
-    if (row.own && contained.has(row.root)) continue;
-    let index = featureIndex.get(row.root);
-    if (index === undefined) {
-      index = features.push({ id: row.root, objectid: row.objectid, className: row.top_class }) - 1;
-      featureIndex.set(row.root, index);
+  const visit = (id: number, parent: number | undefined) => {
+    const node = nodes.get(id);
+    if (node === undefined || !draws(id)) return;
+    const index =
+      features.push({
+        id,
+        objectid: node.objectid,
+        className: node.class_name,
+        ...(parent === undefined ? {} : { parent }),
+      }) - 1;
+    const parts = (children.get(id) ?? []).filter(draws);
+    if (parts.length === 0) {
+      for (const row of polygons.get(id) ?? []) {
+        const [exterior = [], ...interiors] = row.polygon?.coordinates ?? [];
+        const polygon: Polygon = { exterior, interiors };
+        surfaces.push({ feature: index, className: node.class_name, polygon });
+      }
     }
-    const [exterior = [], ...interiors] = row.polygon.coordinates;
-    const polygon: Polygon = { exterior, interiors };
-    surfaces.push({ feature: index, className: row.class_name, polygon });
-  }
-  return buildMeshBatch([origin.x, origin.y, origin.z], features, surfaces);
+    for (const part of parts) visit(part, index);
+  };
+  for (const node of nodes.values()) if (node.parent === null) visit(node.id, undefined);
+  return [features, surfaces];
 }
 
 /** Which way `transformPoints` goes: database CRS → Earth-centred, or back. */

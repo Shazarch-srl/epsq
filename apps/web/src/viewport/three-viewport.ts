@@ -1,9 +1,15 @@
-import type { MeshBatch, Vec3 } from "@gromatica/geometry";
+import type { MeshBatch, Vec3 } from "@epsq/geometry";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { type FeatureRange, featureRanges, visibleIndices } from "./feature-ranges.ts";
+import {
+  type FeatureRange,
+  featureRanges,
+  levelOf,
+  rootsOf,
+  visibleIndices,
+} from "./feature-ranges.ts";
 import { crossesOutline, type PlanPoint, planArea, squareTo } from "./sketch.ts";
 import type {
   MarkSeverity,
@@ -27,6 +33,8 @@ const MIN_FRAME_DISTANCE = 60;
 const MAX_DISTANCE = 4000;
 /** Clicks that move further than this (pixels) are drags of the camera, not picks. */
 const CLICK_TOLERANCE = 4;
+/** A click this soon after the selection changed is a double-click's second: it goes no deeper. */
+const DOUBLE_CLICK_MS = 450;
 /** The camera counts as stopped after this long without changes. */
 const SETTLE_MS = 300;
 /** Hover is looked up once the pointer rests this long: a raycast per move is wasted work. */
@@ -147,6 +155,12 @@ export function createThreeViewport(
   let baseColors = new Float32Array();
   let batch: MeshBatch | undefined;
   let ranges = new Map<number, FeatureRange>();
+  /** Per feature index of the batch: its top-level feature. */
+  let roots: Uint32Array = new Uint32Array();
+  /** Batch index of each FEATURE id, at every level. */
+  let indexOf = new Map<number, number>();
+  /** When the selection last changed, so a double-click's second click goes no deeper. */
+  let selectedAt = 0;
   let selected: number | undefined;
   let hovered: number | undefined;
   let groupObjectids: ReadonlySet<string> = new Set();
@@ -379,30 +393,50 @@ export function createThreeViewport(
     invalidate();
   };
 
-  /** Selection wins over hover; anything else shows its base colour. */
+  /**
+   * Repaint the top-level feature that holds `featureId`, surface by surface: what is selected
+   * (the feature or one it contains) in the selection tint, what the pointer would select in
+   * the hover tint, findings by severity, the rest in its base colour.
+   */
   const repaint = (featureId: number | undefined) => {
-    const range = featureId === undefined ? undefined : ranges.get(featureId);
+    const at = featureId === undefined ? undefined : indexOf.get(featureId);
+    const root = at === undefined ? undefined : roots[at];
+    const rootFeature = root === undefined ? undefined : batch?.features[root];
+    const range = rootFeature === undefined ? undefined : ranges.get(rootFeature.id);
     const attribute = mesh?.geometry.getAttribute("color");
-    if (range === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
-    const mark = featureId === undefined ? undefined : marked.get(featureId);
-    // A tint over the base colour keeps roofs and walls apart: the form stays readable.
-    const [color, mix] =
-      featureId === selected || (featureId !== undefined && group.has(featureId))
-        ? [palette.selection, SELECT_MIX]
-        : featureId === hovered
-          ? [palette.hover, HOVER_MIX]
-          : [undefined, 0];
+    if (root === undefined || batch === undefined || range === undefined) return;
+    if (!(attribute instanceof THREE.BufferAttribute)) return;
+    // Each feature of the tree inherits its container's state; containers come first.
+    const state = new Map<number, { sel: boolean; hov: boolean; mark?: MarkSeverity }>();
+    for (let i = root; i < batch.features.length; i++) {
+      const f = batch.features[i];
+      if (f === undefined || (i > root && f.parent === undefined)) break;
+      const up = f.parent === undefined ? undefined : state.get(f.parent);
+      const mark = marked.get(f.id) ?? up?.mark;
+      state.set(i, {
+        sel: f.id === selected || group.has(f.id) || up?.sel === true,
+        // Hovering the selection itself adds nothing; hovering inside it shows where a click goes.
+        hov: (f.id === hovered && hovered !== selected) || up?.hov === true,
+        ...(mark === undefined ? {} : { mark }),
+      });
+    }
     const array = attribute.array as Float32Array;
     const mixed = new THREE.Color();
-    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-      if (color !== undefined) {
+    for (let v = range.start; v < range.start + range.count; v++) {
+      const s = state.get(batch.featureIndex[v] ?? root);
+      const i = v * 3;
+      // A tint over the base colour keeps roofs and walls apart: the form stays readable.
+      const [color, mix] = s?.hov
+        ? [palette.hover, HOVER_MIX]
+        : s?.sel
+          ? [palette.selection, SELECT_MIX]
+          : s?.mark !== undefined
+            ? [palette[s.mark], MARK_MIX]
+            : [undefined, 0];
+      if (color === undefined) array.set(baseColors.subarray(i, i + 3), i);
+      else {
         mixed.fromArray(baseColors, i).lerp(color, mix);
         array.set([mixed.r, mixed.g, mixed.b], i);
-      } else if (mark !== undefined) {
-        mixed.fromArray(baseColors, i).lerp(palette[mark], MARK_MIX);
-        array.set([mixed.r, mixed.g, mixed.b], i);
-      } else {
-        array.set(baseColors.subarray(i, i + 3), i);
       }
     }
     attribute.addUpdateRange(range.start * 3, range.count * 3);
@@ -442,8 +476,15 @@ export function createThreeViewport(
     return hit === undefined ? undefined : [hit.x + o[0], hit.y + o[1], hit.z + o[2]];
   };
 
-  /** What is under a point on the canvas: a FEATURE id, or the objectid of a draft. */
-  const pick = (clientX: number, clientY: number): Picked | undefined => {
+  /**
+   * What is under a point on the canvas: a feature of the model at the level a click selects
+   * there (`levelOf`), or the objectid of a draft.
+   */
+  const pick = (
+    clientX: number,
+    clientY: number,
+    how: { readonly deep: boolean; readonly further: boolean },
+  ): Picked | undefined => {
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -454,14 +495,18 @@ export function createThreeViewport(
     const hits = raycaster.intersectObjects([mesh, drafts].filter((o) => o !== undefined));
     const hit = hits[0];
     const from = hit?.object === drafts ? draftBatch : batch;
-    const index = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
+    const owner = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
+    const index =
+      owner === undefined || from === undefined || from !== batch
+        ? owner
+        : levelOf(from, owner, selected === undefined ? undefined : indexOf.get(selected), how);
     const feature = index === undefined ? undefined : from?.features[index];
     if (feature === undefined) return undefined;
     return from === draftBatch ? { draft: feature.objectid } : { feature };
   };
-  /** The feature under a point, drafts aside: what hover looks at. */
-  const pickFeature = (clientX: number, clientY: number) => {
-    const picked = pick(clientX, clientY);
+  /** What a click would select under a point, drafts aside: what hover shows. */
+  const pickFeature = (clientX: number, clientY: number, deep: boolean) => {
+    const picked = pick(clientX, clientY, { deep, further: true });
     return picked !== undefined && "feature" in picked ? picked.feature : undefined;
   };
 
@@ -711,7 +756,10 @@ export function createThreeViewport(
       if (corner !== undefined) putCorner(corner);
       return;
     }
-    const picked = pick(event.clientX, event.clientY);
+    const picked = pick(event.clientX, event.clientY, {
+      deep: event.metaKey || event.ctrlKey,
+      further: performance.now() - selectedAt > DOUBLE_CLICK_MS,
+    });
     if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
     else callbacks.onPick(picked?.feature, event.shiftKey);
   };
@@ -752,7 +800,7 @@ export function createThreeViewport(
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(pointAt(event.clientX, event.clientY));
       if (tool === "draw") return;
-      const feature = pickFeature(event.clientX, event.clientY);
+      const feature = pickFeature(event.clientX, event.clientY, event.metaKey || event.ctrlKey);
       setHovered(feature?.id);
       const rect = canvas.getBoundingClientRect();
       callbacks.onHover(feature, { x: event.clientX - rect.left, y: event.clientY - rect.top });
@@ -778,7 +826,11 @@ export function createThreeViewport(
   };
   const onDoubleClick = (event: MouseEvent) => {
     if (tool === "draw") return;
-    const picked = pick(event.clientX, event.clientY);
+    // The first click selected; fly to what it selected.
+    const picked = pick(event.clientX, event.clientY, {
+      deep: event.metaKey || event.ctrlKey,
+      further: false,
+    });
     if (picked === undefined) return;
     if ("draft" in picked) {
       callbacks.onPickDraft(picked.draft);
@@ -885,6 +937,8 @@ export function createThreeViewport(
       }
       batch = next;
       ranges = featureRanges(next);
+      roots = rootsOf(next);
+      indexOf = new Map(next.features.map((f, i) => [f.id, i]));
       hovered = undefined;
       delete canvas.dataset.hover;
       marked = markedIn(next, marks);
@@ -906,7 +960,7 @@ export function createThreeViewport(
       group = groupIds(groupObjectids);
       for (const featureId of group) repaint(featureId);
 
-      hidden = new Set(next.features.map((f) => f.objectid));
+      hidden = new Set(next.features.filter((f) => f.parent === undefined).map((f) => f.objectid));
       tiles?.forEachLoadedModel((model) => model.traverse(applyHidden));
       const sphere = geometry.boundingSphere;
       if (sphere !== null) {
@@ -925,6 +979,7 @@ export function createThreeViewport(
 
     select(featureId) {
       const previous = selected;
+      if (featureId !== previous) selectedAt = performance.now();
       selected = featureId;
       repaint(previous);
       repaint(selected);
@@ -959,7 +1014,9 @@ export function createThreeViewport(
 
     shownFeatures() {
       return (batch?.features ?? [])
-        .filter((f) => !hiddenClasses.has(f.className) && ranges.has(f.id))
+        .filter(
+          (f) => f.parent === undefined && !hiddenClasses.has(f.className) && ranges.has(f.id),
+        )
         .map(({ id, objectid, className }) => ({ id, objectid, className }));
     },
 

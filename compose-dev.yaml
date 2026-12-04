@@ -49,7 +49,7 @@ services:
 
   server:
     build: { context: ., target: dev }
-    command: ["pnpm", "--filter", "@gromatica/server", "dev"]
+    command: ["pnpm", "--filter", "@epsq/server", "dev"]
     environment:
       <<: *db-env
       PORT: "4310"
@@ -69,7 +69,7 @@ services:
 
   web:
     build: { context: ., target: dev }
-    command: ["pnpm", "--filter", "@gromatica/web", "dev", "--host", "0.0.0.0"]
+    command: ["pnpm", "--filter", "@epsq/web", "dev", "--host", "0.0.0.0"]
     environment:
       GROMA_API_URL: http://server:4310
     ports:

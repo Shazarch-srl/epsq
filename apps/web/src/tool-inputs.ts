@@ -4,8 +4,13 @@
  * with the tool that made it.
  */
 
-import { type CreateFeatureParams, lastCreation, type Operation } from "@gromatica/core";
-import type { ObjectShape, TreeInput, Vec2 } from "@gromatica/geometry";
+import {
+  type CreateFeatureParams,
+  FOOTPRINT_IMPORT,
+  lastCreation,
+  type Operation,
+} from "@epsq/core";
+import type { ObjectShape, TreeInput, Vec2 } from "@epsq/geometry";
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
 
@@ -43,10 +48,10 @@ export interface Shape {
 export type Generator = NonNullable<CreateFeatureParams["generator"]>;
 
 export const TOOL: Readonly<Record<Kind, { tool: string; version: string }>> = {
-  building: { tool: "gromatica-web building tool", version: "1" },
-  area: { tool: "gromatica-web area tool", version: "1" },
-  tree: { tool: "gromatica-web tree tool", version: "1" },
-  object: { tool: "gromatica-web object tool", version: "1" },
+  building: { tool: "epsq-web building tool", version: "1" },
+  area: { tool: "epsq-web area tool", version: "1" },
+  tree: { tool: "epsq-web tree tool", version: "1" },
+  object: { tool: "epsq-web object tool", version: "1" },
 };
 
 export const DEFAULT_SHAPE: Shape = {
@@ -140,11 +145,15 @@ export interface ToolInputs {
 }
 
 /**
- * The tool, points and fields a feature was made with; undefined when another tool (an
+ * The tool, points and fields a feature was made with; undefined when another tool (a mesh
  * import, an agent) made it, or its inputs are not what this tool records.
  */
 export function readToolInputs(generator: Generator | undefined): ToolInputs | undefined {
-  const kind = (Object.keys(TOOL) as Kind[]).find((k) => TOOL[k].tool === generator?.tool);
+  // Imported footprints record the building tool's inputs, so the tool reshapes them too.
+  const kind =
+    generator?.tool === FOOTPRINT_IMPORT.tool
+      ? "building"
+      : (Object.keys(TOOL) as Kind[]).find((k) => TOOL[k].tool === generator?.tool);
   if (generator === undefined || kind === undefined) return undefined;
   const inputs = generator.inputs;
   if (kind === "tree" || kind === "object") {

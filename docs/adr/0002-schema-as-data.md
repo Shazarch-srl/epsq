@@ -17,7 +17,7 @@ way, linked by `ade_id`. Codelists have their own module.
 
 ## Decision
 
-- `@gromatica/schema` builds a **registry** at runtime from the connected database's metadata.
+- `@epsq/schema` builds a **registry** at runtime from the connected database's metadata.
   It resolves inheritance (effective properties = own + all superclasses).
 - UI forms, validation rules about cardinality/types, the LLM tool catalogue and import mappings
   are all derived from the registry.

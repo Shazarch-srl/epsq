@@ -1,9 +1,9 @@
 # Data reliability and provenance
 
 Large, multi-source, multi-year city models fail quietly: values without sources, overwritten
-history, errors nobody remembers accepting. Gromatica treats this as a core feature.
+history, errors nobody remembers accepting. EPSq treats this as a core feature.
 
-## Questions Gromatica must always be able to answer
+## Questions EPSq must always be able to answer
 
 For any feature, property value or geometry:
 
@@ -40,7 +40,7 @@ database itself:
 
 Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pnpm check`.
 
-## What Gromatica writes into 3DCityDB on commit
+## What EPSq writes into 3DCityDB on commit
 
 For each new FEATURE row:
 
@@ -55,7 +55,7 @@ For each new FEATURE row:
 Features a change set creates (ADR-0012) get the same columns and a `create` row in
 `groma.feature_change`; they have no previous row.
 
-This keeps provenance visible to any 3DCityDB tool, even without Gromatica. When Gromatica
+This keeps provenance visible to any 3DCityDB tool, even without EPSq. When EPSq
 terminates the previous row it sets only `termination_date`, so that row keeps its own
 provenance. citydb-tool's terminate mode instead overwrites `reason_for_update` and
 `updating_person` on the old row (ADR-0003, verification), so the ledger, not these
@@ -63,7 +63,7 @@ columns, is the record of history.
 
 These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export writes
 `creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
-exit block, 2026-12-04). Provenance leaves Gromatica with the ledger's PROV export.
+exit block, 2026-12-04). Provenance leaves EPSq with the ledger's PROV export.
 
 ## PROV export
 
@@ -81,12 +81,12 @@ editor's History tab) answers W3C PROV-JSON (PROV-DM; PROV-JSON, W3C Member Subm
 
 ## Versioning export
 
-History leaves Gromatica as CityGML 3.0 Versioning too (OGC 20-010, Versioning; ADR-0015).
+History leaves EPSq as CityGML 3.0 Versioning too (OGC 20-010, Versioning; ADR-0015).
 Export every version with citydb-tool, then add the Versions from the ledger:
 
 ```bash
 citydb export citygml --validity=all -o all.gml …
-pnpm --filter @gromatica/db versioning all.gml versioned.gml   # PG* variables name the database
+pnpm --filter @epsq/db versioning all.gml versioned.gml   # PG* variables name the database
 ```
 
 - Imported data is the first `vers:Version`. Each committed change set adds a Version, with the
@@ -97,7 +97,7 @@ pnpm --filter @gromatica/db versioning all.gml versioned.gml   # PG* variables n
 
 ## Import and bulk loads
 
-Data loaded with citydb-tool outside Gromatica has no ledger entries. On first open, Gromatica offers
+Data loaded with citydb-tool outside EPSq has no ledger entries. On first open, EPSq offers
 to register a **baseline**: one `source` describing the dataset and one committed change set
 "Baseline import" referencing all current features, so history starts from a known point.
 

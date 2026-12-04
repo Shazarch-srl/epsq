@@ -110,7 +110,7 @@ Severity: **high** blocks or misleads a common task; **medium** slows it or brea
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ Gromatica · ● draft · Update roofs, block 12 ▾ · 4 changes · 1 problem   │
+│ EPSq · ● draft · Update roofs, block 12 ▾ · 4 changes · 1 problem   │
 │                                       [Review and commit]   ⌘K    ?      │
 ├──────────────┬─────────────────────────────────────────┬─────────────────┤
 │ Model|Change │ ┌─────────────────────────────────────┐ │ Inspector       │
@@ -158,7 +158,7 @@ Completeness to the model tab, Bulk edit to the multi-selection inspector.
 **One lifecycle for every tool.** A tool is a small state machine the view and panels share:
 `idle → placing → shaping → added`. Today `useNewBuilding` holds two tools in one hook with a
 `kind` switch; each new M4 tool would add a branch. A tool declares its class (from
-`@gromatica/geometry`, so the UI still names none), its steps, its constraints and its
+`@epsq/geometry`, so the UI still names none), its steps, its constraints and its
 parameter form; the tool strip, the keys and the inspector form come from that declaration.
 
 **On-canvas feedback while placing.**

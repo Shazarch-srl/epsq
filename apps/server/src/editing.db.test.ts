@@ -2,9 +2,9 @@
  * The editing flow against the dev 3DCityDB, from draft to history. Everything runs inside
  * one transaction per test that is rolled back. Run with `pnpm test:db`.
  */
-import { loadRegistry } from "@gromatica/db";
-import { seedBuilding } from "@gromatica/db/test-support";
-import { NO_PROFILE, type Profile } from "@gromatica/validation";
+import { loadRegistry } from "@epsq/db";
+import { seedBuilding } from "@epsq/db/test-support";
+import { NO_PROFILE, type Profile } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -19,6 +19,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
   let pool: pg.Pool;
   let tx: pg.PoolClient;
   let app: ReturnType<typeof createApp>;
+  let editing: ReturnType<typeof createEditing>;
 
   beforeAll(() => {
     pool = new pg.Pool();
@@ -29,7 +30,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
   let ids = 0;
   let minutes = 0;
   async function start(profile: Profile) {
-    const editing = createEditing({
+    editing = createEditing({
       registry: await loadRegistry(tx),
       profile,
       transact: savepointTransact(tx),
@@ -196,6 +197,20 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     const appended = await call("POST", `/change-sets/${id}/operations`, setFunction("1010"));
     expect(appended.body.changeSet).toMatchObject({ status: "draft" });
     expect(appended.body.changeSet.operations).toHaveLength(2);
+  });
+
+  it("appends several operations at once, or none when one is malformed", async () => {
+    const id = await draft();
+    const refused = await editing.appendAll("Ada Surveyor", id, [
+      setFunction("1010"),
+      { name: "drop", params: {} },
+    ]);
+    expect(refused).toMatchObject({ ok: false, error: "There is no operation called drop." });
+    const both = await editing.appendAll("Ada Surveyor", id, [
+      setFunction("1010"),
+      setFunction("1020"),
+    ]);
+    expect(both.ok && both.value.changeSet.operations.map((o) => o.seq)).toEqual([1, 2, 3]);
   });
 
   it("refuses malformed operations and unknown change sets", async () => {

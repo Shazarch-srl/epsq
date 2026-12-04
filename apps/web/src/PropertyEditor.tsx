@@ -1,6 +1,6 @@
-import type { NamedPropertyInput, PropertyInput } from "@gromatica/core";
-import type { PropertyView, TypeView } from "@gromatica/schema";
-import { label } from "@gromatica/schema";
+import type { NamedPropertyInput, PropertyInput } from "@epsq/core";
+import type { PropertyView, TypeView } from "@epsq/schema";
+import { label } from "@epsq/schema";
 import { type ReactNode, useId, useState } from "react";
 import type { FormRegistry } from "./editing.tsx";
 

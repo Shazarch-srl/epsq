@@ -1,4 +1,4 @@
-import { analyseShell, type Polygon } from "@gromatica/geometry";
+import { analyseShell, type Polygon } from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 
 export interface ShellSubject {

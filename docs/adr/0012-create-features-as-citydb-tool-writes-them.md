@@ -5,14 +5,14 @@
 
 ## Context
 
-M2 lets people create buildings (roadmap). Until now Gromatica only modified features
+M2 lets people create buildings (roadmap). Until now EPSq only modified features
 (ADR-0010). Creating one raises three questions:
 
 1. **What the journal records.** ADR-0004 makes every mutation a replayable domain
    operation. A footprint plus "gable roof, 7 m eaves" is what the person chose, but the
    surfaces derived from it depend on the geometry kernel's version; replaying parameters
    after a kernel change would yield different geometry than was validated.
-2. **How the rows look.** Exporters, citydb-tool first, must read a Gromatica-created feature
+2. **How the rows look.** Exporters, citydb-tool first, must read an EPSq-created feature
    exactly like an imported one. Read on the dev database (a Bavarian LoD2 building imported
    by citydb-tool 1.4.1) and in the 3DCityDB v5 geometry module documentation
    (<https://docs.3dcitydb.org/1.1/3dcitydb/geometry-module/>):
@@ -49,12 +49,12 @@ M2 lets people create buildings (roadmap). Until now Gromatica only modified fea
   `create-feature` with the same objectid, which replaces the earlier one. **`revert-creation`**
   drops a creation from a draft, like `revert-property` drops an edit, and the property edits
   made on it with it.
-- The tree (`NewFeature`, declared in `@gromatica/geometry` so tools can build it) is generic: a
+- The tree (`NewFeature`, declared in `@epsq/geometry` so tools can build it) is generic: a
   feature has `objectid`, `className`, `geometries` (property name,
   LoD, and either a MultiSurface of polygons or a Solid whose shell lists polygons) and
-  `children` (property name and a contained feature). Nothing in `@gromatica/core` or
-  `@gromatica/db` names a CityGML class: the class and property names come from the geometry
-  tool that built the tree (`@gromatica/geometry`, M2.2) and are checked against the registry
+  `children` (property name and a contained feature). Nothing in `@epsq/core` or
+  `@epsq/db` names a CityGML class: the class and property names come from the geometry
+  tool that built the tree (`@epsq/geometry`, M2.2) and are checked against the registry
   when committing (class exists; each property is declared for the class, with the
   registry's namespace and data type).
 - Polygons carry their own `objectid`. A Solid's shell polygon that repeats a boundary

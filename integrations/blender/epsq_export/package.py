@@ -1,4 +1,4 @@
-"""The Gromatica import package (docs/architecture/blender-interop.md), without Blender.
+"""The EPSq import package (docs/architecture/blender-interop.md), without Blender.
 
 A ZIP holding manifest.json and geometry.glb. Kept free of bpy so it is tested with plain
 Python; the operator in __init__.py only gathers what Blender knows.
@@ -9,7 +9,7 @@ import json
 import struct
 import zipfile
 
-FORMAT = "gromatica-import-package"
+FORMAT = "epsq-import-package"
 VERSION = 1
 SOURCE_KINDS = ("import", "survey", "dataset", "derived", "manual")
 

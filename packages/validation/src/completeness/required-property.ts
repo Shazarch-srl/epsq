@@ -1,4 +1,4 @@
-import { isSubclass, label, type Registry } from "@gromatica/schema";
+import { isSubclass, label, type Registry } from "@epsq/schema";
 import type { Profile } from "../profile.ts";
 import type { Rule } from "../rule.ts";
 

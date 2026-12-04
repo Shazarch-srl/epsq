@@ -2,7 +2,7 @@
  * Parts every tool panel shares (docs/ux/guidelines.md, "Class first"): a header with the
  * class's face and the step, metre fields, presets, problems, and the actions that end a step.
  */
-import { classLabel } from "@gromatica/schema";
+import { classLabel } from "@epsq/schema";
 import type { ReactNode } from "react";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";

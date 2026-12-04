@@ -1,4 +1,4 @@
-import type { MeshBatch, Vec3 } from "@gromatica/geometry";
+import type { MeshBatch, Vec3 } from "@epsq/geometry";
 import {
   BoundingSphere,
   Cartesian2,

@@ -8,17 +8,21 @@ import { triangulate } from "./triangulate.ts";
 /** Earth-centred (EPSG:4978) meshes; positions are float32 offsets from `origin`. */
 export interface MeshBatch {
   readonly origin: Vec3;
-  /** The features drawn, each with its own class, e.g. `bldg:Building`. */
+  /**
+   * The features drawn, each with its own class, e.g. `bldg:Building`, and those they contain
+   * (parts, surfaces): `parent` is the index of the containing feature, which comes first.
+   */
   readonly features: readonly {
     readonly id: number;
     readonly objectid: string;
     readonly className: string;
+    readonly parent?: number;
   }[];
   /** Class of the surface each vertex belongs to, e.g. `con:RoofSurface`. */
   readonly classes: readonly string[];
   readonly positions: Float32Array;
   readonly normals: Float32Array;
-  /** Per vertex: index into `features`. */
+  /** Per vertex: index into `features` of the feature whose geometry it is. */
   readonly featureIndex: Uint32Array;
   /** Per vertex: index into `classes`. */
   readonly classIndex: Uint16Array;

@@ -3,7 +3,7 @@
  * on a tile in the module's colour, the same in the tree, the inspector, the tool menu and the
  * change set. What each class looks like is presentation data (`faceOf`, ADR-0016).
  */
-import { faceOf, moduleUrl, standardUrl } from "@gromatica/schema";
+import { faceOf, moduleUrl, standardUrl } from "@epsq/schema";
 import type { ReactNode } from "react";
 import { Icon, isIconName } from "./icons.tsx";
 

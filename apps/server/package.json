@@ -1,5 +1,5 @@
 {
-  "name": "@gromatica/server",
+  "name": "@epsq/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,11 +7,11 @@
     "dev": "node --watch src/main.ts"
   },
   "dependencies": {
-    "@gromatica/core": "workspace:*",
-    "@gromatica/db": "workspace:*",
-    "@gromatica/geometry": "workspace:*",
-    "@gromatica/schema": "workspace:*",
-    "@gromatica/validation": "workspace:*",
+    "@epsq/core": "workspace:*",
+    "@epsq/db": "workspace:*",
+    "@epsq/geometry": "workspace:*",
+    "@epsq/schema": "workspace:*",
+    "@epsq/validation": "workspace:*",
     "@hono/node-server": "^2",
     "hono": "^4",
     "pg": "8.23.1"

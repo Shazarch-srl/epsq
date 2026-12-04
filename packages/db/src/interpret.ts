@@ -3,14 +3,14 @@
  * which `val_*` column holds its value, which columns are qualifiers and what it references.
  * Pure: no database access.
  */
-import type { FeatureSummary, PropertyReference, PropertyValue } from "@gromatica/core";
+import type { FeatureSummary, PropertyReference, PropertyValue } from "@epsq/core";
 import {
   codeDefinition,
   effectiveProperties,
   effectiveType,
   type PropertyDef,
   type Registry,
-} from "@gromatica/schema";
+} from "@epsq/schema";
 
 /** A PROPERTY row with its namespace alias and qualified data type name. */
 export interface PropertyRow {

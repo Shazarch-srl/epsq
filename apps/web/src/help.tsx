@@ -1,11 +1,11 @@
-import { faceOf, label } from "@gromatica/schema";
+import { faceOf, label } from "@epsq/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { type Command, shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
 import { Icon } from "./icons.tsx";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to
- * CityGML"): the few words Gromatica uses, explained where they first appear and in one dialog.
+ * CityGML"): the few words EPSq uses, explained where they first appear and in one dialog.
  */
 const TOPICS = [
   {
@@ -41,12 +41,12 @@ const TOPICS = [
   {
     id: "codelist",
     term: "Code list",
-    text: "The allowed values of a property, such as building functions. Gromatica shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
+    text: "The allowed values of a property, such as building functions. EPSq shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
   },
   {
     id: "citygml",
     term: "CityGML",
-    text: "The OGC standard (version 3.0) for 3D city models that Gromatica works with underneath. You do not need to know it; names such as bldg:Building appear only if you ask for them.",
+    text: "The OGC standard (version 3.0) for 3D city models that EPSq works with underneath. You do not need to know it; names such as bldg:Building appear only if you ask for them.",
   },
 ] as const;
 
@@ -75,7 +75,7 @@ const PLACES = [
   {
     id: "commands",
     term: "Commands",
-    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Its last entry asks Gromatica in words, when a language model is set up; any change it prepares comes back as a draft change set for you to review.",
+    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Its last entry asks EPSq in words, when a language model is set up; any change it prepares comes back as a draft change set for you to review.",
   },
 ] as const;
 
@@ -94,8 +94,8 @@ interface Help {
 
 const HelpContext = createContext<Help | undefined>(undefined);
 
-const NAMES_KEY = "gromatica.showCityGmlNames";
-const WELCOMED_KEY = "gromatica.welcomed";
+const NAMES_KEY = "epsq.showCityGmlNames";
+const WELCOMED_KEY = "epsq.welcomed";
 
 export function HelpProvider(props: { readonly children: ReactNode }) {
   const [topic, setTopic] = useState<HelpTopic | "top">();
@@ -213,7 +213,7 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
 
       {terms.length > 0 && (
         <section aria-labelledby="help-words">
-          <h3 id="help-words">Words used in Gromatica</h3>
+          <h3 id="help-words">Words used in EPSq</h3>
           <Entries entries={terms} current={topic} />
         </section>
       )}
@@ -281,7 +281,7 @@ function Keys(props: { readonly commands: readonly Command[] }) {
         <dt>
           <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
         </dt>
-        <dd>Find any command, or ask Gromatica</dd>
+        <dd>Find any command, or ask EPSq</dd>
       </div>
       {keyed.map((c) => (
         <div key={c.name}>
@@ -343,7 +343,7 @@ export function useOptionLabel(): (name: string) => string {
 export const nameHint = (name: string, description: string | undefined) =>
   description === undefined ? name : `${description} (${name})`;
 
-/** A Gromatica word explained in place: opens the help at its entry. */
+/** An EPSq word explained in place: opens the help at its entry. */
 export function Term(props: { readonly topic: HelpTopic; readonly children: ReactNode }) {
   const help = useHelp();
   return (
@@ -358,15 +358,18 @@ export function Term(props: { readonly topic: HelpTopic; readonly children: Reac
   );
 }
 
-/** First run: what Gromatica is and the next step, over the 3D view until dismissed. */
+/** First run: what EPSq is and the next step, over the 3D view until dismissed. */
 export function Welcome() {
   const help = useHelp();
   if (help.welcomed) return null;
   return (
     <section className="viewport-overlay welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">Welcome to Gromatica</h2>
+      <h2 id="welcome-title">Welcome to EPSq</h2>
+      <p className="muted">
+        <i lang="la">Effigies parvae simulacraque</i>
+      </p>
       <p>
-        Gromatica edits the 3D city model in this database. Every change is kept as a new{" "}
+        EPSq edits the 3D city model in this database. Every change is kept as a new{" "}
         <Term topic="version">version</Term>, with who made it, why, and from which{" "}
         <Term topic="source">source</Term>.
       </p>

@@ -1,4 +1,4 @@
-import { type Polygon, planarityDeviation } from "@gromatica/geometry";
+import { type Polygon, planarityDeviation } from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 
 export interface PolygonSubject {

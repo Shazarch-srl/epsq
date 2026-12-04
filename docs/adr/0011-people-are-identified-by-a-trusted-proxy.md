@@ -8,9 +8,9 @@
 "Agents propose, people commit" (ADR-0007) only holds if the server can tell a person from a
 script. Until M1 the API was read-only and needed no identity. Options considered:
 
-- accounts and passwords inside Gromatica — more code to write, secure and maintain;
+- accounts and passwords inside EPSq — more code to write, secure and maintain;
 - an authenticating reverse proxy (OIDC, e.g. oauth2-proxy or the organisation's SSO) that
-  forwards the signed-in user in a header — standard, no secrets in Gromatica.
+  forwards the signed-in user in a header — standard, no secrets in EPSq.
 
 ## Decision
 

@@ -3,14 +3,8 @@
  * recorded as the model's work with the person's instruction, and only the person commits it.
  * Rolled back afterwards. Run with `pnpm test:db`.
  */
-import {
-  countByClass,
-  getFeature,
-  listFeatures,
-  loadRegistry,
-  selectFeatures,
-} from "@gromatica/db";
-import { NO_PROFILE } from "@gromatica/validation";
+import { countByClass, getFeature, listFeatures, loadRegistry, selectFeatures } from "@epsq/db";
+import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
@@ -106,7 +100,7 @@ describe.skipIf(!configured)("MCP propose", () => {
     expect(result.isError).toBeUndefined();
     const proposed = result.structuredContent;
     expect(proposed.changeSet.status).toBe("validated");
-    expect(proposed.created).toEqual(["gromatica-mcp-test"]);
+    expect(proposed.created).toEqual(["epsq-mcp-test"]);
     expect(proposed.findings).toEqual([]);
 
     const recorded = await tx.query<{
@@ -147,7 +141,7 @@ describe.skipIf(!configured)("MCP propose", () => {
     const [delegation] = Object.values(prov.value.actedOnBehalfOf);
     expect(prov.value.agent[String(delegation?.["prov:delegate"])]).toMatchObject({
       "prov:type": "prov:SoftwareAgent",
-      "gromatica:modelId": "test-model-1",
+      "epsq:modelId": "test-model-1",
     });
     expect(prov.value.agent[String(delegation?.["prov:responsible"])]).toMatchObject({
       "prov:type": "prov:Person",

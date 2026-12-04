@@ -1,6 +1,6 @@
 /** Shapes of API answers the editor reads, as apps/server sends them. */
-import type { ChangeSet } from "@gromatica/core";
-import type { PropertyView } from "@gromatica/schema";
+import type { ChangeSet } from "@epsq/core";
+import type { PropertyView } from "@epsq/schema";
 
 /** A property of a class, marked when the project's profile requires it. */
 export type ClassPropertyView = PropertyView & { readonly required?: true };

@@ -27,7 +27,7 @@ the real viewport lands in `apps/web`.
    Restrict the area (`-q`): a single far-away feature makes the quadtree root huge, the
    tree deep, and the deep tiles are then never refined at street-block distances.
 
-3. `pnpm --filter @gromatica/spike-renderer dev` (port 4320; `/api` goes to the server on 4310),
+3. `pnpm --filter @epsq/spike-renderer dev` (port 4320; `/api` goes to the server on 4310),
    then open `three.html` or `cesium.html`. Query: `n` buildings in the editable batch,
    `tiles=1` adds the tileset, `meshes=0` leaves the batch undrawn (tiles only).
 4. `node spikes/renderer/measure.ts 5000 three,cesium "tiles=1&meshes=0"` measures pages in

@@ -6,16 +6,10 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { getFeature, loadRegistry } from "@gromatica/db";
-import {
-  buildBuilding,
-  type NewFeature,
-  type Roof,
-  toFootprint,
-  type Vec2,
-} from "@gromatica/geometry";
-import type { Registry } from "@gromatica/schema";
-import { type Profile, parseProfile } from "@gromatica/validation";
+import { getFeature, loadRegistry } from "@epsq/db";
+import { buildBuilding, type NewFeature, type Roof, toFootprint, type Vec2 } from "@epsq/geometry";
+import type { Registry } from "@epsq/schema";
+import { type Profile, parseProfile } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";

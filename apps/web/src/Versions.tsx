@@ -1,4 +1,4 @@
-import type { FeatureVersionRecord } from "@gromatica/core";
+import type { FeatureVersionRecord } from "@epsq/core";
 import { useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
@@ -41,7 +41,7 @@ export function Versions(props: {
             {v.changeSet === undefined ? (
               <span className="muted">
                 {" "}
-                · {v.reasonForUpdate ?? "imported, not edited in Gromatica"}
+                · {v.reasonForUpdate ?? "imported, not edited in EPSq"}
               </span>
             ) : (
               <span>

@@ -2,7 +2,7 @@
  * Domain operations: the only way the model changes (ADR-0004). Each is recorded in the
  * change set's journal by name and JSON parameters, so they are parsed back from JSON here.
  */
-import type { NamedPropertyInput, PropertyInput } from "@gromatica/schema";
+import type { NamedPropertyInput, PropertyInput } from "@epsq/schema";
 import type { Operation } from "./change-set.ts";
 import {
   type CreateFeatureParams,

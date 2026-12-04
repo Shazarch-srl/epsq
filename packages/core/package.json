@@ -1,5 +1,5 @@
 {
-  "name": "@gromatica/core",
+  "name": "@epsq/core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@gromatica/geometry": "workspace:*",
-    "@gromatica/schema": "workspace:*"
+    "@epsq/geometry": "workspace:*",
+    "@epsq/schema": "workspace:*"
   }
 }

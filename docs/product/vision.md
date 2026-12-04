@@ -1,11 +1,11 @@
 # Vision
 
-**Gromatica is to CityGML 3.0 what a BIM authoring tool is to IFC: a native editor where the city model
+**EPSq is to CityGML 3.0 what a BIM authoring tool is to IFC: a native editor where the city model
 is built directly in its standard, inside its database, with a record of where every piece came
 from.**
 
-The ars gromatica was the Roman art of land surveying, named after the groma, the instrument
-used to lay out cities.
+The name stands for _Effigies parvae simulacraque_, "small likenesses and images", which is
+what a city model is. The subtitle says what EPSq does: CityGML editor.
 
 ## The problem
 
@@ -37,7 +37,7 @@ photogrammetry, surveys, BIM, manual modelling, and now LLM-assisted work. Today
 4. The open-findings count for a project only goes down over time, and every waiver has a
    reason and a name.
 
-## What Gromatica is not
+## What EPSq is not
 
 - Not a general 3D modeller (use Blender; import through the bridge).
 - Not a visualisation portal (publish with 3D Tiles and existing viewers).

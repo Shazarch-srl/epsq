@@ -12,6 +12,7 @@ export {
 } from "./change-set.ts";
 export {
   type CreateFeatureParams,
+  FOOTPRINT_IMPORT,
   featureObjectids,
   type NewFeature,
   type NewGeometry,

@@ -4,18 +4,19 @@
  * in registry terms and domain operations; writing tools only make draft change sets, which a
  * person reviews and commits in the editor (ADR-0007).
  */
-import { MAX_OBJECTIDS, parseOperation, type SourceKind } from "@gromatica/core";
-import {
-  buildBuilding,
-  type NewFeature,
-  type Roof,
-  toFootprint,
-  type Vec2,
-} from "@gromatica/geometry";
-import { label, propertyViews } from "@gromatica/schema";
+import { MAX_OBJECTIDS, parseOperation, type SourceKind } from "@epsq/core";
+import { buildBuilding, type NewFeature, type Roof, toFootprint, type Vec2 } from "@epsq/geometry";
+import { label, propertyViews } from "@epsq/schema";
 import type { Context, Hono } from "hono";
 import type { ReadStore } from "./app.ts";
 import type { ChangeSetView, Editing, ModelActor } from "./editing.ts";
+import {
+  draftFootprints,
+  type FootprintMapping,
+  openFootprints,
+  parseFootprintMapping,
+  suggestGround,
+} from "./footprints.ts";
 import {
   draftImport,
   type ObjectMapping,
@@ -90,7 +91,7 @@ export async function handle(
       return result({
         protocolVersion: known ?? PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gromatica", title: "Gromatica", version: deps.version },
+        serverInfo: { name: "epsq", title: "EPSq", version: deps.version },
         instructions: INSTRUCTIONS,
       });
     }
@@ -127,9 +128,9 @@ export async function handle(
 }
 
 const INSTRUCTIONS =
-  "Gromatica edits a CityGML 3.0 city model in 3DCityDB. Use find to locate features and " +
+  "EPSq edits a CityGML 3.0 city model in 3DCityDB. Use find to locate features and " +
   "explain to read a feature, its history or a class. propose writes a draft change set with " +
-  "your operations; it never commits: a person reviews and commits it in the Gromatica editor. " +
+  "your operations; it never commits: a person reviews and commits it in the EPSq editor. " +
   "Coordinates are in the database CRS (metres).";
 
 /** The tools, in the order clients show them. Writing tools need the editing service. */
@@ -237,7 +238,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
             from: v.creationDate,
             ...(v.terminationDate === undefined ? {} : { until: v.terminationDate }),
             ...(v.changeSet === undefined
-              ? { origin: "the data Gromatica started with" }
+              ? { origin: "the data EPSq started with" }
               : {
                   intent: v.changeSet.intent,
                   committedBy: v.changeSet.committedBy,
@@ -274,7 +275,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
       "Write a draft change set for the person you work for: property edits as domain " +
       "operations (set-property, revert-property) and new buildings from a footprint, heights " +
       "and a roof type. It is validated and its findings returned. It is never committed: the " +
-      "person reviews and commits it in the Gromatica editor. Give the exact model id you are, " +
+      "person reviews and commits it in the EPSq editor. Give the exact model id you are, " +
       "the person's request word for word, and the source of the information.",
     inputSchema: {
       type: "object",
@@ -375,13 +376,13 @@ export function toolsFor(deps: McpDeps): Tool[] {
         operations.push({ name, params: parsed.value.params });
       }
       for (const [i, b] of list(args.buildings).entries()) {
-        const built = proposedBuilding(b, `gromatica-${deps.newId()}`);
+        const built = proposedBuilding(b, `epsq-${deps.newId()}`);
         if (!built.ok) return fail(`buildings[${i}]: ${built.error}`);
         operations.push({
           name: "create-feature",
           params: {
             feature: built.feature,
-            generator: { tool: "gromatica propose", version: "1", inputs: b },
+            generator: { tool: "epsq propose", version: "1", inputs: b },
           },
         });
       }
@@ -414,10 +415,8 @@ export function toolsFor(deps: McpDeps): Tool[] {
       const id = opened.value.changeSet.id;
       const linked = await editing.addSource(actor, id, sourceId);
       if (!linked.ok) return fail(`The change set ${id} was opened, but: ${linked.error}`);
-      for (const op of operations) {
-        const appended = await editing.append(actor, id, op.name, op.params);
-        if (!appended.ok) return fail(`The change set ${id} was opened, but: ${appended.error}`);
-      }
+      const appended = await editing.appendAll(actor, id, operations);
+      if (!appended.ok) return fail(`The change set ${id} was opened, but: ${appended.error}`);
       const validated = await editing.validate(actor, id);
       if (!validated.ok) return fail(validated.error);
       return ok({
@@ -432,18 +431,66 @@ export function toolsFor(deps: McpDeps): Tool[] {
     },
   };
 
+  /** GeoJSON footprints become LoD 1 buildings in a draft (docs/architecture/footprint-import.md). */
+  const importFootprints = async (
+    args: Record<string, unknown>,
+    person: string,
+    actor: ModelActor,
+  ): Promise<ToolOutcome> => {
+    const json = typeof args.geojson === "string" ? args.geojson : JSON.stringify(args.geojson);
+    const opened = await openFootprints(store, new TextEncoder().encode(json ?? ""));
+    if (!opened.ok) return fail([opened.error, ...(opened.details ?? [])].join(" "));
+    const { placed, skipped } = opened.value;
+    const ground =
+      typeof args.ground === "number" || placed.every((p) => p.source.ground !== undefined)
+        ? args.ground
+        : await suggestGround(store, placed);
+    const parsed = parseFootprintMapping({
+      include: args.include ?? placed.map((p) => p.source.index),
+      height: args.height,
+      ...(ground === undefined ? {} : { ground }),
+    });
+    if (typeof parsed === "string") return fail(parsed);
+    const mapping: FootprintMapping = parsed;
+    const drafted = await draftFootprints(editing, {
+      actor,
+      person,
+      ...opened.value,
+      fileName: text(args.source) || "GeoJSON footprints",
+      mapping,
+      intent: text(args.intent),
+      newId: deps.newId,
+    });
+    if (!drafted.ok) {
+      const details = Array.isArray(drafted.details) ? drafted.details.map(String) : [];
+      return fail([drafted.error, ...details].join(" "));
+    }
+    return ok({
+      skipped,
+      ...(mapping.ground === undefined ? {} : { ground: mapping.ground }),
+      ...summary(drafted.value, person),
+      created: drafted.value.created,
+    });
+  };
+
   const mapImport: Tool = {
     name: "map_import",
     title: "Map an import package",
     description:
-      "Read a Gromatica import package (a ZIP with manifest.json and geometry.glb, as the " +
+      "Read an EPSq import package (a ZIP with manifest.json and geometry.glb, as the " +
       "Blender add-on writes it), propose how each object maps to CityGML (a building whose " +
       "triangles become ground, wall, roof and outer ceiling surfaces), and write that as a " +
       "draft change set sourced from the package. Give mapping to choose objects, objectids " +
-      "or LoD (2 or 3); without it every object is imported as proposed. Never commits.",
+      "or LoD (2 or 3); without it every object is imported as proposed. Or give geojson " +
+      "instead of package: polygons (WGS 84 longitude/latitude, or the EPSG code in the " +
+      "file's crs) become LoD 1 buildings, blocks with a flat roof; height is {property} (a " +
+      "numeric property of the features) or {value} in metres; ground is the terrain height " +
+      "(without it: the lowest corner where every corner has a height, else the ground of the " +
+      "features within 100 m); include lists features by position (default: all that can be " +
+      "imported); source names the file. Answers what was skipped and why. Never commits.",
     inputSchema: {
       type: "object",
-      required: ["model", "instruction", "package"],
+      required: ["model", "instruction"],
       properties: {
         model: {
           type: "object",
@@ -457,6 +504,17 @@ export function toolsFor(deps: McpDeps): Tool[] {
           contentEncoding: "base64",
           description: "The package file, base64.",
         },
+        geojson: {
+          type: ["object", "string"],
+          description: "Building footprints: a FeatureCollection or Feature, or its text.",
+        },
+        source: { type: "string", description: "Where the footprints come from: the file name." },
+        height: {
+          type: "object",
+          properties: { property: { type: "string" }, value: { type: "number" } },
+        },
+        ground: { type: "number" },
+        include: { type: "array", items: { type: "integer" } },
         mapping: {
           type: "array",
           items: {
@@ -482,6 +540,14 @@ export function toolsFor(deps: McpDeps): Tool[] {
       if (text(model.provider) === "" || text(model.id) === "")
         return fail("model needs provider and id.");
       if (instruction === "") return fail("instruction is the person's request, word for word.");
+      const actor: ModelActor = {
+        person,
+        provider: text(model.provider),
+        model: text(model.id),
+        instruction,
+      };
+      if (args.geojson !== undefined) return importFootprints(args, person, actor);
+      if (args.package === undefined) return fail("Give package or geojson.");
       const read = readImportPackage(
         new Uint8Array(Buffer.from(text(args.package), "base64")),
         store.srid,
@@ -500,12 +566,6 @@ export function toolsFor(deps: McpDeps): Tool[] {
         if (typeof parsed === "string") return fail(parsed);
         mapping = parsed;
       }
-      const actor: ModelActor = {
-        person,
-        provider: text(model.provider),
-        model: text(model.id),
-        instruction,
-      };
       const drafted = await draftImport(editing, {
         actor,
         person,
@@ -537,7 +597,7 @@ function summary(view: ChangeSetView, person: string) {
       ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
       blocking: f.blocking,
     })),
-    next: `${person} reviews and commits change set ${changeSet.id} in the Gromatica editor.`,
+    next: `${person} reviews and commits change set ${changeSet.id} in the EPSq editor.`,
   };
 }
 

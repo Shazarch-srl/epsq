@@ -1,4 +1,4 @@
-import type { Vec3 } from "@gromatica/geometry";
+import type { Vec3 } from "@epsq/geometry";
 
 /** What the 3D view reports for the status bar. */
 export interface ViewStatus {
