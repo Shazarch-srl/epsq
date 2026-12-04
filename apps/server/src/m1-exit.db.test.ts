@@ -54,6 +54,8 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
   it("commits the edit and traces every new value to who, why and which source", async (context) => {
     if (objectids.length < COUNT) context.skip(); // the dev database holds too few buildings
 
+    // Its own person: the other database tests run in parallel, and creating the same person
+    // in two open transactions makes one wait for the other (unique name).
     let ids = 0;
     const app = createApp({
       version: "test",
@@ -64,7 +66,7 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
         newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
         now: () => new Date(Date.UTC(2026, 11, 3, 12, ids)),
       }),
-      identify: () => "Ada Surveyor",
+      identify: () => "Max Mapper",
     });
     const post = async (path: string, body: unknown = {}) => {
       const response = await app.request(path, {
@@ -111,10 +113,10 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
       const [latest, previous] = (await response.json()) as FeatureVersionRecord[];
       expect(latest).toMatchObject({
         reasonForUpdate: intent,
-        updatingPerson: "Ada Surveyor",
+        updatingPerson: "Max Mapper",
         changeSet: {
           id,
-          committedBy: "Ada Surveyor",
+          committedBy: "Max Mapper",
           sources: [{ title: "Land-use survey 2026" }],
         },
       });

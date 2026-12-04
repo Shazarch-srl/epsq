@@ -292,6 +292,15 @@ export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefine
   return batch;
 }
 
+/** The middle of a created feature's extent on the map, in the database CRS. */
+export function planCenter(tree: NewFeature): readonly [number, number] | undefined {
+  const points = drawnSurfaces(tree).flatMap((s) => s.polygon.exterior);
+  if (points.length === 0) return undefined;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
 /** The polygons to draw for a tree: its parts' surfaces, or its own geometry when it has none. */
 function drawnSurfaces(
   tree: NewFeature,
@@ -527,7 +536,7 @@ function Metres(props: {
 }
 
 /** Buildings added in the open change set, each removable until commit (guidelines rule 2). */
-export function CreatedInChangeSet() {
+export function CreatedInChangeSet(props: { readonly onShow: (feature: NewFeature) => void }) {
   const editing = useEditing();
   const open = editing.open;
   if (open === undefined || !editing.canEdit) return null;
@@ -542,7 +551,14 @@ export function CreatedInChangeSet() {
         {created.map((feature, i) => (
           <li key={feature.objectid}>
             <span>
-              {label(feature.className)} {i + 1}
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onShow(feature)}
+                aria-label={`Show ${label(feature.className).toLowerCase()} ${i + 1} in 3D`}
+              >
+                {label(feature.className)} {i + 1}
+              </button>
               <CityGmlName name={feature.className} />
             </span>
             <button

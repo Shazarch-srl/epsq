@@ -1,10 +1,10 @@
-import type { FeatureDetail } from "@groma/core";
-import { decodeMeshBatch, type Vec3 } from "@groma/geometry";
+import type { FeatureDetail, NewFeature } from "@groma/core";
+import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { Welcome } from "../help.tsx";
-import { type NewBuilding, useDrafts } from "../new-building.tsx";
+import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
 import { ErrorState } from "../states.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
@@ -36,6 +36,8 @@ export function ViewportPanel(props: {
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
   readonly builder: NewBuilding;
+  /** A feature created in the open change set to show; a new object shows it again. */
+  readonly draft: { readonly feature: NewFeature } | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -49,6 +51,7 @@ export function ViewportPanel(props: {
   const builder = useRef(props.builder);
   builder.current = props.builder;
   const [load, setLoad] = useState<Load>({ status: "idle" });
+  const drafts = useRef<MeshBatch>(undefined);
   const [heading, setHeading] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -68,6 +71,8 @@ export function ViewportPanel(props: {
       if (!response.ok) throw new Error(`the Groma server answered HTTP ${response.status}.`);
       const batch = decodeMeshBatch(await response.arrayBuffer());
       viewportRef.current?.showFeatures(batch);
+      // Drafts are drawn in the frame the first area sets: draw any that came before it.
+      viewportRef.current?.showDrafts(drafts.current);
       shown.current = new Set(batch.features.map((f) => f.id));
       loadedAt.current = area.kind === "near" ? area.point : batch.origin;
       setLoad({
@@ -143,10 +148,13 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.showSketch(drawing ? corners.map((c) => c.ecef) : []);
   }, [drawing, corners]);
-  const drafts = useDrafts(stage === "shaping" && built?.ok === true ? built.feature : undefined);
+  const draftBatch = useDrafts(
+    stage === "shaping" && built?.ok === true ? built.feature : undefined,
+  );
+  drafts.current = draftBatch;
   useEffect(() => {
-    viewportRef.current?.showDrafts(drafts);
-  }, [drafts]);
+    viewportRef.current?.showDrafts(draftBatch);
+  }, [draftBatch]);
   const editing = useEditing();
 
   // While drawing, the keys work wherever focus is, except where they type or press.
@@ -204,6 +212,22 @@ export function ViewportPanel(props: {
       viewport.frame(selectedId);
     });
   }, [selectedId, feature, loadArea]);
+
+  const { draft } = props;
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (draft === undefined || viewport === undefined) return;
+    if (viewport.frameDraft(draft.feature.objectid)) return;
+    // Not drawn yet (nothing shown so far): show the area around it first.
+    const center = planCenter(draft.feature);
+    if (center === undefined) return;
+    const [x, y] = center;
+    void loadArea({ kind: "bbox", bbox: [x - RADIUS, y - RADIUS, x + RADIUS, y + RADIUS] }).then(
+      (loaded) => {
+        if (loaded) viewport.frameDraft(draft.feature.objectid);
+      },
+    );
+  }, [draft, loadArea]);
 
   const frameSelection = () => {
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);

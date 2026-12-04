@@ -47,6 +47,15 @@ show who/why/source for each value afterwards.
 
 ## M2 — Building authoring (LoD1/LoD2)
 
+Status: exit check passed on the dev data (2026-12-04): a terrace block of 20 LoD 2
+buildings (flat, shed, gable and hip roofs, one L-shaped) made with the building tool from
+footprints, given a function and a roof type, validated with zero findings under the example
+profile and committed (`apps/server/src/m2-exit.db.test.ts`). The same block, committed
+through the editor in the dev database (`groma-block-01` to `-20`), exports with
+citydb-tool 1.4.1 to CityGML 3.0: 20 buildings, 20 ground, 39 roof and 82 wall surfaces,
+each `lod2Solid` a closed shell of `xlink:href`s to its surfaces. Open — footprint import,
+BuildingParts, openings, split/merge.
+
 - Class-first tools: footprint (draw, snap, import), extrusion, parametric roofs (AdV roof
   types), BuildingParts, openings on walls, split/merge.
 - Continuous geometry validation (val3dity-aligned codes).

@@ -61,6 +61,8 @@ export interface Viewport {
   showSketch(points: readonly Vec3[]): void;
   /** Features not in the database yet, drawn apart and never picked; undefined hides them. */
   showDrafts(batch: MeshBatch | undefined): void;
+  /** Point the camera at a shown draft; false when it is not shown. */
+  frameDraft(objectid: string): boolean;
   setColors(colors: ViewportColors): void;
   dispose(): void;
 }

@@ -61,6 +61,10 @@ provenance. citydb-tool's terminate mode instead overwrites `reason_for_update` 
 `updating_person` on the old row (ADR-0003, verification), so the ledger, not these
 columns, is the record of history.
 
+These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export writes
+`creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
+exit block, 2026-12-04). Provenance leaves Groma with the ledger's PROV export (M4).
+
 ## Import and bulk loads
 
 Data loaded with citydb-tool outside Groma has no ledger entries. On first open, Groma offers

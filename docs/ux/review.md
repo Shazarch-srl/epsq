@@ -41,7 +41,8 @@ panel), light and dark themes, 800 × 600 and wider.
   of nearby buildings and snap to their corners; Enter, Backspace, Esc), then level of
   detail, roof, heights with a live preview. Roofs a footprint cannot take are disabled with
   the reason; a nearly rectangular outline can be squared in one click. New buildings are
-  listed in the inspector until committed, each with Remove, and the bar counts them.
+  listed in the inspector until committed, each with Remove, and the bar counts them; a
+  click on one shows it in the 3D view, so a reviewer sees what they are about to commit.
 
 - Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
   requires and the feature lacks, each one click from its editor; required properties come

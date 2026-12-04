@@ -1,4 +1,4 @@
-import type { FeatureDetail, FeatureVersionRecord } from "@groma/core";
+import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@groma/core";
 import { useCallback, useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { BottomPanel } from "./BottomPanel.tsx";
@@ -25,6 +25,7 @@ function Editor() {
   const { dataVersion } = useEditing();
   const builder = useNewBuilding();
   const [selectedId, setSelectedId] = useState<number>();
+  const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
     dataVersion,
@@ -79,6 +80,7 @@ function Editor() {
           onSelect={setSelectedId}
           dataVersion={dataVersion}
           builder={builder}
+          draft={draft}
         />
       </main>
 
@@ -89,7 +91,7 @@ function Editor() {
         </div>
         {builder.stage === "idle" ? (
           <>
-            <CreatedInChangeSet />
+            <CreatedInChangeSet onShow={(feature) => setDraft({ feature })} />
             <Inspector
               feature={feature}
               onSelect={setSelectedId}

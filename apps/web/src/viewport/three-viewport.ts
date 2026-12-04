@@ -150,6 +150,7 @@ export function createThreeViewport(
   let sketch: THREE.Vector3[] = [];
   let cursor: THREE.Vector3 | undefined;
   let drafts: THREE.Mesh | undefined;
+  let draftBatch: MeshBatch | undefined;
   let draftEdges: THREE.LineSegments | undefined;
   const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
   const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
@@ -568,18 +569,22 @@ export function createThreeViewport(
     }
   };
 
+  /** Fly to the vertices `range` of `positions`, drawn at `offset`. */
+  const frameRange = (positions: Float32Array, range: FeatureRange, offset: THREE.Vector3) => {
+    const box = new THREE.Box3();
+    const point = new THREE.Vector3();
+    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
+      box.expandByPoint(point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0));
+    }
+    box.translate(offset);
+    const size = box.getSize(new THREE.Vector3()).length();
+    frameAt(box.getCenter(new THREE.Vector3()), Math.max(size * 2.5, MIN_FRAME_DISTANCE), true);
+  };
+
   const frameFeature = (featureId: number): boolean => {
     const range = ranges.get(featureId);
     if (range === undefined || mesh === undefined || batch === undefined) return false;
-    const box = new THREE.Box3();
-    const p = batch.positions;
-    const point = new THREE.Vector3();
-    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-      box.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
-    }
-    box.translate(mesh.position);
-    const size = box.getSize(new THREE.Vector3()).length();
-    frameAt(box.getCenter(new THREE.Vector3()), Math.max(size * 2.5, MIN_FRAME_DISTANCE), true);
+    frameRange(batch.positions, range, mesh.position);
     return true;
   };
 
@@ -654,6 +659,17 @@ export function createThreeViewport(
 
     frame: frameFeature,
 
+    frameDraft(objectid) {
+      const id = draftBatch?.features.find((f) => f.objectid === objectid)?.id;
+      const range =
+        id === undefined || draftBatch === undefined
+          ? undefined
+          : featureRanges(draftBatch).get(id);
+      if (range === undefined || drafts === undefined || draftBatch === undefined) return false;
+      frameRange(draftBatch.positions, range, drafts.position);
+      return true;
+    },
+
     mark(next) {
       marks = next;
       const previous = marked;
@@ -705,6 +721,7 @@ export function createThreeViewport(
         scene.remove(drafts);
         drafts.geometry.dispose();
         drafts = undefined;
+        draftBatch = undefined;
       }
       if (draftEdges !== undefined) {
         scene.remove(draftEdges);
@@ -718,6 +735,7 @@ export function createThreeViewport(
         geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
         geometry.computeBoundingSphere();
         drafts = new THREE.Mesh(geometry, draftMaterial);
+        draftBatch = next;
         drafts.position.copy(local(next.origin));
         draftEdges = new THREE.LineSegments(
           new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
