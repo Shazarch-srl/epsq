@@ -85,6 +85,6 @@ serve(
     port,
   },
   () => {
-    console.log(`groma server listening on http://localhost:${port}`);
+    console.log(`gromatica server listening on http://localhost:${port}`);
   },
 );

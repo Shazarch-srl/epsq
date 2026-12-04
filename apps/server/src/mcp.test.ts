@@ -1,0 +1,149 @@
+import { createRegistry } from "@gromatica/schema";
+import { NO_PROFILE } from "@gromatica/validation";
+import { describe, expect, it } from "vitest";
+import { createApp, type ReadStore } from "./app.ts";
+import type { Editing } from "./editing.ts";
+
+const build = createRegistry({
+  classes: [
+    {
+      name: "x:Thing",
+      isAbstract: false,
+      isTopLevel: true,
+      properties: [{ name: "size", namespace: "x" }],
+    },
+  ],
+});
+if (!build.ok) throw new Error("fixture registry");
+
+const store = {
+  registry: build.registry,
+  profile: NO_PROFILE,
+  countByClass: async () => [{ className: "x:Thing", count: 3 }],
+  selectFeatures: async () => ({ total: 3, objectids: ["T1", "T2", "T3"] }),
+} as Partial<ReadStore> as ReadStore;
+
+/** The parts of JSON-RPC answers these tests read. */
+interface Answer {
+  readonly result: {
+    readonly protocolVersion?: string;
+    readonly serverInfo?: { readonly name: string };
+    readonly tools: readonly { readonly name: string }[];
+    readonly structuredContent?: unknown;
+    readonly isError?: boolean;
+    readonly content: readonly { readonly text: string }[];
+  };
+  readonly error: { readonly code: number };
+}
+
+/** POST one JSON-RPC message to /mcp. */
+async function rpc(app: ReturnType<typeof createApp>, message: object, headers = {}) {
+  const response = await app.request("/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(message),
+  });
+  return {
+    status: response.status,
+    body: (response.status === 202 ? undefined : await response.json()) as Answer,
+  };
+}
+
+const readOnly = createApp({ version: "test", store });
+const call = (name: string, args: object) => ({
+  jsonrpc: "2.0",
+  id: 9,
+  method: "tools/call",
+  params: { name, arguments: args },
+});
+
+describe("MCP endpoint", () => {
+  it("agrees on a protocol version it speaks, else offers its newest", async () => {
+    const known = await rpc(readOnly, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {} },
+    });
+    expect(known.body.result.protocolVersion).toBe("2025-06-18");
+    expect(known.body.result.serverInfo?.name).toBe("gromatica");
+    const unknown = await rpc(readOnly, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "initialize",
+      params: { protocolVersion: "1999-01-01" },
+    });
+    expect(unknown.body.result.protocolVersion).toBe("2025-11-25");
+  });
+
+  it("accepts notifications without answering", async () => {
+    const answer = await rpc(readOnly, { jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(answer.status).toBe(202);
+  });
+
+  it("answers JSON-RPC errors for unknown methods and malformed messages", async () => {
+    expect(
+      (await rpc(readOnly, { jsonrpc: "2.0", id: 3, method: "resources/list" })).body.error.code,
+    ).toBe(-32601);
+    expect((await rpc(readOnly, [{ jsonrpc: "2.0", id: 4, method: "ping" }])).body.error.code).toBe(
+      -32600,
+    );
+    expect((await rpc(readOnly, { jsonrpc: "2.0", id: 5, method: "ping" })).body.result).toEqual(
+      {},
+    );
+  });
+
+  it("refuses requests from pages on other origins", async () => {
+    const answer = await rpc(
+      readOnly,
+      { jsonrpc: "2.0", id: 6, method: "ping" },
+      { origin: "https://evil.example", host: "localhost:4310" },
+    );
+    expect(answer.status).toBe(403);
+  });
+
+  it("lists read-only tools, and propose only where editing is possible", async () => {
+    const names = async (app: ReturnType<typeof createApp>) =>
+      (await rpc(app, { jsonrpc: "2.0", id: 7, method: "tools/list" })).body.result.tools.map(
+        (t) => t.name,
+      );
+    expect(await names(readOnly)).toEqual(["find", "explain"]);
+    const editing = {} as Editing;
+    expect(await names(createApp({ version: "test", store, editing }))).toEqual([
+      "find",
+      "explain",
+      "propose",
+    ]);
+  });
+
+  it("finds features of a class named by its local name", async () => {
+    const answer = await rpc(readOnly, call("find", { class: "thing" }));
+    expect(answer.body.result.structuredContent).toEqual({
+      class: "x:Thing",
+      label: "Thing",
+      total: 3,
+      objectids: ["T1", "T2", "T3"],
+    });
+  });
+
+  it("returns tool errors the model can act on", async () => {
+    const answer = await rpc(readOnly, call("find", { class: "x:Nothing" }));
+    expect(answer.body.result.isError).toBe(true);
+    expect(answer.body.result.content[0]?.text).toMatch(/not a registered class/);
+  });
+
+  it("proposes nothing for a request that identifies no person", async () => {
+    const app = createApp({ version: "test", store, editing: {} as Editing });
+    const answer = await rpc(
+      app,
+      call("propose", {
+        model: { provider: "test", id: "m" },
+        instruction: "x",
+        intent: "y",
+        source: { kind: "manual", title: "z" },
+      }),
+    );
+    expect(answer.body.result.isError).toBe(true);
+    expect(answer.body.result.content[0]?.text).toMatch(/No person/);
+  });
+});

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   type ChangeSetStatus,
   type ClassCount,
@@ -19,6 +20,7 @@ import type { Profile } from "@gromatica/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import type { Editing } from "./editing.ts";
+import { routeMcp } from "./mcp.ts";
 import type { Outcome } from "./transaction.ts";
 
 type BBox = readonly [number, number, number, number];
@@ -61,6 +63,8 @@ export function createApp(deps: {
   readonly editing?: Editing;
   /** The person making the request (ADR-0011), or undefined when nobody is identified. */
   readonly identify?: (headers: Headers) => string | undefined;
+  /** Unique suffixes for objectids the MCP tools make; random unless a test fixes them. */
+  readonly newId?: () => string;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -91,6 +95,14 @@ export function createApp(deps: {
 
   const store = deps.store;
   if (store === undefined) return app;
+
+  routeMcp(app, {
+    version: deps.version,
+    store,
+    ...(editing === undefined ? {} : { editing }),
+    identify: deps.identify ?? (() => undefined),
+    newId: deps.newId ?? randomUUID,
+  });
 
   app.get("/registry/classes", (c) =>
     c.json(

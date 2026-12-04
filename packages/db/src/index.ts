@@ -22,6 +22,7 @@ export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {
   type ChangeSetSummary,
   type FindingInput,
+  findOrCreateModel,
   findOrCreatePerson,
   insertChangeSet,
   insertOperation,

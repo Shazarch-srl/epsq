@@ -29,6 +29,26 @@ export async function findOrCreatePerson(db: Queryable, name: string): Promise<A
   return { id: row.id, kind: "person", name: row.name };
 }
 
+/** Find the agent for a language model, registering it on first use (ADR-0014). */
+export async function findOrCreateModel(
+  db: Queryable,
+  provider: string,
+  modelId: string,
+): Promise<Agent> {
+  await db.query(
+    `insert into groma.agent (kind, name, model_provider, model_id) values ('llm', $1, $2, $3)
+     on conflict (model_provider, model_id) where kind = 'llm' do nothing`,
+    [`${provider} ${modelId}`, provider, modelId],
+  );
+  const { rows } = await db.query<{ id: string; name: string }>(
+    "select id::text, name from groma.agent where kind = 'llm' and model_provider = $1 and model_id = $2",
+    [provider, modelId],
+  );
+  const row = rows[0];
+  if (row === undefined) throw new Error(`Model ${provider} ${modelId} was not stored`);
+  return { id: row.id, kind: "llm", name: row.name, model: { provider, id: modelId } };
+}
+
 interface SourceRow {
   id: string;
   kind: SourceKind;

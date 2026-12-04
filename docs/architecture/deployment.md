@@ -19,7 +19,7 @@ The two stacks use different project names, so their containers and volumes neve
 | `db`              | `3dcitydb/3dcitydb-pg` (v5) | PostgreSQL/PostGIS with the `citydb` schema. Data in volume `db-data`.        |
 | `migrate`         | same image (for `psql`)     | One-shot: applies `packages/db/migrations` via `migrate.sh`, then exits.      |
 | `deps` (dev only) | `dev` target                | One-shot: installs workspace dependencies into the `node-modules` volume.     |
-| `server`          | `dev` / `server` target     | HTTP API (and MCP later). Starts after migrations succeed.                    |
+| `server`          | `dev` / `server` target     | HTTP API and MCP (`/mcp`). Starts after migrations succeed.                   |
 | `web`             | `dev` / `web` target        | Editor. In production nginx serves the build and proxies `/api/` to `server`. |
 
 The editor always calls the API under `/api/`: Vite's proxy (dev) and nginx (prod) strip the

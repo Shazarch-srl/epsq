@@ -23,6 +23,7 @@ import {
   classesOf,
   type FeatureVersion,
   featureHistory,
+  findOrCreateModel,
   findOrCreatePerson,
   insertChangeSet,
   insertOperation,
@@ -59,21 +60,32 @@ export interface ChangeSetView {
   })[];
 }
 
+/**
+ * Who makes a draft change: a person by name, or a language model working for one
+ * (ADR-0014). Only a person commits, rejects or waives.
+ */
+export type Actor = string | ModelActor;
+
+export interface ModelActor {
+  /** The identified person who asked the model. */
+  readonly person: string;
+  readonly provider: string;
+  /** The exact model id. */
+  readonly model: string;
+  /** The person's request in their words, recorded with every operation (ADR-0007). */
+  readonly instruction: string;
+}
+
 /** Everything the editing routes can do; `person` is the identified person's name. */
 export interface Editing {
   sources(): Promise<Outcome<Source[]>>;
   createSource(person: string, source: Omit<Source, "id">): Promise<Outcome<Source>>;
   changeSets(status?: ChangeSetStatus): Promise<Outcome<ChangeSetSummary[]>>;
   changeSet(id: string): Promise<Outcome<ChangeSetView>>;
-  create(person: string, intent: string): Promise<Outcome<ChangeSetView>>;
-  addSource(person: string, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
-  append(
-    person: string,
-    id: string,
-    name: string,
-    params: unknown,
-  ): Promise<Outcome<ChangeSetView>>;
-  validate(person: string, id: string): Promise<Outcome<ChangeSetView>>;
+  create(actor: Actor, intent: string): Promise<Outcome<ChangeSetView>>;
+  addSource(actor: Actor, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
+  append(actor: Actor, id: string, name: string, params: unknown): Promise<Outcome<ChangeSetView>>;
+  validate(actor: Actor, id: string): Promise<Outcome<ChangeSetView>>;
   commit(
     person: string,
     id: string,
@@ -132,18 +144,18 @@ export function createEditing(deps: {
         return ok(await view(tx, id, profile));
       }),
 
-    create: (person, intent) =>
+    create: (actor, intent) =>
       transact(async (tx) => {
-        const author = await findOrCreatePerson(tx, person);
+        const author = await agentOf(tx, actor);
         const created = createChangeSet({ id: newId(), intent, authorId: author.id }, now());
         if (!created.ok) return invalid("Say what this change set is for: the intent is required.");
         await insertChangeSet(tx, created.value);
         return ok(await view(tx, created.value.id, profile));
       }),
 
-    addSource: (person, id, sourceId) =>
+    addSource: (actor, id, sourceId) =>
       step(id, async (tx, changeSet) => {
-        await findOrCreatePerson(tx, person);
+        await agentOf(tx, actor);
         if (!UUID.test(sourceId)) return invalid("Unknown source.");
         const next = addSource(changeSet, sourceId);
         if (!next.ok) return frozen(changeSet);
@@ -155,9 +167,9 @@ export function createEditing(deps: {
         return ok({});
       }),
 
-    append: (person, id, name, params) =>
+    append: (actor, id, name, params) =>
       step(id, async (tx, changeSet) => {
-        const agent = await findOrCreatePerson(tx, person);
+        const agent = await agentOf(tx, actor);
         const parsed = parseOperation(name, params);
         if (!parsed.ok) {
           return invalid(
@@ -168,7 +180,18 @@ export function createEditing(deps: {
         }
         const next = appendOperation(
           changeSet,
-          { name, params: { ...parsed.value.params }, agentId: agent.id },
+          {
+            name,
+            params:
+              typeof actor === "string"
+                ? { ...parsed.value.params }
+                : {
+                    ...parsed.value.params,
+                    instruction: actor.instruction,
+                    requestedBy: actor.person,
+                  },
+            agentId: agent.id,
+          },
           now(),
         );
         if (!next.ok) return frozen(changeSet);
@@ -179,9 +202,9 @@ export function createEditing(deps: {
         return ok({});
       }),
 
-    validate: (person, id) =>
+    validate: (actor, id) =>
       step(id, async (tx, changeSet) => {
-        await findOrCreatePerson(tx, person);
+        await agentOf(tx, actor);
         if (changeSet.status === "committed" || changeSet.status === "rejected") {
           return frozen(changeSet);
         }
@@ -282,6 +305,13 @@ export function createEditing(deps: {
         return versions.length === 0 ? notFound : ok(versions);
       }),
   };
+}
+
+/** The acting agent; a model is registered together with the person it works for. */
+async function agentOf(tx: Queryable, actor: Actor): Promise<Agent> {
+  if (typeof actor === "string") return findOrCreatePerson(tx, actor);
+  await findOrCreatePerson(tx, actor.person);
+  return findOrCreateModel(tx, actor.provider, actor.model);
 }
 
 /** Steps that change a validated change set make it a draft again first (ledger trigger). */
