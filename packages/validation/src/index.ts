@@ -5,6 +5,11 @@ export {
   validateChangeSet,
 } from "./change-set.ts";
 export { type FeatureSubject, requiredProperty } from "./completeness/required-property.ts";
+export {
+  changedSinceOpened,
+  type OpenDraft,
+  overlappingDraft,
+} from "./concurrency/concurrent-edits.ts";
 export { foldedPolygon } from "./geometry/folded-polygon.ts";
 export { invalidRing } from "./geometry/invalid-ring.ts";
 export { invalidShell, type ShellSubject } from "./geometry/invalid-shell.ts";

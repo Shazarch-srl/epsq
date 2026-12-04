@@ -1,5 +1,5 @@
 export type Severity = "error" | "warning" | "info";
-export type RuleCategory = "geometry" | "semantic" | "completeness" | "provenance";
+export type RuleCategory = "geometry" | "semantic" | "completeness" | "provenance" | "concurrency";
 
 /** A validation result. Stored in `groma.finding` with `(ruleId, ruleVersion)`. */
 export interface Finding {

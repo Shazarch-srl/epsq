@@ -13,6 +13,7 @@ import {
   commit,
   createChangeSet,
   type FeatureVersionRecord,
+  featureObjectids,
   markValidated,
   parseOperation,
   reject,
@@ -46,6 +47,7 @@ import {
   type Finding,
   isBlocking,
   isWaivable,
+  type OpenDraft,
   type Profile,
   validateChangeSet,
 } from "@gromatica/validation";
@@ -214,7 +216,12 @@ export function createEditing(deps: {
         const objectids = [...edits.keys()];
         const classOf = await classesOf(tx, objectids);
         const propertiesOf = await propertyNamesOf(tx, objectids);
-        const findings = validateChangeSet(registry, draft, classOf, { profile, propertiesOf });
+        const findings = validateChangeSet(registry, draft, classOf, {
+          profile,
+          propertiesOf,
+          openDrafts: await openDrafts(tx, id),
+          currentSince: await currentSince(tx, objectids),
+        });
         const waived = new Set(
           (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),
         );
@@ -312,6 +319,40 @@ async function agentOf(tx: Queryable, actor: Actor): Promise<Agent> {
   if (typeof actor === "string") return findOrCreatePerson(tx, actor);
   await findOrCreatePerson(tx, actor.person);
   return findOrCreateModel(tx, actor.provider, actor.model);
+}
+
+/** The other open change sets and the features each edits or creates (ADR-0010). */
+async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
+  const open = [...(await listChangeSets(tx, "draft")), ...(await listChangeSets(tx, "validated"))];
+  const drafts: OpenDraft[] = [];
+  for (const summary of open.filter((c) => c.id !== except)) {
+    const other = await loadChangeSet(tx, summary.id);
+    if (other === undefined) continue;
+    const creations = [...collectCreations(other.operations).values()];
+    drafts.push({
+      id: other.id,
+      intent: other.intent,
+      author: summary.authorName,
+      objectids: new Set([
+        ...collectEdits(other.operations).keys(),
+        ...creations.flatMap(featureObjectids),
+      ]),
+    });
+  }
+  return drafts;
+}
+
+/** When each feature's current version was committed. */
+async function currentSince(
+  tx: Queryable,
+  objectids: readonly string[],
+): Promise<Map<string, string>> {
+  const { rows } = await tx.query<{ objectid: string; since: Date }>(
+    `select objectid, creation_date as since from citydb.feature
+      where objectid = any($1) and termination_date is null and creation_date is not null`,
+    [objectids],
+  );
+  return new Map(rows.map((r) => [r.objectid, new Date(r.since).toISOString()]));
 }
 
 /** Steps that change a validated change set make it a draft again first (ledger trigger). */

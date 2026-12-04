@@ -67,4 +67,5 @@ property rows: ADR-0003 forbids changing _committed_ rows, not building a new on
   `objectid` to the current version. Listed as a follow-up; the dev data has none.
 - Two commits touching the same feature at once cannot both win: step 1 locks the current
   rows (`for update`) and the second commit then finds them terminated and fails, asking for
-  revalidation. Detecting conflicts _before_ commit, between concurrent drafts, is M4.
+  revalidation. Conflicts _before_ commit, between concurrent drafts, are reported by
+  validation as warnings (`concurrency.*`, docs/architecture/validation.md, 2026-12-04).

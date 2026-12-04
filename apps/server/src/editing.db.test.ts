@@ -137,7 +137,11 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     await start({ ...roofType, blocking: ["completeness.required-property"] });
     const strict = await call("POST", `/change-sets/${await draft()}/validate`);
     expect(strict.body.changeSet.status).toBe("draft");
-    expect(strict.body.findings).toMatchObject([{ blocking: true }]);
+    // The first draft is still open and edits the same building: both people are told.
+    expect(strict.body.findings).toMatchObject([
+      { ruleId: "completeness.required-property", blocking: true },
+      { ruleId: "concurrency.overlapping-draft", blocking: false, objectid: "groma-test-building" },
+    ]);
   });
 
   it("keeps a change set with blocking findings in draft, and refuses to commit it", async () => {

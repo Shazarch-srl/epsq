@@ -33,9 +33,9 @@ export async function seedBuilding(tx: Queryable): Promise<void> {
         where n.alias = a and o.classname = c';
 
     insert into citydb.feature (id, objectclass_id, objectid, reason_for_update, creation_date)
-      select building, pg_temp.oc('bldg', 'Building'), 'groma-test-building', 'seeded', now() from seed_ids
+      select building, pg_temp.oc('bldg', 'Building'), 'groma-test-building', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids
       union all
-      select roof, pg_temp.oc('con', 'RoofSurface'), 'groma-test-roof', 'seeded', now() from seed_ids;
+      select roof, pg_temp.oc('con', 'RoofSurface'), 'groma-test-roof', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids;
     insert into citydb.geometry_data (id, geometry, geometry_properties, feature_id)
       select geometry, st_geomfromtext('POLYGON Z ((0 0 10, 10 0 10, 10 10 12, 0 0 10))',
              (select srid from citydb.database_srs)), '{"type": 5}', roof from seed_ids;

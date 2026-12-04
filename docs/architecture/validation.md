@@ -11,6 +11,7 @@ full on the server before commit.
 | `semantic`     | property type mismatch, invalid codelist value, wrong relation target, LoD inconsistency                          | error / warning  |
 | `completeness` | required properties missing according to the project's **profile** (`completeness.required-property`)             | warning          |
 | `provenance`   | change set without source, value without source in a strict profile                                               | error            |
+| `concurrency`  | another open change set edits the same feature; a feature changed since the change set was opened                 | warning          |
 
 Geometry rules align with **val3dity** error codes
 (<https://val3dity.readthedocs.io/develop/errors/>) and store them in `details.val3dityCode`,
@@ -38,6 +39,17 @@ shell self-intersection (306), interior rings (201, 205–208) and overlapping b
 A rule has a stable `id` (`geometry.non-planar-polygon`), an integer `version`, a category, a
 default severity, and a pure `check` function returning findings. Bump `version` when behaviour
 changes: findings in the ledger reference `(id, version)`.
+
+## Concurrent drafts
+
+A commit replays its operations on the features' current versions (ADR-0010), so of two
+change sets setting the same property the one committed second wins. Validation tells both
+people early, as waivable warnings:
+
+- `concurrency.overlapping-draft`: another open (draft or validated) change set edits or
+  creates the same feature; the finding names it and its author.
+- `concurrency.changed-since-opened`: a feature this change set edits got a new version from
+  another commit after this change set was opened; check its history before committing.
 
 ## Completeness profiles
 

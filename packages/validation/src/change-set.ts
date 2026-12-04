@@ -1,6 +1,11 @@
 import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@gromatica/core";
 import type { Registry } from "@gromatica/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
+import {
+  changedSinceOpened,
+  type OpenDraft,
+  overlappingDraft,
+} from "./concurrency/concurrent-edits.ts";
 import { foldedPolygon } from "./geometry/folded-polygon.ts";
 import { invalidRing } from "./geometry/invalid-ring.ts";
 import { invalidShell } from "./geometry/invalid-shell.ts";
@@ -16,6 +21,10 @@ export interface ValidationContext {
   readonly profile: Profile;
   /** Top-level properties with a value, per edited feature's current version. */
   readonly propertiesOf: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Other open change sets and what they touch. */
+  readonly openDrafts?: readonly OpenDraft[];
+  /** Per edited feature, when its current version was committed (ISO 8601). */
+  readonly currentSince?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -80,6 +89,16 @@ export function validateChangeSet(
       );
     }
   }
+  const touched = new Set([...edits.keys(), ...created.keys()]);
+  findings.push(
+    ...overlappingDraft.check({ objectids: touched, others: context.openDrafts ?? [] }, {}),
+  );
+  const since = new Map(
+    [...(context.currentSince ?? [])].filter(([id]) => edits.has(id) && !created.has(id)),
+  );
+  findings.push(
+    ...changedSinceOpened.check({ openedAt: changeSet.createdAt, currentSince: since }, {}),
+  );
   return findings;
 }
 
