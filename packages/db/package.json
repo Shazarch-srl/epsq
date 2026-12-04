@@ -8,7 +8,8 @@
     "./test-support": "./src/test-support.ts"
   },
   "scripts": {
-    "fixture": "node scripts/export-metadata.ts"
+    "fixture": "node scripts/export-metadata.ts",
+    "versioning": "node scripts/versioning.ts"
   },
   "dependencies": {
     "@gromatica/core": "workspace:*",

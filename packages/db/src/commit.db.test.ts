@@ -12,6 +12,7 @@ import { classesOf, getFeature } from "./features.ts";
 import { featureHistory } from "./history.ts";
 import { loadRegistry } from "./metadata.ts";
 import { seedBuilding } from "./test-support.ts";
+import { versioningHistory } from "./versioning.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const now = new Date("2026-12-03T12:00:00Z");
@@ -215,6 +216,25 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       [CHANGE_SET],
     );
     expect(ledger).toEqual({ changes: 2, status: "committed" });
+  });
+
+  it("gives the Versioning export the versions of top-level features and each commit", async () => {
+    await commit();
+    const { rows, commits } = await versioningHistory(tx);
+    const versions = rows.filter((r) => r.objectid.startsWith("groma-test-"));
+    expect(versions).toHaveLength(2);
+    expect(versions.find((r) => r.terminationDate === undefined)).toMatchObject({
+      objectid: "groma-test-building",
+      creationDate: now.toISOString(),
+    });
+    const committed = commits.find((c) => c.id === CHANGE_SET);
+    expect(committed?.committedAt).toBe(now.toISOString());
+    // The roof is copied too, but only the building's rows are versions.
+    expect(committed?.changes).toHaveLength(2);
+    const ids = new Set(versions.map((v) => v.id));
+    expect(
+      committed?.changes.filter((c) => ids.has(c.previous ?? -1) && ids.has(c.next ?? -1)),
+    ).toHaveLength(1);
   });
 
   it("tells the history of a feature, current version first, with its change set", async () => {

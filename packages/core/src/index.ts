@@ -49,3 +49,11 @@ export {
 } from "./prov.ts";
 export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";
 export { err, ok, type Result } from "./result.ts";
+export {
+  type FeatureVersionRow,
+  OBJECTID_CODE_SPACE,
+  toVersioning,
+  VERSIONING_NAMESPACE,
+  type VersioningCommit,
+  versionSuffixes,
+} from "./versioning.ts";

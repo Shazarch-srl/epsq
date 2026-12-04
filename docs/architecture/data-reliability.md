@@ -79,6 +79,22 @@ editor's History tab) answers W3C PROV-JSON (PROV-DM; PROV-JSON, W3C Member Subm
 - people are `prov:Person`, software and models `prov:SoftwareAgent` (with provider and model
   id); a model `actedOnBehalfOf` the person whose instruction it followed (ADR-0014).
 
+## Versioning export
+
+History leaves Gromatica as CityGML 3.0 Versioning too (OGC 20-010, Versioning; ADR-0015).
+Export every version with citydb-tool, then add the Versions from the ledger:
+
+```bash
+citydb export citygml --validity=all -o all.gml …
+pnpm --filter @gromatica/db versioning all.gml versioned.gml   # PG* variables name the database
+```
+
+- Imported data is the first `vers:Version`. Each committed change set adds a Version, with the
+  top-level feature versions current after it, and a `vers:VersionTransition` from the previous
+  Version: `historicalSuccession`, reason = intent, one transaction per feature it changed.
+- The current version keeps `gml:id` = objectid. A terminated one becomes `objectid_tN`, with
+  its parts. All versions share `gml:identifier` = objectid.
+
 ## Import and bulk loads
 
 Data loaded with citydb-tool outside Gromatica has no ledger entries. On first open, Gromatica offers
@@ -88,5 +104,3 @@ to register a **baseline**: one `source` describing the dataset and one committe
 ## Open questions
 
 - Archival strategy for terminated versions in very large models.
-- Exporting history as CityGML 3.0 Versioning (`vers:Version`, `vers:VersionTransition`) —
-  mapping from change sets to be specified in M4.

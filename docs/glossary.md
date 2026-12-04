@@ -6,6 +6,7 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Feature**              | A CityGML object stored as a row in `citydb.feature`; identified across versions by `objectid`.                                                            |
 | **Feature version**      | One FEATURE row. Current if `termination_date` is null.                                                                                                    |
+| **Version (Versioning)** | A CityGML 3.0 `vers:Version`: the feature versions current after a commit; exported, not stored (ADR-0015).                                                |
 | **Class**                | A CityGML feature class from OBJECTCLASS, written qualified: `bldg:Building`.                                                                              |
 | **Registry**             | In-memory model of classes, types and codelists built from 3DCityDB metadata.                                                                              |
 | **Codelist**             | A register of valid codes for a property, e.g. building functions (OGC 20-010 §6.2.1); `citydb.codelist`.                                                  |
