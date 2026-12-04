@@ -5,7 +5,8 @@ import { BottomPanel } from "./BottomPanel.tsx";
 import { ChangeSetBar } from "./ChangeSetBar.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
-import { HelpProvider, useHelp } from "./help.tsx";
+import { HelpProvider, PanelHelp, useHelp } from "./help.tsx";
+import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { CreatedInChangeSet, NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
@@ -30,6 +31,7 @@ function Editor() {
   const [selectedId, setSelectedId] = useState<number>();
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
+  const importer = useImportPicker((feature) => setDraft({ feature }));
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
     dataVersion,
@@ -73,7 +75,10 @@ function Editor() {
       />
 
       <nav className="panel model-tree" aria-label="Model">
-        <h2 className="panel-title">Model</h2>
+        <div className="panel-heading">
+          <h2 className="panel-title">Model</h2>
+          <PanelHelp topic="model" name="the Model panel" />
+        </div>
         <ModelTree
           selectedId={selectedId}
           onSelect={setSelectedId}
@@ -91,7 +96,7 @@ function Editor() {
           dataVersion={dataVersion}
           builder={builder}
           draft={draft}
-          onShowDraft={(feature) => setDraft({ feature })}
+          onImport={importer.pick}
           hiddenClasses={hiddenClasses}
         />
       </main>
@@ -100,19 +105,22 @@ function Editor() {
         <div className="panel-heading">
           <h2 className="panel-title">Inspector</h2>
           <NamesToggle />
+          <PanelHelp topic="inspector" name="the Inspector" />
         </div>
-        {builder.stage === "idle" ? (
-          <>
-            <CreatedInChangeSet onShow={(feature) => setDraft({ feature })} />
-            <Inspector
-              feature={feature}
-              onSelect={setSelectedId}
-              onShowCurrent={(id) => void selectCurrent(id)}
-            />
-          </>
-        ) : (
-          <NewBuildingPanel builder={builder} />
-        )}
+        {importer.input}
+        {importer.panel ??
+          (builder.stage === "idle" ? (
+            <>
+              <CreatedInChangeSet onShow={(feature) => setDraft({ feature })} />
+              <Inspector
+                feature={feature}
+                onSelect={setSelectedId}
+                onShowCurrent={(id) => void selectCurrent(id)}
+              />
+            </>
+          ) : (
+            <NewBuildingPanel builder={builder} />
+          ))}
       </aside>
 
       <section className="panel findings" aria-label="Findings, history and sources">

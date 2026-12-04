@@ -49,44 +49,49 @@ interface Choice {
 }
 
 /**
- * "Import from Blender…": `pick` opens the file picker; `element` holds the hidden input and,
- * once a file is picked, the mapping dialog.
+ * "Import from Blender…": `pick` opens the file picker, `input` is its hidden field, and
+ * `panel` is the mapping panel once a file is picked (shown inline, guidelines rule 5).
  */
 export function useImportPicker(onShow: (feature: NewFeature) => void): {
   readonly pick: () => void;
-  readonly element: ReactNode;
+  readonly input: ReactNode;
+  readonly panel: ReactNode;
 } {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   return {
     pick: () => input.current?.click(),
-    element: (
-      <>
-        <input
-          ref={input}
-          type="file"
-          accept=".zip,application/zip"
-          hidden
-          onChange={(e) => {
-            setFile(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        {file !== undefined && (
-          <ImportDialog file={file} onClose={() => setFile(undefined)} onShow={onShow} />
-        )}
-      </>
+    input: (
+      <input
+        ref={input}
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onChange={(e) => {
+          setFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
     ),
+    panel:
+      file === undefined ? undefined : (
+        <ImportPanel
+          key={`${file.name}-${file.lastModified}`}
+          file={file}
+          onClose={() => setFile(undefined)}
+          onShow={onShow}
+        />
+      ),
   };
 }
 
-function ImportDialog(props: {
+function ImportPanel(props: {
   readonly file: File;
   readonly onClose: () => void;
   readonly onShow: (feature: NewFeature) => void;
 }) {
   const editing = useEditing();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [inspection, setInspection] = useState<Inspection>();
   const [problem, setProblem] = useState<{ message: string; details: readonly string[] }>();
   const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(new Map());
@@ -94,9 +99,7 @@ function ImportDialog(props: {
   const [busy, setBusy] = useState(false);
   const { file } = props;
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal();
-  }, []);
+  useEffect(() => heading.current?.focus(), []);
 
   useEffect(() => {
     let current = true;
@@ -155,19 +158,20 @@ function ImportDialog(props: {
     editing.openChangeSet(answer.data.changeSet.id);
     const first = [...collectCreations(answer.data.changeSet.operations).values()][0];
     if (first !== undefined) props.onShow(first);
-    dialog.current?.close();
+    props.onClose();
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="help-dialog import-dialog"
+    <section
+      className="import-panel"
       aria-labelledby="import-title"
-      onClose={props.onClose}
+      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
     >
-      <header className="help-header">
-        <h2 id="import-title">Import from Blender</h2>
-        <button type="button" className="button" onClick={() => dialog.current?.close()}>
+      <header className="import-header">
+        <h3 id="import-title" ref={heading} tabIndex={-1}>
+          Import from Blender
+        </h3>
+        <button type="button" className="button" onClick={props.onClose}>
           Cancel
         </button>
       </header>
@@ -196,7 +200,7 @@ function ImportDialog(props: {
             void importChosen();
           }}
         >
-          <h3>Source</h3>
+          <h4 className="section-title">Source</h4>
           <p>
             {inspection.source.title}
             <span className="muted">
@@ -211,7 +215,7 @@ function ImportDialog(props: {
             </span>
           </p>
 
-          <h3>What each object becomes</h3>
+          <h4 className="section-title">What each object becomes</h4>
           <ul className="import-objects">
             {inspection.objects.map((o) => {
               const choice = choices.get(o.node);
@@ -243,32 +247,37 @@ function ImportDialog(props: {
                         {p.note !== undefined && ` ${p.note}`}
                       </p>
                       {choice.include && (
-                        <div className="import-fields">
-                          <label>
-                            <span className="muted">Identifier</span>
-                            <input
-                              className="input"
-                              value={choice.objectid}
-                              required
-                              onChange={(e) => choose(o.node, { objectid: e.target.value })}
-                            />
-                          </label>
-                          <label>
-                            <span className="muted">
-                              <Term topic="lod">Level of detail</Term>
-                            </span>
-                            <select
-                              className="input"
-                              value={choice.lod}
-                              onChange={(e) =>
-                                choose(o.node, { lod: e.target.value === "3" ? 3 : 2 })
-                              }
-                            >
-                              <option value={2}>LoD 2</option>
-                              <option value={3}>LoD 3</option>
-                            </select>
-                          </label>
-                        </div>
+                        <details className="inspector-more">
+                          <summary>
+                            {choice.objectid} · LoD {choice.lod}
+                          </summary>
+                          <div className="import-fields">
+                            <label>
+                              <span className="muted">Identifier</span>
+                              <input
+                                className="input"
+                                value={choice.objectid}
+                                required
+                                onChange={(e) => choose(o.node, { objectid: e.target.value })}
+                              />
+                            </label>
+                            <label>
+                              <span className="muted">
+                                <Term topic="lod">Level of detail</Term>
+                              </span>
+                              <select
+                                className="input"
+                                value={choice.lod}
+                                onChange={(e) =>
+                                  choose(o.node, { lod: e.target.value === "3" ? 3 : 2 })
+                                }
+                              >
+                                <option value={2}>LoD 2</option>
+                                <option value={3}>LoD 3</option>
+                              </select>
+                            </label>
+                          </div>
+                        </details>
                       )}
                     </>
                   )}
@@ -297,7 +306,7 @@ function ImportDialog(props: {
           </div>
         </form>
       )}
-    </dialog>
+    </section>
   );
 }
 

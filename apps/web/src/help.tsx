@@ -1,6 +1,7 @@
 import { label } from "@gromatica/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
+import { type Command, shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
+import { Icon } from "./icons.tsx";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to
@@ -49,7 +50,36 @@ const TOPICS = [
   },
 ] as const;
 
-export type HelpTopic = (typeof TOPICS)[number]["id"];
+/** The parts of the editor, each with its own "?" (docs/ux/guidelines.md, "Help where you are"). */
+const PLACES = [
+  {
+    id: "model",
+    term: "Model",
+    text: "The classes in the model, each with how many features it has. Each class is also a layer of the 3D view: the eye shows or hides it, the dot shows it alone. Open a class to pick one of its features.",
+  },
+  {
+    id: "view",
+    term: "3D view",
+    text: "Drag to turn, right-drag or the arrow keys to move, scroll to zoom; click a building to select it. The tool bar at the top holds the tools (select, new building, import, framing); ? lists every key.",
+  },
+  {
+    id: "inspector",
+    term: "Inspector",
+    text: "What the selected feature is, its attributes, its geometry and parts, and where it comes from. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New buildings and imports are prepared here too.",
+  },
+  {
+    id: "bottom",
+    term: "Findings, history and sources",
+    text: "Findings lists what the checks noticed in the open change set. History shows the selected feature's versions and who made them. Sources are what edits are based on. Completeness counts what the whole model lacks against the profile, and Bulk edit changes one property on many features at once.",
+  },
+  {
+    id: "commands",
+    term: "Commands",
+    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Its last entry asks Gromatica in words, when a language model is set up; any change it prepares comes back as a draft change set for you to review.",
+  },
+] as const;
+
+export type HelpTopic = (typeof TOPICS)[number]["id"] | (typeof PLACES)[number]["id"];
 
 interface Help {
   /** Open the help, at a topic when given. */
@@ -110,8 +140,19 @@ export function useHelp(): Help {
 
 function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose: () => void }) {
   const help = useHelp();
+  const all = useAllCommands();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
   const { topic } = props;
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  const found = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const places = PLACES.filter((t) => found(`${t.term} ${t.text}`));
+  const terms = TOPICS.filter((t) => found(`${t.term} ${t.text}`));
+  const keys = all().filter((c) => shortcutLabel(c) !== undefined && found(c.name));
+  const searching = words.length > 0;
 
   useEffect(() => {
     const element = dialog.current;
@@ -136,32 +177,49 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
         </button>
       </header>
 
-      <section aria-labelledby="help-start">
-        <h3 id="help-start">Getting started</h3>
-        <GettingStarted />
-      </section>
+      <input
+        className="input help-search"
+        type="search"
+        aria-label="Search the help"
+        placeholder="Search the help…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
 
-      <section aria-labelledby="help-words">
-        <h3 id="help-words">Words used in Gromatica</h3>
-        <dl className="help-terms">
-          {TOPICS.map((t) => (
-            <div
-              key={t.id}
-              id={`help-${t.id}`}
-              tabIndex={-1}
-              className={t.id === topic ? "help-term current" : "help-term"}
-            >
-              <dt>{t.term}</dt>
-              <dd>{t.text}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {!searching && (
+        <section aria-labelledby="help-start">
+          <h3 id="help-start">Getting started</h3>
+          <GettingStarted />
+        </section>
+      )}
 
-      <section aria-labelledby="help-keys">
-        <h3 id="help-keys">Keys</h3>
-        <Keys />
-      </section>
+      {places.length > 0 && (
+        <section aria-labelledby="help-places">
+          <h3 id="help-places">The parts of the editor</h3>
+          <Entries entries={places} current={topic} />
+        </section>
+      )}
+
+      {terms.length > 0 && (
+        <section aria-labelledby="help-words">
+          <h3 id="help-words">Words used in Gromatica</h3>
+          <Entries entries={terms} current={topic} />
+        </section>
+      )}
+
+      {keys.length > 0 && (
+        <section aria-labelledby="help-keys">
+          <h3 id="help-keys">Keys</h3>
+          <Keys commands={keys} />
+        </section>
+      )}
+
+      {searching && places.length + terms.length + keys.length === 0 && (
+        <p className="empty">
+          Nothing in the help mentions “{query.trim()}”. The command bar (⌘K) finds commands by
+          name.
+        </p>
+      )}
 
       <section aria-labelledby="help-display">
         <h3 id="help-display">Display</h3>
@@ -178,10 +236,34 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
   );
 }
 
-/** The shortcut sheet: every command that has a key, as the UI offers it right now. */
-function Keys() {
-  const all = useAllCommands();
-  const keyed = all().filter((c) => shortcutLabel(c) !== undefined);
+function Entries(props: {
+  readonly entries: readonly {
+    readonly id: string;
+    readonly term: string;
+    readonly text: string;
+  }[];
+  readonly current: HelpTopic | "top";
+}) {
+  return (
+    <dl className="help-terms">
+      {props.entries.map((t) => (
+        <div
+          key={t.id}
+          id={`help-${t.id}`}
+          tabIndex={-1}
+          className={t.id === props.current ? "help-term current" : "help-term"}
+        >
+          <dt>{t.term}</dt>
+          <dd>{t.text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The shortcut sheet: the commands that have a key, as the UI offers them right now. */
+function Keys(props: { readonly commands: readonly Command[] }) {
+  const keyed = props.commands;
   return (
     <dl className="help-keys">
       <div>
@@ -281,5 +363,21 @@ export function Welcome() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** The "?" of a part of the editor: opens the help at what that part does. */
+export function PanelHelp(props: { readonly topic: HelpTopic; readonly name: string }) {
+  const help = useHelp();
+  return (
+    <button
+      type="button"
+      className="panel-help"
+      aria-label={`Help on ${props.name}`}
+      title={`What ${props.name} shows and how to use it`}
+      onClick={() => help.open(props.topic)}
+    >
+      <Icon name="help" />
+    </button>
   );
 }

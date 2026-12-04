@@ -6,7 +6,7 @@ import { BulkEdit, type MissingPreset } from "./BulkEdit.tsx";
 import { Completeness } from "./Completeness.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
-import { Term } from "./help.tsx";
+import { PanelHelp, Term } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 type Tab = "findings" | "history" | "sources" | "completeness" | "bulk";
@@ -51,6 +51,7 @@ export function BottomPanel(props: {
             {t.label}
           </button>
         ))}
+        <PanelHelp topic="bottom" name="findings, history and sources" />
       </div>
       <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "findings" && <Findings onSelectObject={props.onSelectObject} />}

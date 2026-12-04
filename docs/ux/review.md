@@ -44,11 +44,11 @@ panel), light and dark themes, 800 × 600 and wider.
   listed in the inspector until committed, each with Remove, and the bar counts them; a
   click on one shows it in the 3D view, so a reviewer sees what they are about to commit.
 - Import from Blender (M3, 2026-12-04): "Import from Blender…" (tool bar, <kbd>I</kbd>) picks a package;
-  a dialog shows its source and, per object, what it becomes in plain words ("1,727 wall, 685
+  a panel in the inspector column (no modal, since R6) shows its source and, per object, what it becomes in plain words ("1,727 wall, 685
   roof and 630 overhang underside triangles; open, so surfaces only"), with an identifier and
-  level of detail to change or the object to leave out. Nothing is written until "Import";
+  level of detail folded away to change, or the object to leave out. Nothing is written until "Import";
   then the new change set opens and the 3D view flies to the building. A package that cannot
-  be imported says why, point by point. Esc or Cancel closes the dialog.
+  be imported says why, point by point. Esc or Cancel closes the panel.
 
 - Tool bar (R2, 2026-12-04): the 3D view's tools sit in one tool bar at its top left, in
   three groups (select, new building, import · frame the selection, show the whole area ·
@@ -57,6 +57,12 @@ panel), light and dark themes, 800 × 600 and wider.
   keys work anywhere except where you type: <kbd>V</kbd> <kbd>B</kbd> <kbd>I</kbd>
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
+
+- Help where you are (R6, 2026-12-04): the Model, Inspector and bottom panels each have a
+  "?" that opens the help at what that panel does; the 3D view's keys sheet links to its own
+  entry. The help has a search box over the parts of the editor, the words Gromatica uses and
+  the keys, and says when nothing matches. Import is an inline panel, its identifiers and
+  levels of detail folded as advanced options.
 
 - Inspector as a schema (R5, 2026-12-04): a feature reads under four headings: what it is
   (name and class), Attributes, Geometry and parts (geometries, contained features such as

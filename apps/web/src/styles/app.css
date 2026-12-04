@@ -479,6 +479,51 @@ code {
   cursor: pointer;
 }
 
+.panel-help {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.panel-help .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.panel-help:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.panel-heading .panel-help,
+.tabs .panel-help {
+  align-self: center;
+  margin-left: auto;
+}
+
+.panel-heading .checkbox + .panel-help {
+  margin-left: 0;
+}
+
+.help-search {
+  width: 100%;
+}
+
+.viewport-help-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .panel-heading .checkbox {
   font-size: var(--text-xs);
 }
@@ -1212,8 +1257,30 @@ code {
 }
 
 /* Import from Blender: the mapping dialog. */
-.import-dialog h3 {
-  margin-top: var(--space-4);
+.import-panel {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.import-panel form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.import-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.import-header h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.import-panel p {
+  margin: 0;
 }
 
 .import-objects {
@@ -1254,7 +1321,7 @@ code {
 }
 
 .import-intent {
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
 }
 
 .import-problem {

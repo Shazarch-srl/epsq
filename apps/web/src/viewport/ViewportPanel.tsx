@@ -4,8 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
-import { Welcome } from "../help.tsx";
-import { useImportPicker } from "../ImportPackage.tsx";
+import { useHelp, Welcome } from "../help.tsx";
 import { Icon } from "../icons.tsx";
 import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
 import { ErrorState } from "../states.tsx";
@@ -42,8 +41,8 @@ export function ViewportPanel(props: {
   readonly builder: NewBuilding;
   /** A feature created in the open change set to show; a new object shows it again. */
   readonly draft: { readonly feature: NewFeature } | undefined;
-  /** Show a feature an import just drafted. */
-  readonly onShowDraft: (feature: NewFeature) => void;
+  /** Pick an import package. */
+  readonly onImport: () => void;
   /** Classes whose layer is off. */
   readonly hiddenClasses: ReadonlySet<string>;
 }) {
@@ -261,7 +260,6 @@ export function ViewportPanel(props: {
   const frameAll = () => viewportRef.current?.frameAll();
   const faceNorth = () => viewportRef.current?.faceNorth();
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
-  const importer = useImportPicker(props.onShowDraft);
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
   const tools: Tool[][] = [
@@ -294,7 +292,7 @@ export function ViewportPanel(props: {
         key: "i",
         unavailable:
           editing.person === undefined ? "Read-only: no person is identified" : undefined,
-        run: importer.pick,
+        run: props.onImport,
       },
     ],
     [
@@ -346,7 +344,6 @@ export function ViewportPanel(props: {
       />
       <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
       <ToolBar groups={tools} />
-      {importer.element}
       {severities.length > 0 && (
         <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
           <li className="muted">Open findings</li>
@@ -380,6 +377,7 @@ export function ViewportPanel(props: {
 /** The keys and gestures of the 3D view and its tools: the shortcut sheet where you are. */
 function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClose: () => void }) {
   const { onClose } = props;
+  const help = useHelp();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -413,9 +411,14 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         </dt>
         <dd>Ask Gromatica</dd>
       </dl>
-      <button type="button" className="button" onClick={props.onClose}>
-        Close
-      </button>
+      <div className="viewport-help-actions">
+        <button type="button" className="link-button" onClick={() => help.open("view")}>
+          More about the 3D view
+        </button>
+        <button type="button" className="button" onClick={props.onClose}>
+          Close
+        </button>
+      </div>
     </section>
   );
 }
