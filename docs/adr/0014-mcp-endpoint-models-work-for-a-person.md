@@ -32,6 +32,8 @@ which model it runs; the model itself can state its model id.
 - In `@gromatica/server` a draft step is taken by an `Actor`: a person or a model working for
   one. Commit, reject and waive accept only a person, so the type system and the ledger
   trigger (`committed_by` must be a person) both keep models from committing.
+- In the editor's command bar the server calls the configured model itself, so it records
+  that model's id and the person's exact words rather than what the model states.
 - New geometry from `propose` goes through the building kernel (footprint, heights, roof
   type); a model never passes raw surfaces.
 

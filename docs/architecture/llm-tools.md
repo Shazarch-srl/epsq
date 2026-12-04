@@ -24,6 +24,14 @@ identified person only `find` and `explain` work.
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 
+## Command bar
+
+⌘K (Ctrl+K) in the editor asks the model configured on the server (`GROMA_LLM_*`, see
+deployment.md) through a provider adapter: Anthropic's Messages API, or OpenAI's Chat
+Completions and compatible local servers. It uses `find`, `explain` and `propose`; the server
+fills in the model id and the person's words itself, so they are recorded exactly. A draft it
+prepares opens with one click for review. Up to 8 tool rounds per instruction.
+
 ## Rules
 
 - Tools speak in **registry terms** (classes, properties, codelists) and **domain operations**,

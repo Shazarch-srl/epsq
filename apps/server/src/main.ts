@@ -15,6 +15,7 @@ import { NO_PROFILE, type Profile, parseProfile } from "@gromatica/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
+import { anthropicProvider, type ChatProvider, openAiProvider } from "./assistant.ts";
 import { createEditing } from "./editing.ts";
 import { poolTransact } from "./transaction.ts";
 
@@ -77,6 +78,33 @@ console.log(
       : "no person is identified: the API is read-only",
 );
 
+// The command bar's model (ADR-0014), off unless configured. The key is never logged.
+const llm = {
+  provider: process.env.GROMA_LLM_PROVIDER || undefined,
+  model: process.env.GROMA_LLM_MODEL || undefined,
+  apiKey: process.env.GROMA_LLM_API_KEY || undefined,
+  baseUrl: process.env.GROMA_LLM_BASE_URL || undefined,
+};
+let assistant: ChatProvider | undefined;
+if (llm.provider !== undefined && llm.model !== undefined) {
+  const base = llm.baseUrl === undefined ? {} : { baseUrl: llm.baseUrl };
+  if (llm.provider === "anthropic" && llm.apiKey !== undefined) {
+    assistant = anthropicProvider({ apiKey: llm.apiKey, model: llm.model, ...base });
+  } else if (llm.provider !== "anthropic") {
+    assistant = openAiProvider({
+      provider: llm.provider,
+      model: llm.model,
+      ...base,
+      ...(llm.apiKey === undefined ? {} : { apiKey: llm.apiKey }),
+    });
+  }
+}
+console.log(
+  assistant === undefined
+    ? "command bar: no model configured"
+    : `command bar: ${assistant.provider} ${assistant.model}`,
+);
+
 const port = Number(process.env.PORT ?? 4310);
 serve(
   {
@@ -86,6 +114,7 @@ serve(
       editing,
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
+      ...(assistant === undefined ? {} : { assistant }),
     }).fetch,
     port,
   },

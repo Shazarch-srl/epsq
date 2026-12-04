@@ -19,9 +19,10 @@ import {
 import type { Profile } from "@gromatica/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
+import { type ChatProvider, converse } from "./assistant.ts";
 import type { Editing } from "./editing.ts";
 import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
-import { routeMcp } from "./mcp.ts";
+import { routeMcp, toolsFor } from "./mcp.ts";
 import type { Outcome } from "./transaction.ts";
 
 type BBox = readonly [number, number, number, number];
@@ -68,6 +69,8 @@ export function createApp(deps: {
   readonly identify?: (headers: Headers) => string | undefined;
   /** Unique suffixes for objectids the MCP tools make; random unless a test fixes them. */
   readonly newId?: () => string;
+  /** The model behind the editor's command bar, when one is configured. */
+  readonly assistant?: ChatProvider;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -102,13 +105,50 @@ export function createApp(deps: {
   if (editing !== undefined) {
     routeImports(app, store, editing, deps.identify ?? (() => undefined), deps.newId ?? randomUUID);
   }
-  routeMcp(app, {
+  const mcp = {
     version: deps.version,
     store,
     ...(editing === undefined ? {} : { editing }),
     identify: deps.identify ?? (() => undefined),
     newId: deps.newId ?? randomUUID,
-  });
+  };
+  routeMcp(app, mcp);
+
+  // The command bar (ADR-0014): the MCP tools, minus map_import, which needs a file.
+  const assistant = deps.assistant;
+  app.get("/assistant", (c) =>
+    c.json(
+      assistant === undefined || editing === undefined
+        ? { available: false }
+        : { available: true, provider: assistant.provider, model: assistant.model },
+    ),
+  );
+  if (assistant !== undefined && editing !== undefined) {
+    const tools = toolsFor(mcp).filter((t) => t.name !== "map_import");
+    app.post("/assistant", async (c) => {
+      const person = mcp.identify(c.req.raw.headers);
+      if (person === undefined) {
+        return c.json({ error: "Sign in to edit: this request does not identify a person." }, 401);
+      }
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const instruction =
+        typeof body === "object" &&
+        body !== null &&
+        "instruction" in body &&
+        typeof body.instruction === "string"
+          ? body.instruction.trim()
+          : "";
+      if (instruction === "") return c.json({ error: "Say what you want done." }, 400);
+      const answer = await converse({
+        provider: assistant,
+        tools,
+        instruction,
+        person,
+        headers: c.req.raw.headers,
+      });
+      return answer.ok ? c.json(answer) : c.json({ error: answer.error, steps: answer.steps }, 502);
+    });
+  }
 
   app.get("/registry/classes", (c) =>
     c.json(

@@ -39,11 +39,11 @@ export interface McpDeps {
 }
 
 /** What a tool call answers: data for the model, or a problem it can fix and retry. */
-type ToolOutcome =
+export type ToolOutcome =
   | { readonly ok: true; readonly value: object }
   | { readonly ok: false; readonly error: string };
 
-interface Tool {
+export interface Tool {
   readonly name: string;
   readonly title: string;
   readonly description: string;

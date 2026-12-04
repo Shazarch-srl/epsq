@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
+import { CommandBar, useCommandBar } from "./CommandBar.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
 import { ImportButton } from "./ImportPackage.tsx";
@@ -18,6 +19,7 @@ export function ChangeSetBar(props: {
 }) {
   const editing = useEditing();
   const help = useHelp();
+  const command = useCommandBar();
   const { open } = editing;
 
   return (
@@ -39,9 +41,15 @@ export function ChangeSetBar(props: {
       <button type="button" className="button bar-help" onClick={() => help.open()}>
         Help
       </button>
-      <kbd className="shortcut" title="Command bar">
-        ⌘K
-      </kbd>
+      <button
+        type="button"
+        className="button shortcut-button"
+        title="Ask Gromatica (⌘K / Ctrl+K)"
+        onClick={() => command.setOpen(true)}
+      >
+        Ask <kbd className="shortcut">⌘K</kbd>
+      </button>
+      {command.open && <CommandBar onClose={() => command.setOpen(false)} />}
     </header>
   );
 }

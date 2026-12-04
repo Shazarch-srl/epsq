@@ -148,3 +148,35 @@ describe("MCP endpoint", () => {
     expect(answer.body.result.content[0]?.text).toMatch(/No person/);
   });
 });
+
+describe("command bar routes", () => {
+  const assistant = {
+    provider: "test",
+    model: "m1",
+    turn: async () => ({ ok: true as const, text: "Hello.", calls: [] }),
+  };
+
+  it("say whether a model is configured", async () => {
+    expect(await (await readOnly.request("/assistant")).json()).toEqual({ available: false });
+    const app = createApp({ version: "test", store, editing: {} as Editing, assistant });
+    expect(await (await app.request("/assistant")).json()).toEqual({
+      available: true,
+      provider: "test",
+      model: "m1",
+    });
+  });
+
+  it("answer an identified person's instruction, and nobody else's", async () => {
+    const ask = (identify: () => string | undefined) =>
+      createApp({ version: "test", store, editing: {} as Editing, assistant, identify }).request(
+        "/assistant",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ instruction: "Hi" }),
+        },
+      );
+    expect((await ask(() => undefined)).status).toBe(401);
+    expect(await (await ask(() => "Ada")).json()).toEqual({ ok: true, reply: "Hello.", steps: [] });
+  });
+});

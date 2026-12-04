@@ -54,6 +54,21 @@ What the project requires of its model beyond the schema (ADR-0013) lives in a J
 database's registry at start and refuses to start with one that names unknown classes,
 properties or code lists. Restart the server after changing the file.
 
+## Command bar model (optional)
+
+The editor's command bar (⌘K) asks a language model, which works with the same tools as MCP
+clients and can only prepare drafts (ADR-0007, ADR-0014). It is off unless configured:
+
+| Variable             | Meaning                                                                |
+| -------------------- | ---------------------------------------------------------------------- |
+| `GROMA_LLM_PROVIDER` | `anthropic`, `openai`, or a name for an OpenAI-compatible local server |
+| `GROMA_LLM_MODEL`    | The exact model id, recorded with every operation the model prepares   |
+| `GROMA_LLM_API_KEY`  | The provider's key (not needed by most local servers); never logged    |
+| `GROMA_LLM_BASE_URL` | Another endpoint, e.g. `http://ollama:11434/v1` for a local model      |
+
+Instructions, the tool results and the model's answers go to that provider: choose one the
+project's data may be sent to.
+
 ## Context tiles (optional, development)
 
 The viewport shows editable features as meshes and, around them, a 3D Tiles tileset as
