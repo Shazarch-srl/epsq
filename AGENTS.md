@@ -74,7 +74,11 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - Tests sit next to code (`*.test.ts`). Every domain invariant and every validation rule has
   tests, including the failing case. Tests are deterministic (no real clock, no network).
 - New runtime dependency? Justify it in the PR. Architectural ones need an ADR.
-- UI work follows `docs/ux/guidelines.md`. Use design tokens; never raw colours or spacing.
+- UI work follows `docs/ux/guidelines.md`, including "A professional tool, kept minimal":
+  tools visible in the tool bar with an icon from `apps/web/src/icons.tsx`, a name and a
+  shortcut; classes manageable as layers; attributes grouped as a schema; help one click away
+  from where the person is; advanced options nested. Minimalism and clarity decide ties.
+  Use design tokens; never raw colours or spacing.
 
 ## Documentation is part of the change
 
@@ -96,5 +100,6 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - [ ] `pnpm check` passes.
 - [ ] Invariants above still hold; tests cover new behaviour and its failure cases.
 - [ ] Docs, glossary and ADRs updated where affected.
-- [ ] UI changes: checked against `docs/ux/guidelines.md` (states, keyboard, labels, a11y).
+- [ ] UI changes: checked against `docs/ux/guidelines.md` (states, keyboard and shortcuts,
+      labels, icons, help, a11y), in light and dark themes.
 - [ ] PR description says what changed, why, how it was verified, and follow-ups.

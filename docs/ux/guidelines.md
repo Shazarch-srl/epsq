@@ -14,18 +14,49 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Project · Change set: "Update roofs, block 12" (draft · 3 findings) │  ← change-set bar
 ├────────────┬─────────────────────────────────────────┬───────────────┤
-│ Model      │                                         │ Inspector     │
-│ tree by    │               Viewport                  │ (schema-      │
-│ class and  │                                         │  driven form) │
-│ hierarchy  │                                         │               │
+│ Layers     │ ▣ ⌂ ⇪ │ ⌖ ⛶ │ ?        ← tool bar      │ Inspector     │
+│ classes as │               Viewport                  │ (grouped,     │
+│ layers and │                                         │  schema-      │
+│ tree       │                                         │  driven form) │
 ├────────────┴─────────────────────────────────────────┴───────────────┤
 │ Findings · History · Sources                                         │  ← bottom panel
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
 - The **change-set bar** is always visible: what you are working on, why, and its state.
+- The **tool bar** over the viewport holds the tools of the moment, as icons with names.
 - **Command bar** (⌘K / Ctrl+K) reaches every action and hosts the LLM tools. Typing a
   request and typing a command use the same box.
+
+## A professional tool, kept minimal
+
+Gromatica should read as high-end, desktop-class software, like the GIS and BIM editors
+professionals already know, without their clutter. Minimalism and clarity stay the rules:
+every addition passes the checklist at the end of this file.
+
+- **Tools you can see.** A tool bar over the viewport shows the tools of the current context
+  (select, new building, import, frame, help…), grouped and separated by thin dividers. Each
+  is an icon with a tooltip giving its name and shortcut, and an accessible name. Nothing
+  important lives only in a menu or only behind a key.
+- **One icon set.** Icons are drawn for Gromatica (`apps/web/src/icons.tsx`): SVG on a 20 px
+  grid, 1.5 px strokes, round joins, `currentColor`, no fills except for state. One icon,
+  one meaning, everywhere. An icon never stands alone where a word is clearer.
+- **Layers and classes at hand.** The model panel is also the layer list: each class shows
+  its count and can be shown, hidden or isolated in the 3D view in one click; the state is
+  visible at a glance. Classes read in plain words, CityGML names on demand.
+- **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (V select,
+  B new building, I import, F frame selection, A show all, ? shortcuts), shown in tooltips,
+  in the command bar next to each command, and on one shortcut sheet in the help.
+- **Attributes read as a schema.** The inspector groups a feature's properties under clear
+  headings (what it is, its attributes, its geometry and parts, where it comes from), aligns
+  values with units, marks what the profile requires and what is missing, and keeps unset
+  optional properties out of the way until asked for.
+- **Help where you are.** Every panel offers its own help (a ? that opens the right section),
+  empty states point to the next step and its help, and the help is reachable from the
+  command bar, from ? and from the bar. Help is short, searchable and in plain language.
+- **Simple first, depth nested.** The default path of every tool needs no expanding.
+  Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
+  collapsible sections or secondary panels, never in the first view of a task.
 
 ## Interaction rules
 
@@ -105,3 +136,5 @@ every control, viewport actions also available from the tree and inspector.
 - Can an existing control do this with a better default?
 - Can this be a command instead of a button?
 - Will a new user understand it without docs? If not, what label or empty state fixes that?
+- Does it look and behave like the rest: same icon set, tool bar place, shortcut shown,
+  help one click away, advanced parts nested?
