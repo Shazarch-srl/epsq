@@ -64,32 +64,28 @@ export function Inspector(props: {
 
       <Properties detail={detail} onSelect={props.onSelect} />
 
-      <Section title="Identity and extent">
-        <dl className="properties">
-          <Row term="Object ID" value={<code>{detail.objectid}</code>} />
-          {detail.identifier !== undefined && (
-            <Row term="Identifier" value={<code>{detail.identifier}</code>} />
-          )}
-          {detail.envelope !== undefined && (
-            <Row
-              term="Extent"
-              hint="Width × depth × height of the bounding box, in the database CRS units"
-              value={extent(detail.envelope)}
-            />
-          )}
-        </dl>
-      </Section>
-
-      <Section title="Provenance">
+      <Section title="Where it comes from">
         <Provenance provenance={detail.provenance} />
+        <details className="inspector-more">
+          <summary>Identifiers</summary>
+          <dl className="properties">
+            <Row term="Object ID" value={<code>{detail.objectid}</code>} />
+            {detail.identifier !== undefined && (
+              <Row term="Identifier" value={<code>{detail.identifier}</code>} />
+            )}
+          </dl>
+        </details>
       </Section>
     </div>
   );
 }
 
 /**
- * Properties grouped by name. With a change set open, editable ones can be changed in place;
- * pending values show as drafts until the change set is committed.
+ * Properties grouped by name, under two headings (docs/ux/guidelines.md, "Attributes read as a
+ * schema"): attributes, and geometry and parts. A property holding geometries or features the
+ * feature contains is a part; the storage says so, not a list of CityGML names. With a change
+ * set open, editable ones can be changed in place; pending values show as drafts until the
+ * change set is committed. Unset optional properties stay out of the way until added.
  */
 function Properties(props: {
   readonly detail: FeatureDetail;
@@ -155,95 +151,123 @@ function Properties(props: {
     }
   };
 
+  const isPart = (name: string) =>
+    (byName.get(name) ?? []).some(
+      (v) =>
+        v.reference?.kind === "geometry" ||
+        (v.reference?.kind === "feature" && v.reference.relation === "contains"),
+    );
+  const attributes = names.filter((name) => !isPart(name));
+  const parts = names.filter(isPart);
+
+  const row = (name: string) => {
+    const values = byName.get(name) ?? [];
+    const draft = pending.get(name);
+    const view = viewOf(name);
+    const canChange = editable && view?.editable !== undefined;
+    if ((editingName === name || adding === name) && view && editing.registry) {
+      return (
+        <div key={name} className="property editing">
+          <PropertyEditor
+            property={view}
+            registry={editing.registry}
+            initial={draft ?? values.map((v) => toInput(v, editing.registry))}
+            busy={editing.busy}
+            onSave={(next) => void save(name, next)}
+            onCancel={() => {
+              setEditingName(undefined);
+              setAdding(undefined);
+            }}
+          />
+        </div>
+      );
+    }
+    return (
+      <PropertyGroup
+        key={name}
+        name={name}
+        description={view?.description ?? values[0]?.description}
+        values={values}
+        draft={draft}
+        findings={findings.filter((f) => propertyOf(f) === name)}
+        origin={originOf(name)}
+        editing={editing}
+        onSelect={props.onSelect}
+        {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
+        {...(draft !== undefined && editing.canEdit
+          ? { onUndo: () => void editing.revertProperty([detail.objectid], name) }
+          : {})}
+      />
+    );
+  };
+
   return (
-    <Section
-      title="Properties"
-      aside={
-        current && editing.person !== undefined && !editing.canEdit ? (
-          <span className="muted">Start or resume a change set to edit</span>
-        ) : undefined
-      }
-    >
-      {names.length === 0 && <p className="empty">This feature has no properties.</p>}
-      <dl className="properties">
-        {names.map((name) => {
-          const values = byName.get(name) ?? [];
-          const draft = pending.get(name);
-          const view = viewOf(name);
-          const canChange = editable && view?.editable !== undefined;
-          if ((editingName === name || adding === name) && view && editing.registry) {
-            return (
-              <div key={name} className="property editing">
-                <PropertyEditor
-                  property={view}
-                  registry={editing.registry}
-                  initial={draft ?? values.map((v) => toInput(v, editing.registry))}
-                  busy={editing.busy}
-                  onSave={(next) => void save(name, next)}
-                  onCancel={() => {
-                    setEditingName(undefined);
-                    setAdding(undefined);
-                  }}
-                />
-              </div>
-            );
-          }
-          return (
-            <PropertyGroup
-              key={name}
-              name={name}
-              description={view?.description ?? values[0]?.description}
-              values={values}
-              draft={draft}
-              findings={findings.filter((f) => propertyOf(f) === name)}
-              origin={originOf(name)}
-              editing={editing}
-              onSelect={props.onSelect}
-              {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
-              {...(draft !== undefined && editing.canEdit
-                ? { onUndo: () => void editing.revertProperty([detail.objectid], name) }
-                : {})}
-            />
-          );
-        })}
-      </dl>
-      {missing.length > 0 && (
-        <p className="required-missing">
-          <span className="required-missing-label">Missing</span>{" "}
-          {missing.map((v, i) => (
-            <span key={v.name}>
-              {i > 0 && ", "}
-              {editable && v.editable !== undefined && adding === undefined ? (
-                <button type="button" className="link-button" onClick={() => setAdding(v.name)}>
-                  {label(v.name)}
-                </button>
-              ) : (
-                label(v.name)
-              )}
-            </span>
-          ))}{" "}
-          <span className="muted">required by the profile “{editing.profile?.title}”</span>
-        </p>
-      )}
-      {editable && addable.length > 0 && adding === undefined && (
-        <select
-          className="input add-property"
-          aria-label="Add a property"
-          value=""
-          onChange={(e) => setAdding(e.target.value)}
-        >
-          <option value="" disabled>
-            Add a property…
-          </option>
-          {addable.map((v) => (
-            <option key={v.name} value={v.name}>
-              {optionLabel(v.name)}
-              {v.required === true ? " (required)" : ""}
+    <>
+      <Section
+        title="Attributes"
+        aside={
+          current && editing.person !== undefined && !editing.canEdit ? (
+            <span className="muted">Start or resume a change set to edit</span>
+          ) : undefined
+        }
+      >
+        {attributes.length === 0 && missing.length === 0 && (
+          <p className="empty">No attributes are set.</p>
+        )}
+        <dl className="properties">{attributes.map(row)}</dl>
+        {missing.length > 0 && (
+          <p className="required-missing">
+            <span className="required-missing-label">Missing</span>{" "}
+            {missing.map((v, i) => (
+              <span key={v.name}>
+                {i > 0 && ", "}
+                {editable && v.editable !== undefined && adding === undefined ? (
+                  <button type="button" className="link-button" onClick={() => setAdding(v.name)}>
+                    {label(v.name)}
+                  </button>
+                ) : (
+                  label(v.name)
+                )}
+              </span>
+            ))}{" "}
+            <span className="muted">required by the profile “{editing.profile?.title}”</span>
+          </p>
+        )}
+        {editable && addable.length > 0 && adding === undefined && (
+          <select
+            className="input add-property"
+            aria-label="Add a property"
+            value=""
+            onChange={(e) => setAdding(e.target.value)}
+          >
+            <option value="" disabled>
+              Add a property…
             </option>
-          ))}
-        </select>
+            {addable.map((v) => (
+              <option key={v.name} value={v.name}>
+                {optionLabel(v.name)}
+                {v.required === true ? " (required)" : ""}
+              </option>
+            ))}
+          </select>
+        )}
+      </Section>
+
+      {(parts.length > 0 || detail.envelope !== undefined) && (
+        <Section title="Geometry and parts">
+          <dl className="properties">
+            {parts.map(row)}
+            {detail.envelope !== undefined && (
+              <Row
+                term="Extent"
+                hint="Width × depth × height of the bounding box, in the database CRS units"
+                value={extent(detail.envelope)}
+              />
+            )}
+          </dl>
+        </Section>
       )}
-    </Section>
+    </>
   );
 }
 

@@ -348,6 +348,16 @@ body {
   margin-bottom: var(--space-4);
 }
 
+.inspector-more {
+  margin-top: var(--space-2);
+}
+
+.inspector-more summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
 .section-title {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xs);

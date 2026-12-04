@@ -58,6 +58,13 @@ panel), light and dark themes, 800 × 600 and wider.
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
 
+- Inspector as a schema (R5, 2026-12-04): a feature reads under four headings: what it is
+  (name and class), Attributes, Geometry and parts (geometries, contained features such as
+  building parts, the extent) and Where it comes from (provenance, identifiers folded). What
+  holds geometry or contained features is told by the stored data, not by class names.
+  Unset optional properties stay in "Add a property…", required ones first; missing required
+  ones are named under the attributes, each one click from its editor.
+
 - Layers (R4, 2026-12-04): each class in the model panel is a layer of the 3D view, with its
   count, an eye to show or hide it and, when there are several classes, a button to show it
   alone (pressed again, every class returns). A hidden class reads muted in the list; "Show
