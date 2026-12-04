@@ -98,10 +98,14 @@ Exit: import a photogrammetry-derived Blender mesh as a classified, validated, s
 
 Status (2026-12-04): in progress. Done — conflicts between concurrent drafts reported before
 commit (`concurrency.*` rules); PROV-JSON export of the ledger per change set or feature; the
-first area tool, "New land use area" (<kbd>L</kbd>): an outline drawn on the ground becomes a
-flat `luse:LandUse` at an LoD its class has in the registry; the CityGML 3.0 Versioning export
-(ADR-0015): citydb-tool's `--validity=all` export with a Version per commit, a transition per
-change set and an id of its own for every past version. Open — the other modules' tools.
+area tool: an outline drawn on the ground becomes a flat `luse:LandUse`, `veg:PlantCover`,
+`wtr:WaterBody`, `tran:Square` or `tran:Road` at the lowest LoD its class has in the
+registry; point tools for trees (`veg:SolitaryVegetationObject`, with its sizes as
+attributes), city furniture (`frn:CityFurniture`) and other objects
+(`gen:GenericOccupiedSpace`), each an LoD 2 solid from presets; the CityGML 3.0 Versioning
+export (ADR-0015): citydb-tool's `--validity=all` export with a Version per commit, a
+transition per change set and an id of its own for every past version. Open — Relief, road
+networks and linear features (walls, fences, hedges).
 
 - Geometry tools for Transportation, Vegetation, WaterBody, Relief, CityFurniture, LandUse.
 - CityGML 3.0 export including Versioning; PROV export of the ledger.

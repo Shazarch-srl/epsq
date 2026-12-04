@@ -1,0 +1,153 @@
+/**
+ * Parts every tool panel shares (docs/ux/guidelines.md, "Class first"): a header with the
+ * class's face and the step, metre fields, presets, problems, and the actions that end a step.
+ */
+import { classLabel } from "@gromatica/schema";
+import type { ReactNode } from "react";
+import { useEditing } from "./editing.tsx";
+import { ClassTile } from "./face.tsx";
+import { CityGmlName } from "./help.tsx";
+import { Icon, isIconName } from "./icons.tsx";
+import { isPresetShape, type Preset } from "./makers.ts";
+import type { Shape } from "./tool-inputs.ts";
+
+/** "New tree or plant · Step 2 of 2 · Size", with the class's tile and CityGML name. */
+export function ToolHeader(props: {
+  readonly id: string;
+  readonly className: string;
+  readonly replacing: boolean;
+  readonly step: string;
+}) {
+  return (
+    <header className="tool-header">
+      <ClassTile className={props.className} size="md" />
+      <div>
+        <h3 id={props.id} className="feature-title">
+          {props.replacing ? "Reshape" : "New"} {classLabel(props.className).toLowerCase()}
+        </h3>
+        <p className="muted">
+          {props.step} <CityGmlName name={props.className} />
+        </p>
+      </div>
+    </header>
+  );
+}
+
+/** A length in metres (or another unit) as typed. */
+export function Metres(props: {
+  readonly label: string;
+  readonly hint: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly unit?: string;
+}) {
+  const id = `metres-${props.label.toLowerCase().replace(/\s+/g, "-")}`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {props.label} <span className="muted">· {props.hint}</span>
+      </label>
+      <span className="metres">
+        <input
+          id={id}
+          className="input"
+          type="number"
+          step="0.01"
+          inputMode="decimal"
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+        <span aria-hidden="true">{props.unit ?? "m"}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Typical sizes to start from; the one the fields hold is pressed. */
+export function Presets(props: {
+  readonly presets: readonly Preset[];
+  readonly shape: Shape;
+  readonly onChoose: (preset: Preset) => void;
+}) {
+  return (
+    <fieldset className="presets">
+      <legend>Start from</legend>
+      {props.presets.map((preset) => (
+        <button
+          key={preset.name}
+          type="button"
+          className="preset"
+          aria-pressed={isPresetShape(preset, props.shape)}
+          onClick={() => props.onChoose(preset)}
+        >
+          <Icon name={isIconName(preset.icon) ? preset.icon : "object"} size={18} />
+          {preset.name}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Options shown as a row of choices, each with an icon. */
+export function Choice<T extends string>(props: {
+  readonly legend: string;
+  readonly name: string;
+  readonly value: T;
+  readonly options: readonly { readonly value: T; readonly label: string; readonly icon: string }[];
+  readonly onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="choice">
+      <legend>{props.legend}</legend>
+      {props.options.map((option) => (
+        <label key={option.value} className="choice-option">
+          <input
+            type="radio"
+            name={props.name}
+            checked={props.value === option.value}
+            onChange={() => props.onChange(option.value)}
+          />
+          <Icon name={isIconName(option.icon) ? option.icon : "object"} size={18} />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function ToolProblems(props: { readonly problems: readonly string[] }) {
+  if (props.problems.length === 0) return null;
+  return (
+    <ul className="bar-problem" role="alert">
+      {props.problems.map((p) => (
+        <li key={p}>{p}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Add to change set" (or "Update"), then the tool's other actions, then Cancel. */
+export function ToolActions(props: {
+  readonly replacing: boolean;
+  readonly ready: boolean;
+  readonly onCancel: () => void;
+  readonly children?: ReactNode;
+}) {
+  const editing = useEditing();
+  return (
+    <div className="editor-actions">
+      <button
+        type="submit"
+        className="button primary"
+        disabled={!props.ready || editing.busy}
+        aria-keyshortcuts="Enter"
+      >
+        {props.replacing ? "Update in change set" : "Add to change set"}
+      </button>
+      {props.children}
+      <button type="button" className="link-button" onClick={props.onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}

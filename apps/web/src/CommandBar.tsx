@@ -6,7 +6,7 @@
  * review and commit yourself (ADR-0007).
  */
 import type { FeatureSummary } from "@gromatica/core";
-import { label } from "@gromatica/schema";
+import { classLabel } from "@gromatica/schema";
 import { useEffect, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
@@ -95,7 +95,7 @@ export function CommandBar(props: { readonly onClose: () => void }) {
   const goTo = found.map(
     (f): Command => ({
       // Names repeat (two buildings of one embassy); the identifier tells them apart.
-      name: `Go to ${f.name ?? f.objectid} · ${label(f.className)}${f.name === undefined ? "" : ` · ${f.objectid}`}`,
+      name: `Go to ${f.name ?? f.objectid} · ${classLabel(f.className)}${f.name === undefined ? "" : ` · ${f.objectid}`}`,
       run: () => {
         window.location.hash = `feature=${encodeURIComponent(f.objectid)}`;
       },

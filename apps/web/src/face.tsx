@@ -5,7 +5,6 @@
  */
 import { faceOf, moduleUrl, standardUrl } from "@gromatica/schema";
 import type { ReactNode } from "react";
-import { CityGmlName } from "./help.tsx";
 import { Icon, isIconName } from "./icons.tsx";
 
 /** The class's icon on its module's tint; decorative, the label beside it names the class. */
@@ -21,17 +20,6 @@ export function ClassTile(props: {
         name={isIconName(face.icon) ? face.icon : "object"}
         size={size === "lg" ? 24 : size === "md" ? 18 : 14}
       />
-    </span>
-  );
-}
-
-/** A class as people say it, with its tile: "▣ Building". */
-export function ClassName(props: { readonly className: string; readonly size?: "sm" | "md" }) {
-  return (
-    <span className="class-name">
-      <ClassTile className={props.className} size={props.size ?? "sm"} />
-      {faceOf(props.className).label}
-      <CityGmlName name={props.className} />
     </span>
   );
 }

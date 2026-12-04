@@ -144,8 +144,9 @@ on 2026-12-04), only for classes of a standard namespace.
 
 ### Tools for more classes
 
-One **tool catalogue** in `@gromatica/geometry` declares, per tool, its target classes, its
-input (an **outline** or a **point**) and its builder; the editor adds fields and presets.
+`@gromatica/geometry` declares, per kind of tool, its target classes, its builder and its
+presets; the editor's **tool catalogue** (`apps/web/src/makers.ts`) lists the tools with their
+input (an **outline** or a **point**) and key, and a panel per input.
 
 | Tool              | Classes (OGC 20-010)                                                          | Input   | Geometry                                              |
 | ----------------- | ----------------------------------------------------------------------------- | ------- | ----------------------------------------------------- |
@@ -157,7 +158,8 @@ input (an **outline** or a **point**) and its builder; the editor adds fields an
 
 - Spaces (`PlantCover`, `WaterBody`, `Square`, `Road`) hold a flat area in
   `core:lod0MultiSurface` (OGC 20-010 §6.4: in LoD 0 a space is represented by horizontal
-  surfaces); thematic surfaces (`LandUse`) in `core:lod1MultiSurface` and up. The tool takes
+  surfaces; 3DCityDB gives them LoD 0, 2 and 3); thematic surfaces (`LandUse`) in
+  `core:lod1MultiSurface` and up. The tool takes
   the lowest LoD the registry gives the class, so no LoD list is hard-coded.
 - Trees also record `veg:height`, `veg:trunkDiameter` and `veg:crownDiameter`, the values the
   solid was built from (OGC 20-010 §8.12.1.3).
@@ -169,10 +171,10 @@ input (an **outline** or a **point**) and its builder; the editor adds fields an
 
 | Phase | Name                      | Delivers                                                                                                                                                  | Closes        |
 | ----- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| R14   | A visual system with room | MDI icons behind `Icon`; airier tokens; module colour tokens with contrast tests.                                                                         | V1, V2        |
-| R15   | The model explains itself | ADR-0016 and the presentation layer; class faces; CityGML name chips by module; definitions and links to OGC 20-010; tree grouped by module.              | M3, M4        |
-| R16   | An inspector you can read | Header card, breadcrumb, folding sections, property sheet, one-line nested values, info popovers, generic attributes apart, structure and shape, history. | I1–I8, M1, M2 |
-| R17   | More things to make       | Tool catalogue; area tool for five classes; tree, city furniture and other-object tools; grouped tool menu.                                               | T1–T3         |
+| R14 ✓ | A visual system with room | MDI icons behind `Icon`; airier tokens; module colour tokens with contrast tests.                                                                         | V1, V2        |
+| R15 ✓ | The model explains itself | ADR-0016 and the presentation layer; class faces; CityGML name chips by module; definitions and links to OGC 20-010; tree grouped by module.              | M3, M4        |
+| R16 ✓ | An inspector you can read | Header card, breadcrumb, folding sections, property sheet, one-line nested values, info popovers, generic attributes apart, structure and shape, history. | I1–I8, M1, M2 |
+| R17 ✓ | More things to make       | Tool catalogue; area tool for five classes; tree, city furniture and other-object tools; grouped tool menu.                                               | T1–T3         |
 | R18   | Check and record          | Guidelines, glossary, review; light and dark, keyboard, 800 × 600 and 1440 × 900.                                                                         | —             |
 
 ## Decisions

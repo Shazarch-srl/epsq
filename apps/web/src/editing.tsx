@@ -7,7 +7,7 @@ import {
   parseOperation,
   type Source,
 } from "@gromatica/core";
-import { type CodelistView, label, type TypeView } from "@gromatica/schema";
+import { type CodelistView, classLabel, label, type TypeView } from "@gromatica/schema";
 import {
   createContext,
   type ReactNode,
@@ -279,7 +279,7 @@ function stepName(operation: DomainOperation): string {
     case "revert-property":
       return `${label(operation.params.property)} edit dropped`;
     case "create-feature":
-      return `${label(operation.params.feature.className)} added`;
+      return `${classLabel(operation.params.feature.className)} added`;
     case "revert-creation":
       return "new feature removed";
   }

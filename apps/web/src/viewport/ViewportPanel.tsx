@@ -1,16 +1,18 @@
 import type { FeatureDetail, NewFeature } from "@gromatica/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
-import { label } from "@gromatica/schema";
+import { classLabel, faceOf } from "@gromatica/schema";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../api.ts";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { useHelp, Welcome } from "../help.tsx";
-import { Icon } from "../icons.tsx";
-import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
+import { Icon, isIconName } from "../icons.tsx";
+import { MAKERS, type Maker } from "../makers.ts";
+import { type Builder, planCenter, useDrafts } from "../new-feature.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import { ErrorState } from "../states.tsx";
+import { isPointKind } from "../tool-inputs.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type {
@@ -61,7 +63,7 @@ export function ViewportPanel(props: {
   readonly frameRequest: number;
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
-  readonly builder: NewBuilding;
+  readonly builder: Builder;
   /** A feature created in the open change set to show; a new object shows it again. */
   readonly draft: { readonly feature: NewFeature } | undefined;
   /** Pick an import package. */
@@ -90,7 +92,7 @@ export function ViewportPanel(props: {
   onSelectMany.current = props.onSelectMany;
   const [hover, setHover] = useState<{ feature: PickedFeature; x: number; y: number }>();
   const [mode, setMode] = useState<PointerMode>("navigate");
-  const [lastMade, setLastMade] = useState<"building" | "area">("building");
+  const [lastMade, setLastMade] = useState<Maker>(MAKERS[0] as Maker);
   const onStatus = useRef(props.onStatus);
   onStatus.current = props.onStatus;
   const builder = useRef(props.builder);
@@ -306,6 +308,8 @@ export function ViewportPanel(props: {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const pressing = target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
       const b = builder.current;
+      // A point tool waits for a click; lengths and corners mean nothing to it.
+      if (isPointKind(b.maker.kind)) return;
       const length = typedRef.current;
       if (/^[0-9.,]$/.test(event.key)) {
         event.preventDefault();
@@ -330,6 +334,24 @@ export function ViewportPanel(props: {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawing]);
+
+  // While shaping, Enter adds the feature wherever focus is, except where it types or presses.
+  const shaping = stage === "shaping";
+  useEffect(() => {
+    if (!shaping) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (target instanceof HTMLSelectElement || target instanceof HTMLButtonElement) return;
+      if (target instanceof HTMLAnchorElement) return;
+      if (target instanceof HTMLElement && target.tagName === "SUMMARY") return;
+      event.preventDefault();
+      void builder.current.add();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shaping]);
 
   const { selectedId, feature, dataVersion, hiddenClasses } = props;
   useEffect(() => {
@@ -425,40 +447,35 @@ export function ViewportPanel(props: {
         : stage === "idle"
           ? undefined
           : "A new feature is under way";
-  const startTool = (kind: "building" | "area") => {
-    setLastMade(kind);
+  const startTool = (maker: Maker) => {
+    setLastMade(maker);
     const start = () => {
-      props.builder.start(kind);
+      props.builder.start(maker);
       canvasRef.current?.focus();
     };
     if (editing.canEdit) start();
-    else props.onNeedChangeSet(kind === "building" ? "A new building" : "A new area", start);
+    else props.onNeedChangeSet(`A new ${makerLabel(maker)}`, start);
   };
 
   const pointerTool = (next: PointerMode) => () => {
     if (drawing) props.builder.cancel();
     setMode(next);
   };
-  // What can be made; the slot shows the last one used and lists them all.
-  const makers: Tool[] = [
-    {
-      name: "New building",
-      icon: "building",
-      key: "b",
-      pressed: stage !== "idle" && props.builder.kind === "building",
-      unavailable: creating("buildings"),
-      run: () => startTool("building"),
-    },
-    {
-      name: "New land use area",
-      icon: "land-use",
-      key: "l",
-      pressed: stage !== "idle" && props.builder.kind === "area",
-      unavailable: creating("areas"),
-      run: () => startTool("area"),
-    },
-  ];
-  const slot = makers[lastMade === "building" ? 0 : 1] ?? makers[0];
+  // What can be made, grouped by module; the slot shows the last one used and lists them all.
+  const makers: Tool[] = MAKERS.map((maker) => {
+    const face = faceOf(maker.className);
+    return {
+      name: `New ${makerLabel(maker)}`,
+      icon: isIconName(face.icon) ? face.icon : "object",
+      className: maker.className,
+      group: face.module,
+      key: maker.key,
+      pressed: stage !== "idle" && props.builder.maker.className === maker.className,
+      unavailable: creating("new features"),
+      run: () => startTool(maker),
+    };
+  });
+  const slot = makers.find((m) => m.className === lastMade.className) ?? makers[0];
   const tools: Tool[][] = [
     [
       {
@@ -555,11 +572,13 @@ export function ViewportPanel(props: {
         className="viewport-canvas"
         tabIndex={0}
         aria-label={
-          drawing
-            ? "3D view, drawing an outline. Click the ground to put down corners; with Shift, the next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. Enter finishes, Backspace removes the last corner, Escape cancels."
-            : mode === "select"
-              ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
-              : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
+          drawing && isPointKind(props.builder.maker.kind)
+            ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
+            : drawing
+              ? "3D view, drawing an outline. Click the ground to put down corners; with Shift, the next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. Enter finishes, Backspace removes the last corner, Escape cancels."
+              : mode === "select"
+                ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
+                : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />
@@ -567,16 +586,12 @@ export function ViewportPanel(props: {
       <ToolBar groups={tools} />
       {hover !== undefined && (
         <div className="hover-label" style={{ left: hover.x, top: hover.y }} aria-hidden="true">
-          {label(hover.feature.className)} · {hover.feature.objectid}
+          {classLabel(hover.feature.className)} · {hover.feature.objectid}
         </div>
       )}
       {stage !== "idle" && (
         <ToolStrip
-          name={
-            props.builder.replacing
-              ? `Reshape ${props.builder.kind === "building" ? "building" : "area"}`
-              : (makers.find((t) => t.pressed)?.name ?? "New feature")
-          }
+          name={`${props.builder.replacing ? "Reshape" : "New"} ${makerLabel(props.builder.maker)}`}
           builder={props.builder}
           typed={typed}
         />
@@ -622,29 +637,35 @@ export function ViewportPanel(props: {
  */
 function ToolStrip(props: {
   readonly name: string;
-  readonly builder: NewBuilding;
+  readonly builder: Builder;
   readonly typed: string;
 }) {
   const { builder, typed } = props;
   const count = builder.corners.length;
-  const outline = builder.kind === "building" ? "footprint" : "outline";
+  const point = isPointKind(builder.maker.kind);
+  const outline = builder.maker.kind === "building" ? "footprint" : "outline";
   const hint =
     builder.stage === "shaping"
-      ? "Set the heights in the inspector · Esc cancels"
-      : typed !== ""
-        ? `Next edge ${typed} m · Enter puts the corner · Esc clears`
-        : count === 0
-          ? "Click the first corner on the ground · Esc cancels"
-          : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
+      ? `Set the ${point ? "size" : builder.maker.kind === "area" ? "height" : "heights and roof"} in the inspector · Enter adds · Esc cancels`
+      : point
+        ? "Click the ground where it stands · Esc stops"
+        : typed !== ""
+          ? `Next edge ${typed} m · Enter puts the corner · Esc clears`
+          : count === 0
+            ? "Click the first corner on the ground · Esc cancels"
+            : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
+  const progress =
+    builder.stage === "shaping"
+      ? "step 2 of 2"
+      : point
+        ? builder.placed > 0
+          ? `${builder.placed} placed`
+          : "step 1 of 2"
+        : `${outline} · ${count} corner${count === 1 ? "" : "s"}`;
   return (
     <section className="viewport-overlay tool-strip" aria-label={props.name}>
       <p>
-        <strong>{props.name}</strong>{" "}
-        <span className="muted">
-          {builder.stage === "shaping"
-            ? "· step 2 of 2"
-            : `· ${outline} · ${count} corner${count === 1 ? "" : "s"}`}
-        </span>
+        <strong>{props.name}</strong> <span className="muted">· {progress}</span>
       </p>
       <p className="muted" aria-live="polite">
         {hint}
@@ -775,3 +796,6 @@ function savedViewAt(): Vec3 | undefined {
 }
 
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** What a tool makes, in lower case: "tree or plant". */
+const makerLabel = (maker: Maker) => faceOf(maker.className).label.toLowerCase();

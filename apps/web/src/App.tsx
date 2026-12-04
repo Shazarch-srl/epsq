@@ -4,7 +4,7 @@ import {
   type FeatureVersionRecord,
   type NewFeature,
 } from "@gromatica/core";
-import { label } from "@gromatica/schema";
+import { classLabel } from "@gromatica/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
@@ -18,7 +18,7 @@ import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
 import { Section } from "./inspector-parts.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
 import { ModelTree } from "./ModelTree.tsx";
-import { NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
+import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
@@ -56,7 +56,7 @@ function Editor() {
   const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
-  const builder = useNewBuilding(selectNew);
+  const builder = useBuilder(selectNew);
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
   const showNew = useCallback(
@@ -199,7 +199,7 @@ function Editor() {
     group.length > 0
       ? `${group.length.toLocaleString()} features`
       : newFeature !== undefined
-        ? `New ${label(newFeature.className).toLowerCase()}`
+        ? `New ${classLabel(newFeature.className).toLowerCase()}`
         : feature?.status === "ok"
           ? (feature.data.name ?? feature.data.objectid)
           : undefined;
@@ -354,7 +354,7 @@ function Editor() {
           (needing === undefined || editing.open !== undefined) &&
           (importer.panel ??
             (builder.stage !== "idle" ? (
-              <NewBuildingPanel builder={builder} />
+              <NewFeaturePanel builder={builder} />
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}
@@ -367,7 +367,9 @@ function Editor() {
                 key={newFeature.objectid}
                 feature={newFeature}
                 onShow={() => setDraft({ feature: newFeature })}
-                onReshape={(generator) => void builder.reshape(newFeature.objectid, generator)}
+                onReshape={(generator) =>
+                  void builder.reshape(newFeature.objectid, newFeature.className, generator)
+                }
               />
             ) : (
               <Inspector

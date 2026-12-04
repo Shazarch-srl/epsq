@@ -62,7 +62,9 @@ every addition passes the checklist at the end of this file.
   its count and can be shown, hidden or isolated in the 3D view in one click; the state is
   visible at a glance. Classes read in plain words, CityGML names on demand.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
-  V select, B new building, L new land use area, I import, F frame selection, A show all, T top view, / find a feature, [ and ] fold
+  V select, B new building, L/G/W/Q/R new land use, plant cover, water, square, road,
+  E new tree, U new city furniture, O new other object, I import, F frame selection, A show
+  all, T top view, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then

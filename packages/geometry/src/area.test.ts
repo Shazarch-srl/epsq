@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaProperty, buildArea } from "./area.ts";
+import { AREA_CLASSES, areaProperty, buildArea } from "./area.ts";
 import { toFootprint } from "./footprint.ts";
 import { newellNormal } from "./planarity.ts";
 
@@ -37,6 +37,16 @@ describe("buildArea", () => {
 
   it("names the geometry property by LoD", () => {
     expect(areaProperty(3)).toBe("core:lod3MultiSurface");
+  });
+
+  it.each(AREA_CLASSES)("makes a %s at LoD 0, the shape spaces have on the ground", (className) => {
+    const made = buildArea({ objectid: "a2", className, outline, height: 0, lod: 0 });
+    if (!made.ok) throw new Error(made.problem);
+    expect(made.feature.className).toBe(className);
+    expect(made.feature.geometries[0]).toMatchObject({
+      property: "core:lod0MultiSurface",
+      lod: "0",
+    });
   });
 
   it("refuses a height that is not a number", () => {

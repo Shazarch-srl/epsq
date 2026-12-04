@@ -38,6 +38,43 @@ describe("readToolInputs", () => {
     });
   });
 
+  it("reads back an area at LoD 0, the level spaces such as water have on the ground", () => {
+    const shape: Shape = { ...DEFAULT_SHAPE, base: "12", areaLod: 0 };
+    expect(readToolInputs(toolInputs("area", square, shape))?.shape).toEqual(shape);
+  });
+
+  it("reads back what the tree tool records, at the point it stands", () => {
+    const shape: Shape = {
+      ...DEFAULT_SHAPE,
+      base: "30.5",
+      height: "15",
+      trunk: "0.4",
+      crown: "5",
+      crownForm: "conical",
+    };
+    const made = toolInputs("tree", [[5, 6]], shape);
+    expect(made.inputs).toEqual({
+      at: [5, 6, 30.5],
+      height: 15,
+      trunkDiameter: 0.4,
+      crownDiameter: 5,
+      crown: "conical",
+    });
+    expect(readToolInputs(made)).toEqual({ kind: "tree", points: [[5, 6]], shape });
+  });
+
+  it.each([
+    { form: "box", width: "1.8", depth: "0.6", height: "0.45", rotation: "30" },
+    { form: "post", diameter: "0.2", height: "6" },
+  ] as const)("reads back what the object tool records: $form", (fields) => {
+    const shape: Shape = { ...DEFAULT_SHAPE, base: "30", ...fields };
+    expect(readToolInputs(toolInputs("object", [[5, 6]], shape))).toEqual({
+      kind: "object",
+      points: [[5, 6]],
+      shape,
+    });
+  });
+
   it("does not read inputs of another tool, or inputs it does not recognise", () => {
     expect(readToolInputs(undefined)).toBeUndefined();
     expect(readToolInputs({ tool: "citygml import", version: "1", inputs: {} })).toBeUndefined();
@@ -45,6 +82,12 @@ describe("readToolInputs", () => {
     expect(readToolInputs({ ...made, inputs: { ...made.inputs, roof: "dome" } })).toBeUndefined();
     expect(
       readToolInputs({ ...made, inputs: { ...made.inputs, footprint: [[0, 0], [1]] } }),
+    ).toBeUndefined();
+    const tree = toolInputs("tree", [[0, 0]], { ...DEFAULT_SHAPE, base: "30" });
+    expect(readToolInputs({ ...tree, inputs: { ...tree.inputs, at: [0, 0] } })).toBeUndefined();
+    const object = toolInputs("object", [[0, 0]], { ...DEFAULT_SHAPE, base: "30" });
+    expect(
+      readToolInputs({ ...object, inputs: { ...object.inputs, shape: { kind: "cone" } } }),
     ).toBeUndefined();
   });
 });

@@ -24,6 +24,7 @@ import {
   mdiCrosshairsGps,
   mdiCubeOutline,
   mdiCursorDefaultOutline,
+  mdiCylinder,
   mdiDockLeft,
   mdiDockRight,
   mdiDoor,
@@ -63,6 +64,7 @@ import {
   mdiPostLamp,
   mdiPuzzleOutline,
   mdiRoadVariant,
+  mdiRotateRight,
   mdiRulerSquare,
   mdiShapeOutline,
   mdiSignDirection,
@@ -187,6 +189,11 @@ const PATHS = {
   "bus-stop": mdiBusStop,
   fountain: mdiFountain,
   fence: mdiFence,
+
+  // Shapes the object tools make
+  box: mdiCubeOutline,
+  post: mdiCylinder,
+  rotate: mdiRotateRight,
 } as const satisfies Record<string, string>;
 
 export type IconName = keyof typeof PATHS;

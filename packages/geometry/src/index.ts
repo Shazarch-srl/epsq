@@ -45,6 +45,23 @@ export {
   meshBuilding,
 } from "./mesh-import.ts";
 export {
+  type Built,
+  buildObject,
+  buildTree,
+  MIN_SIZE,
+  OBJECT_CLASSES,
+  OBJECT_PRESETS,
+  type ObjectClass,
+  type ObjectInput,
+  type ObjectPreset,
+  type ObjectShape,
+  TREE_CLASS,
+  TREE_PRESETS,
+  type TreeInput,
+  type TreePreset,
+  treeAttributes,
+} from "./objects.ts";
+export {
   newellNormal,
   openRing,
   type Polygon,

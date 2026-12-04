@@ -65,7 +65,7 @@ const PLACES = [
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (a property set on all of them at once). Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New buildings and imports are prepared here too.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (a property set on all of them at once). Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too.",
   },
   {
     id: "changes",

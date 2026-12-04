@@ -158,6 +158,29 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   selection and the feature under the pointer are tinted, keeping their form readable, and a
   label names the hovered feature. <kbd>⌘K</kbd> also finds features by name or objectid and
   flies to them.
+- A visual system with room (R14, 2026-12-04, `revision-plan-2.md`): Material Design Icons
+  behind `Icon`, named by meaning; panels, rows and the tool bar on a wider spacing scale;
+  eight module colours with a tint each, contrast-tested in both themes.
+- The model explains itself (R15, 2026-12-04): every class has a face (an icon on its
+  module's tint, ADR-0016); CityGML names, when on, are chips in their module's colour; the
+  Model panel groups classes by module ("Buildings", "Vegetation"…); the inspector quotes the
+  OGC definition and links to the class's entry in OGC 20-010, and each property to the class
+  that declares it.
+- An inspector you can read (R16, 2026-12-04): a header card (face, name or "Unnamed …", what
+  contains it, frame and copy link, status chips), then sections that fold and remember it,
+  each with a "?" that says what it holds: About this class (folded), Attributes as a property
+  sheet with actions on hover and an ⓘ for definition, origin and standard, the data
+  provider's own attributes apart, Structure and shape (parts, geometry, size), History.
+- More things to make (R17, 2026-12-04): the creation slot lists nine tools grouped by
+  module, each with its face and key: building (<kbd>B</kbd>); five areas drawn as an
+  outline, land use (<kbd>L</kbd>), plant cover (<kbd>G</kbd>), water body (<kbd>W</kbd>),
+  square (<kbd>Q</kbd>) and road (<kbd>R</kbd>), each at the lowest LoD its class has (LoD 0
+  for spaces); and three placed with a click, tree or plant (<kbd>E</kbd>), city furniture
+  (<kbd>U</kbd>) and other object (<kbd>O</kbd>). A point tool asks for sizes from presets
+  (broadleaf, conifer, young tree, shrub; bench, bin, bollard, lamp post, sign, shelter,
+  kiosk, fountain), previews the solid, adds it with <kbd>Enter</kbd> and stays on for the
+  next, keeping the sizes, until Esc. A tree's sizes are also its `veg:height`,
+  `veg:trunkDiameter` and `veg:crownDiameter`. Every tool's panel starts with the class's face.
 
 ## Gaps, in order of impact
 

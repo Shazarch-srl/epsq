@@ -5,6 +5,7 @@
  */
 import { Fragment, useState } from "react";
 import { type Command, shortcutLabel } from "../commands.tsx";
+import { ClassTile } from "../face.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 
 export interface Tool extends Command {
@@ -12,6 +13,10 @@ export interface Tool extends Command {
   readonly pressed?: boolean | undefined;
   /** The tools this slot stands for, listed by its corner mark. */
   readonly more?: readonly Tool[] | undefined;
+  /** The class a tool makes: the menu shows its face. */
+  readonly className?: string;
+  /** Where the slot's menu lists the tool, e.g. the class's module. */
+  readonly group?: string;
 }
 
 export function ToolBar(props: { readonly groups: readonly (readonly Tool[])[] }) {
@@ -86,23 +91,36 @@ function ToolSlot(props: { readonly tool: Tool; readonly more: readonly Tool[] }
       />
       {open && (
         <div className="tool-menu" role="menu" aria-label="Make a feature">
-          {props.more.map((tool) => (
-            <button
-              key={tool.name}
-              type="button"
-              role="menuitem"
-              className="tool-menu-item"
-              aria-disabled={tool.unavailable !== undefined || undefined}
-              title={tool.unavailable}
-              onClick={() => {
-                setOpen(false);
-                if (tool.unavailable === undefined) tool.run();
-              }}
-            >
-              <Icon name={tool.icon} />
-              <span>{tool.name}</span>
-              <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
-            </button>
+          {[...Map.groupBy(props.more, (tool) => tool.group ?? "")].map(([group, tools]) => (
+            <fieldset key={group} className="tool-menu-section" aria-label={group || undefined}>
+              {group !== "" && (
+                <div className="tool-menu-group" aria-hidden="true">
+                  {group}
+                </div>
+              )}
+              {tools.map((tool) => (
+                <button
+                  key={tool.name}
+                  type="button"
+                  role="menuitem"
+                  className="tool-menu-item"
+                  aria-disabled={tool.unavailable !== undefined || undefined}
+                  title={tool.unavailable}
+                  onClick={() => {
+                    setOpen(false);
+                    if (tool.unavailable === undefined) tool.run();
+                  }}
+                >
+                  {tool.className === undefined ? (
+                    <Icon name={tool.icon} />
+                  ) : (
+                    <ClassTile className={tool.className} size="sm" />
+                  )}
+                  <span>{tool.name}</span>
+                  <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
+                </button>
+              ))}
+            </fieldset>
           ))}
         </div>
       )}

@@ -3,7 +3,7 @@
  * "Completeness profiles"): per required property and class, how many current features lack
  * it. Each count is a click that selects those features, so the inspector can fill them in.
  */
-import { label } from "@gromatica/schema";
+import { classLabel, label } from "@gromatica/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { RequirementCount } from "./api-types.ts";
@@ -51,7 +51,7 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
           {lacking.map((c) => (
             <li key={`${c.className} ${c.property}`}>
               <span title={`${c.className} · ${c.property}`}>
-                {label(c.className)} · {label(c.property)} <CityGmlName name={c.property} />
+                {classLabel(c.className)} · {label(c.property)} <CityGmlName name={c.property} />
               </span>
               <button
                 type="button"

@@ -3,7 +3,15 @@
  * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
 import type { NewFeature, NewPolygon } from "@gromatica/core";
-import { buildArea, buildBuilding, toFootprint, type Vec3 } from "@gromatica/geometry";
+import {
+  buildArea,
+  buildBuilding,
+  buildObject,
+  buildTree,
+  toFootprint,
+  treeAttributes,
+  type Vec3,
+} from "@gromatica/geometry";
 import type { Registry } from "@gromatica/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -370,6 +378,63 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
     );
     expect(stored).toEqual([
       { class: "luse:LandUse", property: "core:lod1MultiSurface", type: "ST_MultiPolygon" },
+    ]);
+  });
+
+  it("writes a tree with its sizes, a bench and an LoD 0 water body from the R17 tools", async () => {
+    const at: Vec3 = [390200, 5820200, 34];
+    const tree = { objectid: "groma-test-lime", at, height: 12, trunkDiameter: 0.5 } as const;
+    const lime = buildTree({ ...tree, crownDiameter: 8, crown: "round" });
+    const bench = buildObject({
+      objectid: "groma-test-bench",
+      className: "frn:CityFurniture",
+      at: [390205, 5820200, 34],
+      shape: { kind: "box", width: 1.8, depth: 0.6, height: 0.45, rotation: 30 },
+    });
+    const outline = toFootprint([
+      [390210, 5820210],
+      [390240, 5820210],
+      [390240, 5820230],
+      [390210, 5820230],
+    ]);
+    if (!outline.ok || !lime.ok || !bench.ok) throw new Error("test inputs are valid");
+    const pond = buildArea({
+      objectid: "groma-test-pond",
+      className: "wtr:WaterBody",
+      outline: outline.footprint,
+      height: 33.5,
+      lod: 0,
+    });
+    if (!pond.ok) throw new Error(pond.problem);
+    const sizes = treeAttributes({ ...tree, crownDiameter: 8, crown: "round" });
+    const edits = new Map([["groma-test-lime", new Map(sizes.map(([name, v]) => [name, [v]]))]]);
+    const result = await commit([lime.feature, bench.feature, pond.feature], edits);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+
+    const stored = await rows<{ objectid: string; property: string; type: string }>(
+      `select f.objectid, pn.alias || ':' || p.name as property,
+              st_geometrytype(g.geometry) as type
+         from citydb.feature f
+         join citydb.property p on p.feature_id = f.id and p.val_geometry_id is not null
+         join citydb.namespace pn on pn.id = p.namespace_id
+         join citydb.geometry_data g on g.id = p.val_geometry_id
+        where f.objectid in ('groma-test-lime', 'groma-test-bench', 'groma-test-pond')
+        order by f.objectid`,
+    );
+    expect(stored).toEqual([
+      { objectid: "groma-test-bench", property: "core:lod2Solid", type: "ST_PolyhedralSurface" },
+      { objectid: "groma-test-lime", property: "core:lod2Solid", type: "ST_PolyhedralSurface" },
+      { objectid: "groma-test-pond", property: "core:lod0MultiSurface", type: "ST_MultiPolygon" },
+    ]);
+    const measures = await rows<{ name: string; value: number; uom: string }>(
+      `select p.name, p.val_double as value, p.val_uom as uom
+         from citydb.property p join citydb.feature f on f.id = p.feature_id
+        where f.objectid = 'groma-test-lime' and p.val_double is not null order by p.name`,
+    );
+    expect(measures).toEqual([
+      { name: "crownDiameter", value: 8, uom: "m" },
+      { name: "height", value: 12, uom: "m" },
+      { name: "trunkDiameter", value: 0.5, uom: "m" },
     ]);
   });
 });

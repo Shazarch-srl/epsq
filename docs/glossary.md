@@ -42,5 +42,8 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Selection group**           | Several features selected together (Shift+click, a box, ⌘A, a search, Missing); the inspector sets a property on all of them.                              |
 | **Missing**                   | The Model tab's list of what the profile requires and features lack; each count selects those features.                                                    |
 | **Creation slot**             | The one tool bar place for tools that make features: it shows the last used, its corner mark lists the rest.                                               |
+| **Tool catalogue**            | The tools that make features, each with its class, its input (an outline or a point) and its key (`apps/web/src/makers.ts`).                               |
+| **Point tool**                | A tool that places a feature with one click (tree, city furniture, other object) and stays on for the next until Esc.                                      |
+| **Preset**                    | Typical sizes a point tool starts from (a bench, a conifer); the fields stay editable.                                                                     |
 | **Undo** (a step)             | Appending the operations that bring the change set back to before a step (`compensation`); redo appends the step again.                                    |
 | **Review**                    | The end of the Change set tab: what will be committed, what blocks it, and Commit; the bar's primary action leads there.                                   |

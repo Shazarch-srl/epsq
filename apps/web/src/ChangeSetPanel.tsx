@@ -6,7 +6,7 @@ import {
   type Source,
   type SourceKind,
 } from "@gromatica/core";
-import { label } from "@gromatica/schema";
+import { classLabel, label } from "@gromatica/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
@@ -135,7 +135,7 @@ function Changes(props: {
               className="link-button"
               onClick={() => props.onSelectNew(feature.objectid)}
             >
-              New {label(feature.className).toLowerCase()}
+              New {classLabel(feature.className).toLowerCase()}
             </button>{" "}
             <CityGmlName name={feature.className} />
           </span>
