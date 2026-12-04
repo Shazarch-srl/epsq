@@ -1,14 +1,17 @@
 /**
- * The tool bar over the 3D view (docs/ux/guidelines.md, "Tools you can see"): the tools of the
- * moment as icons, grouped, each with its name and shortcut in a tooltip.
+ * The tool bar on the 3D view's left edge (docs/ux/guidelines.md, "Tools you can see"): the
+ * tools of the moment as icons, grouped, each with its name and shortcut in a tooltip. A tool
+ * with `more` is a slot: it shows the last one used, and its corner mark lists the others.
  */
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { type Command, shortcutLabel } from "../commands.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 
 export interface Tool extends Command {
   readonly icon: IconName;
   readonly pressed?: boolean | undefined;
+  /** The tools this slot stands for, listed by its corner mark. */
+  readonly more?: readonly Tool[] | undefined;
 }
 
 export function ToolBar(props: { readonly groups: readonly (readonly Tool[])[] }) {
@@ -17,9 +20,13 @@ export function ToolBar(props: { readonly groups: readonly (readonly Tool[])[] }
       {props.groups.map((group, i) => (
         <Fragment key={group[0]?.name ?? i}>
           {i > 0 && <span className="tool-divider" aria-hidden="true" />}
-          {group.map((tool) => (
-            <ToolButton key={tool.name} tool={tool} />
-          ))}
+          {group.map((tool) =>
+            tool.more === undefined ? (
+              <ToolButton key={tool.name} tool={tool} />
+            ) : (
+              <ToolSlot key="slot" tool={tool} more={tool.more} />
+            ),
+          )}
         </Fragment>
       ))}
     </div>
@@ -49,5 +56,56 @@ function ToolButton(props: { readonly tool: Tool }) {
         {off && <span className="tool-tip-note">{tool.unavailable}</span>}
       </span>
     </button>
+  );
+}
+
+/** The slot's tool, and a menu of every tool it stands for, each with its key. */
+function ToolSlot(props: { readonly tool: Tool; readonly more: readonly Tool[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <fieldset
+      className="tool-slot"
+      aria-label="Make a feature"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.preventDefault();
+        setOpen(false);
+      }}
+    >
+      <ToolButton tool={props.tool} />
+      <button
+        type="button"
+        className="tool-more"
+        aria-label="More tools that make features"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      />
+      {open && (
+        <div className="tool-menu" role="menu" aria-label="Make a feature">
+          {props.more.map((tool) => (
+            <button
+              key={tool.name}
+              type="button"
+              role="menuitem"
+              className="tool-menu-item"
+              aria-disabled={tool.unavailable !== undefined || undefined}
+              title={tool.unavailable}
+              onClick={() => {
+                setOpen(false);
+                if (tool.unavailable === undefined) tool.run();
+              }}
+            >
+              <Icon name={tool.icon} />
+              <span>{tool.name}</span>
+              <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
+            </button>
+          ))}
+        </div>
+      )}
+    </fieldset>
   );
 }

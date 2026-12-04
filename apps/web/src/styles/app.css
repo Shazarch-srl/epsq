@@ -19,17 +19,12 @@ body {
   --right-width: var(--panel-width);
   display: grid;
   grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
-  grid-template-rows: var(--bar-height) minmax(0, 1fr) 200px var(--status-height);
+  grid-template-rows: var(--bar-height) minmax(0, 1fr) var(--status-height);
   grid-template-areas:
     "bar bar bar"
     "tree viewport inspector"
-    "findings findings findings"
     "status status status";
   height: 100vh;
-}
-
-.frame.bottom-folded {
-  grid-template-rows: var(--bar-height) minmax(0, 1fr) auto var(--status-height);
 }
 
 /* A folded side panel is a rail holding the button that brings it back. */
@@ -178,11 +173,6 @@ body {
 .inspector {
   grid-area: inspector;
   border-left: 1px solid var(--color-border);
-}
-
-.findings {
-  grid-area: findings;
-  border-top: 1px solid var(--color-border);
 }
 
 .viewport {
@@ -570,11 +560,17 @@ code {
   padding: 0 var(--space-1);
 }
 
+/* Stays in view while the panel scrolls; the negative offset covers the panel's padding. */
 .panel-heading {
+  position: sticky;
+  top: calc(-1 * var(--space-3));
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
+  margin: calc(-1 * var(--space-3)) 0 var(--space-3);
+  padding-top: var(--space-3);
+  background: var(--color-surface);
 }
 
 .panel-heading .panel-title {
@@ -1100,8 +1096,8 @@ code {
   gap: var(--space-2);
 }
 
-/* Bottom panel */
-/* Stays in view while the panel scrolls; the negative offset covers the panel's padding. */
+/* Tabs */
+/* Stay in view while the panel scrolls; the negative offset covers the panel's padding. */
 .tabs {
   position: sticky;
   top: calc(-1 * var(--space-3));
@@ -1155,35 +1151,6 @@ code {
   margin: 0;
 }
 
-.completeness-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.completeness-list li {
-  display: grid;
-  grid-template-columns: minmax(12rem, max-content) 8rem max-content max-content;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* Decorative: the counts beside it say the same in words. */
-.completeness-bar {
-  height: var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--color-border);
-  overflow: hidden;
-}
-
-.completeness-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--color-accent);
-}
-
 .finding {
   display: flex;
   flex-wrap: wrap;
@@ -1227,13 +1194,6 @@ code {
   opacity: 0.7;
 }
 
-.bulk-edit,
-.bulk-target {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 720px;
-}
-
 .sources {
   display: grid;
   gap: var(--space-3);
@@ -1241,11 +1201,10 @@ code {
 
 /* Narrow windows: stack the panels instead of clipping them. */
 @media (max-width: 900px) {
-  .frame,
-  .frame.bottom-folded {
+  .frame {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(200px, 40vh) auto auto;
-    grid-template-areas: "bar" "tree" "inspector" "viewport" "findings" "status";
+    grid-template-rows: auto auto auto minmax(200px, 40vh) auto;
+    grid-template-areas: "bar" "tree" "inspector" "viewport" "status";
     height: auto;
     min-height: 100vh;
   }
@@ -1274,12 +1233,13 @@ code {
 }
 
 /* New building */
-/* The tool bar (guidelines, "Tools you can see") */
+/* The tool bar (guidelines, "Tools you can see"): vertical, on the view's left edge. */
 .tool-bar {
   position: absolute;
   top: var(--space-3);
   left: var(--space-3);
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -1290,9 +1250,74 @@ code {
 
 .tool-divider {
   align-self: stretch;
-  width: 1px;
-  margin: var(--space-1) 3px;
+  height: 1px;
+  margin: 3px var(--space-1);
   background: var(--color-border);
+}
+
+/* A slot: the last creation tool, and a corner mark that lists the others. */
+.tool-slot {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tool-more {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(135deg, transparent 50%, var(--color-text-muted) 50%);
+  border-radius: 0 0 var(--radius-sm) 0;
+  cursor: pointer;
+}
+
+.tool-more:hover,
+.tool-more[aria-expanded="true"] {
+  background: linear-gradient(135deg, transparent 50%, var(--color-selection) 50%);
+}
+
+.tool-menu {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--space-2));
+  z-index: 3;
+  display: grid;
+  min-width: max-content;
+  padding: 3px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.tool-menu-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-menu-item:hover,
+.tool-menu-item:focus-visible {
+  background: var(--color-bg);
+}
+
+.tool-menu-item[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
 .tool {
@@ -1330,8 +1355,8 @@ code {
 
 .tool-tip {
   position: absolute;
-  top: calc(100% + var(--space-2));
-  left: 0;
+  top: 0;
+  left: calc(100% + var(--space-2));
   z-index: 2;
   display: none;
   gap: 2px;
@@ -1631,4 +1656,78 @@ code {
   border-radius: 0 0 0 4px;
   border-top: 0;
   border-right: 0;
+}
+
+/* The selection box drawn in Select mode. */
+.select-box {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--color-selection);
+  background: color-mix(in srgb, var(--color-selection) 12%, transparent);
+}
+
+.viewport-canvas[data-mode="select"] {
+  cursor: crosshair;
+}
+
+/* What is under the resting pointer: its class and identifier, beside the pointer. */
+.hover-label {
+  position: absolute;
+  z-index: 1;
+  padding: 2px var(--space-2);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(var(--space-3), var(--space-3));
+}
+
+/* The left panel's tabs, in its heading: Model and Change set. */
+.panel-heading .panel-tabs {
+  position: static;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.panel-heading .panel-tabs .tab {
+  padding-bottom: var(--space-1);
+}
+
+/* The change set's changes, feature by feature, and what the profile finds missing. */
+.change-list,
+.change-list ul,
+.missing-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-list ul {
+  padding-left: var(--space-3);
+}
+
+.change,
+.missing-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.review .confirm {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.sources .input {
+  max-width: 100%;
 }

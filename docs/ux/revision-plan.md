@@ -242,7 +242,11 @@ Status (2026-12-04, see `review.md`): R8 done, except building parts in the tree
 except typed coordinates and a shared tool lifecycle; the strip sits at the foot of the view,
 clear of the tool bar. R10 done except height handles: drafts are picked, Add selects the new
 feature, whose inspector edits its attributes and offers Reshape and Remove. Attributes are
-set right after Add, in the feature's own inspector, not inside the tool.
+set right after Add, in the feature's own inspector, not inside the tool. R11 done; validation
+runs on the whole change set each time (affected features only waits until the budget is
+missed). R12 done except mixed values in the many-feature inspector (it shows shared values
+and sets on all) and Shift+drag, which still pans in Navigate. R13 done except edges from
+polygon outlines (A13) and an outline on the selection (it is tinted only).
 
 R8 first because every later phase is used through it; R9 before R10 because drafts reuse the
 tool lifecycle; R11 before R12 because the multi-selection inspector writes into the change-set

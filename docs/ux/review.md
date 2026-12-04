@@ -136,6 +136,28 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   (before, those edits stayed in the journal and the commit refused them). On commit the
   committed feature stays selected. Attributes are set after Add rather than in the tool:
   one place to edit attributes, and the tool stays about geometry.
+- The change set has a home (R11, 2026-12-04): the left panel has a **Change set** tab beside
+  **Model**. It lists the changes by feature, each property with its new value and Undo, and
+  the new features with Remove; then the findings, where a missing source offers "Add a
+  source…"; then the sources; then the review, where Commit says why it is not yet possible.
+  Validation runs after every operation and every source added, so nobody presses Validate.
+  <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo by appending compensating operations; the
+  journal keeps both. The bar shrinks to the change set's name, its counts and one primary
+  action, **Review and commit**.
+- The selection is the hub (R12, 2026-12-04): **Navigate** (<kbd>H</kbd>) and **Select**
+  (<kbd>V</kbd>) in the tool bar; in Select a drag draws a box, Alt switches while held,
+  Shift+click and Shift+box add or take out, <kbd>⌘A</kbd> selects every feature shown. The
+  tree takes Shift+click too, a search offers "Select all N found", and each line of
+  **Missing** (in the Model tab) selects the features that lack it. Several selected features
+  get one inspector: what they are, the values they share in this change set with Undo, and a
+  property to set on all of them, required ones first. Versions moved into the single-feature
+  inspector; Bulk edit and the bottom panel are gone.
+- A tool bar that scales (R13, 2026-12-04): the tool bar runs down the view's left edge.
+  The tools that make features share one slot, showing the last used; its corner mark opens
+  the list with each tool's key, so the next creation tool adds a line, not a button. The
+  selection and the feature under the pointer are tinted, keeping their form readable, and a
+  label names the hovered feature. <kbd>⌘K</kbd> also finds features by name or objectid and
+  flies to them.
 
 ## Gaps, in order of impact
 

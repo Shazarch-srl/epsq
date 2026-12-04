@@ -3,6 +3,7 @@ import { label } from "@gromatica/schema";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
+import type { Member } from "./Completeness.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { FindingMark, useOpenFindings } from "./findings.tsx";
 import { Icon } from "./icons.tsx";
@@ -22,6 +23,11 @@ export function ModelTree(props: {
   /** The selected feature, revealed in its class when it is a top-level one. */
   readonly selected: FeatureSummary | undefined;
   readonly onSelect: (id: number) => void;
+  /** Features selected together, by objectid. */
+  readonly group: ReadonlySet<string>;
+  /** Add a feature to the selection, or take it out (Shift+click). */
+  readonly onToggle: (feature: Member) => void;
+  readonly onSelectMany: (features: readonly Member[]) => void;
   /** A new value reloads the tree, e.g. after a commit replaced feature versions. */
   readonly version: number;
   /** Classes whose layer is off. */
@@ -66,7 +72,10 @@ export function ModelTree(props: {
         <SearchResults
           query={query.trim()}
           selectedId={props.selected?.id}
+          group={props.group}
           onSelect={props.onSelect}
+          onToggle={props.onToggle}
+          onSelectMany={props.onSelectMany}
         />
       </>
     );
@@ -96,7 +105,9 @@ export function ModelTree(props: {
               key={entry.className}
               entry={entry}
               selected={props.selected?.className === entry.className ? props.selected : undefined}
+              group={props.group}
               onSelect={props.onSelect}
+              onToggleFeature={props.onToggle}
               version={props.version}
               hidden={hidden.has(entry.className)}
               alone={alone && others.length > 0}
@@ -119,7 +130,9 @@ function ClassNode(props: {
   readonly entry: ClassCount;
   /** The selected feature, when it is of this class. */
   readonly selected: FeatureSummary | undefined;
+  readonly group: ReadonlySet<string>;
   readonly onSelect: (id: number) => void;
+  readonly onToggleFeature: (feature: Member) => void;
   readonly version: number;
   readonly hidden: boolean;
   /** The only class shown. */
@@ -212,9 +225,10 @@ function ClassNode(props: {
                 <li key={feature.id}>
                   <FeatureRow
                     feature={feature}
-                    current={feature.id === selected?.id}
+                    current={feature.id === selected?.id || props.group.has(feature.objectid)}
                     findings={findings.get(feature.objectid) ?? []}
                     onSelect={props.onSelect}
+                    onToggle={props.onToggleFeature}
                   />
                 </li>
               ))}
@@ -241,7 +255,10 @@ function ClassNode(props: {
 function SearchResults(props: {
   readonly query: string;
   readonly selectedId: number | undefined;
+  readonly group: ReadonlySet<string>;
   readonly onSelect: (id: number) => void;
+  readonly onToggle: (feature: Member) => void;
+  readonly onSelectMany: (features: readonly Member[]) => void;
 }) {
   const [debounced, setDebounced] = useState(props.query);
   useEffect(() => {
@@ -261,13 +278,25 @@ function SearchResults(props: {
   }
   return (
     <ul className="tree" aria-label={`Features matching ${debounced}`}>
+      {found.data.length > 1 && (
+        <li>
+          <button
+            type="button"
+            className="link-button tree-more"
+            onClick={() => props.onSelectMany(found.data)}
+          >
+            Select all {found.data.length} found
+          </button>
+        </li>
+      )}
       {found.data.map((feature) => (
         <li key={feature.id}>
           <FeatureRow
             feature={feature}
-            current={feature.id === props.selectedId}
+            current={feature.id === props.selectedId || props.group.has(feature.objectid)}
             findings={findings.get(feature.objectid) ?? []}
             onSelect={props.onSelect}
+            onToggle={props.onToggle}
             showClass
           />
         </li>
@@ -285,6 +314,7 @@ function FeatureRow(props: {
   readonly current: boolean;
   readonly findings: readonly StoredFinding[];
   readonly onSelect: (id: number) => void;
+  readonly onToggle: (feature: Member) => void;
   readonly showClass?: boolean;
 }) {
   const { feature } = props;
@@ -297,7 +327,8 @@ function FeatureRow(props: {
       type="button"
       className="tree-row feature-row"
       aria-current={props.current}
-      onClick={() => props.onSelect(feature.id)}
+      title="Shift+click adds it to the selection or takes it out"
+      onClick={(event) => (event.shiftKey ? props.onToggle(feature) : props.onSelect(feature.id))}
     >
       <span className="tree-label">{feature.name ?? feature.objectid}</span>
       {secondary.length > 0 && <span className="tree-secondary">{secondary.join(" · ")}</span>}

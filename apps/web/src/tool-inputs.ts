@@ -4,7 +4,7 @@
  * with the tool that made it.
  */
 
-import { type CreateFeatureParams, type Operation, parseOperation } from "@gromatica/core";
+import { type CreateFeatureParams, lastCreation, type Operation } from "@gromatica/core";
 import type { Vec2 } from "@gromatica/geometry";
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
@@ -103,14 +103,7 @@ export function generatorOf(
   operations: readonly Pick<Operation, "name" | "params">[],
   objectid: string,
 ): Generator | undefined {
-  let generator: Generator | undefined;
-  for (const operation of operations) {
-    const parsed = parseOperation(operation.name, operation.params);
-    if (!parsed.ok || parsed.value.name !== "create-feature") continue;
-    const { feature, generator: made } = parsed.value.params;
-    if (feature.objectid === objectid) generator = made;
-  }
-  return generator;
+  return lastCreation(operations, objectid)?.generator;
 }
 
 /** Plan points, when `value` is a list of at least three (x, y) pairs. */

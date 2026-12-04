@@ -4,21 +4,24 @@ import {
   type FeatureDetail,
   type FeatureProvenance,
   type FeatureVersionRecord,
+  MAX_OBJECTIDS,
   type NewFeature,
   type PropertyInput,
   type PropertyValue,
   valueOrigin,
 } from "@gromatica/core";
 import { label, unitSymbol } from "@gromatica/schema";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
+import type { Member } from "./Completeness.tsx";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
 import { FindingMark, findingLabel, propertyOf, useOpenFindings } from "./findings.tsx";
 import { CityGmlName, nameHint, Term, useOptionLabel } from "./help.tsx";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 import { type Generator, generatorOf, readToolInputs } from "./tool-inputs.ts";
+import { Versions } from "./Versions.tsx";
 import { planArea } from "./viewport/sketch.ts";
 
 /** Read-only view of one feature: properties as the registry describes them, plus provenance. */
@@ -84,6 +87,10 @@ export function Inspector(props: {
             )}
           </dl>
         </details>
+      </Section>
+
+      <Section title="Versions">
+        <Versions objectid={detail.objectid} onSelect={props.onSelect} />
       </Section>
     </div>
   );
@@ -196,6 +203,184 @@ export function NewFeatureInspector(props: {
       </Section>
     </div>
   );
+}
+
+/**
+ * Several features at once (docs/ux/revision-plan.md, R12): what they are, the values the open
+ * change set gives all of them, and a property to set on all, as one operation. This is the
+ * bulk edit, driven by the selection.
+ */
+export function ManyInspector(props: {
+  readonly members: readonly Member[];
+  readonly onShow: () => void;
+  readonly onClear: () => void;
+  readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
+}) {
+  const { members } = props;
+  const editing = useEditing();
+  const optionLabel = useOptionLabel();
+  const [adding, setAdding] = useState<string>();
+  const byClass = Map.groupBy(members, (m) => m.className);
+  const views = useClassViews([...byClass.keys()]);
+  const objectids = members.map((m) => m.objectid);
+  const tooMany = members.length > MAX_OBJECTIDS;
+  // Properties every selected class has and that can be edited, required ones first.
+  const first = views === undefined ? [] : ([...views.values()][0] ?? []);
+  const common = first
+    .filter(
+      (v) =>
+        v.editable !== undefined &&
+        [...(views?.values() ?? [])].every((list) => list.some((w) => w.name === v.name)),
+    )
+    .sort((a, b) => Number(b.required === true) - Number(a.required === true));
+  // Values the change set gives every selected feature alike.
+  const edits =
+    editing.open === undefined || !editing.canEdit
+      ? new Map<string, Map<string, readonly PropertyInput[]>>()
+      : collectEdits(editing.open.changeSet.operations);
+  const shared = common.flatMap((view) => {
+    const values = objectids.map((id) => edits.get(id)?.get(view.name));
+    const firstValue = values[0];
+    const same =
+      firstValue !== undefined &&
+      values.every((v) => v !== undefined && JSON.stringify(v) === JSON.stringify(firstValue));
+    return same ? [{ view, values: firstValue }] : [];
+  });
+  const editable = editing.canEdit && editing.registry !== undefined && !tooMany;
+  const addingView = common.find((v) => v.name === adding);
+
+  return (
+    <div className="inspector-body">
+      <header>
+        <h3 className="feature-title">{members.length.toLocaleString()} features selected</h3>
+        <p className="muted">
+          {[...byClass]
+            .map(([className, list]) => `${label(className)} ${list.length}`)
+            .join(" · ")}
+        </p>
+      </header>
+
+      <Section
+        title={`Attributes · set on all ${members.length.toLocaleString()}`}
+        aside={
+          editing.person !== undefined && editing.open === undefined ? (
+            <button
+              type="button"
+              className="link-button section-action"
+              onClick={() => props.onNeedChangeSet("Editing values", () => undefined)}
+            >
+              Start a change set to edit
+            </button>
+          ) : undefined
+        }
+      >
+        {tooMany && (
+          <p className="notice" role="note">
+            One edit takes at most {MAX_OBJECTIDS.toLocaleString()} features: select fewer.
+          </p>
+        )}
+        {shared.length > 0 && (
+          <dl className="properties">
+            {shared.map(({ view, values }) => (
+              <div key={view.name} className="property draft">
+                <dt>
+                  {label(view.name)} <CityGmlName name={view.name} />
+                  {editing.canEdit && (
+                    <button
+                      type="button"
+                      className="link-button property-action"
+                      title="Drop this edit from all of them"
+                      onClick={() => void editing.revertProperty(objectids, view.name)}
+                    >
+                      Undo
+                    </button>
+                  )}
+                </dt>
+                <dd className="property-values">
+                  <span className="status-chip status-draft">draft</span>
+                  {values.map((value, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
+                    <InputValue key={i} value={value} registry={editing.registry} top={view.name} />
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {addingView !== undefined && editing.registry !== undefined ? (
+          <div className="property editing">
+            <PropertyEditor
+              property={addingView}
+              registry={editing.registry}
+              initial={[]}
+              busy={editing.busy}
+              onSave={async (values) => {
+                if (await editing.setProperty(objectids, addingView.name, values)) {
+                  setAdding(undefined);
+                }
+              }}
+              onCancel={() => setAdding(undefined)}
+            />
+          </div>
+        ) : (
+          editable &&
+          common.length > 0 && (
+            <select
+              className="input add-property"
+              aria-label="Set a property on all of them"
+              value=""
+              onChange={(e) => setAdding(e.target.value)}
+            >
+              <option value="" disabled>
+                Set a property on all…
+              </option>
+              {common.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {optionLabel(v.name)}
+                  {v.required === true ? " (required)" : ""}
+                </option>
+              ))}
+            </select>
+          )
+        )}
+        {views === undefined && <Skeleton lines={2} />}
+      </Section>
+
+      <div className="editor-actions">
+        <button type="button" className="button" onClick={props.onShow}>
+          Show in 3D
+        </button>
+        <button type="button" className="link-button" onClick={props.onClear}>
+          Clear the selection
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The property views of some classes, by class, once all are loaded. */
+function useClassViews(
+  classNames: readonly string[],
+): ReadonlyMap<string, readonly ClassPropertyView[]> | undefined {
+  const key = classNames.join(" ");
+  const [views, setViews] = useState<ReadonlyMap<string, readonly ClassPropertyView[]>>();
+  useEffect(() => {
+    let current = true;
+    setViews(undefined);
+    const names = key.split(" ").filter((n) => n !== "");
+    void Promise.all(
+      names.map(async (name) => {
+        const response = await fetch(
+          `/api/registry/classes/${encodeURIComponent(name)}/properties`,
+        );
+        return [name, response.ok ? ((await response.json()) as ClassPropertyView[]) : []] as const;
+      }),
+    ).then((loaded) => current && setViews(new Map(loaded)));
+    return () => {
+      current = false;
+    };
+  }, [key]);
+  return views;
 }
 
 function Properties(props: {
@@ -477,7 +662,7 @@ function PropertyGroup(props: {
 }
 
 /** A pending value, as compactly as the current ones are shown. */
-function InputValue(props: {
+export function InputValue(props: {
   readonly value: PropertyInput;
   readonly registry: FormRegistry | undefined;
   /** The property, for a top-level value: its codes without a code space use the profile's list. */

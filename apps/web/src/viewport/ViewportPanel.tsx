@@ -1,5 +1,6 @@
 import type { FeatureDetail, NewFeature } from "@gromatica/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
+import { label } from "@gromatica/schema";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../api.ts";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
@@ -12,7 +13,13 @@ import type { ViewStatus } from "../StatusBar.tsx";
 import { ErrorState } from "../states.tsx";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
-import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
+import type {
+  MarkSeverity,
+  PickedFeature,
+  PointerMode,
+  Viewport,
+  ViewportColors,
+} from "./viewport.ts";
 
 /** Half-side of the area loaded around a point, in metres. */
 const RADIUS = 400;
@@ -44,6 +51,14 @@ export function ViewportPanel(props: {
   /** The feature created in the open change set that is selected, by objectid. */
   readonly selectedNew: string | undefined;
   readonly onSelectNew: (objectid: string) => void;
+  /** Features selected together, by objectid; empty unless two or more are. */
+  readonly group: ReadonlySet<string>;
+  /** Add a feature to the selection, or take it out (Shift+click). */
+  readonly onToggle: (feature: PickedFeature) => void;
+  /** Select these features, or add them to the selection. */
+  readonly onSelectMany: (features: readonly PickedFeature[], add: boolean) => void;
+  /** A new value points the view at the selection. */
+  readonly frameRequest: number;
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
   readonly builder: NewBuilding;
@@ -69,6 +84,13 @@ export function ViewportPanel(props: {
   onSelect.current = props.onSelect;
   const onSelectNew = useRef(props.onSelectNew);
   onSelectNew.current = props.onSelectNew;
+  const onToggle = useRef(props.onToggle);
+  onToggle.current = props.onToggle;
+  const onSelectMany = useRef(props.onSelectMany);
+  onSelectMany.current = props.onSelectMany;
+  const [hover, setHover] = useState<{ feature: PickedFeature; x: number; y: number }>();
+  const [mode, setMode] = useState<PointerMode>("navigate");
+  const [lastMade, setLastMade] = useState<"building" | "area">("building");
   const onStatus = useRef(props.onStatus);
   onStatus.current = props.onStatus;
   const builder = useRef(props.builder);
@@ -143,10 +165,16 @@ export function ViewportPanel(props: {
       },
     };
     const viewport = createThreeViewport(canvas, tokenColors(), {
-      onPick: (id) => {
+      onPick: (feature, add) => {
+        if (add) {
+          if (feature !== undefined) onToggle.current(feature);
+          return;
+        }
         pickedInView.current = true;
-        onSelect.current(id);
+        onSelect.current(feature?.id);
       },
+      onBoxSelect: (features, add) => onSelectMany.current(features, add),
+      onHover: (feature, at) => setHover(feature === undefined ? undefined : { feature, ...at }),
       onPickDraft: (objectid) => onSelectNew.current(objectid),
       onMoveEnd: (target) => {
         localStorage.setItem(VIEW_KEY, JSON.stringify(target));
@@ -234,7 +262,27 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.showDrafts(draftBatch);
   }, [draftBatch]);
-  const { selectedNew } = props;
+  const { selectedNew, group } = props;
+  useEffect(() => {
+    viewportRef.current?.selectGroup(group);
+  }, [group]);
+  useEffect(() => {
+    viewportRef.current?.setPointerMode(mode);
+  }, [mode]);
+  // ⌘A (Ctrl+A) selects every feature shown, except where text is typed.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "a") return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      const shownNow = viewportRef.current?.shownFeatures() ?? [];
+      if (shownNow.length === 0) return;
+      event.preventDefault();
+      onSelectMany.current(shownNow, false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new drafts are painted afresh.
   useEffect(() => {
     viewportRef.current?.selectDraft(selectedNew);
@@ -353,11 +401,18 @@ export function ViewportPanel(props: {
   const frameSelection = () => {
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);
     if (selectedNew !== undefined) viewportRef.current?.frameDraft(selectedNew);
+    if (group.size > 0) viewportRef.current?.frameGroup(group);
   };
   const nothingSelected =
-    selectedId === undefined && selectedNew === undefined ? "Nothing is selected" : undefined;
+    selectedId === undefined && selectedNew === undefined && group.size === 0
+      ? "Nothing is selected"
+      : undefined;
   const frameAll = () => viewportRef.current?.frameAll();
   const faceNorth = () => viewportRef.current?.faceNorth();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new request frames.
+  useEffect(() => {
+    if (props.frameRequest > 0) frameSelection();
+  }, [props.frameRequest]);
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
@@ -371,6 +426,7 @@ export function ViewportPanel(props: {
           ? undefined
           : "A new feature is under way";
   const startTool = (kind: "building" | "area") => {
+    setLastMade(kind);
     const start = () => {
       props.builder.start(kind);
       canvasRef.current?.focus();
@@ -379,31 +435,49 @@ export function ViewportPanel(props: {
     else props.onNeedChangeSet(kind === "building" ? "A new building" : "A new area", start);
   };
 
+  const pointerTool = (next: PointerMode) => () => {
+    if (drawing) props.builder.cancel();
+    setMode(next);
+  };
+  // What can be made; the slot shows the last one used and lists them all.
+  const makers: Tool[] = [
+    {
+      name: "New building",
+      icon: "building",
+      key: "b",
+      pressed: stage !== "idle" && props.builder.kind === "building",
+      unavailable: creating("buildings"),
+      run: () => startTool("building"),
+    },
+    {
+      name: "New land use area",
+      icon: "parcel",
+      key: "l",
+      pressed: stage !== "idle" && props.builder.kind === "area",
+      unavailable: creating("areas"),
+      run: () => startTool("area"),
+    },
+  ];
+  const slot = makers[lastMade === "building" ? 0 : 1] ?? makers[0];
   const tools: Tool[][] = [
     [
       {
-        name: "Select",
+        name: "Navigate · drag turns the view",
+        icon: "navigate",
+        key: "h",
+        pressed: !drawing && mode === "navigate",
+        run: pointerTool("navigate"),
+      },
+      {
+        name: "Select · drag draws a box",
         icon: "select",
         key: "v",
-        pressed: !drawing,
-        run: () => drawing && props.builder.cancel(),
+        pressed: !drawing && mode === "select",
+        run: pointerTool("select"),
       },
-      {
-        name: "New building",
-        icon: "building",
-        key: "b",
-        pressed: stage !== "idle" && props.builder.kind === "building",
-        unavailable: creating("buildings"),
-        run: () => startTool("building"),
-      },
-      {
-        name: "New land use area",
-        icon: "parcel",
-        key: "l",
-        pressed: stage !== "idle" && props.builder.kind === "area",
-        unavailable: creating("areas"),
-        run: () => startTool("area"),
-      },
+    ],
+    [
+      ...(slot === undefined ? [] : [{ ...slot, more: makers }]),
       {
         name: "Import from Blender…",
         icon: "import",
@@ -467,7 +541,12 @@ export function ViewportPanel(props: {
             unavailable: nothingSelected,
             run: () => props.onSelect(undefined),
           };
-  usePublishCommands("viewport", [...tools.flat(), north, onEscape]);
+  usePublishCommands("viewport", [
+    ...tools.flat().map(({ more: _more, ...tool }) => tool),
+    ...makers.filter((m) => m.name !== slot?.name),
+    north,
+    onEscape,
+  ]);
 
   return (
     <div className="viewport-stage">
@@ -478,18 +557,25 @@ export function ViewportPanel(props: {
         aria-label={
           drawing
             ? "3D view, drawing an outline. Click the ground to put down corners; with Shift, the next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. Enter finishes, Backspace removes the last corner, Escape cancels."
-            : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. Question mark lists the keys."
+            : mode === "select"
+              ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
+              : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />
       <Welcome />
       <ToolBar groups={tools} />
+      {hover !== undefined && (
+        <div className="hover-label" style={{ left: hover.x, top: hover.y }} aria-hidden="true">
+          {label(hover.feature.className)} · {hover.feature.objectid}
+        </div>
+      )}
       {stage !== "idle" && (
         <ToolStrip
           name={
             props.builder.replacing
               ? `Reshape ${props.builder.kind === "building" ? "building" : "area"}`
-              : (tools.flat().find((t) => t.pressed && t.key !== "v")?.name ?? "New feature")
+              : (makers.find((t) => t.pressed)?.name ?? "New feature")
           }
           builder={props.builder}
           typed={typed}
@@ -520,7 +606,12 @@ export function ViewportPanel(props: {
           <Icon name="north" style={{ rotate: `${-heading}rad` }} />
         </button>
       )}
-      {helpOpen && <NavigationHelp tools={tools.flat()} onClose={closeHelp} />}
+      {helpOpen && (
+        <NavigationHelp
+          tools={[...tools.flat(), ...makers.filter((m) => m.name !== slot?.name)]}
+          onClose={closeHelp}
+        />
+      )}
     </div>
   );
 }
@@ -576,13 +667,21 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
     <section id="viewport-help" className="viewport-overlay viewport-help" aria-label="Keys">
       <dl>
         <dt>Drag</dt>
-        <dd>Turn around the point in the middle</dd>
-        <dt>Right-drag, Shift+drag, arrows</dt>
+        <dd>Navigate: turn around the point in the middle · Select: draw a box</dd>
+        <dt>Alt+drag</dt>
+        <dd>The other of the two, while Alt is held</dd>
+        <dt>Right-drag, arrows</dt>
         <dd>Move across the ground</dd>
         <dt>Scroll or pinch</dt>
         <dd>Zoom towards the pointer</dd>
         <dt>Click · double-click</dt>
-        <dd>Select a building · and fly to it</dd>
+        <dd>Select a feature · and fly to it</dd>
+        <dt>Shift+click, Shift+box</dt>
+        <dd>Add to the selection, or take out</dd>
+        <dt>
+          <kbd>⌘A</kbd> / <kbd>Ctrl+A</kbd>
+        </dt>
+        <dd>Select every feature shown</dd>
         {props.tools.map((tool) => (
           <Fragment key={tool.name}>
             <dt>

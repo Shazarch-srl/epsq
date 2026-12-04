@@ -1,8 +1,9 @@
 import { collectCreations, collectEdits, featureObjectids } from "@gromatica/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useResource } from "./api.ts";
-import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
+import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
+import { plural } from "./ChangeSetPanel.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
@@ -13,7 +14,8 @@ import { Term, useHelp } from "./help.tsx";
  * Committing and discarding ask for an explicit confirmation, inline: neither can be undone.
  */
 export function ChangeSetBar(props: {
-  readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
+  /** Show the change set's list of changes and its commit. */
+  readonly onReview: () => void;
 }) {
   const editing = useEditing();
   const help = useHelp();
@@ -28,7 +30,7 @@ export function ChangeSetBar(props: {
       ) : open === undefined ? (
         <NoChangeSet />
       ) : (
-        <OpenChangeSet onCommitted={props.onCommitted} />
+        <OpenChangeSet onReview={props.onReview} />
       )}
       {editing.problem !== undefined && (
         <span className="bar-problem" role="alert">
@@ -132,56 +134,55 @@ function NoChangeSet() {
   );
 }
 
-function OpenChangeSet(props: {
-  readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
-}) {
+function OpenChangeSet(props: { readonly onReview: () => void }) {
   const editing = useEditing();
-  const [confirming, setConfirming] = useState<"commit" | "discard">();
   const view = editing.open;
   const frozen = !editing.canEdit;
   const busy = editing.busy ? "Gromatica is busy with the change set" : undefined;
+  const { undoName, redoName, undo, redo } = editing;
   usePublishCommands("change-set", [
     ...(frozen
       ? []
       : [
           {
-            name: "Validate the change set",
+            name: undoName === undefined ? "Undo" : `Undo: ${undoName}`,
+            chord: "⌘Z",
+            unavailable: busy ?? (undoName === undefined ? "Nothing to undo" : undefined),
+            run: () => void undo(),
+          },
+          {
+            name: redoName === undefined ? "Redo" : `Redo: ${redoName}`,
+            chord: "⇧⌘Z",
+            unavailable: busy ?? (redoName === undefined ? "Nothing to redo" : undefined),
+            run: () => void redo(),
+          },
+          {
+            name: "Check the change set again",
             unavailable: busy,
             run: () => void editing.validate(),
           },
-          {
-            name: "Commit the change set…",
-            unavailable:
-              busy ??
-              (view?.changeSet.status === "validated"
-                ? undefined
-                : "Validate first: commits need a validated change set"),
-            run: () => setConfirming("commit"),
-          },
-          {
-            name: "Discard the change set…",
-            unavailable: busy,
-            run: () => setConfirming("discard"),
-          },
         ]),
+    { name: "Review and commit the change set", run: props.onReview },
     { name: "Close the change set", run: () => editing.openChangeSet(undefined) },
   ]);
+  // ⌘Z and ⇧⌘Z (Ctrl on other systems), except where text is typed, which keeps its own undo.
+  useEffect(() => {
+    if (frozen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      void (event.shiftKey ? redo() : undo());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [frozen, undo, redo]);
   if (view === undefined) return null;
   const { changeSet, findings } = view;
-  const creations = [...collectCreations(changeSet.operations).values()];
-  const createdIds = new Set(creations.flatMap(featureObjectids));
-  const edited = [...collectEdits(changeSet.operations).keys()].filter(
-    (id) => !createdIds.has(id),
-  ).length;
-  const created = creations.length;
-  const committing = [
-    edited > 0 ? `${plural(edited, "feature")} as new versions` : undefined,
-    created > 0 ? plural(created, "new feature") : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" and ");
-  const open = findings.filter((f) => f.status === "open");
-  const blocking = open.filter((f) => f.blocking).length;
+  const changes = changeCount(changeSet.operations);
+  const problems = findings.filter((f) => f.status === "open" && f.blocking).length;
+  const notes = findings.filter((f) => f.status === "open").length - problems;
 
   return (
     <>
@@ -189,96 +190,41 @@ function OpenChangeSet(props: {
       <span className="bar-intent" title={changeSet.intent}>
         {changeSet.intent}
       </span>
-      {confirming === undefined && (
-        <span className="muted bar-counts">
-          {plural(edited, "feature")} edited ·{created > 0 && ` ${created} new ·`}{" "}
-          {plural(changeSet.sourceIds.length, "source")} ·{" "}
-          {open.length === 0 ? "no open findings" : `${plural(open.length, "open finding")}`}
-          {blocking > 0 && ` (${blocking} blocking)`}
-        </span>
-      )}
-      {confirming !== undefined ? (
-        <fieldset className="bar-form confirm">
-          <legend className="visually-hidden">
-            {confirming === "commit" ? "Confirm commit" : "Confirm discard"}
-          </legend>
-          <span>
-            {confirming === "commit"
-              ? `Commit ${committing || "nothing"}? This cannot be undone.`
-              : "Discard this change set? It cannot be resumed; it stays in the ledger."}
-          </span>
-          <button
-            type="button"
-            className={confirming === "commit" ? "button primary" : "button danger"}
-            disabled={editing.busy}
-            onClick={async () => {
-              if (confirming === "discard") {
-                await editing.reject();
-                setConfirming(undefined);
-                return;
-              }
-              const versions = await editing.commit();
-              setConfirming(undefined);
-              if (versions !== undefined) props.onCommitted(versions);
-            }}
-          >
-            {confirming === "commit" ? "Commit" : "Discard"}
-          </button>
-          <button type="button" className="button" onClick={() => setConfirming(undefined)}>
-            Cancel
-          </button>
-        </fieldset>
-      ) : frozen ? (
-        <button type="button" className="button" onClick={() => editing.openChangeSet(undefined)}>
-          Close
+      <span className="muted bar-counts" aria-live="polite">
+        {plural(changes, "change")}
+        {problems > 0 && ` · ${plural(problems, "problem")}`}
+        {notes > 0 && ` · ${plural(notes, "note")}`}
+        {editing.busy && " · checking…"}
+      </span>
+      {!frozen && (
+        <button
+          type="button"
+          className="button primary"
+          onClick={props.onReview}
+          title="The list of changes, their findings and sources, and Commit"
+        >
+          Review and commit
         </button>
-      ) : (
-        <>
-          <button
-            type="button"
-            className="button"
-            disabled={editing.busy}
-            onClick={() => void editing.validate()}
-          >
-            Validate
-          </button>
-          <button
-            type="button"
-            className="button primary"
-            disabled={editing.busy || changeSet.status !== "validated"}
-            title={
-              changeSet.status === "validated"
-                ? "Write the edits as new feature versions"
-                : "Validate first: commits need a validated change set"
-            }
-            onClick={() => setConfirming("commit")}
-          >
-            Commit…
-          </button>
-          <button
-            type="button"
-            className="button"
-            disabled={editing.busy}
-            title="Abandon this change set; it stays in the ledger"
-            onClick={() => setConfirming("discard")}
-          >
-            Discard…
-          </button>
-          <button
-            type="button"
-            className="button"
-            title="Keep this change set and work without one"
-            onClick={() => editing.openChangeSet(undefined)}
-          >
-            Close
-          </button>
-        </>
       )}
+      <button
+        type="button"
+        className="button"
+        title="Keep this change set and work without one"
+        onClick={() => editing.openChangeSet(undefined)}
+      >
+        Close
+      </button>
     </>
   );
 }
 
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+/** Properties edited plus features added: what the bar counts as changes. */
+function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
+  const creations = [...collectCreations(operations).values()];
+  const createdIds = new Set(creations.flatMap(featureObjectids));
+  const edits = [...collectEdits(operations)].filter(([id]) => !createdIds.has(id));
+  return creations.length + edits.reduce((n, [, properties]) => n + properties.size, 0);
+}
 
 /**
  * Asked where a change set is needed (a creation tool, an edit) instead of a disabled control:

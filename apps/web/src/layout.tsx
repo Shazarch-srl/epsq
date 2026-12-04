@@ -21,7 +21,6 @@ interface Sizes {
   readonly right: number;
   readonly leftOpen: boolean;
   readonly rightOpen: boolean;
-  readonly bottomOpen: boolean;
 }
 
 const START: Sizes = {
@@ -29,7 +28,6 @@ const START: Sizes = {
   right: DEFAULT,
   leftOpen: true,
   rightOpen: true,
-  bottomOpen: true,
 };
 
 export interface Layout {
@@ -37,7 +35,7 @@ export interface Layout {
   /** CSS variables the frame's grid reads. */
   readonly style: CSSProperties;
   resize(side: Side, width: number): void;
-  toggle(panel: Side | "bottom"): void;
+  toggle(panel: Side): void;
 }
 
 /** A width the panels accept. */
@@ -54,7 +52,7 @@ export function useLayout(): Layout {
     });
   }, []);
   const toggle = useCallback(
-    (panel: Side | "bottom") =>
+    (panel: Side) =>
       setSizes((current) => {
         const flag = `${panel}Open` as const;
         const next = { ...current, [flag]: !current[flag] };
@@ -73,10 +71,6 @@ export function useLayout(): Layout {
       name: sizes.rightOpen ? "Fold the inspector" : "Unfold the inspector",
       key: "]",
       run: () => toggle("right"),
-    },
-    {
-      name: sizes.bottomOpen ? "Fold the bottom panel" : "Unfold the bottom panel",
-      run: () => toggle("bottom"),
     },
   ]);
   return {
@@ -100,7 +94,6 @@ function load(): Sizes {
       right: typeof s.right === "number" ? clampWidth(s.right) : DEFAULT,
       leftOpen: s.leftOpen !== false,
       rightOpen: s.rightOpen !== false,
-      bottomOpen: s.bottomOpen !== false,
     };
   } catch {
     return START;
@@ -158,12 +151,12 @@ export function Splitter(props: {
 
 /** The button that folds a panel away or brings it back, with its key. */
 export function FoldButton(props: {
-  readonly panel: Side | "bottom";
+  readonly panel: Side;
   readonly name: string;
   readonly open: boolean;
   readonly onToggle: () => void;
 }) {
-  const key = { left: "[", right: "]", bottom: undefined }[props.panel];
+  const key = { left: "[", right: "]" }[props.panel];
   const action = `${props.open ? "Fold" : "Unfold"} ${props.name}`;
   return (
     <button
@@ -172,10 +165,10 @@ export function FoldButton(props: {
       aria-label={action}
       aria-expanded={props.open}
       aria-keyshortcuts={key}
-      title={key === undefined ? action : `${action} (${key})`}
+      title={`${action} (${key})`}
       onClick={props.onToggle}
     >
-      <Icon name={props.panel === "bottom" ? "fold-bottom" : `fold-${props.panel}`} />
+      <Icon name={`fold-${props.panel}`} />
     </button>
   );
 }

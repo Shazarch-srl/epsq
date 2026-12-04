@@ -1,5 +1,13 @@
-import type { CreateFeatureParams, NewFeature, PropertyInput, Source } from "@gromatica/core";
-import type { CodelistView, TypeView } from "@gromatica/schema";
+import {
+  type CreateFeatureParams,
+  compensation,
+  type DomainOperation,
+  type NewFeature,
+  type PropertyInput,
+  parseOperation,
+  type Source,
+} from "@gromatica/core";
+import { type CodelistView, label, type TypeView } from "@gromatica/schema";
 import {
   createContext,
   type ReactNode,
@@ -20,6 +28,13 @@ export interface FormRegistry {
   readonly codelists: ReadonlyMap<string, CodelistView>;
   /** Property → the code list its codes without a code space come from (the profile's). */
   readonly defaultCodeLists: Readonly<Record<string, string>>;
+}
+
+/** One step that ⌘Z takes back: what it did, and the operations that undo and redo it. */
+interface Step {
+  readonly name: string;
+  readonly undo: readonly DomainOperation[];
+  readonly redo: readonly DomainOperation[];
 }
 
 export interface Editing {
@@ -51,6 +66,12 @@ export interface Editing {
   addSource(sourceId: string): Promise<boolean>;
   createSource(source: Omit<Source, "id">): Promise<Source | undefined>;
   validate(): Promise<boolean>;
+  /** What ⌘Z would take back, in words; undefined when there is nothing. */
+  readonly undoName: string | undefined;
+  /** What ⇧⌘Z would do again, in words; undefined when there is nothing. */
+  readonly redoName: string | undefined;
+  undo(): Promise<void>;
+  redo(): Promise<void>;
   commit(): Promise<readonly FeatureVersion[] | undefined>;
   reject(): Promise<boolean>;
   waive(findingId: string, reason: string): Promise<boolean>;
@@ -58,7 +79,7 @@ export interface Editing {
 
 const EditingContext = createContext<Editing | undefined>(undefined);
 
-/** The editing state shared by the change-set bar, inspector and bottom panel. */
+/** The editing state shared by the change-set bar, the Change set tab and the inspector. */
 export function useEditing(): Editing {
   const editing = useContext(EditingContext);
   if (editing === undefined) throw new Error("useEditing outside EditingProvider");
@@ -78,6 +99,9 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
   const [problem, setProblem] = useState<string>();
   const [dataVersion, setDataVersion] = useState(0);
   const [reloads, setReloads] = useState(0);
+  // Steps of this session in the open change set, for ⌘Z and ⇧⌘Z.
+  const [done, setDone] = useState<readonly Step[]>([]);
+  const [undone, setUndone] = useState<readonly Step[]>([]);
 
   const openChangeSet = useCallback((id: string | undefined) => {
     if (id === undefined) localStorage.removeItem(OPEN_KEY);
@@ -124,10 +148,38 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
   );
 
   const id = open?.changeSet.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another change set, other steps.
+  useEffect(() => {
+    setDone([]);
+    setUndone([]);
+  }, [id]);
+
   const editing = useMemo((): Editing => {
     const status = open?.changeSet.status;
-    const operation = (name: string, params: unknown) =>
-      act(`/change-sets/${id}/operations`, { name, params }).then((r) => r !== undefined);
+    /** Append operations in order, then validate: validation follows every change. */
+    const append = async (operations: readonly DomainOperation[]) => {
+      for (const o of operations) {
+        const sent = await act(`/change-sets/${id}/operations`, { name: o.name, params: o.params });
+        if (sent === undefined) return false;
+      }
+      await act(`/change-sets/${id}/validate`);
+      return true;
+    };
+    const operation = async (name: string, params: unknown) => {
+      const parsed = parseOperation(name, params);
+      // The server words what is wrong with an operation that does not parse.
+      if (!parsed.ok || open === undefined) return append([{ name, params } as DomainOperation]);
+      const undo = compensation(open.changeSet.operations, parsed.value);
+      if (!(await append([parsed.value]))) return false;
+      if (undo.length > 0) {
+        setDone((steps) => [
+          ...steps,
+          { name: stepName(parsed.value), undo, redo: [parsed.value] },
+        ]);
+        setUndone([]);
+      }
+      return true;
+    };
     return {
       person: me?.status === "ok" ? (me.data.person?.name ?? undefined) : undefined,
       open,
@@ -157,8 +209,11 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       createFeature: (feature, generator) =>
         operation("create-feature", generator === undefined ? { feature } : { feature, generator }),
       revertCreation: (objectid) => operation("revert-creation", { objectid }),
-      addSource: (sourceId) =>
-        act(`/change-sets/${id}/sources`, { sourceId }).then((r) => r !== undefined),
+      async addSource(sourceId) {
+        if ((await act(`/change-sets/${id}/sources`, { sourceId })) === undefined) return false;
+        await act(`/change-sets/${id}/validate`);
+        return true;
+      },
       async createSource(source) {
         setBusy(true);
         const sent = await send<Source>("POST", "/sources", source);
@@ -167,6 +222,20 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
         return sent.ok ? sent.data : undefined;
       },
       validate: () => act(`/change-sets/${id}/validate`).then((r) => r !== undefined),
+      undoName: done.at(-1)?.name,
+      redoName: undone.at(-1)?.name,
+      async undo() {
+        const step = done.at(-1);
+        if (step === undefined || busy || !(await append(step.undo))) return;
+        setDone((steps) => steps.slice(0, -1));
+        setUndone((steps) => [...steps, step]);
+      },
+      async redo() {
+        const step = undone.at(-1);
+        if (step === undefined || busy || !(await append(step.redo))) return;
+        setUndone((steps) => steps.slice(0, -1));
+        setDone((steps) => [...steps, step]);
+      },
       async commit() {
         const done = await act<ChangeSetView & { versions: FeatureVersion[] }>(
           `/change-sets/${id}/commit`,
@@ -183,7 +252,35 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
         return true;
       },
     };
-  }, [me, types, codelists, profile, open, busy, problem, dataVersion, act, id, openChangeSet]);
+  }, [
+    me,
+    types,
+    codelists,
+    profile,
+    open,
+    busy,
+    problem,
+    dataVersion,
+    act,
+    id,
+    openChangeSet,
+    done,
+    undone,
+  ]);
 
   return <EditingContext.Provider value={editing}>{props.children}</EditingContext.Provider>;
+}
+
+/** A step in words, as Undo and Redo name it. */
+function stepName(operation: DomainOperation): string {
+  switch (operation.name) {
+    case "set-property":
+      return `${label(operation.params.property)} set`;
+    case "revert-property":
+      return `${label(operation.params.property)} edit dropped`;
+    case "create-feature":
+      return `${label(operation.params.feature.className)} added`;
+    case "revert-creation":
+      return "new feature removed";
+  }
 }

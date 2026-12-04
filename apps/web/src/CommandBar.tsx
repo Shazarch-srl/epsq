@@ -1,9 +1,12 @@
 /**
  * The command bar (⌘K / Ctrl+K, docs/ux/guidelines.md and docs/architecture/llm-tools.md):
- * find any command by name and run it, or ask Gromatica in words. A configured model answers,
+ * find any command by name and run it, go to a feature by name or identifier, or ask Gromatica
+ * in words. A configured model answers,
  * using the same tools as MCP clients; any change it prepares is a draft change set you open,
  * review and commit yourself (ADR-0007).
  */
+import type { FeatureSummary } from "@gromatica/core";
+import { label } from "@gromatica/schema";
 import { useEffect, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
@@ -22,6 +25,9 @@ interface Step {
   readonly error?: string;
   readonly changeSet?: string;
 }
+
+/** Features offered at most; the model panel's search lists more. */
+const FEATURES = 5;
 
 const TOOL_WORDS: Readonly<Record<string, string>> = {
   find: "Looked for features",
@@ -65,6 +71,37 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     if (dialog.current?.open === false) dialog.current.showModal();
   }, []);
 
+  // Features whose name or identifier holds the query, a moment after typing stops.
+  const [found, setFound] = useState<readonly FeatureSummary[]>([]);
+  useEffect(() => {
+    const words = query.trim();
+    if (words.length < 2) {
+      setFound([]);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(async () => {
+      const response = await fetch(
+        `/api/features?search=${encodeURIComponent(words)}&limit=${FEATURES}`,
+      );
+      if (current && response.ok) setFound((await response.json()) as FeatureSummary[]);
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  // Going to a feature goes through the address, which selects it like a shared link.
+  const goTo = found.map(
+    (f): Command => ({
+      // Names repeat (two buildings of one embassy); the identifier tells them apart.
+      name: `Go to ${f.name ?? f.objectid} · ${label(f.className)}${f.name === undefined ? "" : ` · ${f.objectid}`}`,
+      run: () => {
+        window.location.hash = `feature=${encodeURIComponent(f.objectid)}`;
+      },
+    }),
+  );
+
   const ready = availability?.status === "ok" && availability.data.available;
   const drafts = [
     ...new Set(
@@ -86,7 +123,7 @@ export function CommandBar(props: { readonly onClose: () => void }) {
             ? "Read-only: no person is identified"
             : undefined,
   };
-  const matches = [...matching(all(), query), ask];
+  const matches = [...matching(all(), query), ...goTo, ask];
   const current = Math.min(active, matches.length - 1);
   useEffect(() => {
     document.getElementById(`command-${current}`)?.scrollIntoView({ block: "nearest" });
@@ -130,8 +167,8 @@ export function CommandBar(props: { readonly onClose: () => void }) {
             aria-expanded="true"
             aria-controls="command-list"
             aria-activedescendant={`command-${current}`}
-            aria-label="Find a command or ask Gromatica"
-            placeholder="Find a command, or type a question…"
+            aria-label="Find a command or a feature, or ask Gromatica"
+            placeholder="Find a command or a feature, or type a question…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

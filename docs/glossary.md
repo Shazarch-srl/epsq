@@ -35,3 +35,9 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Status bar**           | The thin bar under the editor: what the 3D view shows, what is selected, and the point under the pointer in the database CRS.                              |
 | **Fold** (a panel)       | Put a panel away to a narrow rail that brings it back; the editor keeps panel widths and folds between visits.                                             |
 | **Tool strip**           | The bar at the foot of the 3D view while a tool is under way: its step, the keys that help now, a typed length, its problems.                              |
+| **Pointer mode**         | Navigate (a drag turns the view) or Select (a drag draws a selection box); a click selects in both, Alt switches while held.                               |
+| **Selection group**      | Several features selected together (Shift+click, a box, ⌘A, a search, Missing); the inspector sets a property on all of them.                              |
+| **Missing**              | The Model tab's list of what the profile requires and features lack; each count selects those features.                                                    |
+| **Creation slot**        | The one tool bar place for tools that make features: it shows the last used, its corner mark lists the rest.                                               |
+| **Undo** (a step)        | Appending the operations that bring the change set back to before a step (`compensation`); redo appends the step again.                                    |
+| **Review**               | The end of the Change set tab: what will be committed, what blocks it, and Commit; the bar's primary action leads there.                                   |

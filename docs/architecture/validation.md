@@ -1,7 +1,11 @@
 # Validation and completeness
 
-Validation is continuous: after every operation in the browser (affected features only) and in
-full on the server before commit.
+Validation is continuous: after every operation and every source added, the editor asks the
+server to validate the change set (`POST /change-sets/:id/validate`), so findings and the
+commit's readiness are always current; nobody has to press Validate. The server validates the
+whole change set each time and again before commit. When a change set grows past the budget
+(300 ms for 500 features, docs/ux/revision-plan.md decision 3), validating the affected
+features only is the next step.
 
 ## Rule categories
 

@@ -12,21 +12,27 @@ they should not need to. `docs/ux/review.md` records how the current UI measures
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Project · Change set: "Update roofs, block 12" (draft · 3 findings) │  ← change-set bar
+│ draft · "Update roofs, block 12" · 4 changes · 1 problem [Review and commit] │ ← bar
 ├────────────┬─────────────────────────────────────────┬───────────────┤
-│ Layers     │ ▣ ⌂ ⇪ │ ⌖ ⛶ │ ?        ← tool bar      │ Inspector     │
-│ classes as │               Viewport                  │ (grouped,     │
-│ layers and │                                         │  schema-      │
-│ tree       │                                         │  driven form) │
+│ Model |    │ ✥                                       │ Inspector:    │
+│ Change set │ ▣   ← tool bar, on the left edge        │ one feature,  │
+│ search,    │ ⌂◢                Viewport              │ a new one, or │
+│ layers,    │ ⇩                                       │ several       │
+│ Missing    │ ⌖ ⛶ ⊤ ?                                 │               │
 ├────────────┴─────────────────────────────────────────┴───────────────┤
-│ Findings · History · Sources                                         │  ← bottom panel
-├──────────────────────────────────────────────────────────────────────┤
 │ 420 features in this area · Selected: … · x … y … z … · EPSG:25833  │  ← status bar
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- The **change-set bar** is always visible: what you are working on, why, and its state.
-- The **tool bar** over the viewport holds the tools of the moment, as icons with names.
+- The **change-set bar** is always visible: what you are working on, why, its state, how
+  many changes and problems, and one primary action, **Review and commit**.
+- The **left panel** has two tabs: **Model** (what exists: search, layers, features, what
+  the profile finds missing) and **Change set** (what you are doing: the changes, each with
+  Undo, the findings with their fixes, the sources, and the review that ends in Commit).
+- The **inspector** shows the selection: one feature (with its versions), a feature made in
+  the change set, or several at once, where setting a property sets it on all of them.
+- The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
+  icons with names. There is no bottom panel.
 - **Command bar** (⌘K / Ctrl+K) reaches every action and hosts the LLM tools. Typing a
   request and typing a command use the same box.
 - **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
@@ -42,8 +48,10 @@ Gromatica should read as high-end, desktop-class software, like the GIS and BIM 
 professionals already know, without their clutter. Minimalism and clarity stay the rules:
 every addition passes the checklist at the end of this file.
 
-- **Tools you can see.** A tool bar over the viewport shows the tools of the current context
-  (select, new building, import, frame, help…), grouped and separated by thin dividers. Each
+- **Tools you can see.** A tool bar on the viewport's left edge shows the tools of the current
+  context (navigate, select, make a feature, import, frame, help…), grouped and separated by
+  thin dividers. Tools that make features share one slot, which shows the last one used; its
+  corner mark lists them all, each with its key, so the bar does not grow with every class. Each
   is an icon with a tooltip giving its name and shortcut, and an accessible name. Nothing
   important lives only in a menu or only behind a key.
 - **One icon set.** Icons are drawn for Gromatica (`apps/web/src/icons.tsx`): SVG on a 20 px
@@ -52,12 +60,16 @@ every addition passes the checklist at the end of this file.
 - **Layers and classes at hand.** The model panel is also the layer list: each class shows
   its count and can be shown, hidden or isolated in the 3D view in one click; the state is
   visible at a glance. Classes read in plain words, CityGML names on demand.
-- **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (V select,
-  B new building, I import, F frame selection, A show all, T top view, / find a feature, [ and ] fold
+- **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
+  V select, B new building, L new land use area, I import, F frame selection, A show all, T top view, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way, then the selection.
+- **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
+  Select (V) it draws a selection box; holding Alt switches while held. In both a click
+  selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every
+  feature shown. ⌘Z and ⇧⌘Z undo and redo the last steps of the change set.
 - **Attributes read as a schema.** The inspector groups a feature's properties under clear
   headings (what it is, its attributes, its geometry and parts, where it comes from), aligns
   values with units, marks what the profile requires and what is missing, and keeps unset
@@ -79,7 +91,8 @@ every addition passes the checklist at the end of this file.
    tool guides the geometry. Never "draw a mesh, classify later". Once added, a new feature is
    a feature: selected in the view or the list like any other, its attributes edited the same
    way, and reshaped with the tool that made it until commit.
-2. **Reversible until commit.** Every operation can be undone inside a draft change set.
+2. **Reversible until commit.** Every operation can be undone inside a draft change set, by
+   ⌘Z or from its line in the change set's list; undoing appends the compensating operation.
    Committing is the only irreversible act and is always explicit.
 3. **Provenance one click away.** Every value in the inspector can reveal its source,
    operation and author.
@@ -90,7 +103,7 @@ every addition passes the checklist at the end of this file.
 6. **Keyboard first, mouse friendly.** Every action has a command; frequent ones have shortcuts
    shown in the UI.
 7. **Bulk is normal.** Any property edit works on a selection; any selection can come from a
-   query.
+   query (a search, a count of what is missing, a box in the view).
 
 ## Language
 

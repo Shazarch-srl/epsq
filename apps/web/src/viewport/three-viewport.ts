@@ -7,6 +7,8 @@ import { type FeatureRange, featureRanges, visibleIndices } from "./feature-rang
 import { crossesOutline, type PlanPoint, planArea, squareTo } from "./sketch.ts";
 import type {
   MarkSeverity,
+  PickedFeature,
+  PointerMode,
   Tool,
   Viewport,
   ViewportCallbacks,
@@ -35,6 +37,9 @@ const EDGE_ANGLE = 25;
 const EDGE_OPACITY = 0.45;
 /** How much of a marked feature's colour is its severity colour; the rest stays shaded form. */
 const MARK_MIX = 0.7;
+/** How far selection and hover tint a feature: enough to see, not enough to hide its form. */
+const SELECT_MIX = 0.6;
+const HOVER_MIX = 0.4;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
 const GROUND_SIZE = 100_000;
@@ -144,6 +149,10 @@ export function createThreeViewport(
   let ranges = new Map<number, FeatureRange>();
   let selected: number | undefined;
   let hovered: number | undefined;
+  let groupObjectids: ReadonlySet<string> = new Set();
+  let group = new Set<number>();
+  let mode: PointerMode = "navigate";
+  let altHeld = false;
   let marks: ReadonlyMap<string, MarkSeverity> = new Map();
   let marked = new Map<number, MarkSeverity>();
   let flight: Flight | undefined;
@@ -267,6 +276,7 @@ export function createThreeViewport(
     controls.enableDamping = !reducedMotion.matches;
     controls.dampingFactor = 0.12;
     controls.listenToKeyEvents(canvas);
+    applyMode();
     controls.addEventListener("start", () => {
       flight = undefined;
     });
@@ -375,17 +385,19 @@ export function createThreeViewport(
     const attribute = mesh?.geometry.getAttribute("color");
     if (range === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
     const mark = featureId === undefined ? undefined : marked.get(featureId);
-    const color =
-      featureId === selected
-        ? palette.selection
+    // A tint over the base colour keeps roofs and walls apart: the form stays readable.
+    const [color, mix] =
+      featureId === selected || (featureId !== undefined && group.has(featureId))
+        ? [palette.selection, SELECT_MIX]
         : featureId === hovered
-          ? palette.hover
-          : undefined;
+          ? [palette.hover, HOVER_MIX]
+          : [undefined, 0];
     const array = attribute.array as Float32Array;
     const mixed = new THREE.Color();
     for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
       if (color !== undefined) {
-        array.set([color.r, color.g, color.b], i);
+        mixed.fromArray(baseColors, i).lerp(color, mix);
+        array.set([mixed.r, mixed.g, mixed.b], i);
       } else if (mark !== undefined) {
         mixed.fromArray(baseColors, i).lerp(palette[mark], MARK_MIX);
         array.set([mixed.r, mixed.g, mixed.b], i);
@@ -445,12 +457,12 @@ export function createThreeViewport(
     const index = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
     const feature = index === undefined ? undefined : from?.features[index];
     if (feature === undefined) return undefined;
-    return from === draftBatch ? { draft: feature.objectid } : { featureId: feature.id };
+    return from === draftBatch ? { draft: feature.objectid } : { feature };
   };
-  /** The FEATURE id under a point, drafts aside: what hover and double click look at. */
+  /** The feature under a point, drafts aside: what hover looks at. */
   const pickFeature = (clientX: number, clientY: number) => {
     const picked = pick(clientX, clientY);
-    return picked !== undefined && "featureId" in picked ? picked.featureId : undefined;
+    return picked !== undefined && "feature" in picked ? picked.feature : undefined;
   };
 
   /** Plan coordinates (east, north) of a local point, for the snapping cells. */
@@ -629,17 +641,71 @@ export function createThreeViewport(
     else canvas.dataset.hover = "";
   };
 
-  // A click without a drag picks; dragging moves the camera.
-  let down: { x: number; y: number } | undefined;
+  /** Dragging draws a box in Select mode, or with Alt held in Navigate mode. */
+  const boxing = () => tool !== "draw" && (mode === "select") !== altHeld;
+  const applyMode = () => {
+    if (controls === undefined) return;
+    controls.mouseButtons.LEFT = boxing() ? null : THREE.MOUSE.ROTATE;
+    canvas.dataset.mode = boxing() ? "select" : "navigate";
+  };
+  const onAlt = (event: KeyboardEvent) => {
+    if (event.key !== "Alt") return;
+    altHeld = event.type === "keydown";
+    applyMode();
+  };
+  const onBlur = () => {
+    altHeld = false;
+    applyMode();
+  };
+  document.addEventListener("keydown", onAlt);
+  document.addEventListener("keyup", onAlt);
+  window.addEventListener("blur", onBlur);
+  const box = document.createElement("div");
+  box.className = "select-box";
+  box.hidden = true;
+  canvas.parentElement?.append(box);
+  /** The shown features whose middle falls inside a rectangle of the canvas (client px). */
+  const featuresIn = (x0: number, y0: number, x1: number, y1: number): PickedFeature[] => {
+    if (batch === undefined || mesh === undefined) return [];
+    const rect = canvas.getBoundingClientRect();
+    const [left, right] = [Math.min(x0, x1), Math.max(x0, x1)];
+    const [top, bottom] = [Math.min(y0, y1), Math.max(y0, y1)];
+    const point = new THREE.Vector3();
+    return viewport.shownFeatures().filter((feature) => {
+      const range = ranges.get(feature.id);
+      if (range === undefined || batch === undefined || mesh === undefined) return false;
+      const box3 = new THREE.Box3();
+      for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
+        const p = batch.positions;
+        box3.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
+      }
+      box3.getCenter(point).add(mesh.position).project(camera);
+      if (point.z > 1) return false; // behind the camera
+      const x = rect.left + ((point.x + 1) / 2) * rect.width;
+      const y = rect.top + ((1 - point.y) / 2) * rect.height;
+      return x >= left && x <= right && y >= top && y <= bottom;
+    });
+  };
+
+  // A click without a drag picks; dragging moves the camera, or draws a selection box.
+  let down: { x: number; y: number; box: boolean } | undefined;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   const onPointerDown = (event: PointerEvent) => {
-    down = { x: event.clientX, y: event.clientY };
+    down = { x: event.clientX, y: event.clientY, box: event.button === 0 && boxing() };
   };
   const onPointerUp = (event: PointerEvent) => {
     if (down === undefined || event.button !== 0) return;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+    const start = down;
     down = undefined;
-    if (moved > CLICK_TOLERANCE) return;
+    box.hidden = true;
+    if (moved > CLICK_TOLERANCE) {
+      if (start.box) {
+        const found = featuresIn(start.x, start.y, event.clientX, event.clientY);
+        callbacks.onBoxSelect(found, event.shiftKey);
+      }
+      return;
+    }
     if (tool === "draw") {
       const corner = groundPoint(event.clientX, event.clientY, event.shiftKey)?.point;
       if (corner !== undefined) putCorner(corner);
@@ -647,7 +713,7 @@ export function createThreeViewport(
     }
     const picked = pick(event.clientX, event.clientY);
     if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
-    else callbacks.onPick(picked?.featureId);
+    else callbacks.onPick(picked?.feature, event.shiftKey);
   };
   /** Report a corner put down, Earth-centred. */
   const putCorner = (corner: THREE.Vector3) => {
@@ -669,6 +735,15 @@ export function createThreeViewport(
   };
   const onPointerMove = (event: PointerEvent) => {
     clearTimeout(hoverTimer);
+    if (down?.box === true && (event.buttons & 1) === 1) {
+      const rect = canvas.getBoundingClientRect();
+      box.hidden = false;
+      box.style.left = `${Math.min(down.x, event.clientX) - rect.left}px`;
+      box.style.top = `${Math.min(down.y, event.clientY) - rect.top}px`;
+      box.style.width = `${Math.abs(event.clientX - down.x)}px`;
+      box.style.height = `${Math.abs(event.clientY - down.y)}px`;
+      return;
+    }
     if (event.buttons !== 0 || event.pointerType === "touch") return;
     if (tool === "draw") {
       lastPointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
@@ -676,7 +751,11 @@ export function createThreeViewport(
     }
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(pointAt(event.clientX, event.clientY));
-      if (tool !== "draw") setHovered(pickFeature(event.clientX, event.clientY));
+      if (tool === "draw") return;
+      const feature = pickFeature(event.clientX, event.clientY);
+      setHovered(feature?.id);
+      const rect = canvas.getBoundingClientRect();
+      callbacks.onHover(feature, { x: event.clientX - rect.left, y: event.clientY - rect.top });
     }, HOVER_DELAY_MS);
   };
   // Shift pressed or let go with the pointer at rest still changes where the corner goes.
@@ -690,6 +769,7 @@ export function createThreeViewport(
   const onPointerLeave = () => {
     clearTimeout(hoverTimer);
     callbacks.onPointer(undefined);
+    callbacks.onHover(undefined, { x: 0, y: 0 });
     setHovered(undefined);
     lastPointer = undefined;
     cursor = undefined;
@@ -705,8 +785,8 @@ export function createThreeViewport(
       viewport.frameDraft(picked.draft);
       return;
     }
-    callbacks.onPick(picked.featureId);
-    frameFeature(picked.featureId);
+    callbacks.onPick(picked.feature, false);
+    frameFeature(picked.feature.id);
   };
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointerup", onPointerUp);
@@ -774,6 +854,10 @@ export function createThreeViewport(
     return true;
   };
 
+  /** FEATURE ids of the shown features in a group of objectids. */
+  const groupIds = (objectids: ReadonlySet<string>) =>
+    new Set((batch?.features ?? []).filter((f) => objectids.has(f.objectid)).map((f) => f.id));
+
   /** Lay the ground under the lowest point of the batch, centred on it. */
   const placeGround = (positions: Float32Array, offset: THREE.Vector3, center: THREE.Vector3) => {
     let lowest = Number.POSITIVE_INFINITY;
@@ -819,6 +903,8 @@ export function createThreeViewport(
       indexCorners();
       for (const featureId of marked.keys()) repaint(featureId);
       repaint(selected);
+      group = groupIds(groupObjectids);
+      for (const featureId of group) repaint(featureId);
 
       hidden = new Set(next.features.map((f) => f.objectid));
       tiles?.forEachLoadedModel((model) => model.traverse(applyHidden));
@@ -842,6 +928,44 @@ export function createThreeViewport(
       selected = featureId;
       repaint(previous);
       repaint(selected);
+    },
+
+    selectGroup(objectids) {
+      const previous = group;
+      groupObjectids = objectids;
+      group = groupIds(objectids);
+      for (const featureId of new Set([...previous, ...group])) repaint(featureId);
+    },
+
+    frameGroup(objectids) {
+      const ids = groupIds(objectids);
+      if (ids.size === 0 || batch === undefined || mesh === undefined) return false;
+      if (ids.size === 1) return frameFeature([...ids][0] ?? 0);
+      const box3 = new THREE.Box3();
+      const point = new THREE.Vector3();
+      for (const featureId of ids) {
+        const range = ranges.get(featureId);
+        if (range === undefined) continue;
+        for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
+          const p = batch.positions;
+          box3.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
+        }
+      }
+      box3.translate(mesh.position);
+      const size = box3.getSize(new THREE.Vector3()).length();
+      frameAt(box3.getCenter(new THREE.Vector3()), Math.max(size * 1.5, MIN_FRAME_DISTANCE), true);
+      return true;
+    },
+
+    shownFeatures() {
+      return (batch?.features ?? [])
+        .filter((f) => !hiddenClasses.has(f.className) && ranges.has(f.id))
+        .map(({ id, objectid, className }) => ({ id, objectid, className }));
+    },
+
+    setPointerMode(next) {
+      mode = next;
+      applyMode();
     },
 
     selectDraft(objectid) {
@@ -902,6 +1026,7 @@ export function createThreeViewport(
 
     setTool(next) {
       tool = next;
+      applyMode();
       if (tool === "draw") {
         setHovered(undefined);
         canvas.dataset.tool = "draw";
@@ -1008,6 +1133,10 @@ export function createThreeViewport(
       canvas.removeEventListener("dblclick", onDoubleClick);
       document.removeEventListener("keydown", onShift);
       document.removeEventListener("keyup", onShift);
+      document.removeEventListener("keydown", onAlt);
+      document.removeEventListener("keyup", onAlt);
+      window.removeEventListener("blur", onBlur);
+      box.remove();
       cancelAnimationFrame(drawFrame);
       labels.remove();
       controls?.dispose();
@@ -1039,7 +1168,7 @@ export function createThreeViewport(
 
 /** Marks by FEATURE id for the features of a batch. */
 /** What a click found: a feature of the model, or a draft by objectid. */
-type Picked = { readonly featureId: number } | { readonly draft: string };
+type Picked = { readonly feature: PickedFeature } | { readonly draft: string };
 
 /** What a drawn corner snapped to: a building corner, the first corner, or Shift's square. */
 type Snap = "corner" | "close" | "square";

@@ -7,16 +7,17 @@ import {
 import { label } from "@gromatica/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useResource } from "./api.ts";
-import { BottomPanel } from "./BottomPanel.tsx";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
+import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
+import { Completeness, type Member } from "./Completeness.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { HelpProvider, PanelHelp } from "./help.tsx";
 import { useImportPicker } from "./ImportPackage.tsx";
-import { Inspector, NewFeatureInspector } from "./Inspector.tsx";
+import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
 import { ModelTree } from "./ModelTree.tsx";
-import { CreatedInChangeSet, NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
+import { NewBuildingPanel, useNewBuilding } from "./new-building.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
@@ -36,17 +37,24 @@ export function App() {
 function Editor() {
   const editing = useEditing();
   const { dataVersion } = editing;
-  // One selection: a feature of the model by row id, or one created in the change set.
+  // One selection: a feature of the model by row id, one created in the change set, or a
+  // group of two or more features of the model.
   const [selectedId, setSelectedId] = useState<number>();
   const [selectedNew, setSelectedNew] = useState<string>();
+  const [group, setGroup] = useState<readonly Member[]>([]);
   const select = useCallback((id: number | undefined) => {
     setSelectedId(id);
     setSelectedNew(undefined);
+    setGroup([]);
   }, []);
   const selectNew = useCallback((objectid: string) => {
     setSelectedNew(objectid);
     setSelectedId(undefined);
+    setGroup([]);
   }, []);
+  const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
+  /** Bumped to point the 3D view at the selection. */
+  const [frameRequest, setFrameRequest] = useState(0);
   const builder = useNewBuilding(selectNew);
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
@@ -94,6 +102,7 @@ function Editor() {
     dataVersion,
   );
   const objectid = feature?.status === "ok" ? feature.data.objectid : undefined;
+  const groupIds = useMemo(() => new Set(group.map((m) => m.objectid)), [group]);
 
   /** Select the current version of a feature: commits give features new row ids. */
   const selectCurrent = useCallback(
@@ -106,6 +115,52 @@ function Editor() {
     },
     [select],
   );
+
+  /** Select these features; one alone is selected as itself, none clears the selection. */
+  const selectMany = useCallback(
+    (members: readonly Member[]) => {
+      const unique = [...new Map(members.map((m) => [m.objectid, m])).values()];
+      const [only] = unique;
+      if (unique.length > 1) {
+        setGroup(unique);
+        setSelectedId(undefined);
+        setSelectedNew(undefined);
+      } else if (only?.id !== undefined) select(only.id);
+      else if (only !== undefined) void selectCurrent(only.objectid);
+      else select(undefined);
+    },
+    [select, selectCurrent],
+  );
+  /** What is selected now, as members, so Shift can add to it. */
+  const current = (): Member[] =>
+    group.length > 0
+      ? [...group]
+      : feature?.status === "ok" && feature.data.id === selectedId
+        ? [
+            {
+              id: feature.data.id,
+              objectid: feature.data.objectid,
+              className: feature.data.className,
+            },
+          ]
+        : [];
+  const toggle = (member: Member) => {
+    const now = current();
+    selectMany(
+      now.some((m) => m.objectid === member.objectid)
+        ? now.filter((m) => m.objectid !== member.objectid)
+        : [...now, member],
+    );
+  };
+  const selectFeatures = (members: readonly Member[], add: boolean) =>
+    selectMany(add ? [...current(), ...members] : members);
+  const review = () => {
+    setLeftTab("change-set");
+    if (!sizes.leftOpen) layout.toggle("left");
+    requestAnimationFrame(() =>
+      document.getElementById("change-set-review")?.scrollIntoView({ block: "nearest" }),
+    );
+  };
 
   // The address names the selected feature, so a selection can be shared or bookmarked.
   useEffect(() => {
@@ -134,23 +189,58 @@ function Editor() {
     document.title = title === undefined ? "Gromatica" : `${title} · Gromatica`;
   }, [title]);
 
+  const onCommitted = () => {
+    // A new feature selected is in the model now: select what was committed.
+    const committed = objectid ?? selectedNew;
+    if (committed !== undefined) void selectCurrent(committed);
+  };
+  const selectedName =
+    group.length > 0
+      ? `${group.length.toLocaleString()} features`
+      : newFeature !== undefined
+        ? `New ${label(newFeature.className).toLowerCase()}`
+        : feature?.status === "ok"
+          ? (feature.data.name ?? feature.data.objectid)
+          : undefined;
+
   return (
-    <div className={sizes.bottomOpen ? "frame" : "frame bottom-folded"} style={layout.style}>
-      <ChangeSetBar
-        onCommitted={() => {
-          // A new feature selected is in the model now: select what was committed.
-          const committed = objectid ?? selectedNew;
-          if (committed !== undefined) void selectCurrent(committed);
-        }}
-      />
+    <div className="frame" style={layout.style}>
+      <ChangeSetBar onReview={review} />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
-        aria-label="Model"
+        aria-label="Model and change set"
       >
         <div className="panel-heading">
-          {sizes.leftOpen && <h2 className="panel-title">Model</h2>}
-          {sizes.leftOpen && <PanelHelp topic="model" name="the Model panel" />}
+          {sizes.leftOpen && (
+            <div className="tabs panel-tabs" role="tablist" aria-label="Left panel">
+              {(
+                [
+                  ["model", "Model"],
+                  ["change-set", "Change set"],
+                ] as const
+              ).map(([id, name]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  className="tab"
+                  id={`tab-${id}`}
+                  aria-selected={leftTab === id}
+                  aria-controls={`tabpanel-${id}`}
+                  onClick={() => setLeftTab(id)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {sizes.leftOpen && (
+            <PanelHelp
+              topic={leftTab === "model" ? "model" : "changes"}
+              name={leftTab === "model" ? "the Model panel" : "the change set"}
+            />
+          )}
           <FoldButton
             panel="left"
             name="the model panel"
@@ -159,13 +249,37 @@ function Editor() {
           />
         </div>
         {sizes.leftOpen && (
-          <ModelTree
-            selected={feature?.status === "ok" ? feature.data : undefined}
-            onSelect={select}
-            version={dataVersion}
-            hidden={hiddenClasses}
-            onHidden={setHiddenClasses}
-          />
+          <div role="tabpanel" id={`tabpanel-${leftTab}`} aria-labelledby={`tab-${leftTab}`}>
+            {leftTab === "model" ? (
+              <>
+                <ModelTree
+                  selected={feature?.status === "ok" ? feature.data : undefined}
+                  group={groupIds}
+                  onSelect={select}
+                  onToggle={toggle}
+                  onSelectMany={selectMany}
+                  version={dataVersion}
+                  hidden={hiddenClasses}
+                  onHidden={setHiddenClasses}
+                />
+                <section className="inspector-section" aria-labelledby="missing-title">
+                  <h3 id="missing-title" className="section-title">
+                    Missing
+                  </h3>
+                  <Completeness onSelect={selectMany} />
+                </section>
+              </>
+            ) : (
+              <ChangeSetPanel
+                onSelectObject={(id) => void selectCurrent(id)}
+                onSelectNew={(id) => {
+                  const made = created.get(id);
+                  if (made !== undefined) showNew(made);
+                }}
+                onCommitted={onCommitted}
+              />
+            )}
+          </div>
         )}
       </nav>
 
@@ -184,6 +298,10 @@ function Editor() {
           onSelect={select}
           selectedNew={newFeature?.objectid}
           onSelectNew={selectNew}
+          group={groupIds}
+          onToggle={toggle}
+          onSelectMany={selectFeatures}
+          frameRequest={frameRequest}
           dataVersion={dataVersion}
           builder={builder}
           draft={draft}
@@ -232,50 +350,33 @@ function Editor() {
         {sizes.rightOpen &&
           (needing === undefined || editing.open !== undefined) &&
           (importer.panel ??
-            (builder.stage === "idle" ? (
-              <>
-                <CreatedInChangeSet selected={newFeature?.objectid} onShow={showNew} />
-                {newFeature === undefined ? (
-                  <Inspector
-                    feature={feature}
-                    onSelect={select}
-                    onShowCurrent={(id) => void selectCurrent(id)}
-                    onNeedChangeSet={onNeedChangeSet}
-                  />
-                ) : (
-                  <NewFeatureInspector
-                    key={newFeature.objectid}
-                    feature={newFeature}
-                    onShow={() => setDraft({ feature: newFeature })}
-                    onReshape={(generator) => void builder.reshape(newFeature.objectid, generator)}
-                  />
-                )}
-              </>
-            ) : (
+            (builder.stage !== "idle" ? (
               <NewBuildingPanel builder={builder} />
+            ) : group.length > 0 ? (
+              <ManyInspector
+                members={group}
+                onShow={() => setFrameRequest((n) => n + 1)}
+                onClear={() => select(undefined)}
+                onNeedChangeSet={onNeedChangeSet}
+              />
+            ) : newFeature !== undefined ? (
+              <NewFeatureInspector
+                key={newFeature.objectid}
+                feature={newFeature}
+                onShow={() => setDraft({ feature: newFeature })}
+                onReshape={(generator) => void builder.reshape(newFeature.objectid, generator)}
+              />
+            ) : (
+              <Inspector
+                feature={feature}
+                onSelect={select}
+                onShowCurrent={(id) => void selectCurrent(id)}
+                onNeedChangeSet={onNeedChangeSet}
+              />
             )))}
       </aside>
 
-      <section className="panel findings" aria-label="Findings, history and sources">
-        <BottomPanel
-          objectid={objectid}
-          onSelect={select}
-          onSelectObject={(id) => void selectCurrent(id)}
-          open={sizes.bottomOpen}
-          onToggle={() => layout.toggle("bottom")}
-        />
-      </section>
-
-      <StatusBar
-        status={viewStatus}
-        selected={
-          newFeature !== undefined
-            ? `New ${label(newFeature.className).toLowerCase()}`
-            : feature?.status === "ok"
-              ? (feature.data.name ?? feature.data.objectid)
-              : undefined
-        }
-      />
+      <StatusBar status={viewStatus} selected={selectedName} />
     </div>
   );
 }

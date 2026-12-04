@@ -55,22 +55,22 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "The classes in the model, each with how many features it has. Each class is also a layer of the 3D view: the eye shows or hides it, the dot shows it alone. Open a class to pick one of its features.",
+    text: "Find a feature by name or identifier (/). The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
   },
   {
     id: "view",
     term: "3D view",
-    text: "Drag to turn, right-drag or the arrow keys to move, scroll to zoom; click a building to select it. The tool bar at the top holds the tools (select, new building, new land use area, import, framing); ? lists every key.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. The tool bar on the left holds the tools; the corner mark of the make-a-feature tool lists all it can make; ? lists every key.",
   },
   {
     id: "inspector",
     term: "Inspector",
-    text: "What the selected feature is, its attributes, its geometry and parts, and where it comes from. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New buildings and imports are prepared here too.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (a property set on all of them at once). Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New buildings and imports are prepared here too.",
   },
   {
-    id: "bottom",
-    term: "Findings, history and sources",
-    text: "Findings lists what the checks noticed in the open change set. History shows the selected feature's versions and who made them. Sources are what edits are based on. Completeness counts what the whole model lacks against the profile, and Bulk edit changes one property on many features at once.",
+    id: "changes",
+    term: "Change set",
+    text: "What the open change set changes, feature by feature, each with Undo; ⌘Z and ⇧⌘Z undo and redo the last steps. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
   },
   {
     id: "commands",

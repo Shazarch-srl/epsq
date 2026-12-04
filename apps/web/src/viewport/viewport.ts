@@ -24,11 +24,29 @@ export interface ViewportColors {
 /** What a click in the view does: select a feature, or put down a footprint corner. */
 export type Tool = "select" | "draw";
 
+/** What dragging does: turn the view (navigate) or draw a selection box (select). */
+export type PointerMode = "navigate" | "select";
+
+/** A shown feature of the model, as the view knows it. */
+export interface PickedFeature {
+  /** FEATURE row id. */
+  readonly id: number;
+  readonly objectid: string;
+  readonly className: string;
+}
+
 export type MarkSeverity = "error" | "warning" | "info";
 
 export interface ViewportCallbacks {
-  /** The FEATURE id under a click, or undefined for empty space. */
-  readonly onPick: (featureId: number | undefined) => void;
+  /** The feature under a click, or undefined for empty space; `add` when Shift was held. */
+  readonly onPick: (feature: PickedFeature | undefined, add: boolean) => void;
+  /** The features a selection box took in; `add` when Shift was held. */
+  readonly onBoxSelect: (features: readonly PickedFeature[], add: boolean) => void;
+  /** The feature under the resting pointer and where it is on the canvas (CSS px). */
+  readonly onHover: (
+    feature: PickedFeature | undefined,
+    at: { readonly x: number; readonly y: number },
+  ) => void;
   /** A draft (a feature created in the open change set) under a click, by objectid. */
   readonly onPickDraft: (objectid: string) => void;
   /** The camera stopped moving; `target` is the Earth-centred point it looks at. */
@@ -52,6 +70,14 @@ export interface Viewport {
   showContext(tilesetUrl: string): void;
   /** Highlight one feature, or none. */
   select(featureId: number | undefined): void;
+  /** Highlight a group of features by objectid, wherever they are shown; empty for none. */
+  selectGroup(objectids: ReadonlySet<string>): void;
+  /** Point the camera at the shown features of a group; false when none is shown. */
+  frameGroup(objectids: ReadonlySet<string>): boolean;
+  /** The features shown now (layers that are off aside). */
+  shownFeatures(): PickedFeature[];
+  /** What dragging does; holding Alt switches to the other mode while it is held. */
+  setPointerMode(mode: PointerMode): void;
   /** Point the camera at a shown feature; false when it is not shown. */
   frame(featureId: number): boolean;
   /** Colour features with open findings by their worst severity, by objectid. */

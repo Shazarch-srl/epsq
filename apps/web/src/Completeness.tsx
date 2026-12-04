@@ -1,75 +1,75 @@
 /**
- * How complete the model is under the project's profile (docs/architecture/validation.md,
+ * What the model still lacks under the project's profile (docs/architecture/validation.md,
  * "Completeness profiles"): per required property and class, how many current features lack
- * it, with a way to fill those in through a bulk edit.
+ * it. Each count is a click that selects those features, so the inspector can fill them in.
  */
 import { label } from "@gromatica/schema";
+import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { RequirementCount } from "./api-types.ts";
-import type { MissingPreset } from "./BulkEdit.tsx";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
+import type { PickedFeature } from "./viewport/viewport.ts";
 
-export function Completeness(props: { readonly onFillIn: (missing: MissingPreset) => void }) {
+/** A selected feature known only by objectid and class (it may not be shown). */
+export type Member = Omit<PickedFeature, "id"> & { readonly id?: number };
+
+export function Completeness(props: { readonly onSelect: (members: readonly Member[]) => void }) {
   const editing = useEditing();
   const { profile } = editing;
   const counts = useResource<RequirementCount[]>("/completeness", editing.dataVersion);
+  const [problem, setProblem] = useState<string>();
 
   if (profile === undefined || counts === undefined || counts.status === "loading") {
     return <Skeleton lines={2} />;
   }
   if (profile.required.length === 0) {
-    return (
-      <p className="empty">
-        This project has no completeness profile, so nothing is required beyond the schema. A
-        profile names the properties every feature of a class must have; the administrator sets it
-        with GROMA_PROFILE.
-      </p>
-    );
+    return <p className="empty">No completeness profile: nothing is required beyond the schema.</p>;
   }
   if (counts.status === "error") {
     return <ErrorState what="the completeness" message={counts.message} retry={counts.retry} />;
   }
+  const lacking = counts.data.filter((c) => c.missing > 0);
+  const select = async (c: RequirementCount) => {
+    setProblem(undefined);
+    const query = new URLSearchParams({ class: c.className, property: c.property });
+    const response = await fetch(`/api/features/select?${query}`);
+    if (!response.ok) {
+      setProblem("Could not find those features: the Gromatica server did not answer.");
+      return;
+    }
+    const found = (await response.json()) as { objectids: string[] };
+    props.onSelect(found.objectids.map((objectid) => ({ objectid, className: c.className })));
+  };
   return (
     <div className="completeness">
-      <p className="muted">
-        Profile “{profile.title}”, version {profile.version}: what every feature must have.
-        Validation warns about features a change set leaves without it.
-      </p>
-      <ul className="completeness-list">
-        {counts.data.map((c) => {
-          const complete = c.features - c.missing;
-          const share = c.features === 0 ? 1 : complete / c.features;
-          return (
+      {lacking.length === 0 ? (
+        <p className="muted">Every feature has what the profile “{profile.title}” requires.</p>
+      ) : (
+        <ul className="missing-list" aria-label={`Missing under the profile ${profile.title}`}>
+          {lacking.map((c) => (
             <li key={`${c.className} ${c.property}`}>
-              <span className="completeness-name">
+              <span title={`${c.className} · ${c.property}`}>
                 {label(c.className)} · {label(c.property)} <CityGmlName name={c.property} />
               </span>
-              <span className="completeness-bar" aria-hidden="true">
-                <span style={{ width: `${(share * 100).toFixed(1)}%` }} />
-              </span>
-              <span className={c.missing === 0 ? "muted" : undefined}>
-                {complete.toLocaleString()} of {c.features.toLocaleString()} have it
-                {c.missing > 0 && ` · ${c.missing.toLocaleString()} missing`}
-              </span>
-              {c.missing > 0 &&
-                (editing.canEdit ? (
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => props.onFillIn({ className: c.className, property: c.property })}
-                  >
-                    Fill in the{" "}
-                    {c.missing === 1 ? "missing one" : `${c.missing.toLocaleString()} missing`}
-                  </button>
-                ) : (
-                  <span className="muted">Open a change set to fill them in.</span>
-                ))}
+              <button
+                type="button"
+                className="link-button"
+                title="Select them, to fill it in from the inspector"
+                onClick={() => void select(c)}
+              >
+                {c.missing.toLocaleString()} missing
+              </button>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
+      {problem !== undefined && (
+        <p className="bar-problem" role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

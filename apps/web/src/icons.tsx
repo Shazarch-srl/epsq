@@ -5,8 +5,12 @@
 import type { CSSProperties, ReactNode } from "react";
 
 const PATHS = {
-  /** The pointer: select and inspect. */
+  /** The pointer: select, a drag draws a selection box. */
   select: <path d="M5 3.5v12l3.2-3.1 2.3 4.6 2-1-2.3-4.5H15z" />,
+  /** Arrows four ways: navigate, a drag turns the view. */
+  navigate: (
+    <path d="M10 3v14M3 10h14M10 3 8 5m2-2 2 2m-2 12-2-2m2 2 2-2M3 10l2-2m-2 2 2 2m12-2-2-2m2 2-2 2" />
+  ),
   /** A house: a new building. */
   building: <path d="M3.5 9.5 10 4l6.5 5.5M5.5 8v8.5h9V8M8.5 16.5v-4h3v4" />,
   /** An outlined parcel with its corners: a new area. */
@@ -72,13 +76,6 @@ const PATHS = {
     <>
       <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
       <path d="M12 4.5v11" />
-    </>
-  ),
-  /** A window with its bottom panel marked: fold or unfold the bottom panel. */
-  "fold-bottom": (
-    <>
-      <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />
-      <path d="M3.5 11.5h13" />
     </>
   ),
   /** A question in a circle: help. */
