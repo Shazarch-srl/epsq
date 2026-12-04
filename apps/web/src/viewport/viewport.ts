@@ -52,6 +52,8 @@ export interface Viewport {
   frame(featureId: number): boolean;
   /** Colour features with open findings by their worst severity, by objectid. */
   mark(marks: ReadonlyMap<string, MarkSeverity>): void;
+  /** Leave out the features of these classes (layers turned off); empty shows all. */
+  hideClasses(classes: ReadonlySet<string>): void;
   /** Point the camera at everything shown. */
   frameAll(): void;
   /** Turn the camera to look north, keeping its distance and pitch. */

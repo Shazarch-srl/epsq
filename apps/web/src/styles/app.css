@@ -272,6 +272,49 @@ body {
   box-shadow: inset 2px 0 0 var(--color-selection);
 }
 
+/* Classes as layers (guidelines, "Layers and classes at hand") */
+.tree-class {
+  display: flex;
+  align-items: center;
+}
+
+.tree-class .tree-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.layer-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.layer-button .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.layer-button:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.layer-button[aria-pressed="true"]:last-child {
+  color: var(--color-selection);
+}
+
+.layer-off .tree-label {
+  color: var(--color-text-muted);
+}
+
 .disclosure {
   width: var(--space-3);
   color: var(--color-text-muted);

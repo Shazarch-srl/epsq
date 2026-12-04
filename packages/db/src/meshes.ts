@@ -31,6 +31,7 @@ export async function bboxAround(db: Queryable, ecef: Vec3, radius: number): Pro
 interface SurfaceRow {
   readonly root: number;
   readonly objectid: string;
+  readonly top_class: string;
   readonly own: boolean;
   readonly class_name: string;
   readonly polygon: { readonly coordinates: readonly (readonly Vec3[])[] };
@@ -56,9 +57,10 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
   const { rows } = await db.query<SurfaceRow>(
     `with recursive
      top as (
-       select f.id, f.objectid
+       select f.id, f.objectid, tn.alias || ':' || o.classname as class_name
          from citydb.feature f
          join citydb.objectclass o on o.id = f.objectclass_id
+         join citydb.namespace tn on tn.id = o.namespace_id
         where ${CURRENT} and o.is_toplevel = 1
           and f.envelope && st_makeenvelope($1, $2, $3, $4, (select srid from citydb.database_srs))
         order by f.id
@@ -69,7 +71,7 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
        select t.root, p.val_feature_id
          from tree t join citydb.property p on p.feature_id = t.id
         where p.val_relation_type = 1 and p.val_feature_id is not null)
-     select t.root::int as root, top.objectid, t.id = t.root as own,
+     select t.root::int as root, top.objectid, top.class_name as top_class, t.id = t.root as own,
             n.alias || ':' || o.classname as class_name,
             st_asgeojson(d.geom)::json as polygon
        from tree t
@@ -86,13 +88,13 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
 
   const contained = new Set(rows.filter((r) => !r.own).map((r) => r.root));
   const featureIndex = new Map<number, number>();
-  const features: { id: number; objectid: string }[] = [];
+  const features: MeshBatch["features"][number][] = [];
   const surfaces: BatchSurface[] = [];
   for (const row of rows) {
     if (row.own && contained.has(row.root)) continue;
     let index = featureIndex.get(row.root);
     if (index === undefined) {
-      index = features.push({ id: row.root, objectid: row.objectid }) - 1;
+      index = features.push({ id: row.root, objectid: row.objectid, className: row.top_class }) - 1;
       featureIndex.set(row.root, index);
     }
     const [exterior = [], ...interiors] = row.polygon.coordinates;

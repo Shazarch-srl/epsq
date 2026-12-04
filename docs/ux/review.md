@@ -58,6 +58,11 @@ panel), light and dark themes, 800 × 600 and wider.
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
 
+- Layers (R4, 2026-12-04): each class in the model panel is a layer of the 3D view, with its
+  count, an eye to show or hide it and, when there are several classes, a button to show it
+  alone (pressed again, every class returns). A hidden class reads muted in the list; "Show
+  every class" is a command while any is hidden. Drafts stay visible whatever is hidden.
+
 - Commands (R3, 2026-12-04): ⌘K / Ctrl+K (the "Commands" button in the bar) finds every
   command the editor offers at that moment by name, with its key, and says why one cannot
   run; Enter runs it. "Ask Gromatica" is the last entry and is the only part that needs a

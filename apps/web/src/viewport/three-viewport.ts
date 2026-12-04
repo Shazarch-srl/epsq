@@ -3,7 +3,7 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { type FeatureRange, featureRanges } from "./feature-ranges.ts";
+import { type FeatureRange, featureRanges, visibleIndices } from "./feature-ranges.ts";
 import type {
   MarkSeverity,
   Tool,
@@ -146,6 +146,7 @@ export function createThreeViewport(
   let tiles: TilesRenderer | undefined;
   let tilesetUrl: string | undefined;
   let hidden: ReadonlySet<string> = new Set();
+  let hiddenClasses: ReadonlySet<string> = new Set();
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
   let cursor: THREE.Vector3 | undefined;
@@ -623,7 +624,7 @@ export function createThreeViewport(
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
       baseColors = baseColorsOf(next.normals);
       geometry.setAttribute("color", new THREE.BufferAttribute(baseColors.slice(), 3));
-      geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
+      geometry.setIndex(new THREE.BufferAttribute(visibleIndices(next, hiddenClasses), 1));
       geometry.computeBoundingSphere();
       mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(local(next.origin));
@@ -675,6 +676,15 @@ export function createThreeViewport(
       const previous = marked;
       marked = batch === undefined ? new Map() : markedIn(batch, marks);
       for (const featureId of new Set([...previous.keys(), ...marked.keys()])) repaint(featureId);
+    },
+
+    hideClasses(classes) {
+      hiddenClasses = classes;
+      if (batch === undefined || mesh === undefined || edges === undefined) return;
+      mesh.geometry.setIndex(new THREE.BufferAttribute(visibleIndices(batch, classes), 1));
+      edges.geometry.dispose();
+      edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
+      invalidate();
     },
 
     frameAll() {

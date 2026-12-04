@@ -44,6 +44,8 @@ export function ViewportPanel(props: {
   readonly draft: { readonly feature: NewFeature } | undefined;
   /** Show a feature an import just drafted. */
   readonly onShowDraft: (feature: NewFeature) => void;
+  /** Classes whose layer is off. */
+  readonly hiddenClasses: ReadonlySet<string>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -186,7 +188,10 @@ export function ViewportPanel(props: {
     return () => document.removeEventListener("keydown", onKey);
   }, [drawing]);
 
-  const { selectedId, feature, dataVersion } = props;
+  const { selectedId, feature, dataVersion, hiddenClasses } = props;
+  useEffect(() => {
+    viewportRef.current?.hideClasses(hiddenClasses);
+  }, [hiddenClasses]);
   useEffect(() => {
     const at = loadedAt.current;
     if (dataVersion > 0 && at !== undefined) void loadArea({ kind: "near", point: at });

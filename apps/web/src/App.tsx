@@ -29,6 +29,7 @@ function Editor() {
   const builder = useNewBuilding();
   const [selectedId, setSelectedId] = useState<number>();
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
+  const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
     dataVersion,
@@ -73,7 +74,13 @@ function Editor() {
 
       <nav className="panel model-tree" aria-label="Model">
         <h2 className="panel-title">Model</h2>
-        <ModelTree selectedId={selectedId} onSelect={setSelectedId} version={dataVersion} />
+        <ModelTree
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          version={dataVersion}
+          hidden={hiddenClasses}
+          onHidden={setHiddenClasses}
+        />
       </nav>
 
       <main className="viewport" aria-label="Viewport">
@@ -85,6 +92,7 @@ function Editor() {
           builder={builder}
           draft={draft}
           onShowDraft={(feature) => setDraft({ feature })}
+          hiddenClasses={hiddenClasses}
         />
       </main>
 

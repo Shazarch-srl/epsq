@@ -29,6 +29,22 @@ const PATHS = {
       <path d="M10 17 6.5 10h7z" />
     </>
   ),
+  /** An open eye: a layer is shown. */
+  eye: (
+    <>
+      <path d="M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5z" />
+      <circle cx="10" cy="10" r="2.25" />
+    </>
+  ),
+  /** A struck-out eye: a layer is hidden. */
+  hidden: <path d="M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5zM4 16 16 4" />,
+  /** A filled dot in a dashed ring: this one alone. */
+  isolate: (
+    <>
+      <circle cx="10" cy="10" r="6.5" strokeDasharray="2 2.1" />
+      <circle cx="10" cy="10" r="2.5" fill="currentColor" />
+    </>
+  ),
   /** A question in a circle: help. */
   help: (
     <>

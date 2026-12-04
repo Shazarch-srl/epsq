@@ -2,31 +2,31 @@
 
 Use these terms in code, docs and UI. Add new ones in the same change that introduces them.
 
-| Term                     | Meaning                                                                                                          |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| **Feature**              | A CityGML object stored as a row in `citydb.feature`; identified across versions by `objectid`.                  |
-| **Feature version**      | One FEATURE row. Current if `termination_date` is null.                                                          |
-| **Class**                | A CityGML feature class from OBJECTCLASS, written qualified: `bldg:Building`.                                    |
-| **Registry**             | In-memory model of classes, types and codelists built from 3DCityDB metadata.                                    |
-| **Codelist**             | A register of valid codes for a property, e.g. building functions (OGC 20-010 §6.2.1); `citydb.codelist`.        |
-| **Code space**           | The URI of the authority or register a code belongs to (`codeSpace`, OGC 20-010 §8.2.2.1); optional.             |
-| **Effective properties** | A class's own properties plus all inherited ones.                                                                |
-| **Domain operation**     | A named, typed, replayable edit (e.g. `set-property`). The only way to change data.                              |
-| **Change set**           | A unit of intent grouping operations, with sources; draft → validated → committed or rejected.                   |
-| **Intent**               | The human-readable reason for a change set; becomes `reason_for_update`.                                         |
-| **Agent**                | Who performs an operation: a person, a software process, or an LLM (with model id).                              |
-| **Source**               | Where data comes from: dataset, survey, import package, derived product, manual input, LLM.                      |
-| **Ledger**               | The `groma` schema: agents, sources, change sets, operations, feature changes, findings.                         |
-| **Finding**              | A validation result for a feature or change set; open, resolved or waived.                                       |
-| **Waiver**               | An explicit acceptance of a finding, with reason and person.                                                     |
-| **Profile**              | A project's file of requirements beyond the schema: required properties, code lists, blocking rules (ADR-0013).  |
-| **Completeness**         | How many current features have what the profile requires, per class and property (`GET /completeness`).          |
-| **Import package**       | Zip with `manifest.json` + `geometry.glb`, produced by the Blender add-on.                                       |
-| **Mesh batch**           | Triangulated surfaces of many features in one binary payload, with per-vertex feature and class (`GET /meshes`). |
-| **Commit**               | Writing a validated change set to 3DCityDB in one transaction; only a person can do it.                          |
-| **Property input**       | A value as a person enters it (data type, value, qualifiers, parts), turned into PROPERTY rows by the registry.  |
-| **Edit**                 | The final values a change set gives one property of one feature; later operations replace earlier ones.          |
-| **Square up**            | Turn a roughly rectangular 4-corner footprint into the nearest exact rectangle (`squareUp`), for gable and hip.  |
-| **Footprint**            | A building's outline as a simple polygon in the CRS's horizontal plane, checked and turned counter-clockwise.    |
-| **Building tool**        | `buildBuilding` in `@gromatica/geometry`: footprint, heights and roof type → a classified Building tree.         |
-| **Creation**             | A new feature tree a change set adds (`create-feature`, ADR-0012), with every class, objectid and coordinate.    |
+| Term                     | Meaning                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Feature**              | A CityGML object stored as a row in `citydb.feature`; identified across versions by `objectid`.                                                            |
+| **Feature version**      | One FEATURE row. Current if `termination_date` is null.                                                                                                    |
+| **Class**                | A CityGML feature class from OBJECTCLASS, written qualified: `bldg:Building`.                                                                              |
+| **Registry**             | In-memory model of classes, types and codelists built from 3DCityDB metadata.                                                                              |
+| **Codelist**             | A register of valid codes for a property, e.g. building functions (OGC 20-010 §6.2.1); `citydb.codelist`.                                                  |
+| **Code space**           | The URI of the authority or register a code belongs to (`codeSpace`, OGC 20-010 §8.2.2.1); optional.                                                       |
+| **Effective properties** | A class's own properties plus all inherited ones.                                                                                                          |
+| **Domain operation**     | A named, typed, replayable edit (e.g. `set-property`). The only way to change data.                                                                        |
+| **Change set**           | A unit of intent grouping operations, with sources; draft → validated → committed or rejected.                                                             |
+| **Intent**               | The human-readable reason for a change set; becomes `reason_for_update`.                                                                                   |
+| **Agent**                | Who performs an operation: a person, a software process, or an LLM (with model id).                                                                        |
+| **Source**               | Where data comes from: dataset, survey, import package, derived product, manual input, LLM.                                                                |
+| **Ledger**               | The `groma` schema: agents, sources, change sets, operations, feature changes, findings.                                                                   |
+| **Finding**              | A validation result for a feature or change set; open, resolved or waived.                                                                                 |
+| **Waiver**               | An explicit acceptance of a finding, with reason and person.                                                                                               |
+| **Profile**              | A project's file of requirements beyond the schema: required properties, code lists, blocking rules (ADR-0013).                                            |
+| **Completeness**         | How many current features have what the profile requires, per class and property (`GET /completeness`).                                                    |
+| **Import package**       | Zip with `manifest.json` + `geometry.glb`, produced by the Blender add-on.                                                                                 |
+| **Mesh batch**           | Triangulated surfaces of many features in one binary payload: each feature with its class, each vertex with its feature and surface class (`GET /meshes`). |
+| **Commit**               | Writing a validated change set to 3DCityDB in one transaction; only a person can do it.                                                                    |
+| **Property input**       | A value as a person enters it (data type, value, qualifiers, parts), turned into PROPERTY rows by the registry.                                            |
+| **Edit**                 | The final values a change set gives one property of one feature; later operations replace earlier ones.                                                    |
+| **Square up**            | Turn a roughly rectangular 4-corner footprint into the nearest exact rectangle (`squareUp`), for gable and hip.                                            |
+| **Footprint**            | A building's outline as a simple polygon in the CRS's horizontal plane, checked and turned counter-clockwise.                                              |
+| **Building tool**        | `buildBuilding` in `@gromatica/geometry`: footprint, heights and roof type → a classified Building tree.                                                   |
+| **Creation**             | A new feature tree a change set adds (`create-feature`, ADR-0012), with every class, objectid and coordinate.                                              |

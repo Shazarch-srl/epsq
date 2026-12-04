@@ -72,7 +72,7 @@ describe("triangulate", () => {
 describe("mesh batch", () => {
   const batch = buildMeshBatch(
     [100, 200, 300],
-    [{ id: 7, objectid: "B7" }],
+    [{ id: 7, objectid: "B7", className: "x:Building" }],
     [
       { feature: 0, className: "x:Roof", polygon: { exterior: square(310) } },
       { feature: 0, className: "x:Ground", polygon: { exterior: square(300).reverse() } },

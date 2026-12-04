@@ -282,7 +282,11 @@ export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefine
         ...s,
         polygon: { exterior: s.polygon.exterior.map(() => ecef[next++] as Vec3) },
       }));
-      const features = trees.map((t, i) => ({ id: -(i + 1), objectid: t.objectid }));
+      const features = trees.map((t, i) => ({
+        id: -(i + 1),
+        objectid: t.objectid,
+        className: t.className,
+      }));
       setBatch(buildMeshBatch(ecef[0] ?? [0, 0, 0], features, placed));
     }, 120);
     return () => {

@@ -22,3 +22,19 @@ export function featureRanges(batch: Pick<MeshBatch, "features" | "featureIndex"
   }
   return ranges;
 }
+
+/** The batch's triangles, less those of features whose class is in `hidden`. */
+export function visibleIndices(
+  batch: Pick<MeshBatch, "features" | "featureIndex" | "indices">,
+  hidden: ReadonlySet<string>,
+): Uint32Array {
+  if (hidden.size === 0) return batch.indices;
+  const shown = batch.features.map((f) => !hidden.has(f.className));
+  const keep: number[] = [];
+  for (let i = 0; i < batch.indices.length; i += 3) {
+    const a = batch.indices[i] ?? 0;
+    if (!shown[batch.featureIndex[a] ?? 0]) continue;
+    keep.push(a, batch.indices[i + 1] ?? 0, batch.indices[i + 2] ?? 0);
+  }
+  return Uint32Array.from(keep);
+}

@@ -57,7 +57,7 @@ const store: ReadStore = {
   },
   meshes: async (bbox, limit) => {
     calls.push({ bbox, limit });
-    return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7" }], []);
+    return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7", className: "x:Building" }], []);
   },
   bboxAround: async ([x, y], radius) => [x - radius, y - radius, x + radius, y + radius],
   transform: async (points, direction) =>
@@ -136,7 +136,7 @@ describe("GET /meshes", () => {
     const response = await app.request("/meshes?bbox=0,0,10,10&limit=99999");
     expect(response.headers.get("content-type")).toBe("application/octet-stream");
     expect(decodeMeshBatch(await response.arrayBuffer()).features).toEqual([
-      { id: 7, objectid: "T7" },
+      { id: 7, objectid: "T7", className: "x:Building" },
     ]);
     expect(calls.at(-1)).toEqual({ bbox: [0, 0, 10, 10], limit: 10_000 });
   });
