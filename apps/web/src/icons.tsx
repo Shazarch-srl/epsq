@@ -1,0 +1,63 @@
+/**
+ * Gromatica's one icon set (docs/ux/guidelines.md, "One icon set"): drawn on a 20 px grid with
+ * 1.5 px round strokes in `currentColor`; fills only for state. One icon, one meaning.
+ */
+import type { CSSProperties, ReactNode } from "react";
+
+const PATHS = {
+  /** The pointer: select and inspect. */
+  select: <path d="M5 3.5v12l3.2-3.1 2.3 4.6 2-1-2.3-4.5H15z" />,
+  /** A house: a new building. */
+  building: <path d="M3.5 9.5 10 4l6.5 5.5M5.5 8v8.5h9V8M8.5 16.5v-4h3v4" />,
+  /** Into a tray: bring something in from outside. */
+  import: <path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 12.5v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />,
+  /** Corners around a block: frame the selection. */
+  frame: (
+    <>
+      <path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" />
+      <rect x="7.5" y="7.5" width="5" height="5" rx="0.75" />
+    </>
+  ),
+  /** Corners around a skyline: show the whole area. */
+  area: (
+    <path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4M6.5 13.5v-3l2-1.5v4.5m0-3h2v3m0-5 2.5-1.5 1 1v5.5" />
+  ),
+  /** A compass needle, filled half to the north. */
+  north: (
+    <>
+      <path d="M10 3 13.5 10h-7z" fill="currentColor" />
+      <path d="M10 17 6.5 10h7z" />
+    </>
+  ),
+  /** A question in a circle: help. */
+  help: (
+    <>
+      <circle cx="10" cy="10" r="6.75" />
+      <path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.6.3-.9.8-.9 1.4v.4" />
+      <circle cx="10" cy="14" r="0.4" fill="currentColor" />
+    </>
+  ),
+} as const satisfies Record<string, ReactNode>;
+
+export type IconName = keyof typeof PATHS;
+
+/** An icon from the set; decorative, so the control around it carries the name. */
+export function Icon(props: { readonly name: IconName; readonly style?: CSSProperties }) {
+  return (
+    <svg
+      className="icon"
+      viewBox="0 0 20 20"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={props.style}
+    >
+      {PATHS[props.name]}
+    </svg>
+  );
+}

@@ -1,11 +1,14 @@
 import type { FeatureDetail, NewFeature } from "@gromatica/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { Welcome } from "../help.tsx";
+import { useImportPicker } from "../ImportPackage.tsx";
+import { Icon } from "../icons.tsx";
 import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
 import { ErrorState } from "../states.tsx";
+import { type Command, shortcutLabel, type Tool, ToolBar, useShortcuts } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
 
@@ -38,6 +41,8 @@ export function ViewportPanel(props: {
   readonly builder: NewBuilding;
   /** A feature created in the open change set to show; a new object shows it again. */
   readonly draft: { readonly feature: NewFeature } | undefined;
+  /** Show a feature an import just drafted. */
+  readonly onShowDraft: (feature: NewFeature) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
@@ -249,6 +254,76 @@ export function ViewportPanel(props: {
   const frameAll = () => viewportRef.current?.frameAll();
   const faceNorth = () => viewportRef.current?.faceNorth();
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
+  const importer = useImportPicker(props.onShowDraft);
+  const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
+
+  const tools: Tool[][] = [
+    [
+      {
+        name: "Select",
+        icon: "select",
+        key: "v",
+        pressed: !drawing,
+        run: () => drawing && props.builder.cancel(),
+      },
+      {
+        name: "New building",
+        icon: "building",
+        key: "b",
+        pressed: stage !== "idle",
+        unavailable: editing.canEdit
+          ? stage === "idle"
+            ? undefined
+            : "A new building is under way"
+          : "Start or resume a change set to add buildings",
+        run: () => {
+          props.builder.start();
+          canvasRef.current?.focus();
+        },
+      },
+      {
+        name: "Import from Blender…",
+        icon: "import",
+        key: "i",
+        unavailable:
+          editing.person === undefined ? "Read-only: no person is identified" : undefined,
+        run: importer.pick,
+      },
+    ],
+    [
+      {
+        name: "Frame the selection",
+        icon: "frame",
+        key: "f",
+        unavailable: selectedId === undefined ? "Select a feature first" : undefined,
+        run: frameSelection,
+      },
+      {
+        name: "Show the whole area",
+        icon: "area",
+        key: "a",
+        also: ["Home"],
+        unavailable: nothingShown,
+        run: frameAll,
+      },
+    ],
+    [
+      {
+        name: "Keys and navigation",
+        icon: "help",
+        key: "?",
+        pressed: helpOpen,
+        run: () => setHelpOpen((open) => !open),
+      },
+    ],
+  ];
+  const north: Command = { key: "n", unavailable: nothingShown, run: faceNorth };
+  const closeHelp: Command = {
+    key: "Escape",
+    unavailable: helpOpen && !drawing ? undefined : "Nothing to close",
+    run: () => setHelpOpen(false),
+  };
+  useShortcuts([...tools.flat(), north, closeHelp]);
 
   return (
     <div className="viewport-stage">
@@ -259,47 +334,12 @@ export function ViewportPanel(props: {
         aria-label={
           drawing
             ? "3D view, drawing a footprint. Click the ground to put down corners. Enter finishes, Backspace removes the last corner, Escape cancels."
-            : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. F frames the selection, Home the whole area, N faces north, B starts a new building."
+            : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a building to select it, double-click to fly to it. Question mark lists the keys."
         }
-        onKeyDown={(event) => {
-          if (event.metaKey || event.ctrlKey || event.altKey) return;
-          if (drawing) return; // handled for the whole page below
-          const action = {
-            f: frameSelection,
-            Home: frameAll,
-            n: faceNorth,
-            b: editing.canEdit && stage === "idle" ? props.builder.start : undefined,
-          }[event.key];
-          if (action === undefined) return;
-          event.preventDefault();
-          action();
-        }}
       />
       <ViewportStatus load={load} hasSelection={selectedId !== undefined} />
-      {shownSomething && (
-        <div className="viewport-tools">
-          <button
-            type="button"
-            className="button"
-            aria-pressed={stage !== "idle"}
-            disabled={!editing.canEdit || stage !== "idle"}
-            onClick={() => {
-              props.builder.start();
-              canvasRef.current?.focus();
-            }}
-            title={
-              editing.canEdit
-                ? "Draw a new building's footprint, then give it heights and a roof (B)"
-                : "Start or resume a change set to add buildings"
-            }
-          >
-            New building
-          </button>
-          {!editing.canEdit && (
-            <span className="viewport-hint muted">Start a change set to add buildings</span>
-          )}
-        </div>
-      )}
+      <ToolBar groups={tools} />
+      {importer.element}
       {severities.length > 0 && (
         <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
           <li className="muted">Open findings</li>
@@ -314,80 +354,26 @@ export function ViewportPanel(props: {
         </ul>
       )}
       {shownSomething && (
-        <div className="viewport-controls">
-          <button
-            type="button"
-            className="viewport-control"
-            onClick={faceNorth}
-            title="Face north (N)"
-            aria-label="Face north"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" style={{ rotate: `${-heading}rad` }}>
-              <path d="M12 3 16 12h-8z" fill="currentColor" />
-              <path d="M12 21 8 12h8z" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="viewport-control"
-            onClick={frameSelection}
-            disabled={selectedId === undefined}
-            title="Frame the selection (F)"
-            aria-label="Frame the selection"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-              />
-              <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="viewport-control"
-            onClick={frameAll}
-            title="Show the whole area (Home)"
-            aria-label="Show the whole area"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 16l3-6 2 3 1.5-2L17 16z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="viewport-control"
-            onClick={() => setHelpOpen(!helpOpen)}
-            aria-expanded={helpOpen}
-            aria-controls="viewport-help"
-            title="How to move around"
-            aria-label="How to move around"
-          >
-            ?
-          </button>
-        </div>
+        <button
+          type="button"
+          className="viewport-control viewport-north"
+          onClick={faceNorth}
+          title="Face north (N)"
+          aria-label="Face north"
+          aria-keyshortcuts="N"
+        >
+          <Icon name="north" style={{ rotate: `${-heading}rad` }} />
+        </button>
       )}
-      {helpOpen && <NavigationHelp onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <NavigationHelp tools={tools.flat()} onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }
 
-function NavigationHelp(props: { readonly onClose: () => void }) {
+/** The keys and gestures of the 3D view and its tools: the shortcut sheet where you are. */
+function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClose: () => void }) {
   return (
-    <section
-      id="viewport-help"
-      className="viewport-overlay viewport-help"
-      aria-label="How to move around"
-      onKeyDown={(event) => event.key === "Escape" && props.onClose()}
-    >
+    <section id="viewport-help" className="viewport-overlay viewport-help" aria-label="Keys">
       <dl>
         <dt>Drag</dt>
         <dd>Turn around the point in the middle</dd>
@@ -397,14 +383,22 @@ function NavigationHelp(props: { readonly onClose: () => void }) {
         <dd>Zoom towards the pointer</dd>
         <dt>Click · double-click</dt>
         <dd>Select a building · and fly to it</dd>
+        {props.tools.map((tool) => (
+          <Fragment key={tool.name}>
+            <dt>
+              <kbd>{shortcutLabel(tool.key)}</kbd>
+            </dt>
+            <dd>{tool.name}</dd>
+          </Fragment>
+        ))}
         <dt>
-          <kbd>F</kbd> · <kbd>Home</kbd> · <kbd>N</kbd>
+          <kbd>N</kbd>
         </dt>
-        <dd>Frame the selection · show the whole area · face north</dd>
+        <dd>Face north</dd>
         <dt>
-          <kbd>B</kbd>
+          <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
         </dt>
-        <dd>Draw a new building, in an open change set</dd>
+        <dd>Ask Gromatica</dd>
       </dl>
       <button type="button" className="button" onClick={props.onClose}>
         Close

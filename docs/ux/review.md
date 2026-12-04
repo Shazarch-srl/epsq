@@ -43,12 +43,20 @@ panel), light and dark themes, 800 × 600 and wider.
   the reason; a nearly rectangular outline can be squared in one click. New buildings are
   listed in the inspector until committed, each with Remove, and the bar counts them; a
   click on one shows it in the 3D view, so a reviewer sees what they are about to commit.
-- Import from Blender (M3, 2026-12-04): "Import from Blender…" in the bar picks a package;
+- Import from Blender (M3, 2026-12-04): "Import from Blender…" (tool bar, <kbd>I</kbd>) picks a package;
   a dialog shows its source and, per object, what it becomes in plain words ("1,727 wall, 685
   roof and 630 overhang underside triangles; open, so surfaces only"), with an identifier and
   level of detail to change or the object to leave out. Nothing is written until "Import";
   then the new change set opens and the 3D view flies to the building. A package that cannot
   be imported says why, point by point. Esc or Cancel closes the dialog.
+
+- Tool bar (R2, 2026-12-04): the 3D view's tools sit in one tool bar at its top left, in
+  three groups (select, new building, import · frame the selection, show the whole area ·
+  keys), drawn from one icon set (`apps/web/src/icons.tsx`). Each tool names itself and its
+  key in a tooltip, and says why when it cannot be used ("Select a feature first"). Single
+  keys work anywhere except where you type: <kbd>V</kbd> <kbd>B</kbd> <kbd>I</kbd>
+  <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
+  and gestures, Esc closes it. The compass stays at the bottom right.
 
 - Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
   requires and the feature lacks, each one click from its editor; required properties come

@@ -5,7 +5,7 @@
  * says so.
  */
 import { collectCreations, type NewFeature } from "@gromatica/core";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorText } from "./api.ts";
 import type { ChangeSetView } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
@@ -48,30 +48,36 @@ interface Choice {
   readonly lod: 2 | 3;
 }
 
-/** "Import from Blender…": a file picker, then the mapping dialog. */
-export function ImportButton(props: { readonly onShow: (feature: NewFeature) => void }) {
+/**
+ * "Import from Blender…": `pick` opens the file picker; `element` holds the hidden input and,
+ * once a file is picked, the mapping dialog.
+ */
+export function useImportPicker(onShow: (feature: NewFeature) => void): {
+  readonly pick: () => void;
+  readonly element: ReactNode;
+} {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
-  return (
-    <>
-      <button type="button" className="button" onClick={() => input.current?.click()}>
-        Import from Blender…
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept=".zip,application/zip"
-        hidden
-        onChange={(e) => {
-          setFile(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      {file !== undefined && (
-        <ImportDialog file={file} onClose={() => setFile(undefined)} onShow={props.onShow} />
-      )}
-    </>
-  );
+  return {
+    pick: () => input.current?.click(),
+    element: (
+      <>
+        <input
+          ref={input}
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onChange={(e) => {
+            setFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        {file !== undefined && (
+          <ImportDialog file={file} onClose={() => setFile(undefined)} onShow={onShow} />
+        )}
+      </>
+    ),
+  };
 }
 
 function ImportDialog(props: {
