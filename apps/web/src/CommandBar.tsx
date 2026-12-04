@@ -1,10 +1,12 @@
 /**
- * The command bar (⌘K / Ctrl+K, docs/architecture/llm-tools.md): say in words what you want
- * looked up or prepared. A configured model answers, using the same tools as MCP clients; any
- * change it prepares is a draft change set you open, review and commit yourself (ADR-0007).
+ * The command bar (⌘K / Ctrl+K, docs/ux/guidelines.md and docs/architecture/llm-tools.md):
+ * find any command by name and run it, or ask Gromatica in words. A configured model answers,
+ * using the same tools as MCP clients; any change it prepares is a draft change set you open,
+ * review and commit yourself (ADR-0007).
  */
 import { useEffect, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
+import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 
@@ -25,6 +27,7 @@ const TOOL_WORDS: Readonly<Record<string, string>> = {
   find: "Looked for features",
   explain: "Read a feature or class",
   propose: "Prepared a draft change set",
+  map_import: "Prepared an import",
 };
 
 /** Opens on ⌘K / Ctrl+K anywhere, and from the shortcut hint in the bar. */
@@ -46,8 +49,11 @@ export function useCommandBar(): { readonly open: boolean; setOpen(open: boolean
 export function CommandBar(props: { readonly onClose: () => void }) {
   const editing = useEditing();
   const availability = useResource<Availability>("/assistant");
+  const all = useAllCommands();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [instruction, setInstruction] = useState("");
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<{
     reply?: string;
@@ -65,8 +71,35 @@ export function CommandBar(props: { readonly onClose: () => void }) {
       (answer?.steps ?? []).flatMap((s) => (s.changeSet === undefined ? [] : [s.changeSet])),
     ),
   ];
+  const ask: Command = {
+    name: query.trim() === "" ? "Ask Gromatica…" : `Ask Gromatica: “${query.trim()}”`,
+    run: () => {
+      setAsking(true);
+      if (query.trim() !== "") void askModel(query);
+    },
+    unavailable:
+      availability?.status !== "ok"
+        ? "Checking for a language model…"
+        : !ready
+          ? "No language model is set up for this project"
+          : editing.person === undefined
+            ? "Read-only: no person is identified"
+            : undefined,
+  };
+  const matches = [...matching(all(), query), ask];
+  const current = Math.min(active, matches.length - 1);
+  useEffect(() => {
+    document.getElementById(`command-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [current]);
 
-  async function ask() {
+  function run(command: Command | undefined) {
+    if (command === undefined || command.unavailable !== undefined) return;
+    if (command === ask) return command.run();
+    dialog.current?.close();
+    command.run();
+  }
+
+  async function askModel(instruction: string) {
     setBusy(true);
     setAnswer(undefined);
     const sent = await send<{ reply: string; steps: Step[] }>("POST", "/assistant", {
@@ -80,57 +113,85 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     <dialog
       ref={dialog}
       className="help-dialog command-bar"
-      aria-labelledby="command-title"
+      aria-label={asking ? "Ask Gromatica" : "Commands"}
       onClose={props.onClose}
     >
-      <header className="help-header">
-        <h2 id="command-title">Ask Gromatica</h2>
-        <button type="button" className="button" onClick={() => dialog.current?.close()}>
-          Close
-        </button>
-      </header>
-
-      {availability === undefined || availability.status === "loading" ? (
-        <p className="muted">Checking for an assistant…</p>
-      ) : !ready ? (
-        <p className="empty">
-          No language model is set up for this project, so the command bar is off. The administrator
-          can connect one with GROMA_LLM_PROVIDER and GROMA_LLM_MODEL (see the deployment notes).
-          Models can also work with Gromatica from outside, through MCP.
-        </p>
-      ) : editing.person === undefined ? (
-        <p className="empty">
-          The editor is read-only: no person is identified, so nothing can be asked.
-        </p>
-      ) : (
+      {!asking ? (
         <form
+          className="command-find"
           onSubmit={(e) => {
             e.preventDefault();
-            void ask();
+            run(matches[current]);
           }}
         >
-          <label htmlFor="command-input" className="muted">
-            Ask a question about the model, or say what to prepare. Changes come back as a draft{" "}
-            <Term topic="change-set">change set</Term> for you to review.
-          </label>
-          <div className="command-row">
-            <input
-              id="command-input"
-              className="input"
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              placeholder="e.g. Which buildings have no roof type?"
-              required
-              autoFocus
-            />
-            <button type="submit" className="button primary" disabled={busy}>
-              {busy ? "Working…" : "Ask"}
-            </button>
+          <input
+            className="input"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-list"
+            aria-activedescendant={`command-${current}`}
+            aria-label="Find a command or ask Gromatica"
+            placeholder="Find a command, or type a question…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => {
+              const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+              if (step === undefined) return;
+              e.preventDefault();
+              setActive((current + step + matches.length) % matches.length);
+            }}
+            autoFocus
+          />
+          <div id="command-list" className="command-list" role="listbox" aria-label="Commands">
+            {matches.map((c, i) => (
+              // Keys reach the options through the input (aria-activedescendant).
+              // biome-ignore lint/a11y/useKeyWithClickEvents: Enter in the input runs the option.
+              <div
+                key={c.name}
+                tabIndex={-1}
+                id={`command-${i}`}
+                role="option"
+                aria-selected={i === current}
+                aria-disabled={c.unavailable !== undefined || undefined}
+                className="command-option"
+                onPointerMove={() => i !== current && setActive(i)}
+                onClick={() => run(c)}
+              >
+                <span>
+                  {c.name}
+                  {c.unavailable !== undefined && (
+                    <span className="muted command-why"> · {c.unavailable}</span>
+                  )}
+                </span>
+                {shortcutLabel(c) !== undefined && (
+                  <kbd className="shortcut">{shortcutLabel(c)}</kbd>
+                )}
+              </div>
+            ))}
           </div>
-          <p className="muted">
-            Answered by {availability.data.provider} {availability.data.model}. It never commits.
+          <p className="muted command-hint">
+            <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to run, <kbd>Esc</kbd> to close
           </p>
         </form>
+      ) : (
+        <AskPanel
+          query={query}
+          busy={busy}
+          model={
+            availability?.status === "ok"
+              ? `${availability.data.provider ?? ""} ${availability.data.model ?? ""}`
+              : ""
+          }
+          onQuery={setQuery}
+          onAsk={() => void askModel(query)}
+          onBack={() => {
+            setAsking(false);
+            setAnswer(undefined);
+          }}
+        />
       )}
 
       {answer !== undefined && (
@@ -168,5 +229,47 @@ export function CommandBar(props: { readonly onClose: () => void }) {
         </section>
       )}
     </dialog>
+  );
+}
+
+function AskPanel(props: {
+  readonly query: string;
+  readonly busy: boolean;
+  readonly model: string;
+  readonly onQuery: (query: string) => void;
+  readonly onAsk: () => void;
+  readonly onBack: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onAsk();
+      }}
+    >
+      <label htmlFor="command-input" className="muted">
+        Ask a question about the model, or say what to prepare. Changes come back as a draft{" "}
+        <Term topic="change-set">change set</Term> for you to review.
+      </label>
+      <div className="command-row">
+        <input
+          id="command-input"
+          className="input"
+          value={props.query}
+          onChange={(e) => props.onQuery(e.target.value)}
+          placeholder="e.g. Which buildings have no roof type?"
+          required
+          // biome-ignore lint/a11y/noAutofocus: the person chose to ask; the question goes here.
+          autoFocus
+        />
+        <button type="submit" className="button primary" disabled={props.busy}>
+          {props.busy ? "Working…" : "Ask"}
+        </button>
+        <button type="button" className="button" onClick={props.onBack}>
+          Commands
+        </button>
+      </div>
+      <p className="muted">Answered by {props.model}. It never commits.</p>
+    </form>
   );
 }

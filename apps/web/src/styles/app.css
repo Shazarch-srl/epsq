@@ -1214,6 +1214,64 @@ code {
 }
 
 /* The command bar. */
+.command-find {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.command-list {
+  display: grid;
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.command-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.command-option[aria-selected="true"] {
+  background: var(--color-bg);
+  box-shadow: inset 2px 0 0 var(--color-selection);
+}
+
+.command-option[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.command-why,
+.command-hint {
+  font-size: var(--text-xs);
+}
+
+.command-hint {
+  margin: 0;
+}
+
+.help-keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.help-keys div {
+  display: contents;
+}
+
+.help-keys dd {
+  margin: 0;
+}
+
 .command-row {
   display: flex;
   gap: var(--space-2);

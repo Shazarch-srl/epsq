@@ -1,5 +1,6 @@
 import { label } from "@gromatica/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to
@@ -85,6 +86,14 @@ export function HelpProvider(props: { readonly children: ReactNode }) {
     },
   };
 
+  usePublishCommands("help", [
+    { name: "Help", run: () => help.open() },
+    {
+      name: showNames ? "Hide CityGML names" : "Show CityGML names",
+      run: () => help.setShowNames(!showNames),
+    },
+  ]);
+
   return (
     <HelpContext.Provider value={help}>
       {props.children}
@@ -149,6 +158,11 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
         </dl>
       </section>
 
+      <section aria-labelledby="help-keys">
+        <h3 id="help-keys">Keys</h3>
+        <Keys />
+      </section>
+
       <section aria-labelledby="help-display">
         <h3 id="help-display">Display</h3>
         <label className="checkbox">
@@ -161,6 +175,30 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
         </label>
       </section>
     </dialog>
+  );
+}
+
+/** The shortcut sheet: every command that has a key, as the UI offers it right now. */
+function Keys() {
+  const all = useAllCommands();
+  const keyed = all().filter((c) => shortcutLabel(c) !== undefined);
+  return (
+    <dl className="help-keys">
+      <div>
+        <dt>
+          <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
+        </dt>
+        <dd>Find any command, or ask Gromatica</dd>
+      </div>
+      {keyed.map((c) => (
+        <div key={c.name}>
+          <dt>
+            <kbd>{shortcutLabel(c)}</kbd>
+          </dt>
+          <dd>{c.name}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

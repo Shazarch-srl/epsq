@@ -58,6 +58,11 @@ panel), light and dark themes, 800 × 600 and wider.
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
 
+- Commands (R3, 2026-12-04): ⌘K / Ctrl+K (the "Commands" button in the bar) finds every
+  command the editor offers at that moment by name, with its key, and says why one cannot
+  run; Enter runs it. "Ask Gromatica" is the last entry and is the only part that needs a
+  language model. The Help lists every key on one sheet, built from the same commands.
+
 - Completeness (M2, 2026-12-04): the inspector says which properties the project's profile
   requires and the feature lacks, each one click from its editor; required properties come
   first when adding one. A Completeness tab counts what the whole model lacks, per class and
@@ -73,4 +78,4 @@ panel), light and dark themes, 800 × 600 and wider.
 | 2   | ~~CityGML names as prominent as labels; no first-run guidance~~: done in U4 (above).                         | For people new to CityGML      | U4 ✓ |
 | 3   | ~~Findings only in the bottom list; provenance of a value not one click away~~: done in U5 (above).          | Interaction rules 3 and 4      | U5 ✓ |
 | 4   | ~~No product identity; contrast not checked~~: done in U6 (above).                                           | Visual language, accessibility | U6 ✓ |
-| 5   | The ⌘K hint promises a command bar that does not exist yet.                                                  | Interaction rule 6             | M3   |
+| 5   | ~~The ⌘K hint promises a command bar that does not exist yet~~: done in M3 and R3 (above).                   | Interaction rule 6             | R3 ✓ |

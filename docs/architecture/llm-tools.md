@@ -26,7 +26,9 @@ identified person only `find` and `explain` work.
 
 ## Command bar
 
-⌘K (Ctrl+K) in the editor asks the model configured on the server (`GROMA_LLM_*`, see
+⌘K (Ctrl+K) in the editor finds any command by name (every command the UI offers at that
+moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
+entry, "Ask Gromatica", asks the model configured on the server (`GROMA_LLM_*`, see
 deployment.md) through a provider adapter: Anthropic's Messages API, or OpenAI's Chat
 Completions and compatible local servers. It uses `find`, `explain` and `propose`; the server
 fills in the model id and the person's words itself, so they are recorded exactly. A draft it

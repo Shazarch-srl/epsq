@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { BottomPanel } from "./BottomPanel.tsx";
 import { ChangeSetBar } from "./ChangeSetBar.tsx";
+import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { HelpProvider, useHelp } from "./help.tsx";
 import { Inspector } from "./Inspector.tsx";
@@ -13,11 +14,13 @@ import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
   return (
-    <HelpProvider>
-      <EditingProvider>
-        <Editor />
-      </EditingProvider>
-    </HelpProvider>
+    <CommandsProvider>
+      <HelpProvider>
+        <EditingProvider>
+          <Editor />
+        </EditingProvider>
+      </HelpProvider>
+    </CommandsProvider>
   );
 }
 

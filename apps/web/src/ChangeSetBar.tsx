@@ -4,6 +4,7 @@ import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
+import { usePublishCommands } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
 
@@ -41,10 +42,10 @@ export function ChangeSetBar(props: {
       <button
         type="button"
         className="button shortcut-button"
-        title="Ask Gromatica (⌘K / Ctrl+K)"
+        title="Find a command or ask Gromatica (⌘K / Ctrl+K)"
         onClick={() => command.setOpen(true)}
       >
-        Ask <kbd className="shortcut">⌘K</kbd>
+        Commands <kbd className="shortcut">⌘K</kbd>
       </button>
       {command.open && <CommandBar onClose={() => command.setOpen(false)} />}
     </header>
@@ -55,6 +56,7 @@ function NoChangeSet() {
   const editing = useEditing();
   const [starting, setStarting] = useState(false);
   const [intent, setIntent] = useState("");
+  usePublishCommands("change-set", [{ name: "New change set…", run: () => setStarting(true) }]);
   const drafts = useResource<ChangeSetSummary[]>("/change-sets?status=draft", editing.dataVersion);
   const validated = useResource<ChangeSetSummary[]>(
     "/change-sets?status=validated",
@@ -132,6 +134,34 @@ function OpenChangeSet(props: {
   const editing = useEditing();
   const [confirming, setConfirming] = useState<"commit" | "discard">();
   const view = editing.open;
+  const frozen = !editing.canEdit;
+  const busy = editing.busy ? "Gromatica is busy with the change set" : undefined;
+  usePublishCommands("change-set", [
+    ...(frozen
+      ? []
+      : [
+          {
+            name: "Validate the change set",
+            unavailable: busy,
+            run: () => void editing.validate(),
+          },
+          {
+            name: "Commit the change set…",
+            unavailable:
+              busy ??
+              (view?.changeSet.status === "validated"
+                ? undefined
+                : "Validate first: commits need a validated change set"),
+            run: () => setConfirming("commit"),
+          },
+          {
+            name: "Discard the change set…",
+            unavailable: busy,
+            run: () => setConfirming("discard"),
+          },
+        ]),
+    { name: "Close the change set", run: () => editing.openChangeSet(undefined) },
+  ]);
   if (view === undefined) return null;
   const { changeSet, findings } = view;
   const creations = [...collectCreations(changeSet.operations).values()];
@@ -148,7 +178,6 @@ function OpenChangeSet(props: {
     .join(" and ");
   const open = findings.filter((f) => f.status === "open");
   const blocking = open.filter((f) => f.blocking).length;
-  const frozen = !editing.canEdit;
 
   return (
     <>

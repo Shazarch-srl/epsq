@@ -1,6 +1,7 @@
 import type { FeatureDetail, NewFeature } from "@gromatica/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { Welcome } from "../help.tsx";
@@ -8,7 +9,7 @@ import { useImportPicker } from "../ImportPackage.tsx";
 import { Icon } from "../icons.tsx";
 import { type NewBuilding, planCenter, useDrafts } from "../new-building.tsx";
 import { ErrorState } from "../states.tsx";
-import { type Command, shortcutLabel, type Tool, ToolBar, useShortcuts } from "./ToolBar.tsx";
+import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type { MarkSeverity, Viewport, ViewportColors } from "./viewport.ts";
 
@@ -59,6 +60,7 @@ export function ViewportPanel(props: {
   const drafts = useRef<MeshBatch>(undefined);
   const [heading, setHeading] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const loadArea = useCallback(async (area: Area): Promise<boolean> => {
     abort.current?.abort();
@@ -317,13 +319,13 @@ export function ViewportPanel(props: {
       },
     ],
   ];
-  const north: Command = { key: "n", unavailable: nothingShown, run: faceNorth };
-  const closeHelp: Command = {
-    key: "Escape",
-    unavailable: helpOpen && !drawing ? undefined : "Nothing to close",
-    run: () => setHelpOpen(false),
+  const north: Command = {
+    name: "Face north",
+    key: "n",
+    unavailable: nothingShown,
+    run: faceNorth,
   };
-  useShortcuts([...tools.flat(), north, closeHelp]);
+  usePublishCommands("viewport", [...tools.flat(), north]);
 
   return (
     <div className="viewport-stage">
@@ -365,13 +367,19 @@ export function ViewportPanel(props: {
           <Icon name="north" style={{ rotate: `${-heading}rad` }} />
         </button>
       )}
-      {helpOpen && <NavigationHelp tools={tools.flat()} onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <NavigationHelp tools={tools.flat()} onClose={closeHelp} />}
     </div>
   );
 }
 
 /** The keys and gestures of the 3D view and its tools: the shortcut sheet where you are. */
 function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClose: () => void }) {
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <section id="viewport-help" className="viewport-overlay viewport-help" aria-label="Keys">
       <dl>
@@ -386,7 +394,7 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         {props.tools.map((tool) => (
           <Fragment key={tool.name}>
             <dt>
-              <kbd>{shortcutLabel(tool.key)}</kbd>
+              <kbd>{shortcutLabel(tool)}</kbd>
             </dt>
             <dd>{tool.name}</dd>
           </Fragment>
