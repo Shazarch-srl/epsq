@@ -200,19 +200,19 @@ importers:
 
   apps/server:
     dependencies:
-      '@groma/core':
+      '@gromatica/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@groma/db':
+      '@gromatica/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
-      '@groma/schema':
+      '@gromatica/schema':
         specifier: workspace:*
         version: link:../../packages/schema
-      '@groma/validation':
+      '@gromatica/validation':
         specifier: workspace:*
         version: link:../../packages/validation
       '@hono/node-server':
@@ -234,13 +234,13 @@ importers:
       3d-tiles-renderer:
         specifier: 0.5.4
         version: 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@groma/core':
+      '@gromatica/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
-      '@groma/schema':
+      '@gromatica/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       react:
@@ -271,22 +271,22 @@ importers:
 
   packages/core:
     dependencies:
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@groma/schema':
+      '@gromatica/schema':
         specifier: workspace:*
         version: link:../schema
 
   packages/db:
     dependencies:
-      '@groma/core':
+      '@gromatica/core':
         specifier: workspace:*
         version: link:../core
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@groma/schema':
+      '@gromatica/schema':
         specifier: workspace:*
         version: link:../schema
       pg:
@@ -310,13 +310,13 @@ importers:
 
   packages/validation:
     dependencies:
-      '@groma/core':
+      '@gromatica/core':
         specifier: workspace:*
         version: link:../core
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../geometry
-      '@groma/schema':
+      '@gromatica/schema':
         specifier: workspace:*
         version: link:../schema
 
@@ -325,7 +325,7 @@ importers:
       3d-tiles-renderer:
         specifier: 0.5.4
         version: 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      '@groma/geometry':
+      '@gromatica/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
       cesium:

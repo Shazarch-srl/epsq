@@ -2,10 +2,10 @@
  * The "New building" flow (roadmap M2, guidelines rule 1 "class first"): choose to make a
  * building, draw its footprint in the 3D view, give heights and a roof with a live preview,
  * then add it to the open change set as one `create-feature` operation (ADR-0012).
- * The building tool in `@groma/geometry` names the classes; this file never does.
+ * The building tool in `@gromatica/geometry` names the classes; this file never does.
  */
 
-import { collectCreations, type NewFeature } from "@groma/core";
+import { collectCreations, type NewFeature } from "@gromatica/core";
 import {
   BUILDING_CLASS,
   type BuildingProblem,
@@ -18,8 +18,8 @@ import {
   squareUp,
   toFootprint,
   type Vec3,
-} from "@groma/geometry";
-import { label } from "@groma/schema";
+} from "@gromatica/geometry";
+import { label } from "@gromatica/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "./api.ts";
 import { useEditing } from "./editing.tsx";
@@ -67,7 +67,7 @@ export interface NewBuilding {
   add(): Promise<boolean>;
 }
 
-const TOOL = { tool: "groma-web building tool", version: "1" };
+const TOOL = { tool: "gromatica-web building tool", version: "1" };
 const DEFAULT_SHAPE: Shape = { lod: 2, roof: "gable", base: "", eaves: "6", ridge: "9" };
 /** A second click this close to the last corner (m) is a double click, not a corner. */
 const SAME_CORNER = 0.01;
@@ -170,7 +170,9 @@ export function useNewBuilding(): NewBuilding {
         if (last !== undefined && distance(last.ecef, ecef) < SAME_CORNER) return;
         const [crs] = (await transform([ecef], "database")) ?? [];
         if (crs === undefined) {
-          setProblems(["Could not place the corner: the Groma server did not answer. Try again."]);
+          setProblems([
+            "Could not place the corner: the Gromatica server did not answer. Try again.",
+          ]);
           return;
         }
         setProblems([]);

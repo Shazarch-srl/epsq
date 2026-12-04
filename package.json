@@ -1,5 +1,5 @@
 {
-  "name": "groma",
+  "name": "gromatica",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.26.0",
@@ -12,8 +12,8 @@
     "test": "vitest run",
     "test:db": "PGHOST=localhost PGPORT=54320 PGUSER=groma PGPASSWORD=groma-dev-only PGDATABASE=groma vitest run .db.test",
     "format": "biome check --write .",
-    "dev:web": "pnpm --filter @groma/web dev",
-    "dev:server": "pnpm --filter @groma/server dev",
+    "dev:web": "pnpm --filter @gromatica/web dev",
+    "dev:server": "pnpm --filter @gromatica/server dev",
     "docker:dev": "docker compose -f compose-dev.yaml --env-file .env.dev up --build",
     "docker:dev:down": "docker compose -f compose-dev.yaml --env-file .env.dev down",
     "docker:prod": "docker compose --env-file .env up -d --build",

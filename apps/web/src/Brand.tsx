@@ -1,5 +1,5 @@
 /**
- * The Groma mark: a groma seen from above, the Roman surveyor's cross with a plumb line at
+ * The Gromatica mark: a groma seen from above, the Roman surveyor's cross with a plumb line at
  * each arm. The same drawing as public/favicon.svg, coloured with tokens here.
  */
 export function Brand() {
@@ -15,7 +15,7 @@ export function Brand() {
           <circle cx="18.5" cy="12" r="2" />
         </g>
       </svg>
-      Groma
+      Gromatica
     </span>
   );
 }

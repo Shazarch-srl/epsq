@@ -1,4 +1,4 @@
-# Groma
+# Gromatica
 
 A native editor for CityGML city models stored in **3DCityDB v5** — class-first modelling,
 continuous validation, and a provenance record for every change.
@@ -7,7 +7,7 @@ continuous validation, and a provenance record for every change.
 
 ## Why
 
-City models are built for years from many sources. Groma edits them where they live — in the
+City models are built for years from many sources. Gromatica edits them where they live — in the
 database — with the CityGML classes as the modelling vocabulary, and keeps track of who changed
 what, why, and from which source. Start with [docs/product/vision.md](docs/product/vision.md).
 

@@ -28,5 +28,5 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Edit**                 | The final values a change set gives one property of one feature; later operations replace earlier ones.          |
 | **Square up**            | Turn a roughly rectangular 4-corner footprint into the nearest exact rectangle (`squareUp`), for gable and hip.  |
 | **Footprint**            | A building's outline as a simple polygon in the CRS's horizontal plane, checked and turned counter-clockwise.    |
-| **Building tool**        | `buildBuilding` in `@groma/geometry`: footprint, heights and roof type → a classified Building tree.             |
+| **Building tool**        | `buildBuilding` in `@gromatica/geometry`: footprint, heights and roof type → a classified Building tree.         |
 | **Creation**             | A new feature tree a change set adds (`create-feature`, ADR-0012), with every class, objectid and coordinate.    |

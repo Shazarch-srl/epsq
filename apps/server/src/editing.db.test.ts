@@ -2,9 +2,9 @@
  * The editing flow against the dev 3DCityDB, from draft to history. Everything runs inside
  * one transaction per test that is rolled back. Run with `pnpm test:db`.
  */
-import { loadRegistry } from "@groma/db";
-import { seedBuilding } from "@groma/db/test-support";
-import { NO_PROFILE, type Profile } from "@groma/validation";
+import { loadRegistry } from "@gromatica/db";
+import { seedBuilding } from "@gromatica/db/test-support";
+import { NO_PROFILE, type Profile } from "@gromatica/validation";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";

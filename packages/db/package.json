@@ -1,5 +1,5 @@
 {
-  "name": "@groma/db",
+  "name": "@gromatica/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,9 +11,9 @@
     "fixture": "node scripts/export-metadata.ts"
   },
   "dependencies": {
-    "@groma/core": "workspace:*",
-    "@groma/geometry": "workspace:*",
-    "@groma/schema": "workspace:*",
+    "@gromatica/core": "workspace:*",
+    "@gromatica/geometry": "workspace:*",
+    "@gromatica/schema": "workspace:*",
     "pg": "8.23.1"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import type { FeatureVersionRecord, Source, SourceKind } from "@groma/core";
+import type { FeatureVersionRecord, Source, SourceKind } from "@gromatica/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
@@ -198,7 +198,10 @@ function History(props: {
             {v.updatingPerson !== undefined && ` · ${v.updatingPerson}`}
           </span>
           {v.changeSet === undefined ? (
-            <span className="muted"> · {v.reasonForUpdate ?? "imported, not edited in Groma"}</span>
+            <span className="muted">
+              {" "}
+              · {v.reasonForUpdate ?? "imported, not edited in Gromatica"}
+            </span>
           ) : (
             <span>
               {" "}

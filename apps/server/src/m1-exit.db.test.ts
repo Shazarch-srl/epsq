@@ -4,10 +4,10 @@
  * to who, why and which source. Rolled back afterwards. Run with `pnpm test:db`.
  */
 
-import { type FeatureVersionRecord, MAX_OBJECTIDS } from "@groma/core";
-import { getFeature, loadRegistry, selectFeatures } from "@groma/db";
-import type { Registry } from "@groma/schema";
-import { NO_PROFILE } from "@groma/validation";
+import { type FeatureVersionRecord, MAX_OBJECTIDS } from "@gromatica/core";
+import { getFeature, loadRegistry, selectFeatures } from "@gromatica/db";
+import type { Registry } from "@gromatica/schema";
+import { NO_PROFILE } from "@gromatica/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";

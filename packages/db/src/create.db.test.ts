@@ -2,9 +2,9 @@
  * Created features (ADR-0012) against a real 3DCityDB (the dev stack), in a transaction that
  * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
-import type { NewFeature, NewPolygon } from "@groma/core";
-import { buildBuilding, toFootprint, type Vec3 } from "@groma/geometry";
-import type { Registry } from "@groma/schema";
+import type { NewFeature, NewPolygon } from "@gromatica/core";
+import { buildBuilding, toFootprint, type Vec3 } from "@gromatica/geometry";
+import type { Registry } from "@gromatica/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { writeCommit } from "./commit.ts";

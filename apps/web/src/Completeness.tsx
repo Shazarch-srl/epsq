@@ -3,7 +3,7 @@
  * "Completeness profiles"): per required property and class, how many current features lack
  * it, with a way to fill those in through a bulk edit.
  */
-import { label } from "@groma/schema";
+import { label } from "@gromatica/schema";
 import { useResource } from "./api.ts";
 import type { RequirementCount } from "./api-types.ts";
 import type { MissingPreset } from "./BulkEdit.tsx";

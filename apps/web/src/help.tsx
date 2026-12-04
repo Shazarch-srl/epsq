@@ -1,9 +1,9 @@
-import { label } from "@groma/schema";
+import { label } from "@gromatica/schema";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to
- * CityGML"): the few words Groma uses, explained where they first appear and in one dialog.
+ * CityGML"): the few words Gromatica uses, explained where they first appear and in one dialog.
  */
 const TOPICS = [
   {
@@ -39,12 +39,12 @@ const TOPICS = [
   {
     id: "codelist",
     term: "Code list",
-    text: "The allowed values of a property, such as building functions. Groma shows a code's meaning next to the code.",
+    text: "The allowed values of a property, such as building functions. Gromatica shows a code's meaning next to the code.",
   },
   {
     id: "citygml",
     term: "CityGML",
-    text: "The OGC standard (version 3.0) for 3D city models that Groma works with underneath. You do not need to know it; names such as bldg:Building appear only if you ask for them.",
+    text: "The OGC standard (version 3.0) for 3D city models that Gromatica works with underneath. You do not need to know it; names such as bldg:Building appear only if you ask for them.",
   },
 ] as const;
 
@@ -63,8 +63,8 @@ interface Help {
 
 const HelpContext = createContext<Help | undefined>(undefined);
 
-const NAMES_KEY = "groma.showCityGmlNames";
-const WELCOMED_KEY = "groma.welcomed";
+const NAMES_KEY = "gromatica.showCityGmlNames";
+const WELCOMED_KEY = "gromatica.welcomed";
 
 export function HelpProvider(props: { readonly children: ReactNode }) {
   const [topic, setTopic] = useState<HelpTopic | "top">();
@@ -133,7 +133,7 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
       </section>
 
       <section aria-labelledby="help-words">
-        <h3 id="help-words">Words used in Groma</h3>
+        <h3 id="help-words">Words used in Gromatica</h3>
         <dl className="help-terms">
           {TOPICS.map((t) => (
             <div
@@ -200,7 +200,7 @@ export function useOptionLabel(): (name: string) => string {
 export const nameHint = (name: string, description: string | undefined) =>
   description === undefined ? name : `${description} (${name})`;
 
-/** A Groma word explained in place: opens the help at its entry. */
+/** A Gromatica word explained in place: opens the help at its entry. */
 export function Term(props: { readonly topic: HelpTopic; readonly children: ReactNode }) {
   const help = useHelp();
   return (
@@ -215,7 +215,7 @@ export function Term(props: { readonly topic: HelpTopic; readonly children: Reac
   );
 }
 
-/** First run: what Groma is and the next step. Afterwards a one-line hint. */
+/** First run: what Gromatica is and the next step. Afterwards a one-line hint. */
 export function Welcome() {
   const help = useHelp();
   if (help.welcomed) {
@@ -227,9 +227,9 @@ export function Welcome() {
   }
   return (
     <section className="viewport-overlay welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">Welcome to Groma</h2>
+      <h2 id="welcome-title">Welcome to Gromatica</h2>
       <p>
-        Groma edits the 3D city model in this database. Every change is kept as a new{" "}
+        Gromatica edits the 3D city model in this database. Every change is kept as a new{" "}
         <Term topic="version">version</Term>, with who made it, why, and from which{" "}
         <Term topic="source">source</Term>.
       </p>

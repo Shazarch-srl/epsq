@@ -1,4 +1,4 @@
-import { collectCreations, collectEdits, featureObjectids } from "@groma/core";
+import { collectCreations, collectEdits, featureObjectids } from "@gromatica/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary, FeatureVersion } from "./api-types.ts";

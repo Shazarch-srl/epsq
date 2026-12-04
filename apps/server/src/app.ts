@@ -5,11 +5,17 @@ import {
   type FeatureSummary,
   MAX_OBJECTIDS,
   type SourceKind,
-} from "@groma/core";
-import type { RequirementCount, SelectionQuery } from "@groma/db";
-import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
-import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@groma/schema";
-import type { Profile } from "@groma/validation";
+} from "@gromatica/core";
+import type { RequirementCount, SelectionQuery } from "@gromatica/db";
+import { encodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
+import {
+  codelistViews,
+  isSubclass,
+  propertyViews,
+  type Registry,
+  typeViews,
+} from "@gromatica/schema";
+import type { Profile } from "@gromatica/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import type { Editing } from "./editing.ts";

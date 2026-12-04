@@ -1,4 +1,4 @@
-import type { Vec3 } from "@groma/geometry";
+import type { Vec3 } from "@gromatica/geometry";
 import { describe, expect, it } from "vitest";
 import { foldedPolygon } from "./folded-polygon.ts";
 

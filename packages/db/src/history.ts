@@ -2,7 +2,7 @@
  * Versions of a feature, newest first: the FEATURE rows sharing its objectid (ADR-0003)
  * joined with the ledger entries of the change sets that produced them (ADR-0004).
  */
-import { collectEdits, type FeatureVersionRecord } from "@groma/core";
+import { collectEdits, type FeatureVersionRecord } from "@gromatica/core";
 import type { Queryable } from "./queryable.ts";
 
 /** Every version of the feature with this objectid, current first. */

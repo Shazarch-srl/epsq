@@ -1,5 +1,5 @@
-import type { PropertyInput } from "@groma/core";
-import { label } from "@groma/schema";
+import type { PropertyInput } from "@gromatica/core";
+import { label } from "@gromatica/schema";
 import type { Finding, Rule } from "../rule.ts";
 import type { PropertyEditSubject } from "./property-value.ts";
 
@@ -7,7 +7,7 @@ import type { PropertyEditSubject } from "./property-value.ts";
  * A code whose code space is a registered codelist must be one of its entries. A code without
  * a code space is checked against the list the project's profile binds to its property, if
  * any. Codes from unregistered code spaces are not checked: any authority may define codes
- * (OGC 20-010 §8.2.2.1, `codeSpace: URI [0..1]`) and Groma cannot know their values.
+ * (OGC 20-010 §8.2.2.1, `codeSpace: URI [0..1]`) and Gromatica cannot know their values.
  * Code spaces are matched to CODELIST.url (https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/).
  */
 export const codelistValue: Rule<PropertyEditSubject, { readonly defaultCodeList?: string }> = {

@@ -22,4 +22,4 @@ formatter/linter, one test runner and one command to verify everything.
 
 - Shared types flow from the database to the UI without duplication.
 - Heavy geometry (booleans, straight skeleton) may require WASM libraries; they enter through
-  `@groma/geometry` only.
+  `@gromatica/geometry` only.

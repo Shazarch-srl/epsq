@@ -1,5 +1,5 @@
-import type { PropertyInput } from "@groma/core";
-import { effectiveProperties, label, type Registry, toPropertyRows } from "@groma/schema";
+import type { PropertyInput } from "@gromatica/core";
+import { effectiveProperties, label, type Registry, toPropertyRows } from "@gromatica/schema";
 import type { Finding, Rule } from "../rule.ts";
 
 /** One edited property of one feature, as a change set would leave it. */

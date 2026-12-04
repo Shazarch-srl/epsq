@@ -33,7 +33,7 @@ features; it does not require (b).
 
 ## Decision
 
-Option (a). Committing a change set, in one transaction (`@groma/db` `writeCommit`):
+Option (a). Committing a change set, in one transaction (`@gromatica/db` `writeCommit`):
 
 1. finds and locks the current top-level feature of every edited feature (walking up
    `contains`);
@@ -54,8 +54,8 @@ property rows: ADR-0003 forbids changing _committed_ rows, not building a new on
 ## Consequences
 
 - Every version is complete on its own; citydb-tool exports either version correctly.
-  Verified on 2026-12-03 with citydb-tool 1.4.1 on a building edited twice in Groma: the
-  default export (`--validity valid`) writes the Groma version with all 11 boundary surfaces
+  Verified on 2026-12-03 with citydb-tool 1.4.1 on a building edited twice in Gromatica: the
+  default export (`--validity valid`) writes the Gromatica version with all 11 boundary surfaces
   and a `lod2Solid` whose 11 `xlink:href`s all resolve; `--validity invalid` writes the two
   earlier versions, each with its `terminationDate`.
 - A commit of 500 LoD2 buildings (6,000 features with their boundary surfaces) takes about

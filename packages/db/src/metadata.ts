@@ -8,7 +8,7 @@ import {
   type NamespaceRow,
   type ObjectClassRow,
   type Registry,
-} from "@groma/schema";
+} from "@gromatica/schema";
 import type { Queryable } from "./queryable.ts";
 
 /** Read the 3DCityDB v5 metadata and codelist tables, ordered by id for stable fixtures. */

@@ -1,4 +1,4 @@
-import type { Queryable } from "@groma/db";
+import type { Queryable } from "@gromatica/db";
 import type pg from "pg";
 
 /** What a unit of work answers: a value, or an expected failure with its HTTP status. */

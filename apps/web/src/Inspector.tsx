@@ -7,8 +7,8 @@ import {
   type PropertyInput,
   type PropertyValue,
   valueOrigin,
-} from "@groma/core";
-import { label, unitSymbol } from "@groma/schema";
+} from "@gromatica/core";
+import { label, unitSymbol } from "@gromatica/schema";
 import { type ReactNode, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
@@ -560,7 +560,7 @@ function OriginNote(props: { readonly origin: Origin; readonly draftIn: string |
   if (changeSet === undefined) {
     return (
       <>
-        From the data Groma started with
+        From the data Gromatica started with
         {creationDate === undefined ? "" : `, in the model since ${formatDate(creationDate)}`}
         {reasonForUpdate === undefined ? "." : `. Recorded reason: “${reasonForUpdate}”.`}
       </>

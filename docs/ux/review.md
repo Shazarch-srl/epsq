@@ -21,15 +21,15 @@ panel), light and dark themes, 800 × 600 and wider.
   for a full 3,000-building area load.
 - For people new to CityGML (U4, 2026-12-03): plain labels only, CityGML names on hover or
   with the "CityGML names" switch; levels of detail read "LoD 2"; a first-run welcome with
-  three steps; a Help dialog with getting started and the words Groma uses; those words are
+  three steps; a Help dialog with getting started and the words Gromatica uses; those words are
   explained where they first appear (change set, source, finding, version).
 - Problems where they are (U5, 2026-12-03): features with open findings carry a mark in the
   tree, a severity colour in the 3D view (with a legend) and a Findings section in the
   inspector; a property a finding names shows it under the value. Clicking a property's name
   tells where its value comes from: the change set, person, date and sources that set it, or
-  the data Groma started with. The address names the selected feature (`#feature=…`), so a
+  the data Gromatica started with. The address names the selected feature (`#feature=…`), so a
   selection can be shared.
-- Identity and contrast (U6, 2026-12-03): the Groma mark (a groma seen from above: the
+- Identity and contrast (U6, 2026-12-03): the Gromatica mark (a groma seen from above: the
   surveyor's cross with four plumb lines) in the bar and as favicon; system fonts, nothing to
   download; the tab title names the selected feature; long lists of related features read as
   a summary ("2 roof surfaces, 8 wall surfaces…") with the full list one click away.

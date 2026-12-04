@@ -1,11 +1,11 @@
 /**
  * The `create-feature` operation (ADR-0012) records a feature tree as a geometry tool built it
- * (`NewFeature`, from `@groma/geometry`), so replay is exact. The registry checks class and
+ * (`NewFeature`, from `@gromatica/geometry`), so replay is exact. The registry checks class and
  * property names when committing.
  */
-import type { NewFeature } from "@groma/geometry";
+import type { NewFeature } from "@gromatica/geometry";
 
-export type { NewFeature, NewGeometry, NewPolygon } from "@groma/geometry";
+export type { NewFeature, NewGeometry, NewPolygon } from "@gromatica/geometry";
 
 export interface CreateFeatureParams {
   readonly feature: NewFeature;

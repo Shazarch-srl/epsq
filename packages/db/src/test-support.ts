@@ -1,4 +1,4 @@
-/** Test helpers only (exported as `@groma/db/test-support`); production code never imports it. */
+/** Test helpers only (exported as `@gromatica/db/test-support`); production code never imports it. */
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import type { Queryable } from "./queryable.ts";

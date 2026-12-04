@@ -34,7 +34,7 @@ export function useResource<T>(path: string | null, version = 0): Resource<T> | 
         const body: unknown = isJson ? await response.json() : undefined;
         if (!response.ok || !isJson) {
           throw new Error(
-            errorText(body) ?? `the Groma server is not answering (HTTP ${response.status}).`,
+            errorText(body) ?? `the Gromatica server is not answering (HTTP ${response.status}).`,
           );
         }
         setState({ status: "ok", data: body as T });
@@ -68,7 +68,8 @@ export async function send<T>(method: "POST", path: string, body: unknown = {}):
     if (response.ok && isJson) return { ok: true, data: answer as T };
     return {
       ok: false,
-      message: errorText(answer) ?? `the Groma server is not answering (HTTP ${response.status}).`,
+      message:
+        errorText(answer) ?? `the Gromatica server is not answering (HTTP ${response.status}).`,
     };
   } catch (error: unknown) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };

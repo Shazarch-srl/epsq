@@ -1,5 +1,5 @@
 {
-  "name": "@groma/validation",
+  "name": "@gromatica/validation",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@groma/core": "workspace:*",
-    "@groma/geometry": "workspace:*",
-    "@groma/schema": "workspace:*"
+    "@gromatica/core": "workspace:*",
+    "@gromatica/geometry": "workspace:*",
+    "@gromatica/schema": "workspace:*"
   }
 }

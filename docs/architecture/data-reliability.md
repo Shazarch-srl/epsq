@@ -1,9 +1,9 @@
 # Data reliability and provenance
 
 Large, multi-source, multi-year city models fail quietly: values without sources, overwritten
-history, errors nobody remembers accepting. Groma treats this as a core feature.
+history, errors nobody remembers accepting. Gromatica treats this as a core feature.
 
-## Questions Groma must always be able to answer
+## Questions Gromatica must always be able to answer
 
 For any feature, property value or geometry:
 
@@ -40,7 +40,7 @@ database itself:
 
 Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pnpm check`.
 
-## What Groma writes into 3DCityDB on commit
+## What Gromatica writes into 3DCityDB on commit
 
 For each new FEATURE row:
 
@@ -55,7 +55,7 @@ For each new FEATURE row:
 Features a change set creates (ADR-0012) get the same columns and a `create` row in
 `groma.feature_change`; they have no previous row.
 
-This keeps provenance visible to any 3DCityDB tool, even without Groma. When Groma
+This keeps provenance visible to any 3DCityDB tool, even without Gromatica. When Gromatica
 terminates the previous row it sets only `termination_date`, so that row keeps its own
 provenance. citydb-tool's terminate mode instead overwrites `reason_for_update` and
 `updating_person` on the old row (ADR-0003, verification), so the ledger, not these
@@ -63,11 +63,11 @@ columns, is the record of history.
 
 These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export writes
 `creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
-exit block, 2026-12-04). Provenance leaves Groma with the ledger's PROV export (M4).
+exit block, 2026-12-04). Provenance leaves Gromatica with the ledger's PROV export (M4).
 
 ## Import and bulk loads
 
-Data loaded with citydb-tool outside Groma has no ledger entries. On first open, Groma offers
+Data loaded with citydb-tool outside Gromatica has no ledger entries. On first open, Gromatica offers
 to register a **baseline**: one `source` describing the dataset and one committed change set
 "Baseline import" referencing all current features, so history starts from a known point.
 

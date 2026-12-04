@@ -1,9 +1,9 @@
 # Blender interoperability
 
-Blender prepares spatial raw material; Groma turns it into classified, validated, sourced
+Blender prepares spatial raw material; Gromatica turns it into classified, validated, sourced
 CityGML (ADR-0008).
 
-## Groma import package (v1, draft)
+## Gromatica import package (v1, draft)
 
 A `.zip` with:
 
@@ -35,10 +35,10 @@ geometry.glb
 
 - `origin` is added to glTF coordinates (Blender works in a local frame) to obtain CRS
   coordinates. glTF Y-up is converted to Z-up on import.
-- `hint` is optional and advisory; classification is confirmed in Groma.
+- `hint` is optional and advisory; classification is confirmed in Gromatica.
 
 ## Add-on scope
 
 Select objects → fill source fields (prefilled from the scene) → write package, or send it to a
-running Groma server. Nothing else. Origin and CRS are read from BlenderGIS / scene properties
+running Gromatica server. Nothing else. Origin and CRS are read from BlenderGIS / scene properties
 when present.

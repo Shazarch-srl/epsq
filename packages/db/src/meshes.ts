@@ -1,6 +1,6 @@
 /**
  * Renderable meshes of current top-level features in an area. Geometry is read from
- * GEOMETRY_DATA, transformed to EPSG:4978 by PostGIS and triangulated by @groma/geometry.
+ * GEOMETRY_DATA, transformed to EPSG:4978 by PostGIS and triangulated by @gromatica/geometry.
  */
 import {
   type BatchSurface,
@@ -8,7 +8,7 @@ import {
   type MeshBatch,
   type Polygon,
   type Vec3,
-} from "@groma/geometry";
+} from "@gromatica/geometry";
 import { CURRENT } from "./features.ts";
 import type { Queryable } from "./queryable.ts";
 

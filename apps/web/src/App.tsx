@@ -1,4 +1,4 @@
-import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@groma/core";
+import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@gromatica/core";
 import { useCallback, useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { BottomPanel } from "./BottomPanel.tsx";
@@ -57,7 +57,7 @@ function Editor() {
     window.history.replaceState(null, "", `#feature=${encodeURIComponent(objectid)}`);
   }, [objectid]);
   useEffect(() => {
-    document.title = title === undefined ? "Groma" : `${title} · Groma`;
+    document.title = title === undefined ? "Gromatica" : `${title} · Gromatica`;
   }, [title]);
 
   return (

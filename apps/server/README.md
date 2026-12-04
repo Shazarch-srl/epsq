@@ -1,4 +1,4 @@
-# @groma/server
+# @gromatica/server
 
 HTTP API (Hono). Connects with the standard `PG*` environment variables and loads the schema
 registry at start-up.

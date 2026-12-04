@@ -15,7 +15,7 @@ Building attributes") and bad at precise geometry and at noticing their own mist
   `map_import`, `explain`. No tool executes raw SQL or writes to `citydb` directly.
 - `propose` and `map_import` produce **draft change sets** made of the same domain operations a
   human would use. They are validated like any other change set.
-- Only a person can commit (enforced in `@groma/core` and in the ledger).
+- Only a person can commit (enforced in `@gromatica/core` and in the ledger).
 - Tools are exposed through MCP and through the in-app command bar with provider adapters, so
   Anthropic and OpenAI models (and local ones) are interchangeable.
 - Every LLM-originated operation records provider, model id and the user's instruction.

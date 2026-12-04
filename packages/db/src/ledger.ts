@@ -1,9 +1,16 @@
 /**
  * Reads and writes of the `groma` ledger (ADR-0004). State transitions are decided by
- * `@groma/core`; these functions persist them, and the ledger's triggers refuse anything the
+ * `@gromatica/core`; these functions persist them, and the ledger's triggers refuse anything the
  * core would not allow.
  */
-import type { Agent, ChangeSet, ChangeSetStatus, Operation, Source, SourceKind } from "@groma/core";
+import type {
+  Agent,
+  ChangeSet,
+  ChangeSetStatus,
+  Operation,
+  Source,
+  SourceKind,
+} from "@gromatica/core";
 import type { Queryable } from "./queryable.ts";
 
 /** Find the person with this name, registering them on first use (ADR-0011). */

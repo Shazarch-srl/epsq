@@ -1,5 +1,5 @@
 /**
- * Read model of features as the editor shows them. Produced by @groma/db, consumed by the UI.
+ * Read model of features as the editor shows them. Produced by @gromatica/db, consumed by the UI.
  * Dates are ISO 8601 strings; coordinates are in the database CRS.
  */
 
@@ -71,7 +71,7 @@ export interface FeatureDetail extends FeatureSummary {
   readonly properties: readonly PropertyValue[];
 }
 
-/** One version of a feature and, when Groma committed it, why, by whom and from what. */
+/** One version of a feature and, when Gromatica committed it, why, by whom and from what. */
 export interface FeatureVersionRecord {
   /** FEATURE row id of this version. */
   readonly id: number;
@@ -97,7 +97,7 @@ export interface FeatureVersionRecord {
 
 /**
  * Where the value of `property` in version `versionId` comes from: the newest version at or
- * before it whose change set set the property, else the oldest version (the data Groma
+ * before it whose change set set the property, else the oldest version (the data Gromatica
  * started from). `history` is newest first, as `GET /history` returns it.
  */
 export function valueOrigin(

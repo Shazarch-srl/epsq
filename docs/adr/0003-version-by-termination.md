@@ -17,10 +17,10 @@ looked like before, who changed it, or why.
 
 - A modification commits a **new FEATURE row** with the same `objectid` and terminates the
   previous row (sets `termination_date`) in the same transaction.
-- A deletion only terminates. Groma never issues `DELETE` or in-place `UPDATE` on
+- A deletion only terminates. Gromatica never issues `DELETE` or in-place `UPDATE` on
   `citydb.feature` rows of committed data.
 - The "current" model is `termination_date IS NULL`. All read paths must apply this filter
-  through one shared function in `@groma/db`.
+  through one shared function in `@gromatica/db`.
 - Each new row gets `lineage`, `updating_person`, `reason_for_update` and
   `last_modification_date` filled from its change set (ADR-0004).
 
@@ -44,9 +44,9 @@ Dev stack: 3DCityDB 5.1.4, citydb-tool 1.4.1, pg2b3dm 2.28.0.
   for the building and its 11 surfaces, and terminated the 12 old rows. Nothing was deleted.
 - **Old rows lose their provenance.** On the terminated rows, `reason_for_update` became
   "Duplicate deletion" and `updating_person` the database user. The original values of the
-  old version were overwritten. When Groma commits, it sets only `termination_date` on the
+  old version were overwritten. When Gromatica commits, it sets only `termination_date` on the
   old row and keeps the full provenance in the ledger.
-- **Groma read paths.** `/features/counts`, `/features` and `/meshes` return only the new
+- **Gromatica read paths.** `/features/counts`, `/features` and `/meshes` return only the new
   version, through the shared `CURRENT` filter. `/features/:id` still returns a terminated
   version by id, with its termination date, which the history view will need.
 - **citydb-tool export.** `export citygml` exports current versions only by default

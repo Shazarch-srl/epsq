@@ -1,5 +1,5 @@
-import type { ClassCount, FeatureSummary } from "@groma/core";
-import { label } from "@groma/schema";
+import type { ClassCount, FeatureSummary } from "@gromatica/core";
+import { label } from "@gromatica/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import { FindingMark, useOpenFindings } from "./findings.tsx";

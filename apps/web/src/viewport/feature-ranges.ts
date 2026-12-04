@@ -1,4 +1,4 @@
-import type { MeshBatch } from "@groma/geometry";
+import type { MeshBatch } from "@gromatica/geometry";
 
 /** The vertices of one feature in a mesh batch. */
 export interface FeatureRange {

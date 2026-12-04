@@ -1,6 +1,6 @@
 /**
  * Editing: change sets from draft to commit. Each call is one transaction that loads the
- * change set (locked), asks @groma/core whether the step is allowed, and persists the result.
+ * change set (locked), asks @gromatica/core whether the step is allowed, and persists the result.
  */
 import {
   type Agent,
@@ -17,7 +17,7 @@ import {
   parseOperation,
   reject,
   type Source,
-} from "@groma/core";
+} from "@gromatica/core";
 import {
   type ChangeSetSummary,
   classesOf,
@@ -39,15 +39,15 @@ import {
   setChangeSetStatus,
   waiveFinding,
   writeCommit,
-} from "@groma/db";
-import type { Registry } from "@groma/schema";
+} from "@gromatica/db";
+import type { Registry } from "@gromatica/schema";
 import {
   type Finding,
   isBlocking,
   isWaivable,
   type Profile,
   validateChangeSet,
-} from "@groma/validation";
+} from "@gromatica/validation";
 import type { Outcome, Transact } from "./transaction.ts";
 
 export interface ChangeSetView {

@@ -2,7 +2,7 @@
  * Writes the metadata of the connected 3DCityDB (PG* environment variables) to the schema
  * fixture, so upgrades show up as a reviewable diff (ADR-0002).
  *   PGHOST=localhost PGPORT=54320 PGUSER=groma PGPASSWORD=groma-dev-only PGDATABASE=groma \
- *     pnpm --filter @groma/db fixture
+ *     pnpm --filter @gromatica/db fixture
  */
 import { writeFile } from "node:fs/promises";
 import pg from "pg";

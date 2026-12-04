@@ -10,8 +10,8 @@ import {
   readMeshes,
   selectFeatures,
   transformPoints,
-} from "@groma/db";
-import { NO_PROFILE, type Profile, parseProfile } from "@groma/validation";
+} from "@gromatica/db";
+import { NO_PROFILE, type Profile, parseProfile } from "@gromatica/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";

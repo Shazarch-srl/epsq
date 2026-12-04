@@ -1,6 +1,6 @@
 # UX and UI guidelines
 
-Groma must feel like a precise instrument: calm, predictable, honest. People trust tools that
+Gromatica must feel like a precise instrument: calm, predictable, honest. People trust tools that
 never surprise them and never hide problems.
 
 It must also feel like a finished product that people want to use and recommend: a curated,
@@ -89,7 +89,7 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 
 - Show what things are, not how the standard names them: "Building · Roof type: gable", with
   `bldg:Building` and `bldg:roofType` as secondary text or on hover.
-- Explain the few Groma concepts (change set, source, finding, version) where they first
+- Explain the few Gromatica concepts (change set, source, finding, version) where they first
   appear, in one sentence, and in an always-available help.
 - The first run teaches the next step: what the model contains, how to look around, how to
   make a first change.

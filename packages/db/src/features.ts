@@ -1,8 +1,8 @@
 /**
  * Read-only access to features. Every read of "the model" goes through CURRENT (ADR-0003).
  */
-import type { ClassCount, FeatureDetail, FeatureSummary } from "@groma/core";
-import { isSubclass, type Registry } from "@groma/schema";
+import type { ClassCount, FeatureDetail, FeatureSummary } from "@gromatica/core";
+import { isSubclass, type Registry } from "@gromatica/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
 import type { Queryable } from "./queryable.ts";
 

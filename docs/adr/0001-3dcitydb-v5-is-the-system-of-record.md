@@ -16,12 +16,12 @@ DATATYPE, NAMESPACE, ADE, codelists).
 
 ## Decision
 
-- The connected 3DCityDB v5 database is the only source of truth. Groma loads what it needs
+- The connected 3DCityDB v5 database is the only source of truth. Gromatica loads what it needs
   (by area or query), edits it, and writes changes back as change sets.
-- Groma never alters the `citydb` schema. Its own data (provenance, change sets, findings) lives
+- Gromatica never alters the `citydb` schema. Its own data (provenance, change sets, findings) lives
   in a separate `groma` schema in the same database (see ADR-0004).
-- Data written by Groma must remain readable by standard 3DCityDB tooling (citydb-tool, WFS,
-  3D Tiles generators) without Groma installed.
+- Data written by Gromatica must remain readable by standard 3DCityDB tooling (citydb-tool, WFS,
+  3D Tiles generators) without Gromatica installed.
 
 ## Consequences
 

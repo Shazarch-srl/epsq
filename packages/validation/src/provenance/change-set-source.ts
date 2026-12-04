@@ -1,4 +1,4 @@
-import type { ChangeSet } from "@groma/core";
+import type { ChangeSet } from "@gromatica/core";
 import type { Rule } from "../rule.ts";
 
 /** A change set names at least one source before it can be committed (ADR-0004). */

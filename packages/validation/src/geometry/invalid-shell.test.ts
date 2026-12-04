@@ -1,4 +1,4 @@
-import type { Polygon, Vec3 } from "@groma/geometry";
+import type { Polygon, Vec3 } from "@gromatica/geometry";
 import { describe, expect, it } from "vitest";
 import { invalidShell } from "./invalid-shell.ts";
 

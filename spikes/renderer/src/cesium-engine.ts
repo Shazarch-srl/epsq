@@ -1,4 +1,4 @@
-import type { MeshBatch, Vec3 } from "@groma/geometry";
+import type { MeshBatch, Vec3 } from "@gromatica/geometry";
 import {
   BoundingSphere,
   Cartesian2,

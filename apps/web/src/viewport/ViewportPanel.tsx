@@ -1,5 +1,5 @@
-import type { FeatureDetail, NewFeature } from "@groma/core";
-import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@groma/geometry";
+import type { FeatureDetail, NewFeature } from "@gromatica/core";
+import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@gromatica/geometry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
@@ -68,7 +68,7 @@ export function ViewportPanel(props: {
       const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error(`the Groma server answered HTTP ${response.status}.`);
+      if (!response.ok) throw new Error(`the Gromatica server answered HTTP ${response.status}.`);
       const batch = decodeMeshBatch(await response.arrayBuffer());
       viewportRef.current?.showFeatures(batch);
       // Drafts are drawn in the frame the first area sets: draw any that came before it.

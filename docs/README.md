@@ -2,7 +2,7 @@
 
 | Read this                                                            | When                                                  |
 | -------------------------------------------------------------------- | ----------------------------------------------------- |
-| [product/vision.md](product/vision.md)                               | First. What Groma is and is not.                      |
+| [product/vision.md](product/vision.md)                               | First. What Gromatica is and is not.                  |
 | [product/principles.md](product/principles.md)                       | Before any design decision.                           |
 | [product/roadmap.md](product/roadmap.md)                             | To know what comes next and when it is done.          |
 | [ux/guidelines.md](ux/guidelines.md)                                 | Before any UI work.                                   |
@@ -19,7 +19,7 @@
 
 ## References
 
-Groma targets CityGML 3.0 only; older data reaches it already mapped to the 3.0 model by
+Gromatica targets CityGML 3.0 only; older data reaches it already mapped to the 3.0 model by
 citydb-tool. Key sources for CityGML semantics; cite them (document and section, or URL) in
 code and ADRs.
 

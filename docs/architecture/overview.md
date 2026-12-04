@@ -7,7 +7,7 @@
    │  schema · geometry ·            │  HTTP API + MCP tools        (Anthropic, OpenAI,
    │  core · validation              │                               local models)
    │  (instant feedback)             ▼
-   │                          @groma/db ──SQL──► PostgreSQL / PostGIS
+   │                          @gromatica/db ──SQL──► PostgreSQL / PostGIS
    │                                              ├─ citydb schema  (3DCityDB v5, untouched)
    └── 3D Tiles context ◄── citydb-3dtiler /       └─ groma schema   (ledger: agents, sources,
                             pg2b3dm                                   change sets, operations,
@@ -18,9 +18,9 @@
 
 1. The user (or an LLM tool) opens or continues a **draft change set** with an intent and
    sources.
-2. Each action is a **domain operation** (`@groma/core`) appended to the change set; the web app
+2. Each action is a **domain operation** (`@gromatica/core`) appended to the change set; the web app
    applies it locally for instant feedback.
-3. `@groma/validation` runs the affected rules after every operation; findings show in the UI.
+3. `@gromatica/validation` runs the affected rules after every operation; findings show in the UI.
 4. On **commit** (a person only), the server re-applies the operations against the current
    database state, re-validates, and in one transaction: writes new FEATURE rows (new versions
    of edited features, ADR-0010, and created features, ADR-0012), terminates previous
@@ -31,7 +31,7 @@
 ## Package responsibilities
 
 See the repository map in `AGENTS.md`. Packages are pure and run in both browser and server;
-only `@groma/db` and the apps perform I/O.
+only `@gromatica/db` and the apps perform I/O.
 
 ## Key documents
 

@@ -1,6 +1,6 @@
-import type { ChangeSet, NewFeature, Operation } from "@groma/core";
-import { buildBuilding, toFootprint } from "@groma/geometry";
-import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@groma/schema";
+import type { ChangeSet, NewFeature, Operation } from "@gromatica/core";
+import { buildBuilding, toFootprint } from "@gromatica/geometry";
+import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@gromatica/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
 import { isBlocking, isWaivable, validateChangeSet } from "./change-set.ts";
@@ -134,7 +134,7 @@ describe("validateChangeSet", () => {
     expect(validateChangeSet(registry, cs, classes)).toEqual([]);
   });
 
-  it("passes codes from code spaces Groma does not know", () => {
+  it("passes codes from code spaces Gromatica does not know", () => {
     const cs = changeSet([
       setFunction({
         type: "core:Code",

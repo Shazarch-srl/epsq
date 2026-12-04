@@ -1,5 +1,5 @@
-import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@groma/core";
-import type { Registry } from "@groma/schema";
+import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@gromatica/core";
+import type { Registry } from "@gromatica/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
 import { foldedPolygon } from "./geometry/folded-polygon.ts";
 import { invalidRing } from "./geometry/invalid-ring.ts";

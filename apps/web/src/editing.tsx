@@ -1,5 +1,5 @@
-import type { CreateFeatureParams, NewFeature, PropertyInput, Source } from "@groma/core";
-import type { CodelistView, TypeView } from "@groma/schema";
+import type { CreateFeatureParams, NewFeature, PropertyInput, Source } from "@gromatica/core";
+import type { CodelistView, TypeView } from "@gromatica/schema";
 import {
   createContext,
   type ReactNode,
@@ -12,7 +12,7 @@ import {
 import { send, useResource } from "./api.ts";
 import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
-const OPEN_KEY = "groma.openChangeSet";
+const OPEN_KEY = "gromatica.openChangeSet";
 
 /** The registry parts forms are built from, with the profile's code list bindings. */
 export interface FormRegistry {

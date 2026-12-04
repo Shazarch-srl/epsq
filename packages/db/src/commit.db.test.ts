@@ -3,8 +3,8 @@
  * is rolled back, so the database is left as it was. Skipped when no database is configured:
  * run with `pnpm test:db`.
  */
-import type { PropertyInput } from "@groma/core";
-import type { Registry } from "@groma/schema";
+import type { PropertyInput } from "@gromatica/core";
+import type { Registry } from "@gromatica/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PROPERTY_COLUMNS, writeCommit } from "./commit.ts";

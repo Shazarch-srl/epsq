@@ -1,6 +1,6 @@
-import { type ClassCount, MAX_OBJECTIDS } from "@groma/core";
-import type { PropertyView } from "@groma/schema";
-import { label } from "@groma/schema";
+import { type ClassCount, MAX_OBJECTIDS } from "@gromatica/core";
+import type { PropertyView } from "@gromatica/schema";
+import { label } from "@gromatica/schema";
 import { useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";

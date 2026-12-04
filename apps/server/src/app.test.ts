@@ -1,10 +1,10 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FeatureDetail } from "@groma/core";
-import { buildMeshBatch, decodeMeshBatch } from "@groma/geometry";
-import { createRegistry, type Registry } from "@groma/schema";
-import { NO_PROFILE } from "@groma/validation";
+import type { FeatureDetail } from "@gromatica/core";
+import { buildMeshBatch, decodeMeshBatch } from "@gromatica/geometry";
+import { createRegistry, type Registry } from "@gromatica/schema";
+import { NO_PROFILE } from "@gromatica/validation";
 import { describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import type { Editing } from "./editing.ts";

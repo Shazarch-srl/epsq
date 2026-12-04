@@ -1,4 +1,4 @@
-# @groma/db
+# @gromatica/db
 
 Database access for 3DCityDB v5 and the `groma` ledger schema.
 
@@ -14,4 +14,4 @@ Database access for 3DCityDB v5 and the `groma` ledger schema.
 - `src/commit.ts` — the only writer to `citydb`: copies each edited feature tree as a new
   version, applies the edits, terminates the old rows and records the ledger (ADR-0010).
   Tested on the dev stack by `src/commit.db.test.ts` (`pnpm test:db`).
-- `scripts/export-metadata.ts` — regenerates the registry fixture (`pnpm --filter @groma/db fixture`).
+- `scripts/export-metadata.ts` — regenerates the registry fixture (`pnpm --filter @gromatica/db fixture`).

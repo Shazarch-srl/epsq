@@ -1,5 +1,5 @@
-import type { FeatureSummary } from "@groma/core";
-import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@groma/schema";
+import type { FeatureSummary } from "@gromatica/core";
+import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@gromatica/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
