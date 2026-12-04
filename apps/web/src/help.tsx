@@ -60,7 +60,7 @@ const PLACES = [
   {
     id: "view",
     term: "3D view",
-    text: "Drag to turn, right-drag or the arrow keys to move, scroll to zoom; click a building to select it. The tool bar at the top holds the tools (select, new building, import, framing); ? lists every key.",
+    text: "Drag to turn, right-drag or the arrow keys to move, scroll to zoom; click a building to select it. The tool bar at the top holds the tools (select, new building, new land use area, import, framing); ? lists every key.",
   },
   {
     id: "inspector",

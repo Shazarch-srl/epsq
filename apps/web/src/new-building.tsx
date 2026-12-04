@@ -1,14 +1,18 @@
 /**
- * The "New building" flow (roadmap M2, guidelines rule 1 "class first"): choose to make a
- * building, draw its footprint in the 3D view, give heights and a roof with a live preview,
- * then add it to the open change set as one `create-feature` operation (ADR-0012).
- * The building tool in `@gromatica/geometry` names the classes; this file never does.
+ * The "New building" and "New land use area" flows (roadmap M2 and M4, guidelines rule 1
+ * "class first"): choose what to make, draw its outline in the 3D view, give heights (and a
+ * roof) with a live preview, then add it to the open change set as one `create-feature`
+ * operation (ADR-0012). The tools in `@gromatica/geometry` name the classes; this file never
+ * does.
  */
 
 import { collectCreations, type NewFeature } from "@gromatica/core";
 import {
+  AREA_CLASSES,
+  areaProperty,
   BUILDING_CLASS,
   type BuildingProblem,
+  buildArea,
   buildBuilding,
   buildMeshBatch,
   type Footprint,
@@ -21,7 +25,7 @@ import {
 } from "@gromatica/geometry";
 import { label } from "@gromatica/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { send } from "./api.ts";
+import { send, useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
 
@@ -33,8 +37,13 @@ interface Corner {
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
 
+/** What is being made: a building, or a flat area such as land use. */
+export type Kind = "building" | "area";
+
 interface Shape {
   readonly lod: 1 | 2;
+  /** The level of detail of an area, among those its class has. */
+  readonly areaLod: 1 | 2 | 3;
   readonly roof: RoofType;
   /** Text as typed, in metres: ground height, eaves and ridge above the ground. */
   readonly base: string;
@@ -46,6 +55,7 @@ type Stage = "idle" | "drawing" | "shaping";
 
 export interface NewBuilding {
   readonly stage: Stage;
+  readonly kind: Kind;
   readonly corners: readonly Corner[];
   /** Why the footprint cannot be finished, or why a corner was not added. */
   readonly problems: readonly string[];
@@ -55,7 +65,7 @@ export interface NewBuilding {
     | { readonly ok: true; readonly feature: NewFeature }
     | { readonly ok: false; readonly problems: readonly BuildingProblem[] }
     | undefined;
-  start(): void;
+  start(kind?: Kind): void;
   addCorner(ecef: Vec3): void;
   undo(): void;
   finish(): void;
@@ -67,8 +77,20 @@ export interface NewBuilding {
   add(): Promise<boolean>;
 }
 
-const TOOL = { tool: "gromatica-web building tool", version: "1" };
-const DEFAULT_SHAPE: Shape = { lod: 2, roof: "gable", base: "", eaves: "6", ridge: "9" };
+const TOOL: Readonly<Record<Kind, { tool: string; version: string }>> = {
+  building: { tool: "gromatica-web building tool", version: "1" },
+  area: { tool: "gromatica-web area tool", version: "1" },
+};
+const DEFAULT_SHAPE: Shape = {
+  lod: 2,
+  areaLod: 1,
+  roof: "gable",
+  base: "",
+  eaves: "6",
+  ridge: "9",
+};
+/** The class the area tool makes; the tool offers land use only so far. */
+export const AREA_CLASS = AREA_CLASSES[0];
 /** A second click this close to the last corner (m) is a double click, not a corner. */
 const SAME_CORNER = 0.01;
 
@@ -82,6 +104,7 @@ async function transform(points: readonly Vec3[], to: "ecef" | "database") {
 export function useNewBuilding(): NewBuilding {
   const editing = useEditing();
   const [stage, setStage] = useState<Stage>("idle");
+  const [kind, setKind] = useState<Kind>("building");
   const [corners, setCornersState] = useState<Corner[]>([]);
   // Mirrors `corners` for the queued corner work, which runs outside a render.
   const cornersRef = useRef<Corner[]>([]);
@@ -107,6 +130,18 @@ export function useNewBuilding(): NewBuilding {
   const built = useMemo(() => {
     if (stage !== "shaping" || footprint === undefined) return undefined;
     const [base, eaves, ridge] = [shape.base, shape.eaves, shape.ridge].map(Number);
+    if (kind === "area") {
+      const made = buildArea({
+        objectid,
+        className: AREA_CLASS,
+        outline: footprint,
+        height: shape.base.trim() === "" ? Number.NaN : (base ?? Number.NaN),
+        lod: shape.areaLod,
+      });
+      return made.ok
+        ? made
+        : { ok: false as const, problems: [{ code: "height" as const, message: made.problem }] };
+    }
     const roof =
       shape.roof === "flat"
         ? ({ type: "flat" } as const)
@@ -125,7 +160,7 @@ export function useNewBuilding(): NewBuilding {
       lod: shape.lod,
       roof,
     });
-  }, [stage, footprint, shape, objectid]);
+  }, [stage, kind, footprint, shape, objectid]);
 
   const finishWith = useCallback((list: readonly Corner[]) => {
     const result = toFootprint(list.map((c): [number, number] => [c.crs[0], c.crs[1]]));
@@ -146,13 +181,15 @@ export function useNewBuilding(): NewBuilding {
 
   return {
     stage,
+    kind,
     corners,
     problems,
     shape,
     footprint,
     built,
-    start() {
-      setObjectid(`groma-${crypto.randomUUID()}`);
+    start(next = "building") {
+      setKind(next);
+      setObjectid(`gromatica-${crypto.randomUUID()}`);
       setCorners([]);
       setProblems([]);
       setShapeState(DEFAULT_SHAPE);
@@ -223,15 +260,18 @@ export function useNewBuilding(): NewBuilding {
     async add() {
       if (built?.ok !== true || footprint === undefined) return false;
       const added = await editing.createFeature(built.feature, {
-        ...TOOL,
-        inputs: {
-          footprint: footprint.points,
-          baseHeight: Number(shape.base),
-          eavesHeight: Number(shape.eaves),
-          ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
-          roof: shape.roof,
-          lod: shape.lod,
-        },
+        ...TOOL[kind],
+        inputs:
+          kind === "area"
+            ? { outline: footprint.points, height: Number(shape.base), lod: shape.areaLod }
+            : {
+                footprint: footprint.points,
+                baseHeight: Number(shape.base),
+                eavesHeight: Number(shape.eaves),
+                ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
+                roof: shape.roof,
+                lod: shape.lod,
+              },
       });
       if (added) {
         setStage("idle");
@@ -329,12 +369,13 @@ const ROOFS: readonly { readonly type: RoofType; readonly label: string; readonl
     { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
   ];
 
-/** The flow's panel in the inspector column while a building is being drawn or shaped. */
+/** The flow's panel in the inspector column while a building or area is drawn or shaped. */
 export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
   const { builder } = props;
   const editing = useEditing();
   const { stage, shape, footprint } = builder;
   if (stage === "idle") return null;
+  if (builder.kind === "area") return <NewAreaPanel builder={builder} />;
   const rectangle = footprint !== undefined && isRectangle(footprint.points);
   const squarable =
     !rectangle &&
@@ -501,6 +542,144 @@ export function NewBuildingPanel(props: { readonly builder: NewBuilding }) {
             Cancel
           </button>
         </div>
+      )}
+      {builder.problems.length > 0 && (
+        <ul className="bar-problem" role="alert">
+          {builder.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The area flow: the outline, then the level of detail and height of the flat area. */
+function NewAreaPanel(props: { readonly builder: NewBuilding }) {
+  const { builder } = props;
+  const editing = useEditing();
+  const { stage, shape, footprint } = builder;
+  const properties = useResource<{ readonly name: string }[]>(
+    `/registry/classes/${encodeURIComponent(AREA_CLASS)}/properties`,
+  );
+  // The LoDs the class can hold a multi-surface in, as the registry says.
+  const lods = ([1, 2, 3] as const).filter(
+    (lod) =>
+      properties?.status === "ok" && properties.data.some((p) => p.name === areaProperty(lod)),
+  );
+  const problems = builder.built?.ok === false ? builder.built.problems.map((p) => p.message) : [];
+  const name = label(AREA_CLASS).toLowerCase();
+
+  return (
+    <section className="new-building" aria-labelledby="new-area-title">
+      <header>
+        <h3 id="new-area-title" className="feature-title">
+          New {name} area
+        </h3>
+        <p className="muted">
+          {stage === "drawing"
+            ? "Step 1 of 2 · Outline"
+            : "Step 2 of 2 · Level of detail and height"}{" "}
+          <CityGmlName name={AREA_CLASS} />
+        </p>
+      </header>
+
+      {stage === "drawing" ? (
+        <>
+          <ol className="steps">
+            <li>Click the corners of the area on the ground, in order.</li>
+            <li>
+              Click the first corner or press <kbd>Enter</kbd> to finish.
+            </li>
+          </ol>
+          <p className="muted" aria-live="polite">
+            {builder.corners.length === 0
+              ? "No corners yet."
+              : `${builder.corners.length} corner${builder.corners.length === 1 ? "" : "s"}`}
+            {" · "}
+            <kbd>Backspace</kbd> removes the last · <kbd>Esc</kbd> cancels
+          </p>
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={builder.corners.length < 3}
+              onClick={builder.finish}
+            >
+              Finish outline
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={builder.corners.length === 0}
+              onClick={builder.undo}
+            >
+              Remove last corner
+            </button>
+            <button type="button" className="link-button" onClick={builder.cancel}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          className="fields"
+          aria-label="Level of detail and height"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void builder.add();
+          }}
+        >
+          {footprint !== undefined && (
+            <p className="muted">
+              Area {footprint.area.toFixed(1)} m² · {footprint.points.length} corners · one flat
+              surface
+            </p>
+          )}
+          <fieldset className="value-fields">
+            <legend>Level of detail</legend>
+            {lods.length === 0 && <p className="muted">Reading the class from the registry…</p>}
+            {lods.map((lod) => (
+              <label key={lod} className="checkbox">
+                <input
+                  type="radio"
+                  name="area-lod"
+                  checked={shape.areaLod === lod}
+                  onChange={() => builder.setShape({ areaLod: lod })}
+                />
+                LoD {lod} <CityGmlName name={areaProperty(lod)} />
+              </label>
+            ))}
+          </fieldset>
+          <Metres
+            label="Height"
+            hint="Of the flat area; the lowest corner by default."
+            value={shape.base}
+            onChange={(base) => builder.setShape({ base })}
+          />
+          {problems.length > 0 && (
+            <ul className="bar-problem" role="alert">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+          <div className="editor-actions">
+            <button
+              type="submit"
+              className="button primary"
+              disabled={builder.built?.ok !== true || editing.busy || !lods.includes(shape.areaLod)}
+            >
+              Add to change set
+            </button>
+            <button type="button" className="button" onClick={builder.redraw}>
+              Redraw outline
+            </button>
+            <button type="button" className="link-button" onClick={builder.cancel}>
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
       {builder.problems.length > 0 && (
         <ul className="bar-problem" role="alert">

@@ -9,6 +9,14 @@ const PATHS = {
   select: <path d="M5 3.5v12l3.2-3.1 2.3 4.6 2-1-2.3-4.5H15z" />,
   /** A house: a new building. */
   building: <path d="M3.5 9.5 10 4l6.5 5.5M5.5 8v8.5h9V8M8.5 16.5v-4h3v4" />,
+  /** An outlined parcel with its corners: a new area. */
+  parcel: (
+    <>
+      <path d="M4 6.5 11 3.5l5 5-2.5 8-9-2z" />
+      <circle cx="4" cy="6.5" r="1.25" fill="currentColor" />
+      <circle cx="16" cy="8.5" r="1.25" fill="currentColor" />
+    </>
+  ),
   /** Into a tray: bring something in from outside. */
   import: <path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 12.5v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />,
   /** Corners around a block: frame the selection. */

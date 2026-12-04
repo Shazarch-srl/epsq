@@ -61,6 +61,11 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   <kbd>F</kbd> <kbd>A</kbd> <kbd>N</kbd> <kbd>?</kbd>; <kbd>?</kbd> opens the sheet of keys
   and gestures, Esc closes it. The compass stays at the bottom right.
 
+- New land use area (M4, 2026-12-04): a tool beside New building (<kbd>L</kbd>): draw the
+  outline on the ground, then choose a level of detail among those the class has in the
+  registry and the height of the flat area (the lowest corner by default), with a live
+  preview; it joins the change set like a new building.
+
 - Narrow windows (R7, 2026-12-04): under 900 px the panels stack and the change-set bar
   wraps instead of widening the page; panel headings keep their "?" and switches aligned.
 

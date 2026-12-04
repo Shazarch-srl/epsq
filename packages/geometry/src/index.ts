@@ -1,4 +1,11 @@
 export {
+  AREA_CLASSES,
+  type AreaClass,
+  type AreaInput,
+  areaProperty,
+  buildArea,
+} from "./area.ts";
+export {
   BUILDING_CLASS,
   type BuildingInput,
   type BuildingProblem,

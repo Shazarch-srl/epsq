@@ -275,14 +275,29 @@ export function ViewportPanel(props: {
         name: "New building",
         icon: "building",
         key: "b",
-        pressed: stage !== "idle",
+        pressed: stage !== "idle" && props.builder.kind === "building",
         unavailable: editing.canEdit
           ? stage === "idle"
             ? undefined
-            : "A new building is under way"
+            : "A new feature is under way"
           : "Start or resume a change set to add buildings",
         run: () => {
-          props.builder.start();
+          props.builder.start("building");
+          canvasRef.current?.focus();
+        },
+      },
+      {
+        name: "New land use area",
+        icon: "parcel",
+        key: "l",
+        pressed: stage !== "idle" && props.builder.kind === "area",
+        unavailable: editing.canEdit
+          ? stage === "idle"
+            ? undefined
+            : "A new feature is under way"
+          : "Start or resume a change set to add areas",
+        run: () => {
+          props.builder.start("area");
           canvasRef.current?.focus();
         },
       },

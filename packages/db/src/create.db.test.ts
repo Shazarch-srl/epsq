@@ -3,7 +3,7 @@
  * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
 import type { NewFeature, NewPolygon } from "@gromatica/core";
-import { buildBuilding, toFootprint, type Vec3 } from "@gromatica/geometry";
+import { buildArea, buildBuilding, toFootprint, type Vec3 } from "@gromatica/geometry";
 import type { Registry } from "@gromatica/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -322,5 +322,40 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
       ok: false,
       error: { code: "invalid-creation", objectid: "groma-test-depot" },
     });
+  });
+  it("writes a land use area from the area tool as a thematic surface with its multi-surface", async () => {
+    const outline = toFootprint([
+      [390100, 5820100],
+      [390130, 5820100],
+      [390130, 5820120],
+      [390100, 5820120],
+    ]);
+    if (!outline.ok) throw new Error("test outline is valid");
+    const area = buildArea({
+      objectid: "groma-test-park",
+      className: "luse:LandUse",
+      outline: outline.footprint,
+      height: 34,
+      lod: 1,
+    });
+    if (!area.ok) throw new Error(area.problem);
+    const result = await commit([area.feature]);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.created.map((c) => c.objectid)).toEqual(["groma-test-park"]);
+
+    const stored = await rows<{ class: string; property: string; type: number }>(
+      `select n.alias || ':' || o.classname as class, pn.alias || ':' || p.name as property,
+              st_geometrytype(g.geometry) as type
+         from citydb.feature f
+         join citydb.objectclass o on o.id = f.objectclass_id
+         join citydb.namespace n on n.id = o.namespace_id
+         join citydb.property p on p.feature_id = f.id and p.val_geometry_id is not null
+         join citydb.namespace pn on pn.id = p.namespace_id
+         join citydb.geometry_data g on g.id = p.val_geometry_id
+        where f.objectid = 'groma-test-park'`,
+    );
+    expect(stored).toEqual([
+      { class: "luse:LandUse", property: "core:lod1MultiSurface", type: "ST_MultiPolygon" },
+    ]);
   });
 });

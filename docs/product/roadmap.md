@@ -96,6 +96,14 @@ Exit: import a photogrammetry-derived Blender mesh as a classified, validated, s
 
 ## M4 — Comprehensiveness
 
+Status (2026-12-04): in progress. Done — conflicts between concurrent drafts reported before
+commit (`concurrency.*` rules); PROV-JSON export of the ledger per change set or feature; the
+first area tool, "New land use area" (<kbd>L</kbd>): an outline drawn on the ground becomes a
+flat `luse:LandUse` at an LoD its class has in the registry. Open — the other modules' tools;
+the Versioning export, waiting on a decision: citydb-tool 1.4.1 exports every version of a
+feature with the same `gml:id` (`--validity=all`), so versions need ids of their own first
+(OGC 21-006r2, Versioning: each version has its own `gml:id`, `gml:identifier` is shared).
+
 - Geometry tools for Transportation, Vegetation, WaterBody, Relief, CityFurniture, LandUse.
 - CityGML 3.0 export including Versioning; PROV export of the ledger.
 - Multi-user: concurrent drafts, conflict detection at commit.
