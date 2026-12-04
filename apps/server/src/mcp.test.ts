@@ -113,6 +113,7 @@ describe("MCP endpoint", () => {
       "find",
       "explain",
       "propose",
+      "map_import",
     ]);
   });
 

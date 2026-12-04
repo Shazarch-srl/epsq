@@ -23,6 +23,7 @@ export {
   toFootprint,
   type Vec2,
 } from "./footprint.ts";
+export { type GlbObject, readGlb, type Triangle, zUp } from "./glb.ts";
 export {
   type BatchSurface,
   buildMeshBatch,
@@ -30,6 +31,12 @@ export {
   encodeMeshBatch,
   type MeshBatch,
 } from "./mesh-batch.ts";
+export {
+  type MeshBuilding,
+  type MeshBuildingInput,
+  type MeshSurfaceKind,
+  meshBuilding,
+} from "./mesh-import.ts";
 export {
   newellNormal,
   openRing,

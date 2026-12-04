@@ -37,8 +37,13 @@ if (profilePath !== undefined) {
 }
 console.log(`profile: ${profile.title} (${profile.id}@${profile.version})`);
 
+const srid = (await pool.query<{ srid: number }>("select srid from citydb.database_srs")).rows[0]
+  ?.srid;
+if (srid === undefined) throw new Error("citydb.database_srs is empty: is this a 3DCityDB?");
+
 const store: ReadStore = {
   registry,
+  srid,
   profile,
   completeness: () => countMissing(pool, registry, profile.required),
   countByClass: () => countByClass(pool),

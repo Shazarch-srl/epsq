@@ -20,6 +20,7 @@ import type { Profile } from "@gromatica/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import type { Editing } from "./editing.ts";
+import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
 import { routeMcp } from "./mcp.ts";
 import type { Outcome } from "./transaction.ts";
 
@@ -28,6 +29,8 @@ type BBox = readonly [number, number, number, number];
 /** What the API needs from the database; injected so routes are testable without one. */
 export interface ReadStore {
   readonly registry: Registry;
+  /** The database CRS's EPSG code. */
+  readonly srid: number;
   /** The project's completeness profile (NO_PROFILE when it has none). */
   readonly profile: Profile;
   /** Per profile requirement and concrete class: features, and features missing it. */
@@ -96,6 +99,9 @@ export function createApp(deps: {
   const store = deps.store;
   if (store === undefined) return app;
 
+  if (editing !== undefined) {
+    routeImports(app, store, editing, deps.identify ?? (() => undefined), deps.newId ?? randomUUID);
+  }
   routeMcp(app, {
     version: deps.version,
     store,
@@ -333,6 +339,67 @@ function routeEditing(
       return c.json({ error: "Query parameter `objectid` is required." }, 400);
     }
     return answer(c, await editing.history(objectid));
+  });
+}
+
+/** Import packages: inspect one, or turn it into a draft change set (ADR-0008). */
+function routeImports(
+  app: Hono,
+  store: ReadStore,
+  editing: Editing,
+  identify: (headers: Headers) => string | undefined,
+  newId: () => string,
+) {
+  /** The uploaded package of a multipart form, or an answer saying what is wrong. */
+  const upload = async (c: Context) => {
+    const form = await c.req.formData().catch(() => undefined);
+    const file = form?.get("package");
+    if (!(file instanceof File))
+      return {
+        form,
+        error: c.json({ error: "Send the package as the form field `package`." }, 400),
+      };
+    const read = readImportPackage(new Uint8Array(await file.arrayBuffer()), store.srid);
+    if (!read.ok)
+      return {
+        form,
+        error: c.json({ error: "This package cannot be imported.", details: read.problems }, 422),
+      };
+    return { form, pkg: read.value };
+  };
+
+  app.post("/imports/inspect", async (c) => {
+    const { pkg, error } = await upload(c);
+    if (pkg === undefined) return error;
+    const { objects, ...rest } = pkg;
+    return c.json({ ...rest, objects: proposeMapping(pkg, newId) });
+  });
+
+  app.post("/imports", async (c) => {
+    const person = identify(c.req.raw.headers);
+    if (person === undefined) {
+      return c.json({ error: "Sign in to edit: this request does not identify a person." }, 401);
+    }
+    const { form, pkg, error } = await upload(c);
+    if (pkg === undefined) return error;
+    let mapping: unknown;
+    try {
+      mapping = JSON.parse(String(form?.get("mapping") ?? ""));
+    } catch {
+      return c.json({ error: "Send the mapping as JSON in the form field `mapping`." }, 400);
+    }
+    const parsed = parseMapping(mapping);
+    if (typeof parsed === "string") return c.json({ error: parsed }, 400);
+    const drafted = await draftImport(editing, {
+      actor: person,
+      person,
+      pkg,
+      mapping: parsed,
+      intent: String(form?.get("intent") ?? ""),
+    });
+    return drafted.ok
+      ? c.json(drafted.value)
+      : c.json({ error: drafted.error, details: drafted.details }, drafted.status);
   });
 }
 

@@ -36,6 +36,7 @@ const thing: FeatureDetail = {
 const calls: unknown[] = [];
 const store: ReadStore = {
   registry,
+  srid: 25833,
   profile: {
     ...NO_PROFILE,
     id: "p",

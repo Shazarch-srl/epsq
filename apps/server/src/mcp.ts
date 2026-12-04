@@ -15,7 +15,14 @@ import {
 import { label, propertyViews } from "@gromatica/schema";
 import type { Context, Hono } from "hono";
 import type { ReadStore } from "./app.ts";
-import type { Editing, ModelActor } from "./editing.ts";
+import type { ChangeSetView, Editing, ModelActor } from "./editing.ts";
+import {
+  draftImport,
+  type ObjectMapping,
+  parseMapping,
+  proposeMapping,
+  readImportPackage,
+} from "./imports.ts";
 
 /** Protocol revisions this endpoint speaks, newest first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -413,28 +420,125 @@ export function toolsFor(deps: McpDeps): Tool[] {
       }
       const validated = await editing.validate(actor, id);
       if (!validated.ok) return fail(validated.error);
-      const { changeSet, findings } = validated.value;
       return ok({
-        changeSet: { id, status: changeSet.status, intent: changeSet.intent },
-        operations: changeSet.operations.length,
+        ...summary(validated.value, person),
+        operations: validated.value.changeSet.operations.length,
         created: operations.flatMap((o) =>
           o.name === "create-feature"
             ? [(o.params as { feature: NewFeature }).feature.objectid]
             : [],
         ),
-        findings: findings.map((f) => ({
-          rule: f.ruleId,
-          severity: f.severity,
-          message: f.message,
-          ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
-          blocking: f.blocking,
-        })),
-        next: `${person} reviews and commits change set ${id} in the Gromatica editor.`,
       });
     },
   };
 
-  return [find, explain, propose];
+  const mapImport: Tool = {
+    name: "map_import",
+    title: "Map an import package",
+    description:
+      "Read a Gromatica import package (a ZIP with manifest.json and geometry.glb, as the " +
+      "Blender add-on writes it), propose how each object maps to CityGML (a building whose " +
+      "triangles become ground, wall, roof and outer ceiling surfaces), and write that as a " +
+      "draft change set sourced from the package. Give mapping to choose objects, objectids " +
+      "or LoD (2 or 3); without it every object is imported as proposed. Never commits.",
+    inputSchema: {
+      type: "object",
+      required: ["model", "instruction", "package"],
+      properties: {
+        model: {
+          type: "object",
+          required: ["provider", "id"],
+          properties: { provider: { type: "string" }, id: { type: "string" } },
+        },
+        instruction: { type: "string", description: "The person's request, word for word." },
+        intent: { type: "string", description: "What the import is for, in one sentence." },
+        package: {
+          type: "string",
+          contentEncoding: "base64",
+          description: "The package file, base64.",
+        },
+        mapping: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["node", "objectid"],
+            properties: {
+              node: { type: "integer" },
+              objectid: { type: "string" },
+              lod: { enum: [2, 3] },
+            },
+          },
+        },
+      },
+    },
+    readOnly: false,
+    async call(args, headers) {
+      const person = deps.identify(headers);
+      if (person === undefined) {
+        return fail("No person is identified for this request, so nothing can be imported.");
+      }
+      const model = isRecord(args.model) ? args.model : {};
+      const instruction = text(args.instruction);
+      if (text(model.provider) === "" || text(model.id) === "")
+        return fail("model needs provider and id.");
+      if (instruction === "") return fail("instruction is the person's request, word for word.");
+      const read = readImportPackage(
+        new Uint8Array(Buffer.from(text(args.package), "base64")),
+        store.srid,
+      );
+      if (!read.ok) return fail(`This package cannot be imported: ${read.problems.join(" ")}`);
+      const proposals = proposeMapping(read.value, deps.newId);
+      let mapping: ObjectMapping[];
+      if (args.mapping === undefined) {
+        mapping = proposals.flatMap((p) =>
+          "objectid" in p.proposal
+            ? [{ node: p.node, objectid: p.proposal.objectid, lod: p.proposal.lod }]
+            : [],
+        );
+      } else {
+        const parsed = parseMapping(args.mapping);
+        if (typeof parsed === "string") return fail(parsed);
+        mapping = parsed;
+      }
+      const actor: ModelActor = {
+        person,
+        provider: text(model.provider),
+        model: text(model.id),
+        instruction,
+      };
+      const drafted = await draftImport(editing, {
+        actor,
+        person,
+        pkg: read.value,
+        mapping,
+        intent: text(args.intent),
+      });
+      if (!drafted.ok) return fail(drafted.error);
+      return ok({
+        objects: proposals,
+        ...summary(drafted.value, person),
+        created: drafted.value.created,
+      });
+    },
+  };
+
+  return [find, explain, propose, mapImport];
+}
+
+/** A draft's state as tools report it. */
+function summary(view: ChangeSetView, person: string) {
+  const { changeSet, findings } = view;
+  return {
+    changeSet: { id: changeSet.id, status: changeSet.status, intent: changeSet.intent },
+    findings: findings.map((f) => ({
+      rule: f.ruleId,
+      severity: f.severity,
+      message: f.message,
+      ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
+      blocking: f.blocking,
+    })),
+    next: `${person} reviews and commits change set ${changeSet.id} in the Gromatica editor.`,
+  };
 }
 
 /** A proposed building's tree, built by the kernel so its geometry is valid (ADR-0006). */
