@@ -99,6 +99,12 @@ export interface Viewport {
    * a click or `putCornerAlong` puts its other two corners.
    */
   setRectangle(on: boolean): void;
+  /**
+   * Add a guide along the facade or drawn edge nearest the pointer, or parallel to it
+   * `distance` metres away on the pointer's side; drawing snaps to guides until it ends.
+   * False when no line is near the pointer.
+   */
+  addGuide(distance: number): boolean;
   /** Look straight down, north up, keeping the distance: the plan view for drawing. */
   topView(): void;
   /** The footprint being drawn (Earth-centred corners), as a line; empty hides it. */

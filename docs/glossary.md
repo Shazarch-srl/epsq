@@ -40,6 +40,7 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Status bar**                | The thin bar under the editor: what the 3D view shows, what is selected, and the point under the pointer in the database CRS.                                    |
 | **Fold** (a panel)            | Put a panel away to a narrow rail that brings it back; the editor keeps panel widths and folds between visits.                                                   |
 | **Tool strip**                | The bar at the foot of the 3D view while a tool is under way: its step, the keys that help now, a typed length, its problems.                                    |
+| **Guide**                     | A line drawing snaps to while a tool is under way: along a facade or drawn edge, or parallel to it at a typed distance.                                          |
 | **Pointer mode**              | Navigate (a drag turns the view) or Select (a drag draws a selection box); a click selects in both, Alt switches while held.                                     |
 | **Selection group**           | Several features selected together (Shift+click, a box, ⌘A, a search, Missing); the inspector sets a property on all of them.                                    |
 | **Missing**                   | The Model tab's list of what the profile requires and features lack; each count selects those features.                                                          |

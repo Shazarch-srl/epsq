@@ -4,9 +4,12 @@ import {
   crossesOutline,
   facadeNear,
   facadesOf,
+  guideFrom,
   type PlanPoint,
   planArea,
   rectangleFrom,
+  segmentNear,
+  snapToGuides,
   squareTo,
 } from "./sketch.ts";
 
@@ -175,5 +178,73 @@ describe("rectangleFrom", () => {
     expect(rectangleFrom([0, 0], [0.05, 0], [0, 5])).toBeUndefined();
     expect(rectangleFrom([0, 0], [10, 0], [5, 0.01])).toBeUndefined();
     expect(rectangleFrom([0, 0], [10, 0], [5, 3], 0)).toBeUndefined();
+  });
+});
+
+describe("segmentNear", () => {
+  it("finds the nearest segment within reach, and none beyond", () => {
+    const street = [
+      [0, 0],
+      [20, 0],
+    ] as const;
+    const side = [
+      [20, 0],
+      [20, 15],
+    ] as const;
+    expect(segmentNear([5, 2], [street, side], 5)).toBe(street);
+    expect(segmentNear([19, 6], [street, side], 5)).toBe(side);
+    expect(segmentNear([5, 9], [street, side], 5)).toBeUndefined();
+  });
+});
+
+describe("guideFrom", () => {
+  const street = [
+    [0, 0],
+    [20, 0],
+  ] as const;
+
+  it("runs along the line with no distance", () => {
+    expect(guideFrom(street, [5, 4], 0)).toEqual({ through: [0, 0], along: [1, 0] });
+  });
+
+  it("runs parallel at the distance, on the pointer's side", () => {
+    expect(guideFrom(street, [5, 4], 3)).toEqual({ through: [0, 3], along: [1, 0] });
+    expect(guideFrom(street, [5, -1], 3)).toEqual({ through: [0, -3], along: [1, 0] });
+  });
+});
+
+describe("snapToGuides", () => {
+  const behind = { through: [0, 3], along: [1, 0] } as const;
+  const across = { through: [8, 0], along: [0, 1] } as const;
+  const side = [
+    [20, -5],
+    [20, 15],
+  ] as const;
+
+  it("snaps to where two guides cross", () => {
+    expect(snapToGuides([8.3, 2.8], [behind, across], [], 0.5)).toEqual({
+      kind: "crossing",
+      point: [8, 3],
+    });
+  });
+
+  it("snaps to where a guide meets a facade, not past its end", () => {
+    const hit = snapToGuides([19.8, 3.2], [behind], [side], 0.5);
+    expect(hit?.kind).toBe("crossing");
+    expect(hit?.point[0]).toBeCloseTo(20);
+    expect(hit?.point[1]).toBeCloseTo(3);
+    const short = [
+      [20, 5],
+      [20, 15],
+    ] as const;
+    expect(snapToGuides([19.8, 3.2], [behind], [short], 0.5)?.kind).toBe("guide");
+  });
+
+  it("snaps onto the nearest guide, and leaves a point far from all", () => {
+    expect(snapToGuides([40, 3.3], [behind, across], [], 0.5)).toEqual({
+      kind: "guide",
+      point: [40, 3],
+    });
+    expect(snapToGuides([40, 6], [behind, across], [], 0.5)).toBeUndefined();
   });
 });

@@ -483,8 +483,9 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
       <p className="muted">
         Click the corners of the {props.outline} on the ground, in order; they snap to the corners
         and facades of nearby buildings, and with Shift the first edge runs along the nearest
-        facade. For a rectangle, two corners give a side and a click or a typed depth the rest. The
-        bar over the 3D view shows each step and its keys.
+        facade. For a rectangle, two corners give a side and a click or a typed depth the rest. P
+        adds a guide along the facade at the pointer, or parallel to it after a typed distance;
+        corners snap to guides. The bar over the 3D view shows each step and its keys.
       </p>
       <label className="checkbox" title={rectangle.unavailable}>
         <input

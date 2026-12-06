@@ -105,6 +105,22 @@ export function facadesOf(
   return facades;
 }
 
+/** The segment nearest `point` within `radius` metres, if any. */
+export function segmentNear(
+  point: PlanPoint,
+  segments: readonly PlanSegment[],
+  radius: number,
+): PlanSegment | undefined {
+  let best: { distance: number; segment: PlanSegment } | undefined;
+  for (const segment of segments) {
+    const distance = distanceToSegment(point, segment);
+    if (distance <= radius && (best === undefined || distance < best.distance)) {
+      best = { distance, segment };
+    }
+  }
+  return best?.segment;
+}
+
 /**
  * The direction (unit vector) of the facade nearest `point` within `radius` metres, for the
  * first edge to run along the street front; undefined when none is that near.
@@ -114,15 +130,94 @@ export function facadeNear(
   facades: readonly PlanSegment[],
   radius: number,
 ): PlanPoint | undefined {
-  let best: { distance: number; facade: PlanSegment } | undefined;
-  for (const facade of facades) {
-    const distance = distanceToSegment(point, facade);
-    if (distance <= radius && (best === undefined || distance < best.distance)) {
-      best = { distance, facade };
+  const facade = segmentNear(point, facades, radius);
+  return facade === undefined ? undefined : directionOf(facade);
+}
+
+/** A guide: an unending line in plan, through a point, along a unit direction. */
+export interface Guide {
+  readonly through: PlanPoint;
+  readonly along: PlanPoint;
+}
+
+/**
+ * A guide along `line`, or parallel to it `distance` metres away on the side `pointer` is
+ * ("3 m behind the street front").
+ */
+export function guideFrom(line: PlanSegment, pointer: PlanPoint, distance: number): Guide {
+  const [a] = line;
+  const along = directionOf(line);
+  const across: PlanPoint = [-along[1], along[0]];
+  const side = (pointer[0] - a[0]) * across[0] + (pointer[1] - a[1]) * across[1] < 0 ? -1 : 1;
+  return {
+    through: [a[0] + across[0] * distance * side, a[1] + across[1] * distance * side],
+    along,
+  };
+}
+
+/**
+ * Where a point snaps on the guides, within `tolerance` metres: to where a guide crosses
+ * another or one of `lines` (facades, drawn edges), else onto the nearest guide.
+ */
+export function snapToGuides(
+  point: PlanPoint,
+  guides: readonly Guide[],
+  lines: readonly PlanSegment[],
+  tolerance: number,
+): { readonly kind: "crossing" | "guide"; readonly point: PlanPoint } | undefined {
+  const crossings: PlanPoint[] = [];
+  guides.forEach((g, i) => {
+    for (const h of guides.slice(i + 1)) {
+      const at = crossing(g, h.through, h.along);
+      if (at !== undefined) crossings.push(at.point);
+    }
+    for (const [a, b] of lines) {
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length === 0) continue;
+      const at = crossing(g, a, [(b[0] - a[0]) / length, (b[1] - a[1]) / length]);
+      if (at !== undefined && at.t >= 0 && at.t <= length) crossings.push(at.point);
+    }
+  });
+  const near = nearest(point, crossings, tolerance);
+  if (near !== undefined) return { kind: "crossing", point: near };
+  const feet = guides.map(({ through: [x, y], along: [u, v] }): PlanPoint => {
+    const k = (point[0] - x) * u + (point[1] - y) * v;
+    return [x + u * k, y + v * k];
+  });
+  const foot = nearest(point, feet, tolerance);
+  return foot === undefined ? undefined : { kind: "guide", point: foot };
+}
+
+/** Where guide `g` meets the line through `p` along unit `d`, `t` metres along it; none if parallel. */
+function crossing(
+  g: Guide,
+  p: PlanPoint,
+  d: PlanPoint,
+): { readonly point: PlanPoint; readonly t: number } | undefined {
+  const [u, v] = g.along;
+  const denominator = u * d[1] - v * d[0];
+  if (Math.abs(denominator) < 1e-9) return undefined;
+  const [dx, dy] = [g.through[0] - p[0], g.through[1] - p[1]];
+  const t = (dx * v - dy * u) / -denominator;
+  return { point: [p[0] + d[0] * t, p[1] + d[1] * t], t };
+}
+
+function nearest(
+  point: PlanPoint,
+  candidates: readonly PlanPoint[],
+  tolerance: number,
+): PlanPoint | undefined {
+  let best: { distance: number; at: PlanPoint } | undefined;
+  for (const at of candidates) {
+    const distance = Math.hypot(at[0] - point[0], at[1] - point[1]);
+    if (distance <= tolerance && (best === undefined || distance < best.distance)) {
+      best = { distance, at };
     }
   }
-  if (best === undefined) return undefined;
-  const [[x0, y0], [x1, y1]] = best.facade;
+  return best?.at;
+}
+
+function directionOf([[x0, y0], [x1, y1]]: PlanSegment): PlanPoint {
   const length = Math.hypot(x1 - x0, y1 - y0);
   return [(x1 - x0) / length, (y1 - y0) / length];
 }

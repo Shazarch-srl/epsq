@@ -14,10 +14,14 @@ import {
   crossesOutline,
   facadeNear,
   facadesOf,
+  type Guide,
+  guideFrom,
   type PlanPoint,
   type PlanSegment,
   planArea,
   rectangleFrom,
+  segmentNear,
+  snapToGuides,
   squareTo,
 } from "./sketch.ts";
 import type {
@@ -75,6 +79,8 @@ const LOCAL_GROUND_RADIUS = 40;
 const SNAP_CELL = 10;
 /** With Shift, the first edge follows a facade at most this far (m) from the first corner. */
 const FACADE_REACH = 5;
+/** Half the length (m) a guide is drawn to, either side of where it was made. */
+const GUIDE_REACH = 500;
 
 interface Flight {
   readonly start: number;
@@ -140,6 +146,13 @@ export function createThreeViewport(
     depthTest: false,
     transparent: true,
   });
+  const guideMaterial = new THREE.LineDashedMaterial({
+    dashSize: 4,
+    gapSize: 3,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.7,
+  });
   const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.6);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   scene.fog = new THREE.Fog(0xffffff, 1, 2);
@@ -189,6 +202,8 @@ export function createThreeViewport(
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
   let rectangle = false;
+  /** Guides made while drawing; they go when the drawing ends. */
+  let guides: Guide[] = [];
   let cursor: THREE.Vector3 | undefined;
   let drafts: THREE.Mesh | undefined;
   let draftBatch: MeshBatch | undefined;
@@ -207,7 +222,8 @@ export function createThreeViewport(
   canvas.parentElement?.append(labels);
   const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
   const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
-  for (const object of [sketchLine, sketchCorners]) {
+  const guideLines = new THREE.LineSegments(new THREE.BufferGeometry(), guideMaterial);
+  for (const object of [sketchLine, sketchCorners, guideLines]) {
     object.renderOrder = 10;
     object.frustumCulled = false;
     scene.add(object);
@@ -223,6 +239,7 @@ export function createThreeViewport(
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
     cornerMaterial.color.copy(palette.draft);
+    guideMaterial.color.copy(palette.draft);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.ground);
   };
@@ -657,10 +674,7 @@ export function createThreeViewport(
         .addScaledVector(north, y - from[1]);
       return { point, snap: "square" };
     }
-    const perPixel =
-      (2 * camera.position.distanceTo(hit) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
-      rect.height;
-    const tolerance = SNAP_PIXELS * perPixel;
+    const tolerance = snapTolerance(hit);
     const first = sketch[0];
     if (sketch.length >= 3 && first !== undefined && first.distanceTo(hit) < tolerance) {
       return { point: first.clone(), snap: "close" };
@@ -674,17 +688,45 @@ export function createThreeViewport(
     }
     if (best !== undefined) return { point: best, snap: "corner" };
     const at = plan(hit);
-    const onFacade = snap(at, facadesNear(at, tolerance), tolerance);
+    const facades = facadesNear(at, tolerance);
+    const onGuide = snapToGuides(at, guides, [...facades, ...drawnEdges()], tolerance);
+    if (onGuide !== undefined) {
+      return {
+        point: toLocal(onGuide.point, hit),
+        snap: onGuide.kind === "crossing" ? "corner" : "edge",
+      };
+    }
+    const onFacade = snap(at, facades, tolerance);
     if (onFacade.kind === "none") return { point: hit, snap: undefined };
-    const point = hit
-      .clone()
-      .addScaledVector(east, onFacade.point[0] - at[0])
-      .addScaledVector(north, onFacade.point[1] - at[1]);
-    return { point, snap: onFacade.kind === "vertex" ? "corner" : "edge" };
+    return {
+      point: toLocal(onFacade.point, hit),
+      snap: onFacade.kind === "vertex" ? "corner" : "edge",
+    };
   };
+
+  /** How far (m) from `point` snapping reaches: SNAP_PIXELS on screen, at its distance. */
+  const snapTolerance = (point: THREE.Vector3) =>
+    (SNAP_PIXELS *
+      2 *
+      camera.position.distanceTo(point) *
+      Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
+    canvas.getBoundingClientRect().height;
 
   /** A local point in plan: metres east and north of the frame origin. */
   const plan = (point: THREE.Vector3): PlanPoint => [point.dot(east), point.dot(north)];
+
+  /** The local point at plan `[x, y]`, at the level of `level`. */
+  const toLocal = ([x, y]: PlanPoint, level: THREE.Vector3): THREE.Vector3 => {
+    const [e, n] = plan(level);
+    return level
+      .clone()
+      .addScaledVector(east, x - e)
+      .addScaledVector(north, y - n);
+  };
+
+  /** The edges put down so far, in plan. */
+  const drawnEdges = (): PlanSegment[] =>
+    sketch.slice(1).map((p, i): PlanSegment => [plan(sketch[i] ?? p), plan(p)]);
 
   /** Whether the next click gives a rectangle: two corners down in rectangle mode. */
   const onRectangleSide = () => tool === "draw" && rectangle && sketch.length === 2;
@@ -781,6 +823,17 @@ export function createThreeViewport(
     );
     sketchCorners.geometry.dispose();
     sketchCorners.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    guideLines.geometry.dispose();
+    const level = sketch[0] ?? cursor;
+    guideLines.geometry = new THREE.BufferGeometry().setFromPoints(
+      level === undefined
+        ? []
+        : guides.flatMap(({ through: [x, y], along: [u, v] }) => [
+            toLocal([x - u * GUIDE_REACH, y - v * GUIDE_REACH], level),
+            toLocal([x + u * GUIDE_REACH, y + v * GUIDE_REACH], level),
+          ]),
+    );
+    guideLines.computeLineDistances();
     invalidate();
   };
 
@@ -1202,6 +1255,7 @@ export function createThreeViewport(
         delete canvas.dataset.tool;
         cursor = undefined;
         snapped = undefined;
+        guides = [];
       }
       drawSketch();
     },
@@ -1217,6 +1271,17 @@ export function createThreeViewport(
       const direction = cursor.clone().sub(last);
       if (direction.lengthSq() === 0) return false;
       putCorner(last.clone().addScaledVector(direction.normalize(), distance));
+      return true;
+    },
+
+    addGuide(distance) {
+      if (tool !== "draw" || cursor === undefined || !(distance >= 0)) return false;
+      const at = plan(cursor);
+      const reach = Math.max(FACADE_REACH, snapTolerance(cursor));
+      const line = segmentNear(at, [...facadesNear(at, reach), ...drawnEdges()], reach);
+      if (line === undefined) return false;
+      guides = [...guides, guideFrom(line, at, distance)];
+      drawSketch();
       return true;
     },
 
@@ -1325,6 +1390,7 @@ export function createThreeViewport(
       draftEdges?.geometry.dispose();
       sketchLine.geometry.dispose();
       sketchCorners.geometry.dispose();
+      guideLines.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();
       for (const m of [
@@ -1335,6 +1401,7 @@ export function createThreeViewport(
         draftMaterial,
         sketchMaterial,
         cornerMaterial,
+        guideMaterial,
       ]) {
         m.dispose();
       }

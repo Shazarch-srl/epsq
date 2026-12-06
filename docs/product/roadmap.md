@@ -244,8 +244,7 @@ tutorial alone, and `pnpm case:check` reads "done" for every step.
 
 ### R3 — Create and correct with precise drawing tools
 
-Status: steps 1–2 built (2026-12-06); the rectangle tried in the 3D view, the facade snaps
-not yet. The building tool already snaps a drawn corner to the corners of shown buildings and
+Status: steps 1–3 built (2026-12-06); the rectangle and guides tried in the 3D view. The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).
 
@@ -256,7 +255,9 @@ are classified and valid from the start (ADR-0006).
    pointer or a typed depth the other. X (or Rectangle in the inspector) turns it on before
    the third corner; the rectangle finishes the outline.
 3. **Guides**: lines through an edge, or parallel to it at a typed distance ("3 m behind the
-   street front"), that drawing snaps to, shown until the tool ends.
+   street front"), that drawing snaps to, shown until the tool ends. P adds one along the
+   facade or drawn edge at the pointer, a typed length first sets the distance; corners snap
+   to where guides cross each other or a facade, then onto a guide.
 4. **Correct an existing part's roof** keeping its identity: the part keeps its objectid and,
    where a surface still corresponds, so do its surfaces; parts it touches stay adjacent.
    Which surfaces keep their identity when a roof changes shape is a CityGML question to

@@ -308,6 +308,13 @@ export function ViewportPanel(props: {
   typedRef.current = typed;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new corner or step starts afresh.
   useEffect(() => setTyped(""), [drawing, corners.length]);
+  // Guides last as long as the drawing; a guide that found no line says so until the next try.
+  const [guides, setGuides] = useState(0);
+  const [guideMissed, setGuideMissed] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new drawing starts without guides.
+  useEffect(() => setGuides(0), [drawing]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the next corner clears it.
+  useEffect(() => setGuideMissed(false), [drawing, corners.length]);
 
   // While drawing, the keys work wherever focus is, except where they type or press.
   useEffect(() => {
@@ -581,7 +588,22 @@ export function ViewportPanel(props: {
               run: () => props.onSelect(undefined),
             };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
-  const rectangleCommand: Command[] = outlining ? [rectangleToggle(props.builder)] : [];
+  const guideCommand: Command = {
+    name:
+      typed === ""
+        ? "Add a guide along the facade or edge at the pointer"
+        : `Add a guide ${typed} m from the facade or edge at the pointer`,
+    key: "p",
+    run: () => {
+      const added = viewportRef.current?.addGuide(typed === "" ? 0 : Number(typed)) === true;
+      setTyped("");
+      setGuideMissed(!added);
+      if (added) setGuides((n) => n + 1);
+    },
+  };
+  const rectangleCommand: Command[] = outlining
+    ? [rectangleToggle(props.builder), guideCommand]
+    : [];
   usePublishCommands("viewport", [
     ...tools.flat().map(({ more: _more, ...tool }) => tool),
     ...makers.filter((m) => m.name !== slot?.name),
@@ -600,7 +622,7 @@ export function ViewportPanel(props: {
           drawing && isPointKind(props.builder.maker.kind)
             ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
             : drawing
-              ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. Enter finishes, Backspace removes the last corner, Escape cancels."
+              ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
               : mode === "select"
                 ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
                 : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
@@ -619,6 +641,8 @@ export function ViewportPanel(props: {
           name={`${props.builder.replacing ? "Reshape" : "New"} ${makerLabel(props.builder.maker)}`}
           builder={props.builder}
           typed={typed}
+          guides={guides}
+          guideMissed={guideMissed}
         />
       )}
       {severities.length > 0 && (
@@ -664,8 +688,10 @@ function ToolStrip(props: {
   readonly name: string;
   readonly builder: Builder;
   readonly typed: string;
+  readonly guides: number;
+  readonly guideMissed: boolean;
 }) {
-  const { builder, typed } = props;
+  const { builder, typed, guides } = props;
   const count = builder.corners.length;
   const point = isPointKind(builder.maker.kind);
   const outline = builder.maker.kind === "building" ? "footprint" : "outline";
@@ -677,7 +703,7 @@ function ToolStrip(props: {
         : typed !== ""
           ? builder.rectangle && count === 2
             ? `Depth ${typed} m · Enter puts the rectangle · Esc clears`
-            : `Next edge ${typed} m · Enter puts the corner · Esc clears`
+            : `Next edge ${typed} m · Enter puts the corner · P a guide that far from the facade · Esc clears`
           : builder.rectangle && count === 2
             ? "Click or type the depth on the pointer's side · X draws freely · Esc cancels"
             : count === 0
@@ -692,7 +718,10 @@ function ToolStrip(props: {
         ? builder.placed > 0
           ? `${builder.placed} placed`
           : "step 1 of 2"
-        : `${builder.rectangle ? "rectangular " : ""}${outline} · ${count} corner${count === 1 ? "" : "s"}`;
+        : `${builder.rectangle ? "rectangular " : ""}${outline} · ${count} corner${count === 1 ? "" : "s"}${guides > 0 ? ` · ${guides} guide${guides === 1 ? "" : "s"}` : ""}`;
+  const problems = props.guideMissed
+    ? [...builder.problems, "No facade or drawn edge near the pointer to guide by."]
+    : builder.problems;
   return (
     <section className="viewport-overlay tool-strip" aria-label={props.name}>
       <p>
@@ -701,9 +730,9 @@ function ToolStrip(props: {
       <p className="muted" aria-live="polite">
         {hint}
       </p>
-      {builder.problems.length > 0 && (
+      {problems.length > 0 && (
         <ul className="bar-problem" role="alert">
-          {builder.problems.map((p) => (
+          {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
