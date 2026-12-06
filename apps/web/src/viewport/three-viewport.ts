@@ -1,4 +1,4 @@
-import type { MeshBatch, Vec3 } from "@epsq/geometry";
+import { type MeshBatch, snap, type Vec3 } from "@epsq/geometry";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
@@ -10,7 +10,16 @@ import {
   rootsOf,
   visibleIndices,
 } from "./feature-ranges.ts";
-import { crossesOutline, type PlanPoint, planArea, squareTo } from "./sketch.ts";
+import {
+  crossesOutline,
+  facadeNear,
+  facadesOf,
+  type PlanPoint,
+  type PlanSegment,
+  planArea,
+  rectangleFrom,
+  squareTo,
+} from "./sketch.ts";
 import type {
   MarkSeverity,
   PickedFeature,
@@ -64,6 +73,8 @@ const CORNER_PIXELS = 9;
 const LOCAL_GROUND_RADIUS = 40;
 /** Side of the cells (m) building corners are filed in, so snapping looks only nearby. */
 const SNAP_CELL = 10;
+/** With Shift, the first edge follows a facade at most this far (m) from the first corner. */
+const FACADE_REACH = 5;
 
 interface Flight {
   readonly start: number;
@@ -177,6 +188,7 @@ export function createThreeViewport(
   let hiddenClasses: ReadonlySet<string> = new Set();
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
+  let rectangle = false;
   let cursor: THREE.Vector3 | undefined;
   let drafts: THREE.Mesh | undefined;
   let draftBatch: MeshBatch | undefined;
@@ -184,6 +196,8 @@ export function createThreeViewport(
   let selectedDraft: string | undefined;
   /** Corners of the shown buildings by plan cell, for snapping. */
   let cornerCells = new Map<string, THREE.Vector3[]>();
+  /** Facades of the shown buildings, seen from above, by every plan cell they cross. */
+  let facadeCells = new Map<string, PlanSegment[]>();
   /** What the cursor snapped to while drawing, if anything. */
   let snapped: Snap | undefined;
   // Lengths, the area and the snap mark are HTML over the canvas: crisp text at any zoom.
@@ -514,22 +528,61 @@ export function createThreeViewport(
   const cellOf = (point: THREE.Vector3) =>
     [Math.floor(point.dot(east) / SNAP_CELL), Math.floor(point.dot(north) / SNAP_CELL)] as const;
 
-  /** File every corner of the shown buildings by plan cell. */
+  /**
+   * File every corner of the shown buildings by plan cell, and every facade: the plan line of
+   * each wall triangle, told from roofs and grounds by its level normal, not by its class.
+   */
   const indexCorners = () => {
     cornerCells = new Map();
+    facadeCells = new Map();
     if (mesh === undefined || batch === undefined) return;
-    const positions = batch.positions;
-    for (let i = 0; i < positions.length; i += 3) {
-      const v = new THREE.Vector3(
-        positions[i] ?? 0,
-        positions[i + 1] ?? 0,
-        positions[i + 2] ?? 0,
-      ).add(mesh.position);
+    const { positions } = batch;
+    const offset = mesh.position;
+    const vertex = (i: number) =>
+      new THREE.Vector3(
+        positions[3 * i] ?? 0,
+        positions[3 * i + 1] ?? 0,
+        positions[3 * i + 2] ?? 0,
+      ).add(offset);
+    for (let i = 0; i < positions.length / 3; i++) {
+      const v = vertex(i);
       const key = cellOf(v).join(",");
       const cell = cornerCells.get(key);
       if (cell === undefined) cornerCells.set(key, [v]);
       else cell.push(v);
     }
+    for (const facade of facadesOf(batch, up.toArray(), (i) => plan(vertex(i)))) {
+      const [[x0, y0], [x1, y1]] = facade;
+      for (
+        let i = Math.floor(Math.min(x0, x1) / SNAP_CELL);
+        i <= Math.floor(Math.max(x0, x1) / SNAP_CELL);
+        i++
+      ) {
+        for (
+          let j = Math.floor(Math.min(y0, y1) / SNAP_CELL);
+          j <= Math.floor(Math.max(y0, y1) / SNAP_CELL);
+          j++
+        ) {
+          const key = `${i},${j}`;
+          const cell = facadeCells.get(key);
+          if (cell === undefined) facadeCells.set(key, [facade]);
+          else cell.push(facade);
+        }
+      }
+    }
+  };
+
+  /** Facades within `radius` (m) of a plan point, roughly: those filed in the cells around. */
+  const facadesNear = ([x, y]: PlanPoint, radius: number): PlanSegment[] => {
+    const found = new Set<PlanSegment>();
+    const [e, n] = [Math.floor(x / SNAP_CELL), Math.floor(y / SNAP_CELL)];
+    const reach = Math.ceil(radius / SNAP_CELL);
+    for (let i = e - reach; i <= e + reach; i++) {
+      for (let j = n - reach; j <= n + reach; j++) {
+        for (const facade of facadeCells.get(`${i},${j}`) ?? []) found.add(facade);
+      }
+    }
+    return [...found];
   };
 
   /** Building corners within `radius` (m, in plan) of a local point. */
@@ -547,8 +600,9 @@ export function createThreeViewport(
   /**
    * Where a point on the canvas meets the ground while drawing, and what it snapped to. With
    * Shift (`square`), the next edge keeps a right angle or runs parallel to the last one (the
-   * first edge runs east–west or north–south). Otherwise it snaps to the first corner (to close
-   * the outline) or to a building corner seen from above, within SNAP_PIXELS. The first corner
+   * first edge runs along the nearest facade, the street front, or else east–west or
+   * north–south). Otherwise it snaps to the first corner (to close the outline), to a building
+   * corner seen from above, or to a facade line, within SNAP_PIXELS. The first corner
    * sits at the foot of nearby buildings, so a new one stands where they stand (with none
    * near, on the ground plane); later corners keep its level.
    */
@@ -585,7 +639,18 @@ export function createThreeViewport(
     if (square && last !== undefined) {
       const before = sketch.at(-2);
       const from = plan(last);
-      const [x, y] = squareTo(from, before === undefined ? undefined : plan(before), plan(hit));
+      // The first edge has no last edge to square to: the street front stands in for it.
+      const along =
+        before === undefined
+          ? facadeNear(from, facadesNear(from, FACADE_REACH), FACADE_REACH)
+          : undefined;
+      const behind: PlanPoint | undefined =
+        before !== undefined
+          ? plan(before)
+          : along === undefined
+            ? undefined
+            : [from[0] - along[0], from[1] - along[1]];
+      const [x, y] = squareTo(from, behind, plan(hit));
       const point = last
         .clone()
         .addScaledVector(east, x - from[0])
@@ -607,15 +672,47 @@ export function createThreeViewport(
       const d = candidate.distanceTo(hit);
       if (d < bestDistance) [best, bestDistance] = [candidate, d];
     }
-    return best === undefined ? { point: hit, snap: undefined } : { point: best, snap: "corner" };
+    if (best !== undefined) return { point: best, snap: "corner" };
+    const at = plan(hit);
+    const onFacade = snap(at, facadesNear(at, tolerance), tolerance);
+    if (onFacade.kind === "none") return { point: hit, snap: undefined };
+    const point = hit
+      .clone()
+      .addScaledVector(east, onFacade.point[0] - at[0])
+      .addScaledVector(north, onFacade.point[1] - at[1]);
+    return { point, snap: onFacade.kind === "vertex" ? "corner" : "edge" };
   };
 
   /** A local point in plan: metres east and north of the frame origin. */
   const plan = (point: THREE.Vector3): PlanPoint => [point.dot(east), point.dot(north)];
 
+  /** Whether the next click gives a rectangle: two corners down in rectangle mode. */
+  const onRectangleSide = () => tool === "draw" && rectangle && sketch.length === 2;
+
+  /** The other two corners of the rectangle `pointer` (or a typed `depth`) gives, if any. */
+  const rectangleAt = (pointer: THREE.Vector3, depth?: number): THREE.Vector3[] | undefined => {
+    const [a, b] = sketch;
+    if (!onRectangleSide() || a === undefined || b === undefined) return undefined;
+    const from = plan(b);
+    return rectangleFrom(plan(a), from, plan(pointer), depth)?.map(([x, y]) =>
+      b
+        .clone()
+        .addScaledVector(east, x - from[0])
+        .addScaledVector(north, y - from[1]),
+    );
+  };
+
+  /** The corners shown while drawing: those put down, then the pointer's or its rectangle. */
+  const shownCorners = (): { points: THREE.Vector3[]; closed: boolean } => {
+    if (tool !== "draw" || cursor === undefined) return { points: sketch, closed: false };
+    const rest = rectangleAt(cursor);
+    if (rest !== undefined) return { points: [...sketch, ...rest], closed: true };
+    return { points: onRectangleSide() ? sketch : [...sketch, cursor], closed: false };
+  };
+
   /** Lengths beside each edge, the area inside, and the snap mark, over the canvas. */
   const placeLabels = () => {
-    const points = tool === "draw" && cursor !== undefined ? [...sketch, cursor] : sketch;
+    const { points, closed } = shownCorners();
     const wanted: { text: string; at: THREE.Vector3; kind: string }[] = [];
     if (tool === "draw") {
       // The edge to the pointer, if it would cross the outline, says so before the click.
@@ -638,6 +735,14 @@ export function createThreeViewport(
           kind: "length",
         });
       });
+      const [first, last] = [points[0], points.at(-1)];
+      if (closed && first !== undefined && last !== undefined) {
+        wanted.push({
+          text: metres(first.distanceTo(last)),
+          at: first.clone().add(last).multiplyScalar(0.5),
+          kind: "length",
+        });
+      }
       if (points.length >= 3) {
         const middle = points
           .reduce((m, p) => m.add(p), new THREE.Vector3())
@@ -667,12 +772,15 @@ export function createThreeViewport(
 
   /** The drawn corners, a line through them, and one on to the pointer. */
   const drawSketch = () => {
-    const points = tool === "draw" && cursor !== undefined ? [...sketch, cursor] : sketch;
+    const { points, closed } = shownCorners();
+    const first = points[0];
     // setFromPoints cannot grow an existing buffer, so each change gets a new geometry.
-    for (const object of [sketchLine, sketchCorners]) {
-      object.geometry.dispose();
-      object.geometry = new THREE.BufferGeometry().setFromPoints(points);
-    }
+    sketchLine.geometry.dispose();
+    sketchLine.geometry = new THREE.BufferGeometry().setFromPoints(
+      closed && first !== undefined ? [...points, first] : points,
+    );
+    sketchCorners.geometry.dispose();
+    sketchCorners.geometry = new THREE.BufferGeometry().setFromPoints(points);
     invalidate();
   };
 
@@ -753,7 +861,10 @@ export function createThreeViewport(
     }
     if (tool === "draw") {
       const corner = groundPoint(event.clientX, event.clientY, event.shiftKey)?.point;
-      if (corner !== undefined) putCorner(corner);
+      if (corner === undefined) return;
+      // On a rectangle's side, a click puts its other two corners, or none when it has no depth.
+      if (onRectangleSide()) rectangleAt(corner)?.forEach(putCorner);
+      else putCorner(corner);
       return;
     }
     const picked = pick(event.clientX, event.clientY, {
@@ -1098,10 +1209,20 @@ export function createThreeViewport(
     putCornerAlong(distance) {
       const last = sketch.at(-1);
       if (last === undefined || cursor === undefined || !(distance > 0)) return false;
+      if (onRectangleSide()) {
+        const rest = rectangleAt(cursor, distance);
+        rest?.forEach(putCorner);
+        return rest !== undefined;
+      }
       const direction = cursor.clone().sub(last);
       if (direction.lengthSq() === 0) return false;
       putCorner(last.clone().addScaledVector(direction.normalize(), distance));
       return true;
+    },
+
+    setRectangle(on) {
+      rectangle = on;
+      drawSketch();
     },
 
     topView() {
@@ -1227,8 +1348,8 @@ export function createThreeViewport(
 /** What a click found: a feature of the model, or a draft by objectid. */
 type Picked = { readonly feature: PickedFeature } | { readonly draft: string };
 
-/** What a drawn corner snapped to: a building corner, the first corner, or Shift's square. */
-type Snap = "corner" | "close" | "square";
+/** What a drawn corner snapped to: a building corner, a facade, the first corner, or Shift's square. */
+type Snap = "corner" | "edge" | "close" | "square";
 
 /** A length as the panels show it: metres to the centimetre. */
 const metres = (m: number) => `${m.toFixed(2)} m`;

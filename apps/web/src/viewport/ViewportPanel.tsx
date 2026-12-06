@@ -9,7 +9,7 @@ import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
-import { type Builder, planCenter, useDrafts } from "../new-feature.tsx";
+import { type Builder, planCenter, rectangleToggle, useDrafts } from "../new-feature.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
@@ -264,6 +264,10 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.showSketch(drawing ? corners.map((c) => c.ecef) : []);
   }, [drawing, corners]);
+  const { rectangle } = props.builder;
+  useEffect(() => {
+    viewportRef.current?.setRectangle(rectangle);
+  }, [rectangle]);
   const draftBatch = useDrafts(
     stage === "shaping" && built?.ok === true ? built.feature : undefined,
   );
@@ -576,9 +580,12 @@ export function ViewportPanel(props: {
               unavailable: nothingSelected,
               run: () => props.onSelect(undefined),
             };
+  const outlining = drawing && !isPointKind(props.builder.maker.kind);
+  const rectangleCommand: Command[] = outlining ? [rectangleToggle(props.builder)] : [];
   usePublishCommands("viewport", [
     ...tools.flat().map(({ more: _more, ...tool }) => tool),
     ...makers.filter((m) => m.name !== slot?.name),
+    ...rectangleCommand,
     north,
     onEscape,
   ]);
@@ -593,7 +600,7 @@ export function ViewportPanel(props: {
           drawing && isPointKind(props.builder.maker.kind)
             ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
             : drawing
-              ? "3D view, drawing an outline. Click the ground to put down corners; with Shift, the next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. Enter finishes, Backspace removes the last corner, Escape cancels."
+              ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. Enter finishes, Backspace removes the last corner, Escape cancels."
               : mode === "select"
                 ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
                 : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
@@ -668,10 +675,16 @@ function ToolStrip(props: {
       : point
         ? "Click the ground where it stands · Esc stops"
         : typed !== ""
-          ? `Next edge ${typed} m · Enter puts the corner · Esc clears`
-          : count === 0
-            ? "Click the first corner on the ground · Esc cancels"
-            : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
+          ? builder.rectangle && count === 2
+            ? `Depth ${typed} m · Enter puts the rectangle · Esc clears`
+            : `Next edge ${typed} m · Enter puts the corner · Esc clears`
+          : builder.rectangle && count === 2
+            ? "Click or type the depth on the pointer's side · X draws freely · Esc cancels"
+            : count === 0
+              ? "Click the first corner on the ground; it snaps to building corners and facades · Esc cancels"
+              : count === 1
+                ? "Shift runs along the nearest facade · type a length · Backspace removes the last · Esc cancels"
+                : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
   const progress =
     builder.stage === "shaping"
       ? "step 2 of 2"
@@ -679,7 +692,7 @@ function ToolStrip(props: {
         ? builder.placed > 0
           ? `${builder.placed} placed`
           : "step 1 of 2"
-        : `${outline} · ${count} corner${count === 1 ? "" : "s"}`;
+        : `${builder.rectangle ? "rectangular " : ""}${outline} · ${count} corner${count === 1 ? "" : "s"}`;
   return (
     <section className="viewport-overlay tool-strip" aria-label={props.name}>
       <p>

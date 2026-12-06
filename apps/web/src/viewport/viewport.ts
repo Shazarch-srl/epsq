@@ -94,6 +94,11 @@ export interface Viewport {
    * length); false when there is no last corner or no pointer to aim with.
    */
   putCornerAlong(distance: number): boolean;
+  /**
+   * With two corners down, the pointer or a typed length gives the rectangle on their side:
+   * a click or `putCornerAlong` puts its other two corners.
+   */
+  setRectangle(on: boolean): void;
   /** Look straight down, north up, keeping the distance: the plan view for drawing. */
   topView(): void;
   /** The footprint being drawn (Earth-centred corners), as a line; empty hides it. */

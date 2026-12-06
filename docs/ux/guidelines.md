@@ -103,7 +103,8 @@ every addition passes the checklist at the end of this file.
 - **Tools speak where the pointer is.** A tool under way says its step, the keys that help
   and its problems in a strip over the 3D view, and shows measures (lengths, area) and snaps
   on the drawing itself; the inspector holds only what is being made. Precision never needs
-  pixel hunting: Shift for right angles, a typed length for the next edge, a top view (T).
+  pixel hunting: Shift for right angles, a typed length for the next edge, a rectangle
+  from a side (X), a top view (T).
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.

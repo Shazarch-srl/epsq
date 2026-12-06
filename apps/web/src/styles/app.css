@@ -538,7 +538,8 @@ code {
   margin-left: 0;
 }
 
-.shortcut-button .shortcut {
+.shortcut-button .shortcut,
+.checkbox .shortcut {
   margin-left: var(--space-1);
   padding: 0 var(--space-1);
 }
@@ -1661,6 +1662,13 @@ code {
 
 .sketch-label.snap-close {
   border-radius: 50%;
+}
+
+/* On a facade line: a diamond, as against a corner's square. */
+.sketch-label.snap-edge {
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .sketch-label.snap-square {

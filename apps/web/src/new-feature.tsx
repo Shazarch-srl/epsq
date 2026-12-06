@@ -26,6 +26,7 @@ import {
 } from "@epsq/geometry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send, useResource } from "./api.ts";
+import { type Command, shortcutLabel } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
 import { MAKERS, type Maker, makerOf, presetsOf } from "./makers.ts";
@@ -68,6 +69,8 @@ export interface Builder {
     | undefined;
   /** Features this run of a point tool has added so far. */
   readonly placed: number;
+  /** Two corners give a side, and the next click or a typed depth the rectangle on it. */
+  readonly rectangle: boolean;
   start(maker: Maker): void;
   /** Open the tool that made a feature of the change set on its inputs; false if it cannot. */
   reshape(objectid: string, className: string, generator: Generator | undefined): Promise<boolean>;
@@ -79,6 +82,7 @@ export interface Builder {
   redraw(): void;
   /** Make a roughly rectangular footprint exactly rectangular, so every roof fits it. */
   squareCorners(): void;
+  setRectangle(on: boolean): void;
   setShape(patch: Partial<Shape>): void;
   add(): Promise<boolean>;
 }
@@ -161,6 +165,9 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
   const [objectid, setObjectid] = useState("");
   const [replacing, setReplacing] = useState(false);
   const [placed, setPlaced] = useState(0);
+  const [rectangle, setRectangleState] = useState(false);
+  // Mirrors `rectangle` for the queued corner work, like `cornersRef`.
+  const rectangleRef = useRef(false);
   // Corner work runs in order, so a fast click or key cannot overtake a corner being placed.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const point = isPointKind(maker.kind);
@@ -208,6 +215,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
     footprint,
     built,
     placed,
+    rectangle,
     start(next) {
       setMaker(next);
       newObjectid();
@@ -215,6 +223,8 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       setCorners([]);
       setProblems([]);
       setPlaced(0);
+      rectangleRef.current = false;
+      setRectangleState(false);
       setShapeState(startShape(next));
       setStage("drawing");
     },
@@ -257,7 +267,9 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
         }
         setProblems([]);
         if (!point) {
-          setCorners([...cornersRef.current, { ecef, crs }]);
+          const next = [...cornersRef.current, { ecef, crs }];
+          setCorners(next);
+          if (rectangleRef.current && next.length === 4) finishWith(next);
           return;
         }
         // A tree or an object stands where it was clicked; its sizes come next.
@@ -307,6 +319,10 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
           return { ecef: c.ecef, crs: [x, y, c.crs[2]] };
         }),
       );
+    },
+    setRectangle(on) {
+      rectangleRef.current = on;
+      setRectangleState(on);
     },
     setShape(patch) {
       setShapeState((s) => ({ ...s, ...patch }));
@@ -447,15 +463,39 @@ export function NewFeaturePanel(props: { readonly builder: Builder }) {
   }
 }
 
+/** X: draw a rectangle from a side, or draw freely again; only before the third corner. */
+export function rectangleToggle(builder: Builder): Command {
+  return {
+    name: builder.rectangle ? "Draw freely" : "Draw a rectangle",
+    key: "x",
+    unavailable:
+      builder.corners.length > 2 ? "A rectangle starts from its first two corners." : undefined,
+    run: () => builder.setRectangle(!builder.rectangle),
+  };
+}
+
 /** The outline step of the outline tools: what to click, and how to finish. */
 function OutlineStep(props: { readonly builder: Builder; readonly outline: string }) {
   const { builder } = props;
+  const rectangle = rectangleToggle(builder);
   return (
     <>
       <p className="muted">
         Click the corners of the {props.outline} on the ground, in order; they snap to the corners
-        of nearby buildings. The bar over the 3D view shows each step and its keys.
+        and facades of nearby buildings, and with Shift the first edge runs along the nearest
+        facade. For a rectangle, two corners give a side and a click or a typed depth the rest. The
+        bar over the 3D view shows each step and its keys.
       </p>
+      <label className="checkbox" title={rectangle.unavailable}>
+        <input
+          type="checkbox"
+          checked={builder.rectangle}
+          disabled={rectangle.unavailable !== undefined}
+          aria-keyshortcuts="X"
+          onChange={rectangle.run}
+        />
+        Rectangle <kbd className="shortcut">{shortcutLabel(rectangle)}</kbd>
+      </label>
       <div className="editor-actions">
         <button
           type="button"

@@ -1,5 +1,14 @@
+import { buildMeshBatch, type Vec3 } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
-import { crossesOutline, planArea, squareTo } from "./sketch.ts";
+import {
+  crossesOutline,
+  facadeNear,
+  facadesOf,
+  type PlanPoint,
+  planArea,
+  rectangleFrom,
+  squareTo,
+} from "./sketch.ts";
 
 describe("squareTo", () => {
   it("keeps the first edge east–west or north–south", () => {
@@ -69,5 +78,102 @@ describe("crossesOutline", () => {
   it("has nothing to cross with fewer than three corners", () => {
     expect(crossesOutline([[0, 0]], [5, 5])).toBe(false);
     expect(crossesOutline([], [5, 5])).toBe(false);
+  });
+});
+
+describe("facadesOf", () => {
+  // A 10 × 6 m box, 5 m high, meshed as the server sends it: z is up.
+  const box = (() => {
+    const [w, d, h] = [10, 6, 5];
+    const ring = (z: number): Vec3[] => [
+      [0, 0, z],
+      [w, 0, z],
+      [w, d, z],
+      [0, d, z],
+    ];
+    const wall = (a: Vec3, b: Vec3): Vec3[] => [a, b, [b[0], b[1], h], [a[0], a[1], h]];
+    const foot = ring(0);
+    const surfaces = [
+      { exterior: ring(h) },
+      { exterior: [...foot].reverse() },
+      ...foot.map((a, i) => ({ exterior: wall(a, foot[(i + 1) % 4] as Vec3) })),
+    ];
+    return buildMeshBatch(
+      [0, 0, 0],
+      [{ id: 1, objectid: "b", className: "x:Building" }],
+      surfaces.map((polygon) => ({ feature: 0, className: "x:Surface", polygon })),
+    );
+  })();
+  const toPlan = (i: number): PlanPoint => [
+    box.positions[3 * i] ?? 0,
+    box.positions[3 * i + 1] ?? 0,
+  ];
+
+  it("gives the walls' lines in plan, not the roof's or the ground's diagonals", () => {
+    const facades = facadesOf(box, [0, 0, 1], toPlan);
+    // Two triangles per wall, each spanning the wall's width.
+    expect(facades).toHaveLength(8);
+    const lengths = facades.map(([[x0, y0], [x1, y1]]) => Math.hypot(x1 - x0, y1 - y0));
+    expect(lengths.map((l) => Math.round(l)).sort((a, b) => a - b)).toEqual([
+      6, 6, 6, 6, 10, 10, 10, 10,
+    ]);
+  });
+});
+
+describe("facadeNear", () => {
+  const facades = [
+    [
+      [0, 0],
+      [10, 10],
+    ],
+    [
+      [0, 20],
+      [10, 20],
+    ],
+  ] as const;
+
+  it("gives the direction of the nearest facade within the radius", () => {
+    const [x, y] = facadeNear([5, 4], facades, 3) ?? [0, 0];
+    expect(x).toBeCloseTo(Math.SQRT1_2);
+    expect(y).toBeCloseTo(Math.SQRT1_2);
+    expect(facadeNear([5, 19], facades, 3)).toEqual([1, 0]);
+  });
+
+  it("gives none when no facade is that near", () => {
+    expect(facadeNear([30, 30], facades, 3)).toBeUndefined();
+  });
+});
+
+describe("rectangleFrom", () => {
+  it("puts the other side as deep as the pointer, on its side", () => {
+    expect(rectangleFrom([0, 0], [10, 0], [4, 6])).toEqual([
+      [10, 6],
+      [0, 6],
+    ]);
+    expect(rectangleFrom([0, 0], [10, 0], [4, -3])).toEqual([
+      [10, -3],
+      [0, -3],
+    ]);
+  });
+
+  it("takes a typed depth on the pointer's side", () => {
+    expect(rectangleFrom([0, 0], [10, 0], [4, -0.5], 8)).toEqual([
+      [10, -8],
+      [0, -8],
+    ]);
+  });
+
+  it("follows a side at any angle", () => {
+    const [c, d] = rectangleFrom([0, 0], [3, 4], [-4, 3]) ?? [];
+    expect(c?.[0]).toBeCloseTo(-1);
+    expect(c?.[1]).toBeCloseTo(7);
+    expect(d?.[0]).toBeCloseTo(-4);
+    expect(d?.[1]).toBeCloseTo(3);
+  });
+
+  it("makes none from a point, or with no depth", () => {
+    expect(rectangleFrom([0, 0], [0.05, 0], [0, 5])).toBeUndefined();
+    expect(rectangleFrom([0, 0], [10, 0], [5, 0.01])).toBeUndefined();
+    expect(rectangleFrom([0, 0], [10, 0], [5, 3], 0)).toBeUndefined();
   });
 });

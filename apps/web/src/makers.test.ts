@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { isPresetShape, MAKERS, makerOf, presetsOf } from "./makers.ts";
 import { DEFAULT_SHAPE } from "./tool-inputs.ts";
 
-/** Keys the 3D view and the panels already use (ViewportPanel, ModelTree, layout). */
-const TAKEN = ["h", "v", "i", "f", "a", "t", "n", "?", "/", "[", "]"];
+/**
+ * Keys the 3D view and the panels already use (ViewportPanel, ModelTree, layout), and the
+ * rectangle while drawing (new-feature).
+ */
+const TAKEN = ["h", "v", "i", "f", "a", "t", "n", "x", "?", "/", "[", "]"];
 
 describe("MAKERS", () => {
   it("gives every tool its own key, clear of the other tools' keys", () => {

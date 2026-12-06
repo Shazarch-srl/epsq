@@ -59,3 +59,103 @@ function segmentsCross(a: PlanPoint, b: PlanPoint, c: PlanPoint, d: PlanPoint): 
     Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
+
+/** A segment in plan, e.g. a facade seen from above. */
+export type PlanSegment = readonly [PlanPoint, PlanPoint];
+
+/**
+ * The facade line of a wall triangle seen from above: its two corners furthest apart in plan,
+ * or undefined when it is shorter than 10 cm (a sliver, or a wall seen end on).
+ */
+function facadeOf(a: PlanPoint, b: PlanPoint, c: PlanPoint): PlanSegment | undefined {
+  const pairs: PlanSegment[] = [
+    [a, b],
+    [b, c],
+    [c, a],
+  ];
+  const length = ([p, q]: PlanSegment) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const longest = pairs.reduce((best, pair) => (length(pair) > length(best) ? pair : best));
+  return length(longest) < 0.1 ? undefined : longest;
+}
+
+/** A triangle is part of a wall when its normal is this close to level (sine of the tilt). */
+const WALL_TILT = 0.2;
+
+/**
+ * The facades of a mesh seen from above: the plan line of each wall triangle, told from roofs
+ * and grounds by its level normal (against `up`), not by its class. `toPlan` places a vertex.
+ */
+export function facadesOf(
+  mesh: { readonly normals: Float32Array; readonly indices: Uint32Array },
+  up: readonly [number, number, number],
+  toPlan: (vertex: number) => PlanPoint,
+): PlanSegment[] {
+  const { normals, indices } = mesh;
+  const facades: PlanSegment[] = [];
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const [a, b, c] = [indices[t] ?? 0, indices[t + 1] ?? 0, indices[t + 2] ?? 0];
+    const level =
+      (normals[3 * a] ?? 0) * up[0] +
+      (normals[3 * a + 1] ?? 0) * up[1] +
+      (normals[3 * a + 2] ?? 0) * up[2];
+    if (Math.abs(level) > WALL_TILT) continue;
+    const facade = facadeOf(toPlan(a), toPlan(b), toPlan(c));
+    if (facade !== undefined) facades.push(facade);
+  }
+  return facades;
+}
+
+/**
+ * The direction (unit vector) of the facade nearest `point` within `radius` metres, for the
+ * first edge to run along the street front; undefined when none is that near.
+ */
+export function facadeNear(
+  point: PlanPoint,
+  facades: readonly PlanSegment[],
+  radius: number,
+): PlanPoint | undefined {
+  let best: { distance: number; facade: PlanSegment } | undefined;
+  for (const facade of facades) {
+    const distance = distanceToSegment(point, facade);
+    if (distance <= radius && (best === undefined || distance < best.distance)) {
+      best = { distance, facade };
+    }
+  }
+  if (best === undefined) return undefined;
+  const [[x0, y0], [x1, y1]] = best.facade;
+  const length = Math.hypot(x1 - x0, y1 - y0);
+  return [(x1 - x0) / length, (y1 - y0) / length];
+}
+
+function distanceToSegment(p: PlanPoint, [a, b]: PlanSegment): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2));
+  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+}
+
+/**
+ * The other two corners of a rectangle on the side `a` → `b`, on the side `pointer` is, as
+ * deep as the pointer is from that side or `depth` metres; undefined when the side or the
+ * depth is shorter than 10 cm.
+ */
+export function rectangleFrom(
+  a: PlanPoint,
+  b: PlanPoint,
+  pointer: PlanPoint,
+  depth?: number,
+): readonly [PlanPoint, PlanPoint] | undefined {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (length < 0.1) return undefined;
+  const across: PlanPoint = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+  const reach = (pointer[0] - b[0]) * across[0] + (pointer[1] - b[1]) * across[1];
+  const k = depth === undefined ? reach : reach < 0 ? -depth : depth;
+  if (!(Math.abs(k) >= 0.1)) return undefined;
+  return [
+    [b[0] + across[0] * k, b[1] + across[1] * k],
+    [a[0] + across[0] * k, a[1] + across[1] * k],
+  ];
+}
