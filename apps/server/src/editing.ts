@@ -37,6 +37,7 @@ import {
   listFindings,
   listSources,
   loadChangeSet,
+  partsAround,
   propertyNamesOf,
   provChangeSets,
   type Queryable,
@@ -53,6 +54,7 @@ import {
   isWaivable,
   type OpenDraft,
   type Profile,
+  profilePartProperties,
   validateChangeSet,
 } from "@epsq/validation";
 import type { Outcome, Transact } from "./transaction.ts";
@@ -132,6 +134,7 @@ export function createEditing(deps: {
   readonly ledger?: boolean;
 }): Editing {
   const { registry, profile, transact, newId, now } = deps;
+  const partVia = profilePartProperties(registry, profile);
   const ledger = deps.ledger ?? true;
 
   /** Load a change set locked for this transaction, run a step on it, answer its view. */
@@ -253,11 +256,20 @@ export function createEditing(deps: {
         const draft: ChangeSet = { ...changeSet, status: "draft" };
         const edits = collectEdits(draft.operations);
         const objectids = [...edits.keys()];
-        const classOf = await classesOf(tx, objectids);
-        const propertiesOf = await propertyNamesOf(tx, objectids);
+        const partsOf = await partsAround(tx, objectids, partVia);
+        const around = [
+          ...new Set([
+            ...objectids,
+            ...partsOf.keys(),
+            ...[...partsOf.values()].flat().map((p) => p.objectid),
+          ]),
+        ];
+        const classOf = await classesOf(tx, around);
+        const propertiesOf = await propertyNamesOf(tx, around);
         const findings = validateChangeSet(registry, draft, classOf, {
           profile,
           propertiesOf,
+          partsOf,
           openDrafts: await openDrafts(tx, id),
           currentSince: await currentSince(tx, objectids),
         });

@@ -80,6 +80,15 @@ export interface FeatureDetail extends FeatureSummary {
   readonly envelope?: Envelope;
   readonly provenance: FeatureProvenance;
   readonly properties: readonly PropertyValue[];
+  /** What the profile asks of it and it lacks, as validation judges it; unset without one. */
+  readonly missing?: readonly MissingProperty[];
+}
+
+/** A property the profile asks of a feature and it lacks (ADR-0013). */
+export interface MissingProperty {
+  readonly property: string;
+  /** Set when its parts stand in for it (a building's for its roof type): those lacking it. */
+  readonly parts?: { readonly lacking: readonly FeatureSummary[]; readonly of: number };
 }
 
 /** One version of a feature and, when EPSq committed it, why, by whom and from what. */

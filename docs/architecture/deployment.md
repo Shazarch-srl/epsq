@@ -107,6 +107,15 @@ What the project requires of its model beyond the schema (ADR-0013) lives in a J
 database's registry at start and refuses to start with one that names unknown classes,
 properties or code lists. Restart the server after changing the file.
 
+## Onboarding case (development)
+
+`GROMA_CASE` names a case folder (`cases/*`, roadmap R2) as the server sees it; only the
+case's own stack sets it (`.env.case`). The server reads the folder's `case.json` (title,
+summary, where its tutorial is) and `check.sql` at start, and `GET /case` answers them with
+which steps the database shows done, running the check read-only. The editor's welcome and
+Getting started name the case and its steps; without `GROMA_CASE` they name none, so people
+of other projects are not sent to it.
+
 ## Command bar model (optional)
 
 The editor's command bar (⌘K) asks a language model, which works with the same tools as MCP

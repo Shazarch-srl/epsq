@@ -37,12 +37,13 @@ describe("readFootprints", () => {
     expect(read.value.srid).toBe(4326);
     expect(read.value.checksum).toMatch(/^sha256:[0-9a-f]{64}$/);
     const [first, second] = read.value.footprints;
-    expect(first).toMatchObject({ index: 0, label: "Town hall", id: 7 });
+    expect(first).toMatchObject({ index: 0, label: "Town hall", name: "Town hall", id: 7 });
     expect(first?.numbers).toEqual({ height: 12, floors: 3 });
     expect(first?.rings).toHaveLength(1);
     expect(first?.rings[0]).toHaveLength(5);
     expect(first?.ground).toBeUndefined();
     expect(second).toMatchObject({ index: 1, label: "Feature 2", numbers: {} });
+    expect(second?.name).toBeUndefined();
   });
 
   it("takes the ground from the lowest corner when every corner has a height", () => {

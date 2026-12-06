@@ -43,10 +43,12 @@ become; `POST /imports/footprints` (`file`, `mapping` as JSON
   (footprint in the database CRS, heights, roof, LoD) and the file's checksum, the feature's
   position and `id`, so each value traces back to the file and the editor's building tool can
   reshape the building.
+- A `set-property` of `core:name` (OGC 20-010, AbstractObject `name`) per footprint whose
+  feature has a `name` property, so the building is known in EPSq as in the file.
 - A courtyard cuts its ring out of the ground and roof surfaces and gets a wall on each of
   its edges, facing into it, so the solid stays one closed shell. Such a building has a flat
   roof, and the building tool, which draws no courtyards, does not offer to reshape it.
 - The change set is validated like any other; the profile's findings (a missing function or
   roof type) are filled in from the inspector before commit.
 
-Not yet: attributes from the file's properties (name, function), roof shapes.
+Not yet: other attributes from the file's properties (function, roof type), roof shapes.

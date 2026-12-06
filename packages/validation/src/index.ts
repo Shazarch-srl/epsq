@@ -1,10 +1,16 @@
 export {
+  type ContainedFeature,
   isBlocking,
   isWaivable,
   type ValidationContext,
   validateChangeSet,
 } from "./change-set.ts";
-export { type FeatureSubject, requiredProperty } from "./completeness/required-property.ts";
+export {
+  type FeaturePart,
+  type FeatureSubject,
+  profilePartProperties,
+  requiredProperty,
+} from "./completeness/required-property.ts";
 export {
   changedSinceOpened,
   type OpenDraft,

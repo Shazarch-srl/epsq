@@ -9,6 +9,7 @@ export {
 export {
   type AttributeInUse,
   attributesOf,
+  type ContainedRow,
   CURRENT,
   classesOf,
   countByClass,
@@ -16,6 +17,7 @@ export {
   findFeatures,
   getFeature,
   listFeatures,
+  partsAround,
   propertyNamesOf,
   type RequirementCount,
   type SelectionQuery,

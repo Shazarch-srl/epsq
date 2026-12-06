@@ -29,8 +29,9 @@ pnpm case:check
 
 `case:load` downloads the tile (3.9 MB) once and imports it; `case:check` lists the steps of
 this assignment, all but the first "to do". Run it again whenever you like. Open the editor
-at <http://localhost:4330>. You work as "Case trainee"; the help (**Help**, top right)
-explains every word EPSq uses.
+at <http://localhost:4330>. Its welcome names the case and the same steps, marked as you
+finish them; **Help**, top right, shows them again under Getting started and explains every
+word EPSq uses. You work as "Case trainee".
 
 ## 1. Find the court
 
@@ -43,10 +44,10 @@ explains every word EPSq uses.
    **Class** to Building, choose **Add a condition** and make it Function _is_ `31001_3015`.
    Two buildings again: both court buildings.
 
-Notice that the court's **Roof type** reads "Missing · required". The project's profile asks
-every building for a roof type; Berlin records it on the building parts instead. The
-**Missing** section of the Model panel counts the buildings in the same situation. Keep it in
-mind for step 3.
+The court has no **Roof type** of its own, yet nothing is reported missing. The project's
+profile asks every building for a roof type, and Berlin records it on each building part
+instead: a building with parts is complete when every part has one. Had a part lacked it, the
+court's inspector would read "Missing on 1 of 5 parts", and a click would select that part.
 
 ## 2. Correct the court from the survey
 
@@ -72,17 +73,12 @@ The top bar now reads "2 changes · 1 problem".
    - **Blocks commit**: the change set has no source. Under **Sources**, choose
      **Record a new source…**, keep the kind `survey`, give the title
      `Survey of the Littenstraße court, 2026`, and **Add source**. The finding goes away.
-   - **Warning**: the court has no roof type, as you saw in step 1. Warnings do not block a
-     commit, but each should be answered. Here the profile is stricter than Berlin's data,
-     so choose **Accept with a reason…** and write
-     `The court's roof types are recorded on its building parts.` The reason stays with the
-     finding in the ledger.
 2. Choose **Commit…**, read what it will write ("2 features as new versions"), and
    **Commit**.
 
 Nothing was overwritten: each edited feature got a new version and the old one was kept,
 closed. Open the part again and unfold **History**: the current version, committed by you
-from the survey with your reason, and the earlier one, imported with the tile.
+from the survey, and the earlier one, imported with the tile.
 
 ## 4. Add the annex from its outline
 
@@ -96,9 +92,9 @@ in longitude and latitude, like GPS gives it.
    the buildings nearby. Write `Court annex from the 2026 survey` as what the import is for,
    and **Import 1 building**.
 3. The annex appears in the courtyard, in a new change set of its own whose source is the
-   file. Validation warns that it has no function and no roof type. In the inspector, fill in
-   **Function** `31001_3015` and **Roof type** `1000` (flat), as the survey says, and add
-   **Name** `Court annex (archive)` with **Add an attribute…**.
+   file, named "Court annex (archive)" as the file names it. Validation warns that it has no
+   function and no roof type. In the inspector, fill in **Function** `31001_3015` and
+   **Roof type** `1000` (flat), as the survey says.
 4. In **Review and commit**, add the survey to the sources too (**Add a recorded source…**):
    the file has the outline, the survey sheet the rest. No findings remain. **Commit**.
 

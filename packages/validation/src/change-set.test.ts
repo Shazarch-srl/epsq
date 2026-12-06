@@ -271,6 +271,108 @@ describe("validateChangeSet with a profile", () => {
     ]);
   });
 
+  describe("a building with parts", () => {
+    const byBuilding: Profile = {
+      ...profile,
+      required: [{ class: "bldg:Building", properties: ["bldg:function", "bldg:roofType"] }],
+    };
+    const classOf = new Map([
+      ["b1", "bldg:Building"],
+      ["p1", "bldg:BuildingPart"],
+      ["p2", "bldg:BuildingPart"],
+      ["r1", "bldg:BuildingRoom"],
+    ]);
+    const partsOf = new Map([
+      [
+        "b1",
+        [
+          { objectid: "p1", className: "bldg:BuildingPart", via: "bldg:buildingPart" },
+          { objectid: "p2", className: "bldg:BuildingPart", via: "bldg:buildingPart" },
+          { objectid: "r1", className: "bldg:BuildingRoom", via: "bldg:buildingRoom" },
+        ],
+      ],
+    ]);
+    const check = (cs: ChangeSet, has: [string, string[]][], p = byBuilding) =>
+      validateChangeSet(registry, cs, classOf, {
+        profile: p,
+        propertiesOf: new Map(has.map(([id, names]) => [id, new Set(names)])),
+        partsOf,
+      }).map((f) => [f.objectid, f.details.property]);
+    const storeys = (objectid: string) => ({
+      name: "set-property",
+      params: {
+        objectids: [objectid],
+        property: "bldg:storeysAboveGround",
+        values: [{ type: "core:Integer", value: 5 }],
+      },
+    });
+
+    it("is complete when every part has the roof type, as Berlin records it", () => {
+      const has: [string, string[]][] = [
+        ["b1", ["bldg:function"]],
+        ["p1", ["bldg:roofType"]],
+        ["p2", ["bldg:roofType"]],
+      ];
+      expect(check(changeSet([storeys("b1")]), has)).toEqual([]);
+    });
+
+    it("reports the part that lacks it, not the building", () => {
+      const has: [string, string[]][] = [
+        ["b1", ["bldg:function"]],
+        ["p1", ["bldg:roofType"]],
+      ];
+      const findings = validateChangeSet(registry, changeSet([storeys("b1")]), classOf, {
+        profile: byBuilding,
+        propertiesOf: new Map(has.map(([id, names]) => [id, new Set(names)])),
+        partsOf,
+      });
+      expect(findings.map((f) => [f.objectid, f.details.property])).toEqual([
+        ["p2", "bldg:roofType"],
+      ]);
+      expect(findings[0]?.message).toBe(
+        "Roof type is missing on this building part: the profile “Municipal” asks for it on every building, on the building or on each of its parts. Add it in the inspector.",
+      );
+    });
+
+    it("checks the building when only a part is edited", () => {
+      const has: [string, string[]][] = [
+        ["b1", ["bldg:function"]],
+        ["p1", ["bldg:roofType"]],
+        ["p2", ["bldg:roofType"]],
+      ];
+      expect(check(changeSet([roofType("p2", [])]), has)).toEqual([["p2", "bldg:roofType"]]);
+      expect(
+        check(changeSet([roofType("p2", [{ type: "core:Code", value: "3100" }])]), [
+          ["b1", ["bldg:function"]],
+          ["p1", ["bldg:roofType"]],
+        ]),
+      ).toEqual([]);
+    });
+
+    it("does not let rooms stand in: a room's function is its own", () => {
+      const has: [string, string[]][] = [
+        ["p1", ["bldg:roofType"]],
+        ["p2", ["bldg:roofType"]],
+        ["r1", ["bldg:function"]],
+      ];
+      expect(check(changeSet([storeys("b1")]), has)).toEqual([
+        ["p1", "bldg:function"],
+        ["p2", "bldg:function"],
+      ]);
+    });
+
+    it("reports a part once when the profile also asks it of parts themselves", () => {
+      const has: [string, string[]][] = [
+        ["b1", ["bldg:function"]],
+        ["p1", ["bldg:roofType", "bldg:function"]],
+        ["p2", ["bldg:function"]],
+      ];
+      expect(check(changeSet([roofType("p2", [])]), has, profile)).toEqual([
+        ["p2", "bldg:roofType"],
+      ]);
+    });
+  });
+
   it("asks nothing when the profile requires nothing", () => {
     expect(withProfile(changeSet([create]), NO_PROFILE)).toEqual([]);
   });

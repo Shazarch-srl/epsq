@@ -12,6 +12,7 @@ import {
   countMissing,
   findFeatures,
   listFeatures,
+  partsAround,
   propertyNamesOf,
   selectFeatures,
 } from "./features.ts";
@@ -289,6 +290,59 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
       missing: without.total,
     });
     expect(counts.every((c) => c.property === "bldg:roofType")).toBe(true);
+  });
+
+  it("counts a building complete when every part has the property, and finds its parts", async () => {
+    const registry = await loadRegistry(tx);
+    // Two parts of the seeded building, as Berlin's data has them: roof types on the parts.
+    await tx.query(`
+      create temp table seed_parts on commit drop as
+        select nextval('citydb.feature_seq') as id, 'groma-test-part-' || n as objectid
+          from generate_series(1, 2) n;
+      insert into citydb.feature (id, objectclass_id, objectid, creation_date)
+        select id, pg_temp.oc('bldg', 'BuildingPart'), objectid, now() from seed_parts;
+      insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_feature_id, val_relation_type)
+        select nextval('citydb.property_seq'), building, pg_temp.ns('bldg'),
+               pg_temp.dt('core', 'FeatureProperty'), 'buildingPart', p.id, 1
+          from seed_ids, seed_parts p;
+      insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_string)
+        select nextval('citydb.property_seq'), id, pg_temp.ns('bldg'), pg_temp.dt('core', 'Code'),
+               'roofType', '3100' from seed_parts where objectid = 'groma-test-part-1';
+    `);
+    const required = [{ class: "bldg:Building", properties: ["bldg:roofType"] }];
+    const lacking = { className: BUILDING, limit: 10_000, where: { property: "bldg:roofType" } };
+    const missing = async () =>
+      (await countMissing(tx, registry, required, ["groma-test-building"]))[0]?.missing;
+
+    expect(await missing()).toBe(1);
+    expect((await selectFeatures(tx, registry, lacking)).objectids).toContain(
+      "groma-test-building",
+    );
+    const around = await partsAround(tx, ["groma-test-part-2"], ["bldg:buildingPart"]);
+    expect(around.get("groma-test-building")?.map((p) => [p.objectid, p.className, p.via])).toEqual(
+      [
+        ["groma-test-part-1", "bldg:BuildingPart", "bldg:buildingPart"],
+        ["groma-test-part-2", "bldg:BuildingPart", "bldg:buildingPart"],
+      ],
+    );
+    expect(await partsAround(tx, ["groma-test-part-2"], [])).toEqual(new Map());
+    // A selection of the parts: asked of them through the building, which lacks it.
+    const ofParts = () =>
+      countMissing(tx, registry, required, ["groma-test-part-1", "groma-test-part-2"]);
+    expect(await ofParts()).toEqual([
+      { className: "bldg:BuildingPart", property: "bldg:roofType", features: 2, missing: 1 },
+    ]);
+
+    await tx.query(`
+      insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_string)
+        select nextval('citydb.property_seq'), id, pg_temp.ns('bldg'), pg_temp.dt('core', 'Code'),
+               'roofType', '1000' from seed_parts where objectid = 'groma-test-part-2';
+    `);
+    expect(await missing()).toBe(0);
+    expect((await ofParts())[0]?.missing).toBe(0);
+    expect((await selectFeatures(tx, registry, lacking)).objectids).not.toContain(
+      "groma-test-building",
+    );
   });
 
   it("counts only the features named, when given", async () => {

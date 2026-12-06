@@ -49,6 +49,9 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 ## Files
 
 - `load.sh` — downloads, checks and imports the tile with citydb-tool 1.4.1.
+- `case.json` — the case's title, summary and tutorial, which the editor shows in its
+  welcome and Getting started when the server runs with `GROMA_CASE` naming this folder, as
+  the case's stack does.
 - `check.sql` — what each step of the assignment leaves in the database, as done or to do;
-  `check.sh` runs it. The server's `case-berlin-mitte.db.test.ts` does the assignment through
+  `check.sh` runs it, and the editor shows its result beside the case. The server's `case-berlin-mitte.db.test.ts` does the assignment through
   the API and runs the same check, so the case keeps working as EPSq changes.

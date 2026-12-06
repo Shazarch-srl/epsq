@@ -486,6 +486,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
     if (typeof parsed === "string") return fail(parsed);
     const mapping: FootprintMapping = parsed;
     const drafted = await draftFootprints(editing, {
+      registry: store.registry,
       actor,
       person,
       ...opened.value,

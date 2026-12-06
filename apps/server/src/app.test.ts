@@ -94,6 +94,25 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /case", () => {
+  it("names the installed case and its steps, and nothing where none is installed", async () => {
+    const installedCase = {
+      title: "The case",
+      summary: "Bring it up to date.",
+      tutorial: "docs/tutorial/case.md",
+      steps: async () => [{ step: "Loaded", done: true }],
+    };
+    const withCase = createApp({ version: "test", installedCase });
+    expect(await (await withCase.request("/case")).json()).toEqual({
+      title: "The case",
+      summary: "Bring it up to date.",
+      tutorial: "docs/tutorial/case.md",
+      steps: [{ step: "Loaded", done: true }],
+    });
+    expect(await (await createApp({ version: "test" }).request("/case")).json()).toBeNull();
+  });
+});
+
 describe("GET /profile and /completeness", () => {
   it("serves the project's profile and how complete the model is", async () => {
     expect(await (await app.request("/profile")).json()).toMatchObject({ id: "p", version: 1 });

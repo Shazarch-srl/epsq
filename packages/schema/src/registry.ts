@@ -131,6 +131,32 @@ export function effectiveProperties(
   return chain === undefined ? undefined : mergeProperties(chain);
 }
 
+/**
+ * The properties through which a feature of `className` contains parts of its own kind for
+ * `property`: those whose class shares with it, as nearest common ancestor, the class that
+ * declares the property. A Building's `bldg:buildingPart` for `bldg:roofType` (both are
+ * AbstractBuildings, which declare it), but not its rooms or installations, which declare a
+ * `function` of their own, nor anything for `core:name`, which every feature has.
+ */
+export function partProperties(
+  registry: Registry,
+  className: string,
+  property: string,
+): readonly string[] {
+  const parentOf = (c: ClassDef) => c.superclass;
+  const chain = lineage(registry.classes, className, parentOf) ?? [];
+  const declares = (c: ClassDef) =>
+    c.properties.some((p) => `${p.namespace}:${p.name}` === property);
+  return mergeProperties(chain)
+    .filter((p) => {
+      if (p.relationType !== "contains" || p.target === undefined) return false;
+      const target = lineage(registry.classes, p.target, parentOf) ?? [];
+      const nearest = chain.findLast((c) => target.includes(c));
+      return nearest !== undefined && declares(nearest);
+    })
+    .map((p) => `${p.namespace}:${p.name}`);
+}
+
 /** A data type with everything inherited from its supertypes resolved. */
 export function effectiveType(registry: Registry, typeName: string): TypeDef | undefined {
   const chain = lineage(registry.types, typeName, (t) => t.supertype);

@@ -21,7 +21,9 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
 import { anthropicProvider, type ChatProvider, openAiProvider } from "./assistant.ts";
+import { parseCase, toSteps } from "./case.ts";
 import { createEditing } from "./editing.ts";
+import { missingOf } from "./missing.ts";
 import { poolTransact } from "./transaction.ts";
 
 // Connection settings come from the standard PG* environment variables (see compose files).
@@ -43,6 +45,34 @@ if (profilePath !== undefined) {
 }
 console.log(`profile: ${profile.title} (${profile.id}@${profile.version})`);
 
+// The onboarding case installed with this database (roadmap R2), named only by its stack.
+const caseDir = process.env.GROMA_CASE || undefined;
+let installedCase: Parameters<typeof createApp>[0]["installedCase"];
+if (caseDir !== undefined) {
+  const parsed = parseCase(JSON.parse(await readFile(`${caseDir}/case.json`, "utf8")));
+  if (!parsed.ok) {
+    console.error(`case ${caseDir}: ${parsed.error}`);
+    process.exit(1);
+  }
+  const check = await readFile(`${caseDir}/check.sql`, "utf8");
+  installedCase = {
+    ...parsed.value,
+    // Read-only, as a case's check is; without JIT, which compiles longer than it reads.
+    steps: async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("begin read only");
+        await client.query("set local jit = off");
+        return toSteps((await client.query<Record<string, unknown>>(check)).rows);
+      } finally {
+        await client.query("rollback").catch(() => undefined);
+        client.release();
+      }
+    },
+  };
+  console.log(`case: ${parsed.value.title}`);
+}
+
 const srid = (await pool.query<{ srid: number }>("select srid from citydb.database_srs")).rows[0]
   ?.srid;
 if (srid === undefined) throw new Error("citydb.database_srs is empty: is this a 3DCityDB?");
@@ -63,7 +93,12 @@ const store: ReadStore = {
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
   selectFeatures: (query) => selectFeatures(pool, registry, query),
-  getFeature: (id) => getFeature(pool, registry, id, profile.codeLists),
+  getFeature: async (id) => {
+    const feature = await getFeature(pool, registry, id, profile.codeLists);
+    // Only the current version can still be completed.
+    if (feature === undefined || feature.provenance.terminationDate !== undefined) return feature;
+    return { ...feature, missing: await missingOf(pool, registry, profile, feature.objectid) };
+  },
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
@@ -132,6 +167,7 @@ serve(
       editing,
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
+      ...(installedCase === undefined ? {} : { installedCase }),
       ...(assistant === undefined ? {} : { assistant }),
       ...(access.reason === undefined ? {} : { readOnly: access.reason }),
     }).fetch,

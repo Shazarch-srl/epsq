@@ -2,11 +2,13 @@
  * Building footprints from a GeoJSON file (RFC 7946, docs/architecture/footprint-import.md):
  * each polygon, courtyards included, becomes an LoD 1 building, a block with a flat roof (OGC 20-010, "Levels of
  * Detail"), in a draft change set sourced from the file. The person picks the height (a
- * property of the file or one value) and the ground; nothing else is read from the properties.
+ * property of the file or one value) and the ground; the feature's `name` property, if any,
+ * becomes the building's name. Nothing else is read from the properties.
  */
 import { createHash } from "node:crypto";
 import { FOOTPRINT_IMPORT } from "@epsq/core";
 import { buildBuilding, type Footprint, toFootprint, type Vec2 } from "@epsq/geometry";
+import { editableAs, effectiveProperties, type Registry } from "@epsq/schema";
 import type { ReadStore } from "./app.ts";
 import type { Actor, ChangeSetView, Editing } from "./editing.ts";
 import type { Outcome } from "./transaction.ts";
@@ -24,6 +26,8 @@ export interface FileFootprint {
   readonly index: number;
   /** What the person knows the feature by: its name, its id, or its position. */
   readonly label: string;
+  /** The feature's `name` property, given to the building as its name. */
+  readonly name?: string;
   /** The outline, then its courtyards (inner rings). */
   readonly rings: readonly (readonly Vec2[])[];
   /** The lowest height of the outline when every corner has one. */
@@ -102,6 +106,7 @@ export function readFootprints(
     footprints.push({
       index,
       label,
+      ...(name === "" ? {} : { name }),
       rings: read.map((ring) => ring.map((p): Vec2 => [p[0], p[1]])),
       ...(ground === undefined ? {} : { ground }),
       numbers,
@@ -293,6 +298,7 @@ export function parseFootprintMapping(value: unknown): FootprintMapping | string
 export async function draftFootprints(
   editing: Editing,
   input: {
+    readonly registry: Registry;
     readonly actor: Actor;
     readonly person: string;
     readonly file: FootprintFile;
@@ -306,6 +312,7 @@ export async function draftFootprints(
   const { mapping, file } = input;
   const byIndex = new Map(input.placed.map((p) => [p.source.index, p]));
   const problems: string[] = [];
+  const names: { readonly name: string; readonly params: unknown }[] = [];
   const creations = mapping.include.flatMap((index) => {
     const placed = byIndex.get(index);
     if (placed === undefined) {
@@ -335,6 +342,7 @@ export async function draftFootprints(
       problems.push(`${source.label}: ${made.problems.map((p) => p.message).join(" ")}`);
       return [];
     }
+    if (source.name !== undefined) names.push(...naming(input.registry, made.feature, source.name));
     return [
       {
         feature: made.feature,
@@ -380,11 +388,10 @@ export async function draftFootprints(
   const id = opened.value.changeSet.id;
   const linked = await editing.addSource(input.actor, id, source.value.id);
   if (!linked.ok) return linked;
-  const appended = await editing.appendAll(
-    input.actor,
-    id,
-    creations.map((params) => ({ name: "create-feature", params })),
-  );
+  const appended = await editing.appendAll(input.actor, id, [
+    ...creations.map((params) => ({ name: "create-feature", params })),
+    ...names,
+  ]);
   if (!appended.ok) return appended;
   const validated = await editing.validate(input.actor, id);
   if (!validated.ok) return validated;
@@ -392,6 +399,31 @@ export async function draftFootprints(
     ok: true,
     value: { ...validated.value, created: creations.map((c) => c.feature.objectid) },
   };
+}
+
+/** CityGML's name of every object (OGC 20-010, AbstractObject `name`), as 3DCityDB stores it. */
+const NAME = "core:name";
+
+/** The operation naming a created building, when its class has a name it can be given. */
+function naming(
+  registry: Registry,
+  feature: { objectid: string; className: string },
+  name: string,
+) {
+  const def = effectiveProperties(registry, feature.className)?.find(
+    (p) => `${p.namespace}:${p.name}` === NAME,
+  );
+  if (def?.type === undefined || editableAs(registry, def) !== "value") return [];
+  return [
+    {
+      name: "set-property",
+      params: {
+        objectids: [feature.objectid],
+        property: NAME,
+        values: [{ type: def.type, value: name }],
+      },
+    },
+  ];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

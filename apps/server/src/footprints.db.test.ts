@@ -157,6 +157,8 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
     const id = committed.value.created.find((c) => c.objectid === "epsq-fp-test-2")?.id;
     const feature = await getFeature(tx, registry, Number(id));
     expect(feature?.className).toBe("bldg:Building");
+    // The file names the block: the building takes the name.
+    expect(feature?.name).toBe("Block A");
     const envelope = await tx.query<{ zmin: number; zmax: number }>(
       "select st_zmin(envelope) as zmin, st_zmax(envelope) as zmax from citydb.feature where id = $1",
       [id],

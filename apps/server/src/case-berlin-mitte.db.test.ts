@@ -12,6 +12,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import { createEditing } from "./editing.ts";
+import { missingOf } from "./missing.ts";
 import { savepointTransact } from "./transaction.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -131,21 +132,10 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
         values: [{ type: "core:Integer", value: 5 }],
       },
     });
-    // The court's roof types are on its parts, as in all of Berlin's data, but the example
-    // profile asks every building for one: the trainee reads the finding and waives it.
-    const validated = await post(`/change-sets/${corrections}/validate`);
-    expect(validated.findings).toEqual([
-      expect.objectContaining({
-        objectid: COURT,
-        ruleId: "completeness.required-property",
-        details: expect.objectContaining({ property: "bldg:roofType" }),
-        blocking: false,
-      }),
-    ]);
-    const [finding] = validated.findings as { id: string }[];
-    await post(`/findings/${finding?.id}/waive`, {
-      reason: "The court's roof types are recorded on its building parts.",
-    });
+    // The court's roof types are on its parts, as in all of Berlin's data: every part has one,
+    // so the court is complete.
+    expect((await post(`/change-sets/${corrections}/validate`)).findings).toEqual([]);
+    expect(await missingOf(tx, registry, profile, COURT)).toEqual([]);
     expect((await post(`/change-sets/${corrections}/commit`)).changeSet.status).toBe("committed");
     // The new version keeps the old one's row order: the inspector reads a height's parts in it.
     const heights = await tx.query<{ current: boolean; parts: string }>(
@@ -192,9 +182,8 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     const [objectid] = annex.created;
     const draft = annex.changeSet.id;
     await post(`/change-sets/${draft}/sources`, { sourceId: survey.id });
-    // The import does not take the file's name: the trainee gives it with the codes.
+    // The import names the annex from the file; the trainee gives its codes from the survey.
     for (const [property, value] of [
-      ["core:name", "Court annex (archive)"],
       ["bldg:function", "31001_3015"],
       ["bldg:roofType", "1000"],
     ]) {

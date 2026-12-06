@@ -9,7 +9,7 @@ import {
   type FeatureSummary,
   MAX_OBJECTIDS,
 } from "@epsq/core";
-import { isSubclass, type Registry } from "@epsq/schema";
+import { isSubclass, partProperties, type Registry } from "@epsq/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -261,32 +261,133 @@ export interface SelectionQuery {
   readonly limit: number;
 }
 
-/** Objectids of the current features a query selects, in objectid order, and how many match. */
+/**
+ * Objectids of the current features a query selects, in objectid order, and how many match.
+ * Without a value, the features that lack the property as completeness counts it: on the
+ * feature and on its parts (`incomplete`).
+ */
 export async function selectFeatures(
   db: Queryable,
   registry: Registry,
   query: SelectionQuery,
 ): Promise<{ readonly total: number; readonly objectids: string[] }> {
   const where = query.where;
+  if (where !== undefined && where.value === undefined) {
+    const classes = subclassesOf(registry, query.className);
+    const params: unknown[] = [];
+    const lacking = await incomplete(
+      db,
+      registry,
+      classes,
+      where.property,
+      (v) => `$${params.push(v)}`,
+    );
+    const matching = `from ${FROM} where ${CURRENT} and (${lacking})`;
+    const [page, count] = await Promise.all([
+      db.query<{ objectid: string }>(
+        `select f.objectid ${matching} order by f.objectid limit ${query.limit}`,
+        params,
+      ),
+      db.query<{ total: number }>(
+        `select count(*)::int as total from (select 1 ${matching} limit ${MAX_OBJECTIDS}) m`,
+        params,
+      ),
+    ]);
+    return { total: count.rows[0]?.total ?? 0, objectids: page.rows.map((r) => r.objectid) };
+  }
   const found = await findFeatures(
     db,
     registry,
     {
       className: query.className,
-      ...(where === undefined
+      ...(where?.value === undefined
         ? {}
-        : {
-            where: [
-              where.value === undefined
-                ? { property: where.property, op: "missing" }
-                : { property: where.property, op: "=", value: where.value },
-            ],
-          }),
+        : { where: [{ property: where.property, op: "=", value: where.value }] }),
     },
     { limit: query.limit, offset: 0, names: false },
   );
   return { total: found.total, objectids: found.features.map((f) => f.objectid) };
 }
+
+const subclassesOf = (registry: Registry, className: string) =>
+  [...registry.classes.keys()].filter((c) => isSubclass(registry, c, className));
+
+/**
+ * SQL: feature `f`, of one of `classes`, lacks `property` and its parts do not make up for
+ * it: it has none through the class's part properties (`partProperties`), or one of them
+ * lacks it too. The same judgement as validation's `completeness.required-property`.
+ * Set-based, with class and namespace ids resolved, so the plan stays cheap: per-feature
+ * subqueries cost enough to switch on JIT, which took longer than the query itself.
+ */
+async function incomplete(
+  db: Queryable,
+  registry: Registry,
+  classes: readonly string[],
+  property: string,
+  param: (value: unknown) => string,
+): Promise<string> {
+  const having = havingProperty(property, param);
+  const byVia = Map.groupBy(classes, (c) => partProperties(registry, c, property).join(" "));
+  const groups = await Promise.all(
+    [...byVia].map(async ([via, members]) => {
+      const inClass = `f.objectclass_id = any(${param(await classIds(db, members))}::int[])`;
+      if (via === "") return `(${inClass} and f.id not in ${having})`;
+      const parts = (also: string) => `(select x.feature_id from citydb.property x
+            join citydb.feature k on k.id = x.val_feature_id and k.termination_date is null
+           where x.parent_id is null and x.val_relation_type = 1
+             and (${through(via, param)})${also})`;
+      return `(${inClass} and f.id not in ${having}
+               and (f.id not in ${parts("")} or f.id in ${parts(` and k.id not in ${having}`)}))`;
+    }),
+  );
+  return groups.join(" or ");
+}
+
+/**
+ * SQL: feature `f` is a part that `property` is asked of through its container: contained
+ * through one of the containers' part properties in a current feature of one of `classes`
+ * that lacks it. Empty when no class has parts for it.
+ */
+async function askedOfParts(
+  db: Queryable,
+  registry: Registry,
+  classes: readonly string[],
+  property: string,
+  param: (value: unknown) => string,
+): Promise<string> {
+  const having = havingProperty(property, param);
+  const byVia = Map.groupBy(classes, (c) => partProperties(registry, c, property).join(" "));
+  byVia.delete("");
+  const groups = await Promise.all(
+    [...byVia].map(
+      async ([via, members]) => `f.id in (select x.val_feature_id from citydb.property x
+          join citydb.feature w on w.id = x.feature_id and w.termination_date is null
+         where x.parent_id is null and x.val_relation_type = 1 and (${through(via, param)})
+           and w.objectclass_id = any(${param(await classIds(db, members))}::int[])
+           and w.id not in ${having})`,
+    ),
+  );
+  return groups.join(" or ");
+}
+
+/** SQL: property row `p` is the qualified `property`, with its namespace id resolved. */
+function named(p: string, property: string, param: (value: unknown) => string): string {
+  const [alias, name] = property.split(":");
+  return `(${p}.namespace_id = (select id from citydb.namespace where alias = ${param(alias)})
+           and ${p}.name = ${param(name)})`;
+}
+
+/** SQL: the ids of the features that have `property` at the top level. */
+const havingProperty = (property: string, param: (value: unknown) => string) =>
+  `(select p.feature_id from citydb.property p
+     where p.parent_id is null and ${named("p", property, param)})`;
+
+/** SQL: property row `x` is one of the space-separated part properties `via`. */
+const through = (via: string, param: (value: unknown) => string) =>
+  via
+    .split(" ")
+    .map((v) => named("x", v, param))
+    .join(" or ");
 
 /** A property row's value as text: codes, numbers, URIs and dates (as YYYY-MM-DD). */
 const TEXT = (p: string) =>
@@ -562,6 +663,51 @@ export async function propertyNamesOf(
   return names;
 }
 
+/** A feature contained in another through `via`, as `partsAround` finds it. */
+export interface ContainedRow {
+  readonly id: number;
+  readonly objectid: string;
+  readonly className: string;
+  readonly via: string;
+}
+
+/**
+ * For each objectid and each feature containing one of them through `via` (qualified
+ * containing properties, e.g. `bldg:buildingPart`): the current features it contains through
+ * `via`. A part's edit is judged with its building and the building's other parts.
+ */
+export async function partsAround(
+  db: Queryable,
+  objectids: readonly string[],
+  via: readonly string[],
+): Promise<Map<string, ContainedRow[]>> {
+  if (objectids.length === 0 || via.length === 0) return new Map();
+  const { rows } = await db.query<{ owner: string } & ContainedRow>(
+    `with edited as (
+       select f.id, f.objectid from citydb.feature f where ${CURRENT} and f.objectid = any($1)),
+     contains as (
+       select p.feature_id as owner_id, p.val_feature_id as part_id, pn.alias || ':' || p.name as via
+         from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
+        where p.val_relation_type = 1 and p.parent_id is null and pn.alias || ':' || p.name = any($2)),
+     owner as (
+       select id, objectid from edited
+        union
+       select c.id, c.objectid from contains x
+         join edited e on e.id = x.part_id
+         join citydb.feature c on c.id = x.owner_id and c.termination_date is null)
+     select w.objectid as owner, f.id::int as id, f.objectid, ${CLASS_NAME} as "className", x.via
+       from owner w
+       join contains x on x.owner_id = w.id
+       join ${FROM} on f.id = x.part_id
+      where ${CURRENT}
+      order by w.objectid, f.objectid`,
+    [objectids, via],
+  );
+  const parts = new Map<string, ContainedRow[]>();
+  for (const { owner, ...part } of rows) parts.set(owner, [...(parts.get(owner) ?? []), part]);
+  return parts;
+}
+
 /** How many current features of a class have a property the profile requires. */
 export interface RequirementCount {
   readonly className: string;
@@ -572,8 +718,10 @@ export interface RequirementCount {
 
 /**
  * For each required property, per concrete class that must have it: how many current
- * features there are and how many lack the property (as a top-level property). Given
- * `objectids`, only those features are counted (a selection).
+ * features there are and how many lack the property, on the feature and on its parts
+ * (`incomplete`). Given `objectids`, only those features are counted (a selection), and
+ * among them also the parts the property is asked of through their container, per class
+ * of part (`askedOfParts`): a selection of a building's parts that lack it.
  */
 export async function countMissing(
   db: Queryable,
@@ -583,25 +731,49 @@ export async function countMissing(
 ): Promise<RequirementCount[]> {
   const counts: RequirementCount[] = [];
   for (const requirement of required) {
-    const classes = [...registry.classes.keys()].filter((c) =>
-      isSubclass(registry, c, requirement.class),
-    );
+    const classes = subclassesOf(registry, requirement.class);
     for (const property of requirement.properties) {
-      const [alias, name] = property.split(":");
+      const params: unknown[] = [classes, objectids ?? null];
+      const lacking = await incomplete(
+        db,
+        registry,
+        classes,
+        property,
+        (v) => `$${params.push(v)}`,
+      );
       const { rows } = await db.query<{ class_name: string; features: number; missing: number }>(
         `select ${CLASS_NAME} as class_name, count(*)::int as features,
-                count(*) filter (where not exists (
-                  select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
-                   where p.feature_id = f.id and p.parent_id is null
-                     and pn.alias = $2 and p.name = $3))::int as missing
+                count(*) filter (where ${lacking})::int as missing
            from ${FROM}
           where ${CURRENT} and ${CLASS_NAME} = any($1)
-            and ($4::text[] is null or f.objectid = any($4))
+            and ($2::text[] is null or f.objectid = any($2))
           group by 1 order by 1`,
-        [classes, alias, name, objectids ?? null],
+        params,
       );
       counts.push(
         ...rows.map((r) => ({
+          className: r.class_name,
+          property,
+          features: r.features,
+          missing: r.missing,
+        })),
+      );
+      if (objectids === undefined) continue;
+      const partParams: unknown[] = [classes, objectids];
+      const param = (v: unknown) => `$${partParams.push(v)}`;
+      const asked = await askedOfParts(db, registry, classes, property, param);
+      if (asked === "") continue;
+      // Parts of a class the requirement names are counted above, as features of their own.
+      const parts = await db.query<{ class_name: string; features: number; missing: number }>(
+        `select ${CLASS_NAME} as class_name, count(*)::int as features,
+                count(*) filter (where f.id not in ${havingProperty(property, param)})::int as missing
+           from ${FROM}
+          where ${CURRENT} and not ${CLASS_NAME} = any($1) and f.objectid = any($2) and (${asked})
+          group by 1 order by 1`,
+        partParams,
+      );
+      counts.push(
+        ...parts.rows.map((r) => ({
           className: r.class_name,
           property,
           features: r.features,

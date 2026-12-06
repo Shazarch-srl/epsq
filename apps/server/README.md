@@ -23,11 +23,16 @@ Reading:
 | `GET /change-sets?status=`                     | change sets, newest first                                                 |
 | `GET /change-sets/:id`                         | a change set with its journal and findings                                |
 | `GET /profile`                                 | the project's completeness profile (ADR-0013)                             |
+| `GET /case`                                    | the onboarding case (`GROMA_CASE`) and its steps, or null                 |
 | `GET /completeness`                            | per required property and class: current features, and how many lack it   |
 | `POST /transform` (`to`, `points`)             | points between the database CRS and EPSG:4978, by PostGIS (≤ 20,000)      |
 
 `/features/select` keeps current top-level features of `class`; with `property` and `value`,
-those whose property equals the value as text; with `property` alone, those without it.
+those whose property equals the value as text; with `property` alone, those without it as
+completeness counts it: on the feature, and on its parts when it has any. `GET /features/:id`
+of a current version adds `missing`, what the profile still asks of it, with the parts that
+lack a property on a feature with parts. `POST /completeness` with `objectids` counts a
+selection, and also the parts in it that a property is asked of because their container lacks it.
 
 Editing (an identified person is required, ADR-0011; otherwise 401):
 

@@ -226,8 +226,17 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   a clean case stack, 1400 × 900 dark, as `docs/tutorial/berlin-mitte.md` describes it. Found
   and fixed: a committed part's height summarised by its references instead of its value
   (the copy's rows were out of order), and the Change set panel widened by a long source
-  title in "Add a recorded source…" and by the commit question. Open: the footprint import
-  leaves the building unnamed though the file names it.
+  title in "Add a recorded source…" and by the commit question, and the footprint import
+  leaving the building unnamed though the file names it.
+  Then the court's roof type, recorded on its parts as in all of Berlin's data, stopped
+  being "missing": a building with parts is complete when every part has the property, and
+  its inspector reads "Missing on N of M parts", selecting them, when some lack it.
+- The case in the editor (roadmap R2 step 3, 2026-12-06): where the case's stack runs, the
+  welcome and Getting started name the case, say where its tutorial is and list its steps,
+  done (accent check) or to do (empty ring), with the state also in words for screen readers.
+  Checked at 800 × 600 in both themes: the welcome grew taller than the view, so it now
+  scrolls within it; the check took 0.9 s (JIT, and every property of the model copied), now
+  80 ms.
 
 ## Gaps, in order of impact
 

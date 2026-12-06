@@ -19,12 +19,25 @@ import { propertyValue } from "./semantic/property-value.ts";
 /** What validation knows of the project and of the edited features' current versions. */
 export interface ValidationContext {
   readonly profile: Profile;
-  /** Top-level properties with a value, per edited feature's current version. */
+  /** Top-level properties with a value, per current version of an edited feature or part. */
   readonly propertiesOf: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * The contained features of each edited feature and of each feature containing an edited
+   * one, which are checked too: a part's edit can complete or break its building.
+   */
+  readonly partsOf?: ReadonlyMap<string, readonly ContainedFeature[]>;
   /** Other open change sets and what they touch. */
   readonly openDrafts?: readonly OpenDraft[];
   /** Per edited feature, when its current version was committed (ISO 8601). */
   readonly currentSince?: ReadonlyMap<string, string>;
+}
+
+/** A feature contained in another: through which property, and its class. */
+export interface ContainedFeature {
+  readonly objectid: string;
+  readonly className: string;
+  /** The containing property, e.g. `bldg:buildingPart`. */
+  readonly via: string;
 }
 
 /**
@@ -71,22 +84,31 @@ export function validateChangeSet(
   }
   if (profile.required.length > 0) {
     const checked = new Map(created);
-    for (const objectid of edits.keys()) {
+    for (const objectid of [...edits.keys(), ...(context.partsOf?.keys() ?? [])]) {
       const className = classOf.get(objectid);
       if (className !== undefined && !checked.has(objectid)) checked.set(objectid, className);
     }
-    for (const [objectid, className] of checked) {
-      const present = new Set(context.propertiesOf.get(objectid));
+    const createdParts = new Map(creations.flatMap(containedIn));
+    const present = (objectid: string) => {
+      const names = new Set(context.propertiesOf.get(objectid));
       for (const [property, values] of edits.get(objectid) ?? []) {
-        if (values.length > 0) present.add(property);
-        else present.delete(property);
+        if (values.length > 0) names.add(property);
+        else names.delete(property);
       }
-      findings.push(
-        ...requiredProperty.check(
-          { registry, profile, objectid, className, properties: present },
-          {},
-        ),
+      return names;
+    };
+    // A part is reported once, whether checked itself or through the feature containing it.
+    const reported = new Set<string>();
+    for (const [objectid, className] of checked) {
+      const parts = (createdParts.get(objectid) ?? context.partsOf?.get(objectid) ?? []).map(
+        (part) => ({ ...part, properties: present(part.objectid) }),
       );
+      const subject = { registry, profile, objectid, className, properties: present(objectid) };
+      for (const finding of requiredProperty.check({ ...subject, parts }, {})) {
+        const key = `${finding.objectid} ${finding.details.property}`;
+        if (!reported.has(key)) findings.push(finding);
+        reported.add(key);
+      }
     }
   }
   const touched = new Set([...edits.keys(), ...created.keys()]);
@@ -128,6 +150,19 @@ function geometryFindings(feature: NewFeature, seen: Set<string>): Finding[] {
   }
   return findings;
 }
+
+/** Each created feature's contained features, the whole tree down. */
+const containedIn = (feature: NewFeature): [string, ContainedFeature[]][] => [
+  [
+    feature.objectid,
+    feature.children.map((c) => ({
+      objectid: c.feature.objectid,
+      className: c.feature.className,
+      via: c.property,
+    })),
+  ],
+  ...feature.children.flatMap((c) => containedIn(c.feature)),
+];
 
 const classesIn = (feature: NewFeature): [string, string][] => [
   [feature.objectid, feature.className],

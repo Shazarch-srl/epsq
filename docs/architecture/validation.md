@@ -74,14 +74,23 @@ checked against the registry when the server starts:
 
 - `required`: properties every current feature of the class, or of a subclass, must have.
   `completeness.required-property` (warning) reports the ones a change set leaves missing on
-  the features it creates or edits; the finding names the profile as `id@version`.
+  the features it creates or edits, and on the features containing those; the finding names
+  the profile as `id@version`. A feature with parts has a property when it has it itself or
+  every part has it: a Building whose BuildingParts each have a `roofType`, as AdV data
+  records it. The finding then goes on each part that lacks it, where it is filled in or
+  waived with a reason (an underground part, say). Parts are the features contained through
+  a property whose target shares with the class the ancestor that declares the property
+  (`partProperties` in `@epsq/schema`): `buildingPart` for `roofType`, which
+  [`AbstractBuilding`](https://docs.ogc.org/is/20-010/20-010.html#AbstractBuilding-section)
+  declares, but not rooms or installations.
 - `codeLists`: the registered code list a property's codes without a code space come from.
   `semantic.codelist-value` checks those codes against it, and the inspector and editor show
   and offer its entries.
 - `blocking`: rules whose warnings block a commit, for stricter projects.
 
 The editor shows the profile's requirements where they apply: missing required properties in
-the inspector, required ones first when adding a property, and a Completeness tab that counts,
+the inspector (on a building with parts, "Missing on 2 of 5 parts", which selects them; a
+selection of parts counts what their building asks of them), required ones first when adding a property, and a Completeness tab that counts,
 per class and requirement, the current features that lack it, with a bulk edit to fill them
 in. Not yet: requirements per level of detail, value ranges, per-rule tolerances.
 

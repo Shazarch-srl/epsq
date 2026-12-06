@@ -21,6 +21,15 @@ export interface StoredFinding {
   readonly blocking: boolean;
 }
 
+/** The onboarding case installed with the database, as `GET /case` sends it (roadmap R2). */
+export interface InstalledCase {
+  readonly title: string;
+  readonly summary: string;
+  /** Where its guided assignment is, in the EPSq repository. */
+  readonly tutorial: string;
+  readonly steps: readonly { readonly step: string; readonly done: boolean }[];
+}
+
 /** The project's completeness profile, as `GET /profile` sends it. */
 export interface Profile {
   readonly id: string;

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/citydb-metadata.json" with { type: "json" };
 import { type CityDbMetadata, fromCityDbMetadata } from "./citydb-metadata.ts";
-import { codeDefinition, effectiveProperties, effectiveType, type Registry } from "./registry.ts";
+import {
+  codeDefinition,
+  effectiveProperties,
+  effectiveType,
+  partProperties,
+  type Registry,
+} from "./registry.ts";
 
 // Real metadata exported from 3DCityDB (see packages/db/scripts/export-metadata.ts).
 const metadata = fixture as unknown as CityDbMetadata;
@@ -111,5 +117,26 @@ describe("fromCityDbMetadata on the reference database", () => {
     const broken: CityDbMetadata = { ...metadata, namespaces: metadata.namespaces.slice(1) };
     const build = fromCityDbMetadata(broken);
     expect(build.ok).toBe(false);
+  });
+});
+
+describe("partProperties on the reference database", () => {
+  it("lets a building's parts stand in for what every AbstractBuilding has", () => {
+    expect(partProperties(registry(), "bldg:Building", "bldg:roofType")).toEqual([
+      "bldg:buildingPart",
+    ]);
+    expect(partProperties(registry(), "bldg:Building", "bldg:storeysAboveGround")).toEqual([
+      "bldg:buildingPart",
+    ]);
+  });
+
+  it("does not count rooms, installations or surfaces, nor parts for what every feature has", () => {
+    // A room's or an installation's function is its own: they declare it themselves.
+    expect(partProperties(registry(), "bldg:Building", "bldg:function")).toEqual([
+      "bldg:buildingPart",
+    ]);
+    expect(partProperties(registry(), "bldg:Building", "core:name")).toEqual([]);
+    expect(partProperties(registry(), "bldg:BuildingPart", "bldg:roofType")).toEqual([]);
+    expect(partProperties(registry(), "bldg:Nope", "bldg:roofType")).toEqual([]);
   });
 });

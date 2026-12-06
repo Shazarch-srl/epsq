@@ -809,21 +809,27 @@ function Properties(props: {
   const names = [
     ...new Set([...byName.keys(), ...pending.keys(), ...(adding ? [adding] : [])]),
   ].sort((a, b) => order(a) - order(b));
+  // What the profile still asks of it, as validation judges it: on itself, or on its parts.
+  const asked = new Map((detail.missing ?? []).map((m) => [m.property, m]));
+  const askedHere = (name: string) => asked.has(name) && asked.get(name)?.parts === undefined;
   const missing =
     current && loaded
       ? views.data.filter(
           (v) =>
-            v.required === true &&
+            askedHere(v.name) &&
             (byName.get(v.name) ?? []).length === 0 &&
             (pending.get(v.name)?.length ?? 0) === 0 &&
             v.name !== adding,
         )
       : [];
-  // Required ones first, so the profile's asks are at hand.
+  const onParts = current
+    ? [...asked.values()].flatMap((m) => (m.parts === undefined ? [] : [{ ...m, parts: m.parts }]))
+    : [];
+  // Asked-for ones first, so the profile's asks are at hand.
   const addable = loaded
     ? views.data
         .filter((v) => v.editable !== undefined && !names.includes(v.name))
-        .sort((a, b) => Number(b.required === true) - Number(a.required === true))
+        .sort((a, b) => Number(askedHere(b.name)) - Number(askedHere(a.name)))
     : [];
 
   const save = async (name: string, values: readonly PropertyInput[]) => {
@@ -922,7 +928,7 @@ function Properties(props: {
           ) : undefined
         }
       >
-        {declared.length === 0 && missing.length === 0 && loaded && (
+        {declared.length === 0 && missing.length === 0 && onParts.length === 0 && loaded && (
           <p className="empty">No attributes are set.</p>
         )}
         {!loaded && views?.status !== "error" && <Skeleton lines={3} />}
@@ -954,6 +960,35 @@ function Properties(props: {
               }
             />
           ))}
+          {onParts.map(({ property, parts }) => {
+            const text = `Missing on ${parts.lacking.length} of ${plural(parts.of, "part")}`;
+            const { onSelectMany } = props;
+            return (
+              <SheetRow
+                key={property}
+                tone="missing"
+                name={label(property)}
+                term={<PropertyTerm name={property} />}
+                value={
+                  onSelectMany === undefined ? (
+                    <Chip icon="missing" tone="warning">
+                      {text}
+                    </Chip>
+                  ) : (
+                    <button
+                      type="button"
+                      className="chip chip-warning chip-button"
+                      title={`Required by “${editing.profile?.title}” on the building or each of its parts. Select ${parts.lacking.length === 1 ? "it" : "them"}, to fill it in`}
+                      onClick={() => onSelectMany(parts.lacking)}
+                    >
+                      <Icon name="missing" size={14} />
+                      {text}
+                    </button>
+                  )
+                }
+              />
+            );
+          })}
         </Sheet>
         {editable && addable.length > 0 && adding === undefined && (
           <AddProperty

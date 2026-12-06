@@ -16,6 +16,7 @@ import type { Profile } from "@epsq/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { type ChatProvider, converse } from "./assistant.ts";
+import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import {
   draftFootprints,
@@ -96,11 +97,20 @@ export function createApp(deps: {
   readonly assistant?: ChatProvider;
   /** Why the database may not be written (`probeAccess`); absent when it may. */
   readonly readOnly?: string;
+  /** The onboarding case installed with the database (`GROMA_CASE`), if any. */
+  readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
     c.json({ status: "ok", version: deps.version, database: deps.store !== undefined }),
   );
+  // Null where no case is installed: the editor then names none.
+  app.get("/case", async (c) => {
+    const installed = deps.installedCase;
+    if (installed === undefined) return c.json(null);
+    const { steps, ...info } = installed;
+    return c.json({ ...info, steps: await steps() });
+  });
 
   const tilesDir = deps.tilesDir;
   if (tilesDir !== undefined) {
@@ -597,6 +607,7 @@ function routeImports(
     const parsed = parseFootprintMapping(mapping);
     if (typeof parsed === "string") return c.json({ error: parsed }, 400);
     const drafted = await draftFootprints(editing, {
+      registry: store.registry,
       actor: person,
       person,
       file: read.file,

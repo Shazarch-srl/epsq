@@ -193,7 +193,7 @@ select the block and read its completeness, with no file prepared beforehand.
 
 ### R2 — Onboarding on a real, reproducible case
 
-Status: steps 1–2 done (2026-12-06). `cases/berlin-mitte` holds Berlin's LoD 2 tile 392_5819
+Status: steps 1–3 done (2026-12-06). `cases/berlin-mitte` holds Berlin's LoD 2 tile 392_5819
 (real, open data, pinned by its SHA-256) and a survey of the Littenstraße court constructed
 for training: a part's roof type, the court's storeys, and a new annex as a GeoJSON outline.
 The case runs in its own copy of the dev stack (`pnpm case:up`, `case:load`, `case:check`).
@@ -201,7 +201,9 @@ The case runs in its own copy of the dev stack (`pnpm case:up`, `case:load`, `ca
 part and a building, source the change from the survey, answer validation, import the annex,
 commit, read the history and check with `psql`. `check.sql` says which steps are done;
 `apps/server/src/case-berlin-mitte.db.test.ts` does the assignment through the API on every
-`pnpm test:db`, so the case keeps working as EPSq changes.
+`pnpm test:db`, so the case keeps working as EPSq changes. Where the case's stack runs
+(`GROMA_CASE`), the welcome and Getting started name the case and show its steps as the
+check reads them; elsewhere they name none.
 
 Done through the editor on a clean case stack, it found:
 
@@ -210,15 +212,18 @@ Done through the editor on a clean case stack, it found:
   lowestGroundPoint" instead of "29.219 m · measured" (the data was right); the copies now
   keep the original order (`packages/db/src/commit.ts`);
 - the source list and the commit question ran past the Change set panel's edge;
-- the footprint import does not give the building the file's name: the tutorial has the
-  trainee add it (open);
+- the footprint import did not give the building the file's name: it now names each
+  building from its feature's `name` property;
 - the example profile asks every building for a roof type, while Berlin, as AdV data in
-  general, records it on the building parts: 174 buildings of the tile are "missing" it, and
-  the court's correction raises a warning the trainee accepts with a reason. Whether
-  completeness should count a property on every part of a building is a CityGML question
-  (OGC 20-010, Building module: `roofType` is a property of
+  general, records it on the building parts: 174 buildings of the tile were "missing" it, and
+  the court's correction raised a warning the trainee accepted with a reason. Now a building
+  with parts is complete when every part has the property (OGC 20-010, Building module:
+  `roofType` is a property of
   [`AbstractBuilding`](https://docs.ogc.org/is/20-010/20-010.html#AbstractBuilding-section),
-  shared by Building and BuildingPart) for R5 (open).
+  and a BuildingPart "would be considered a Building" outside its collection); a part that
+  lacks it is reported on the part, and a part where the property has no sense is waived
+  there, with its reason. "Some parts have it" does not count: it would hide omissions. The
+  tile has no building missing a roof type; the court's correction validates clean.
 
 1. **The case**: a populated database, a later survey and the case's own stack, reproducible
    from a clean checkout.

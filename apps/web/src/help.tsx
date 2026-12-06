@@ -1,5 +1,15 @@
 import { faceOf, label } from "@epsq/schema";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { useResource } from "./api.ts";
+import type { InstalledCase } from "./api-types.ts";
 import { type Command, shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
 import { Icon } from "./icons.tsx";
 
@@ -200,6 +210,7 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
       {!searching && (
         <section aria-labelledby="help-start">
           <h3 id="help-start">Getting started</h3>
+          <CaseAssignment />
           <GettingStarted />
         </section>
       )}
@@ -316,6 +327,39 @@ function GettingStarted() {
 }
 
 /**
+ * The onboarding case installed with this database, where there is one: what to do and which
+ * steps the database shows done, read again each time it appears.
+ */
+function CaseAssignment() {
+  const installed = useResource<InstalledCase | null>("/case");
+  const titleId = useId();
+  if (installed?.status !== "ok" || installed.data === null) return null;
+  const { title, summary, tutorial, steps } = installed.data;
+  const done = steps.filter((s) => s.done).length;
+  return (
+    <section className="case-assignment" aria-labelledby={titleId}>
+      <h4 id={titleId}>{title}</h4>
+      <p>{summary}</p>
+      <p className="muted">
+        The steps are explained in <code>{tutorial}</code>, in the EPSq repository. {done} of{" "}
+        {steps.length} done:
+      </p>
+      <ol className="case-steps">
+        {steps.map((s) => (
+          <li key={s.step} data-done={s.done || undefined}>
+            {s.done ? <Icon name="check" size={14} /> : <span className="case-step-open" />}
+            <span>
+              {s.step}
+              <span className="visually-hidden">{s.done ? ", done" : ", to do"}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/**
  * A CityGML name beside its plain label, when the person asked to see them: a chip in its
  * module's colour, so the modules a feature draws on can be told apart at a glance.
  */
@@ -374,6 +418,7 @@ export function Welcome() {
         <Term topic="version">version</Term>, with who made it, why, and from which{" "}
         <Term topic="source">source</Term>.
       </p>
+      <CaseAssignment />
       <GettingStarted />
       <div className="welcome-actions">
         <button type="button" className="button primary" onClick={help.setWelcomed}>
