@@ -13,6 +13,12 @@ export interface AttributeInUse {
   readonly values?: readonly string[];
 }
 
+/** `GET /features/attributes`: `sample` when only that many features were read. */
+export interface AttributesInUse {
+  readonly attributes: readonly AttributeInUse[];
+  readonly sample?: number;
+}
+
 /** A condition being written: the value may still be missing. */
 export interface Draft {
   readonly property: string;

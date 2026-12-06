@@ -6,11 +6,12 @@
 import type { ClassCount, ConditionOp } from "@epsq/core";
 import type { Vec3 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { send, useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import {
   type AttributeInUse,
+  type AttributesInUse,
   activeFilters,
   attributeLabel,
   type Draft,
@@ -28,12 +29,13 @@ export function FindFilters(props: {
   readonly classes: readonly ClassCount[];
 }) {
   const { filters, onChange } = props;
-  const attributes = useResource<AttributeInUse[]>(
+  const attributes = useResource<AttributesInUse>(
     `/features/attributes${
       filters.className === undefined ? "" : `?class=${encodeURIComponent(filters.className)}`
     }`,
   );
-  const known = attributes?.status === "ok" ? attributes.data : [];
+  const known = attributes?.status === "ok" ? attributes.data.attributes : [];
+  const sample = attributes?.status === "ok" ? attributes.data.sample : undefined;
   const setCondition = (index: number, draft: Draft | undefined) =>
     onChange({
       ...filters,
@@ -73,10 +75,17 @@ export function FindFilters(props: {
             key={index}
             draft={draft}
             attributes={known}
+            sampled={sample !== undefined}
             loading={attributes?.status === "loading"}
             onChange={(next) => setCondition(index, next)}
           />
         ))}
+        {sample !== undefined && filters.conditions.length > 0 && (
+          <p className="muted">
+            Attributes and values offered are those of the first {sample.toLocaleString()} features;
+            any value can be typed.
+          </p>
+        )}
         {attributes?.status === "error" && (
           <p className="muted">Could not read the attributes: {attributes.message}</p>
         )}
@@ -116,6 +125,8 @@ export function FindFilters(props: {
 function Condition(props: {
   readonly draft: Draft;
   readonly attributes: readonly AttributeInUse[];
+  /** Read from some features only: counts are left out and values are suggestions. */
+  readonly sampled: boolean;
   readonly loading: boolean;
   readonly onChange: (draft: Draft | undefined) => void;
 }) {
@@ -128,6 +139,7 @@ function Condition(props: {
   const ops = opsFor(attribute);
   const name = draft.property === "" ? "the attribute" : attributeLabel(draft.property);
   const valueless = draft.op === "present" || draft.op === "missing";
+  const suggestions = useId();
   return (
     <div className="find-condition">
       <select
@@ -146,7 +158,8 @@ function Condition(props: {
         </option>
         {props.attributes.map((a) => (
           <option key={a.property} value={a.property} title={a.property}>
-            {attributeLabel(a.property)} ({a.features.toLocaleString()})
+            {attributeLabel(a.property)}
+            {props.sampled ? "" : ` (${a.features.toLocaleString()})`}
           </option>
         ))}
       </select>
@@ -164,7 +177,7 @@ function Condition(props: {
       </select>
       {valueless ? (
         <span />
-      ) : attribute?.values !== undefined ? (
+      ) : attribute?.values !== undefined && !props.sampled ? (
         <select
           className="input"
           aria-label={`Value of ${name}`}
@@ -187,8 +200,18 @@ function Condition(props: {
           type={attribute?.numeric && draft.op !== "contains" ? "number" : "text"}
           placeholder="Value"
           value={draft.value}
+          list={attribute?.values === undefined ? undefined : suggestions}
           onChange={(e) => onChange({ ...draft, value: e.target.value })}
         />
+      )}
+      {attribute?.values !== undefined && props.sampled && (
+        <datalist id={suggestions}>
+          {attribute.values.map((v) => (
+            <option key={v} value={v}>
+              {meaning(v)}
+            </option>
+          ))}
+        </datalist>
       )}
       <button
         type="button"

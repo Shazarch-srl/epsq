@@ -21,6 +21,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 | Tool         | Status                                                                             |
 | ------------ | ---------------------------------------------------------------------------------- |
 | `find`       | Done: counts per class, or features by class, text, attribute conditions and box.  |
+|              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.    |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |

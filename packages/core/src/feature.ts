@@ -12,6 +12,12 @@ export interface FeatureSummary {
   readonly name?: string;
 }
 
+/**
+ * The property that names a feature. Its type is gml:CodeType, whose code space is optional:
+ * without one the value is a plain name, not a code (GML 3.2.1, OGC 07-036, gml:CodeType).
+ */
+export const NAME_PROPERTY = "core:name";
+
 export interface ClassCount {
   readonly className: string;
   readonly count: number;

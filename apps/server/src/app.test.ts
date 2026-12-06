@@ -45,7 +45,14 @@ const store: ReadStore = {
     title: "P",
     required: [{ class: "x:Thing", properties: ["x:size"] }],
   },
-  completeness: async () => [{ className: "x:Thing", property: "x:size", features: 3, missing: 1 }],
+  completeness: async (objectids?: readonly string[]) => [
+    {
+      className: "x:Thing",
+      property: "x:size",
+      features: objectids?.length ?? 3,
+      missing: 1,
+    },
+  ],
   countByClass: async () => [{ className: "x:Thing", count: 1 }],
   listFeatures: async (query) => {
     calls.push(query);
@@ -56,9 +63,12 @@ const store: ReadStore = {
     calls.push(query);
     return { total: 1, objectids: ["T7"] };
   },
-  attributes: async (className) => [
-    { property: "x:size", features: 3, numeric: true, ...(className ? {} : { values: ["1"] }) },
-  ],
+  attributes: async (className) => ({
+    attributes: [
+      { property: "x:size", features: 3, numeric: true, ...(className ? {} : { values: ["1"] }) },
+    ],
+    ...(className ? {} : { sample: 20 }),
+  }),
   findFeatures: async (query, page) => {
     calls.push({ query, page });
     return { total: 1, features: [thing] };
@@ -90,6 +100,22 @@ describe("GET /profile and /completeness", () => {
     expect(await (await app.request("/completeness")).json()).toEqual([
       { className: "x:Thing", property: "x:size", features: 3, missing: 1 },
     ]);
+  });
+
+  it("counts the features of a selection, and refuses a body that is not one", async () => {
+    const post = (body: unknown) =>
+      app.request("/completeness", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect(await (await post({ objectids: ["a", "b"] })).json()).toEqual([
+      { className: "x:Thing", property: "x:size", features: 2, missing: 1 },
+    ]);
+    expect((await post({ objectids: "a" })).status).toBe(400);
+    expect((await post({ objectids: [1] })).status).toBe(400);
+    const tooMany = Array.from({ length: MAX_OBJECTIDS + 1 }, (_, i) => `f${i}`);
+    expect((await post({ objectids: tooMany })).status).toBe(400);
   });
 });
 
@@ -174,9 +200,14 @@ describe("POST /features/find", () => {
 describe("GET /features/attributes", () => {
   it("answers the attributes of a class, or of every top-level class", async () => {
     const ofClass = await app.request("/features/attributes?class=x:Thing");
-    expect(await ofClass.json()).toEqual([{ property: "x:size", features: 3, numeric: true }]);
+    expect(await ofClass.json()).toEqual({
+      attributes: [{ property: "x:size", features: 3, numeric: true }],
+    });
     const all = await (await app.request("/features/attributes")).json();
-    expect(all).toEqual([{ property: "x:size", features: 3, numeric: true, values: ["1"] }]);
+    expect(all).toEqual({
+      attributes: [{ property: "x:size", features: 3, numeric: true, values: ["1"] }],
+      sample: 20,
+    });
     expect((await app.request("/features/attributes?class=x:Nope")).status).toBe(400);
   });
 });

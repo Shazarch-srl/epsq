@@ -59,7 +59,7 @@ const store: ReadStore = {
   registry,
   srid,
   profile,
-  completeness: () => countMissing(pool, registry, profile.required),
+  completeness: (objectids) => countMissing(pool, registry, profile.required, objectids),
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
   selectFeatures: (query) => selectFeatures(pool, registry, query),

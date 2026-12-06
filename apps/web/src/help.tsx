@@ -55,7 +55,7 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "Find a feature by name or identifier (/). The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
+    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
   },
   {
     id: "view",
@@ -65,7 +65,7 @@ const PLACES = [
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (a property set on all of them at once). Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too.",
   },
   {
     id: "changes",

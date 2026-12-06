@@ -139,14 +139,33 @@ folded in where they belong.
 
 ### R1 — Open, read and query an existing 3DCityDB v5
 
-Status: in progress (started 2026-12-05). Done — 1: the server probes the role's
+Status: exit check passed (2026-12-06). Done — 1: the server probes the role's
 privileges at start (`packages/db/src/access.ts`) and runs read-only with the reason in the
 editor and in MCP; versions show without the ledger; reader and editor grants documented
 and tested. 2–3: `POST /features/find` and MCP `find` take class (with subclasses), text,
 attribute conditions (`=`, `!=`, `contains`, number comparisons, `present`, `missing`, on a
 property or a part of it) and a box or ring; `GET /features/attributes` lists what the data
 holds; the model panel's filters combine them with "only in the area the 3D view shows" and
-Select all. Open — a drawn area (waits for R3's drawing tools), 4, 5 and the exit check.
+Select all. 4: the inspector's summary chips select a part's roofs or walls; several
+features selected show their completeness under the profile (`POST /completeness` with
+objectids) and are listed one click each. 5: with a million synthetic buildings over the
+Berlin tile (`packages/db/src/scale.db.test.ts`), find answers in 1–150 ms, attributes in
+about 0.5 s (from the first 10,000 features, said in the panel), a class list in 0.4 s and a
+command-bar search in 0.1 s, against 0.75–9 s before: class ids instead of names, values
+compared on 3DCityDB's indexed columns, a total counted up to 10,000 ("more than"), named
+features listed from the name rows. Text matches an identifier only whole: part of one
+would need a trigram index, which 3DCityDB does not have and ADR-0001 keeps us from adding.
+
+Exit check on the Berlin tile with the `epsq_reader` role: `DEBE01YYK000019h` found by
+identifier; the buildings with function `31001_3015` (2, in 90 ms); the court block boxed with
+the Select tool in the top view (3 buildings); a part of the court, its 3 roof surfaces
+selected from the chip and lit in the view; the block's completeness ("Roof type · 1 of 3
+missing"). Gaps found and closed: summary chips that did nothing, a selection inspector
+without completeness or members and empty when read-only, names marked "code list unknown".
+
+Open — a drawn area to find in (waits for R3's drawing tools); a `citydb` schema with another
+name; model-wide counts read at start take seconds at a million features (completeness about
+5 s, counts per class 0.4 s), not blocking the editor.
 
 1. **Respect the database's permissions.** The server reads what the connecting role may do:
    with no write privilege on `citydb`, no `groma` ledger, or a read-only transaction (a
@@ -154,8 +173,8 @@ Select all. Open — a drawn area (waits for R3's drawing tools), 4, 5 and the e
    ledger is read when it is there (history, change sets); a database without it is still
    browsable. The editor shows read-only state and the reason. Deployment documents the roles
    to create for readers and editors.
-2. **Find features by identifier, class, attribute and area** in one query: objectid,
-   identifier or name; a class with its subclasses; conditions on attributes, including
+2. **Find features by identifier, class, attribute and area** in one query: a whole objectid
+   or identifier, or part of a name; a class with its subclasses; conditions on attributes, including
    generic attributes the registry does not define (offered from the values in the database);
    inside the current view or a drawn area. Total and a page of results; the same query in
    MCP `find`.

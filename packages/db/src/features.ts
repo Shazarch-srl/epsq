@@ -1,12 +1,13 @@
 /**
  * Read-only access to features. Every read of "the model" goes through CURRENT (ADR-0003).
  */
-import type {
-  AttributeCondition,
-  ClassCount,
-  FeatureDetail,
-  FeatureQuery,
-  FeatureSummary,
+import {
+  type AttributeCondition,
+  type ClassCount,
+  type FeatureDetail,
+  type FeatureQuery,
+  type FeatureSummary,
+  MAX_OBJECTIDS,
 } from "@epsq/core";
 import { isSubclass, type Registry } from "@epsq/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
@@ -30,13 +31,13 @@ const DISPLAY_NAME = `(select p.val_string from citydb.property p
    order by p.id limit 1)`;
 
 /**
- * Features with a name matching an ILIKE pattern, as one semi-join over the name rows:
+ * Ids of the features with a name matching an ILIKE pattern, read from the name rows:
  * matching through DISPLAY_NAME runs a subquery per feature (and wakes PostgreSQL's JIT).
  */
-const NAMED_LIKE = (pattern: string) => `f.id in (select p.feature_id from citydb.property p
+const NAMED = (pattern: string) => `select p.feature_id from citydb.property p
     join citydb.namespace pn on pn.id = p.namespace_id
    where p.parent_id is null and pn.alias = 'core' and p.name = 'name'
-     and p.val_string ilike ${pattern})`;
+     and p.val_string ilike ${pattern}`;
 
 const SUMMARY = `f.id::int as id, f.objectid, ${CLASS_NAME} as class_name, ${DISPLAY_NAME} as name`;
 
@@ -59,8 +60,9 @@ export async function countByClass(db: Queryable): Promise<ClassCount[]> {
 }
 
 /**
- * Current top-level features of one class, or of every class, whose name or objectid contains
- * `search` (case ignored) when given; named ones first, then by objectid.
+ * Current top-level features of one class, or of every class, matching `search` when given
+ * (a whole objectid or identifier, or part of a name, case ignored); named ones first, by
+ * name, then the others by objectid.
  */
 export async function listFeatures(
   db: Queryable,
@@ -71,23 +73,72 @@ export async function listFeatures(
     readonly offset: number;
   },
 ): Promise<FeatureSummary[]> {
-  const params: unknown[] = [query.limit, query.offset];
+  const params: unknown[] = [];
+  const param = (value: unknown) => `$${params.push(value)}`;
   const where = [CURRENT, "o.is_toplevel = 1"];
   if (query.className !== undefined) {
-    params.push(query.className);
-    where.push(`${CLASS_NAME} = $${params.length}`);
+    where.push(`f.objectclass_id = any(${param(await classIds(db, [query.className]))}::int[])`);
   }
+  // A page of `sql` after the condition's parameters.
+  const n = params.length;
+  const paged = (sql: string, limit: number, offset: number) =>
+    db.query<SummaryRow>(`${sql} limit $${n + 1} offset $${n + 2}`, [...params, limit, offset]);
   if (query.search !== undefined && query.search !== "") {
-    params.push(containing(query.search));
-    const like = `$${params.length}`;
-    where.push(`(f.objectid ilike ${like} or ${NAMED_LIKE(like)})`);
+    // Few match: their names are read and sorted.
+    where.push(textMatch(query.search, param));
+    const { rows } = await db.query<SummaryRow>(
+      `select * from (select ${SUMMARY} from ${FROM} where ${where.join(" and ")}) s
+        order by s.name is null, s.name, s.objectid
+        limit $${params.length + 1} offset $${params.length + 2}`,
+      [...params, query.limit, query.offset],
+    );
+    return rows.map(toSummary);
   }
-  const { rows } = await db.query<SummaryRow>(
-    `select * from (select ${SUMMARY} from ${FROM} where ${where.join(" and ")}) s
-      order by s.name is null, s.name, s.objectid limit $1 offset $2`,
-    params,
+  // A whole class may hold millions: named ones come from the name rows (an index), the
+  // others by objectid, so that no page reads every name.
+  const condition = where.join(" and ");
+  const nameRow = (p: string) => `${p}.parent_id is null and ${p}.name = 'name'
+     and ${p}.namespace_id = (select id from citydb.namespace where alias = 'core')`;
+  const namedFrom = `from citydb.property p join ${FROM} on f.id = p.feature_id
+      where ${nameRow("p")} and ${condition}`;
+  const { rows: named } = await paged(
+    `select f.id::int as id, f.objectid, ${CLASS_NAME} as class_name, p.val_string as name
+       ${namedFrom}
+        and not exists (select 1 from citydb.property e
+                         where e.feature_id = p.feature_id and ${nameRow("e")} and e.id < p.id)
+      order by p.val_string, f.objectid`,
+    query.limit,
+    query.offset,
   );
-  return rows.map(toSummary);
+  if (named.length === query.limit) return named.map(toSummary);
+  // Past the named ones: a short page ends them, an empty one leaves them to be counted.
+  const counted =
+    named.length > 0
+      ? query.offset + named.length
+      : ((
+          await db.query<{ n: number }>(
+            `select count(distinct p.feature_id)::int as n ${namedFrom}`,
+            params,
+          )
+        ).rows[0]?.n ?? 0);
+  const { rows: unnamed } = await paged(
+    `select f.id::int as id, f.objectid, ${CLASS_NAME} as class_name, null as name
+       from ${FROM}
+      where ${condition}
+        and not exists (select 1 from citydb.property p where p.feature_id = f.id and ${nameRow("p")})
+      order by f.objectid`,
+    query.limit - named.length,
+    Math.max(0, query.offset - counted),
+  );
+  return [...named, ...unnamed].map(toSummary);
+}
+
+/** A whole objectid or identifier, or part of a name (case ignored), as a condition on `f`. */
+function textMatch(text: string, param: (value: unknown) => string): string {
+  const whole = param(text);
+  return `f.id in (select id from citydb.feature where objectid = ${whole}
+    union all select id from citydb.feature where identifier = ${whole}
+    union all ${NAMED(param(containing(text)))})`;
 }
 
 /**
@@ -248,28 +299,30 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`
 
 /**
  * Current features matching every criterion of `query` (roadmap R1): a page of them in
- * objectid order, named unless `names` is false, and how many match in all.
+ * objectid order, named unless `names` is false, and how many match, up to MAX_OBJECTIDS
+ * (`more` when there are more: counting them all reads them all). Text matches an objectid or identifier whole, or part of a name:
+ * part of an identifier would need an index 3DCityDB does not have.
  */
 export async function findFeatures(
   db: Queryable,
   registry: Registry,
   query: FeatureQuery,
   page: { readonly limit: number; readonly offset: number; readonly names?: boolean },
-): Promise<{ readonly total: number; readonly features: FeatureSummary[] }> {
-  const params: unknown[] = [page.limit, page.offset];
+): Promise<{ readonly total: number; readonly more?: true; readonly features: FeatureSummary[] }> {
+  const params: unknown[] = [];
   const param = (value: unknown) => `$${params.push(value)}`;
   const where = [CURRENT];
 
+  // Class ids rather than names, so PostgreSQL can estimate how many features match.
   const className = query.className;
-  if (className === undefined) {
-    where.push("o.is_toplevel = 1");
-  } else {
-    const classes = [...registry.classes.keys()].filter((c) => isSubclass(registry, c, className));
-    where.push(`${CLASS_NAME} = any(${param(classes)}::text[])`);
-  }
+  const classes = [...registry.classes.values()]
+    .filter((c) =>
+      className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
+    )
+    .map((c) => c.name);
+  where.push(`f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`);
   if (query.text !== undefined) {
-    const like = param(containing(query.text));
-    where.push(`(f.objectid ilike ${like} or f.identifier ilike ${like} or ${NAMED_LIKE(like)})`);
+    where.push(textMatch(query.text, param));
   }
   for (const condition of query.where ?? []) where.push(conditionSql(condition, param));
   const area = query.area;
@@ -287,18 +340,39 @@ export async function findFeatures(
     }
   }
 
+  const matching = `from ${FROM} where ${where.join(" and ")}`;
+  const n = params.length;
   // Names are read for the page only: a subquery per row would be one per match otherwise.
-  const { rows } = await db.query<SummaryRow & { total: number }>(
-    `select f.id, f.objectid, f.class_name, f.total,
-            ${page.names === false ? "null" : DISPLAY_NAME} as name
-       from (select f.id::int as id, f.objectid, ${CLASS_NAME} as class_name,
-                    count(*) over ()::int as total
-               from ${FROM} where ${where.join(" and ")}
-              order by f.objectid limit $1 offset $2) f
-      order by f.objectid`,
-    params,
+  const [{ rows }, { rows: counted }] = await Promise.all([
+    db.query<SummaryRow>(
+      `select f.id, f.objectid, f.class_name,
+              ${page.names === false ? "null" : DISPLAY_NAME} as name
+         from (select f.id::int as id, f.objectid, ${CLASS_NAME} as class_name ${matching}
+                order by f.objectid limit $${n + 1} offset $${n + 2}) f
+        order by f.objectid`,
+      [...params, page.limit, page.offset],
+    ),
+    db.query<{ total: number }>(
+      `select count(*)::int as total from (select 1 ${matching} limit ${MAX_OBJECTIDS + 1}) m`,
+      params,
+    ),
+  ]);
+  const total = counted[0]?.total ?? 0;
+  return {
+    total: Math.min(total, MAX_OBJECTIDS),
+    ...(total > MAX_OBJECTIDS ? { more: true as const } : {}),
+    features: rows.map(toSummary),
+  };
+}
+
+/** Database ids of classes, by qualified name. */
+async function classIds(db: Queryable, classes: readonly string[]): Promise<number[]> {
+  const { rows } = await db.query<{ id: number }>(
+    `select o.id from citydb.objectclass o join citydb.namespace n on n.id = o.namespace_id
+      where ${CLASS_NAME} = any($1::text[])`,
+    [classes],
   );
-  return { total: rows[0]?.total ?? 0, features: rows.map(toSummary) };
+  return rows.map((r) => r.id);
 }
 
 /** An attribute condition as SQL on the feature `f`, its values passed through `param`. */
@@ -315,9 +389,11 @@ function conditionSql(c: AttributeCondition, param: (value: unknown) => string):
       ? ""
       : c.op === "contains"
         ? `and ${TEXT(v)} ilike ${param(containing(c.value ?? ""))}`
-        : c.op === "=" || c.op === "!="
-          ? `and ${TEXT(v)} ${c.op === "=" ? "=" : "<>"} ${param(c.value)}`
-          : `and ${NUMBER(v)} ${c.op} ${param(Number(c.value))}::float8`;
+        : c.op === "="
+          ? `and ${equalSql(v, c.value ?? "", param)}`
+          : c.op === "!="
+            ? `and ${TEXT(v)} <> ${param(c.value)}`
+            : `and ${compareSql(v, c.op, Number(c.value), param)}`;
   const partJoin =
     part === undefined
       ? ""
@@ -329,6 +405,41 @@ function conditionSql(c: AttributeCondition, param: (value: unknown) => string):
   return c.op === "missing" ? `not exists (${has})` : `exists (${has})`;
 }
 
+/**
+ * A value equal to `value` as TEXT() reads it, on the value columns themselves so that
+ * 3DCityDB's indexes on them apply (TEXT() is an expression no index covers).
+ */
+function equalSql(v: string, value: string, param: (value: unknown) => string): string {
+  const text = param(value);
+  const alternatives = [`${v}.val_string = ${text}`, `${v}.val_uri = ${text}`];
+  const number = Number(value);
+  if (value.trim() !== "" && Number.isFinite(number)) {
+    alternatives.push(`${v}.val_double = ${param(number)}::float8`);
+    if (Number.isSafeInteger(number)) alternatives.push(`${v}.val_int = ${param(number)}::bigint`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = param(value);
+    alternatives.push(
+      `(${v}.val_timestamp >= ${day}::date and ${v}.val_timestamp < ${day}::date + 1)`,
+    );
+  }
+  return `(${alternatives.join(" or ")})`;
+}
+
+/**
+ * A number compared with `op` as NUMBER() reads it, on the value columns so that their
+ * indexes apply; the integer column with the integer bound that means the same.
+ */
+function compareSql(
+  v: string,
+  op: "<" | "<=" | ">" | ">=",
+  number: number,
+  param: (value: unknown) => string,
+): string {
+  const bound = op === "<" || op === ">=" ? Math.ceil(number) : Math.floor(number);
+  return `(${v}.val_double ${op} ${param(number)}::float8 or ${v}.val_int ${op} ${param(bound)}::bigint)`;
+}
+
 /** Distinct values listed for an attribute that has no more than this many. */
 const LISTED_VALUES = 20;
 
@@ -337,20 +448,28 @@ const LISTED_VALUES = 20;
  * without one) have values for, as a find condition names them: top-level properties with a
  * value, and parts of the others (`con:height/con:value`). Generic attributes included, since
  * they are read from the data, not the registry. Values are listed when there are few.
+ * Past SAMPLED features only the first SAMPLED (by id) are read, and `sample` says so: reading
+ * every value of a million features takes seconds.
  */
 export async function attributesOf(
   db: Queryable,
   registry: Registry,
   className: string | undefined,
-): Promise<AttributeInUse[]> {
-  const params: unknown[] = [];
-  const classes =
-    className === undefined
-      ? "o.is_toplevel = 1"
-      : `${CLASS_NAME} = any($${params.push(
-          [...registry.classes.keys()].filter((c) => isSubclass(registry, c, className)),
-        )}::text[])`;
-  // `v` is the row whose value counts: the property's own, or its part's.
+): Promise<{ readonly attributes: AttributeInUse[]; readonly sample?: number }> {
+  const classes = [...registry.classes.values()]
+    .filter((c) =>
+      className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
+    )
+    .map((c) => c.name);
+  const { rows: read } = await db.query<{ id: string }>(
+    `select f.id from citydb.feature f
+      where ${CURRENT} and f.objectclass_id = any($1::int[])
+      order by f.id limit ${SAMPLED + 1}`,
+    [await classIds(db, classes)],
+  );
+  const sampled = read.length > SAMPLED;
+  const ids = read.slice(0, SAMPLED).map((r) => r.id);
+  // The value that counts is the property's own (p), or its part's (q).
   const { rows } = await db.query<{
     property: string;
     features: number;
@@ -361,39 +480,41 @@ export async function attributesOf(
             bool_and(a.number is not null) as numeric,
             case when count(distinct a.text) <= ${LISTED_VALUES}
                  then array_agg(distinct a.text order by a.text) end as values
-       from (select f.id as feature_id,
+       from (select p.feature_id,
                     pn.alias || ':' || p.name || coalesce('/' || qn.alias || ':' || q.name, '')
                       as property,
-                    ${TEXT("v")} as text, ${NUMBER("v")} as number
-               from ${FROM}
-               join citydb.property p on p.feature_id = f.id and p.parent_id is null
+                    case when q.id is null then ${TEXT("p")} else ${TEXT("q")} end as text,
+                    case when q.id is null then ${NUMBER("p")} else ${NUMBER("q")} end as number
+               from citydb.property p
                join citydb.namespace pn on pn.id = p.namespace_id
                left join citydb.property q on q.parent_id = p.id
                left join citydb.namespace qn on qn.id = q.namespace_id
-               cross join lateral (select case when q.id is null then p else q end as v) r
-               cross join lateral (select (r.v).*) v
-              where ${CURRENT} and ${classes}) a
+              where p.feature_id = any($1::bigint[]) and p.parent_id is null) a
       where a.text is not null
       group by a.property order by a.property`,
-    params,
+    [ids],
   );
-  return rows.map((r) => ({
+  const attributes = rows.map((r) => ({
     property: r.property,
     features: r.features,
     numeric: r.numeric,
     ...(r.values === null ? {} : { values: r.values }),
   }));
+  return sampled ? { attributes, sample: SAMPLED } : { attributes };
 }
+
+/** Features `attributesOf` reads at most. */
+const SAMPLED = 10_000;
 
 /** An attribute with values in the data, as `attributesOf` finds it. */
 export interface AttributeInUse {
   /** As a find condition names it: `bldg:function`, `con:height/con:value`. */
   readonly property: string;
-  /** How many features have a value for it. */
+  /** How many of the features read have a value for it. */
   readonly features: number;
   /** Every value is a number, so `<`…`>=` apply. */
   readonly numeric: boolean;
-  /** Its distinct values, when there are few. */
+  /** Its distinct values among the features read, when there are few. */
   readonly values?: readonly string[];
 }
 
@@ -451,12 +572,14 @@ export interface RequirementCount {
 
 /**
  * For each required property, per concrete class that must have it: how many current
- * features there are and how many lack the property (as a top-level property).
+ * features there are and how many lack the property (as a top-level property). Given
+ * `objectids`, only those features are counted (a selection).
  */
 export async function countMissing(
   db: Queryable,
   registry: Registry,
   required: readonly { readonly class: string; readonly properties: readonly string[] }[],
+  objectids?: readonly string[],
 ): Promise<RequirementCount[]> {
   const counts: RequirementCount[] = [];
   for (const requirement of required) {
@@ -473,8 +596,9 @@ export async function countMissing(
                      and pn.alias = $2 and p.name = $3))::int as missing
            from ${FROM}
           where ${CURRENT} and ${CLASS_NAME} = any($1)
+            and ($4::text[] is null or f.objectid = any($4))
           group by 1 order by 1`,
-        [classes, alias, name],
+        [classes, alias, name, objectids ?? null],
       );
       counts.push(
         ...rows.map((r) => ({

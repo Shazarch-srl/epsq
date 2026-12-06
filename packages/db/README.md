@@ -9,7 +9,10 @@ Database access for 3DCityDB v5 and the `groma` ledger schema.
 - `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.
 - `src/access.ts` — what the connecting role may do: edit, or read with or without the ledger.
 - `src/features.ts` — read-only queries on current feature versions (`termination_date is
-  null`): counts by class, lists, one feature with properties, references and provenance.
+  null`): counts by class, lists, find, attributes in use, completeness, one feature with
+  properties, references and provenance. Each uses an index 3DCityDB provides; none reads every
+  feature for a page. `src/scale.db.test.ts` checks it with a million synthetic buildings in a
+  rolled-back transaction: `SCALE_N=1000000 pnpm test:db scale` (about 80 s).
 - `src/meshes.ts` — geometry of current top-level features in an area, as a mesh batch.
 - `src/interpret.ts` — pure: PROPERTY rows → display values via the registry.
 - `src/commit.ts` — the only writer to `citydb`: copies each edited feature tree as a new

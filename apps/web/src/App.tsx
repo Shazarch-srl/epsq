@@ -359,6 +359,7 @@ function Editor() {
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}
+                onSelect={selectMany}
                 onShow={() => setFrameRequest((n) => n + 1)}
                 onClear={() => select(undefined)}
                 onNeedChangeSet={onNeedChangeSet}
@@ -376,6 +377,7 @@ function Editor() {
               <Inspector
                 feature={feature}
                 onSelect={select}
+                onSelectMany={selectMany}
                 onShowCurrent={(id) => void selectCurrent(id)}
                 onNeedChangeSet={onNeedChangeSet}
                 onFrame={() => setFrameRequest((n) => n + 1)}

@@ -3,7 +3,7 @@
  * Run with `pnpm test:db`.
  */
 
-import type { FeatureQuery } from "@epsq/core";
+import { type FeatureQuery, MAX_OBJECTIDS } from "@epsq/core";
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -56,18 +56,32 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
     expect(none).toEqual({ total: 0, objectids: [] });
   });
 
-  it("lists by search over objectids, top-level features only, with LIKE signs taken literally", async () => {
-    const found = await listFeatures(tx, { search: "GROMA-TEST", limit: 50, offset: 0 });
-    expect(found.map((f) => f.objectid)).toContain("groma-test-building");
-    expect(found.map((f) => f.objectid)).not.toContain("groma-test-roof");
+  it("lists by search for a whole objectid, top-level features only, with LIKE signs taken literally", async () => {
+    const found = await listFeatures(tx, { search: "groma-test-building", limit: 50, offset: 0 });
+    expect(found.map((f) => f.objectid)).toEqual(["groma-test-building"]);
+    expect(await listFeatures(tx, { search: "groma-test-roof", limit: 50, offset: 0 })).toEqual([]);
     expect(await listFeatures(tx, { search: "groma%test", limit: 50, offset: 0 })).toEqual([]);
     const ofClass = await listFeatures(tx, {
       className: BUILDING,
-      search: "groma-test",
+      search: "groma-test-building",
       limit: 50,
       offset: 0,
     });
     expect(ofClass.map((f) => f.objectid)).toEqual(["groma-test-building"]);
+  });
+
+  it("lists a class named ones first, then the others, page after page", async () => {
+    const list = (limit: number, offset: number) =>
+      listFeatures(tx, { className: BUILDING, limit, offset });
+    const named = (await list(10_000, 0)).filter((f) => f.name !== undefined).length;
+    // Pages that cross from the named features to the others read as one.
+    const across = Math.max(named - 5, 0);
+    const whole = await list(20, across);
+    const pages = [...(await list(10, across)), ...(await list(10, across + 10))];
+    expect(pages).toEqual(whole);
+    const all = await list(named + 20, 0);
+    expect(all.slice(0, named).every((f) => f.name !== undefined)).toBe(true);
+    expect(all.slice(named).every((f) => f.name === undefined)).toBe(true);
   });
 
   it("selects features without a property", async () => {
@@ -126,15 +140,39 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
   const cond = (property: string, op: string, value?: string) =>
     ({ where: [{ property, op, ...(value === undefined ? {} : { value }) }] }) as FeatureQuery;
 
-  it("finds by text in the objectid or the identifier, LIKE signs taken literally", async () => {
-    expect(await find({ text: "find-me" })).toEqual([HERE]);
-    expect(await find({ text: "GROMA-TEST" })).toEqual([HERE]);
-    expect(await find({ text: "groma_test" })).toEqual([]);
+  it("finds by a whole objectid or identifier, or part of a name, LIKE signs taken literally", async () => {
+    await tx.query(
+      `insert into citydb.property (feature_id, datatype_id, namespace_id, name, val_string)
+       select f.id, (select id from citydb.datatype where typename = 'Code'),
+              (select id from citydb.namespace where alias = 'core'), 'name', 'Town hall, wing A'
+         from citydb.feature f where f.objectid = 'groma-test-building'`,
+    );
+    expect(await find({ text: "urn:test:FIND-ME" })).toEqual([HERE]);
+    expect(await find({ text: HERE })).toEqual([HERE]);
+    // Part of an identifier would need an index 3DCityDB does not have.
+    expect(await find({ text: "FIND-ME" })).toEqual([]);
+    expect(await find({ text: "HALL, w" })).toEqual([HERE]);
+    expect(await find({ text: "town_hall" })).toEqual([]);
+    expect(await find({ text: "town%wing" })).toEqual([]);
+  });
+
+  it("counts up to as many features as one change may edit, and says when there are more", async () => {
+    const walls = await findFeatures(
+      tx,
+      registry,
+      { className: "con:WallSurface" },
+      {
+        limit: 1,
+        offset: 0,
+      },
+    );
+    expect(walls).toMatchObject({ total: MAX_OBJECTIDS, more: true });
+    expect(walls.features).toHaveLength(1);
   });
 
   it("finds a class with its subclasses, and features below the top level by class", async () => {
-    expect(await find({ className: "bldg:AbstractBuilding", text: "groma-test" })).toEqual([HERE]);
-    expect(await find({ className: "con:RoofSurface", text: "groma-test" })).toEqual([
+    expect(await find({ className: "bldg:AbstractBuilding", text: HERE })).toEqual([HERE]);
+    expect(await find({ className: "con:RoofSurface", text: "groma-test-roof" })).toEqual([
       "groma-test-roof",
     ]);
     expect(await find({ text: "groma-test-roof" })).toEqual([]);
@@ -142,7 +180,7 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
 
   it("compares attributes as text, as numbers, and by a part of a property", async () => {
     const here = async (query: FeatureQuery) =>
-      (await find({ ...query, text: "groma-test" })).includes(HERE);
+      (await find({ ...query, text: HERE })).includes(HERE);
     expect(await here(cond("bldg:function", "=", "9998"))).toBe(true);
     expect(await here(cond("bldg:function", "!=", "9998"))).toBe(false);
     expect(await here(cond("bldg:function", "!=", "1000"))).toBe(true);
@@ -170,7 +208,8 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
   });
 
   it("lists the attributes in use, with parts of properties and few values", async () => {
-    const attributes = await attributesOf(tx, registry, "bldg:AbstractBuilding");
+    const { attributes, sample } = await attributesOf(tx, registry, "bldg:AbstractBuilding");
+    expect(sample).toBeUndefined();
     const named = new Map(attributes.map((a) => [a.property, a]));
     expect(named.get("bldg:function")?.features).toBeGreaterThan(0);
     expect(named.get("con:height/con:value")?.numeric).toBe(true);
@@ -250,5 +289,15 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
       missing: without.total,
     });
     expect(counts.every((c) => c.property === "bldg:roofType")).toBe(true);
+  });
+
+  it("counts only the features named, when given", async () => {
+    const registry = await loadRegistry(tx);
+    const required = [{ class: "bldg:AbstractBuilding", properties: ["bldg:roofType"] }];
+    const counts = await countMissing(tx, registry, required, ["groma-test-building"]);
+    expect(counts).toEqual([
+      { className: BUILDING, property: "bldg:roofType", features: 1, missing: 1 },
+    ]);
+    expect(await countMissing(tx, registry, required, [])).toEqual([]);
   });
 });

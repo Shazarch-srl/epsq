@@ -4,7 +4,13 @@
  * in registry terms and domain operations; writing tools only make draft change sets, which a
  * person reviews and commits in the editor (ADR-0007).
  */
-import { CONDITION_OPS, parseFeatureQuery, parseOperation, type SourceKind } from "@epsq/core";
+import {
+  CONDITION_OPS,
+  MAX_OBJECTIDS,
+  parseFeatureQuery,
+  parseOperation,
+  type SourceKind,
+} from "@epsq/core";
 import { buildBuilding, type NewFeature, type Roof, toFootprint, type Vec2 } from "@epsq/geometry";
 import { label, propertyViews } from "@epsq/schema";
 import type { Context, Hono } from "hono";
@@ -157,16 +163,17 @@ export function toolsFor(deps: McpDeps): Tool[] {
     description:
       "Without arguments: how many current features each class has. Otherwise the current " +
       "features matching every criterion given: a class (e.g. bldg:Building or Building, with " +
-      "its subclasses), text in the objectid, identifier or name, attribute conditions (e.g. " +
+      "its subclasses), text (a whole objectid or identifier, or part of a name), attribute " +
+      "conditions (e.g. " +
       '{"property": "bldg:function", "op": "=", "value": "31001_1010"}, or ' +
       '{"property": "con:height/con:value", "op": ">", "value": "20"} for a part of a ' +
       "property, or op missing for features without it), and a box in the database CRS. " +
-      `Answers the total and up to ${LISTED} features. Read-only.`,
+      `Answers the total (with more: true past ${MAX_OBJECTIDS.toLocaleString("en")}) and up to ${LISTED} features. Read-only.`,
     inputSchema: {
       type: "object",
       properties: {
         class: { type: "string", description: "Class name, qualified or local." },
-        text: { type: "string", description: "Contained in the objectid, identifier or name." },
+        text: { type: "string", description: "A whole objectid or identifier, or part of a name." },
         where: {
           type: "array",
           description: "Conditions that must all hold.",
@@ -218,6 +225,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
       return ok({
         ...(className === undefined ? {} : { class: className, label: label(className) }),
         total: found.total,
+        ...(found.more === undefined ? {} : { more: true }),
         features: found.features.map((f) => ({
           objectid: f.objectid,
           class: f.className,

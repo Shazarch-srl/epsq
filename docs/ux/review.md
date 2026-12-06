@@ -203,7 +203,8 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   what a click would select, and findings tint the surface they name; Esc goes back up. The
   inspector shows the whole path, "Part of Building › Building part".
 - Find (roadmap R1, 2026-12-05): the search box finds by identifier (objectid or
-  `identifier`) as well as name, and its filter button (count of filters on) opens a class,
+  `identifier`, typed whole since 2026-12-06) as well as any part of a name, and when
+  nothing matches it says so; its filter button (count of filters on) opens a class,
   attribute conditions and "Only in the area the 3D view shows". Attributes are read from the
   data, generic ones included, with parts of a value (`Height › Value`), numbers compared by
   size and a value list when there are few (codes labelled from the profile's code list).
@@ -213,6 +214,14 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
 - Read-only database (roadmap R1, 2026-12-05): the change-set bar says why nothing can be
   edited, from the database role's privileges ("the database role epsq_reader may not write
   citydb.feature and 17 other objects"), and the tools that write say the same.
+- Parts and surfaces, then a block (roadmap R1, 2026-12-06): in Structure and shape, a
+  summary chip ("3 roofs", "12 walls") selects those surfaces, lit in the 3D view. Several
+  features selected show what the profile finds missing in them ("Roof type · 1 of 3
+  missing", a click narrows the selection to those), the read-only reason in place of an
+  empty "Set on all of them", and the features themselves, each a click to select it alone.
+  A code type's value reads "code list unknown" only when it is a code: a name without a code
+  space is a plain name (GML 3.2.1, gml:CodeType). Checked on the Berlin tile, read-only role,
+  dark and light: a court's part, its 3 roofs, the block boxed in the top view, 3 buildings.
 
 ## Gaps, in order of impact
 

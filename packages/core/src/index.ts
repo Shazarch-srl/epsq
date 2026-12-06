@@ -29,7 +29,7 @@ export type {
   PropertyReference,
   PropertyValue,
 } from "./feature.ts";
-export { valueOrigin } from "./feature.ts";
+export { NAME_PROPERTY, valueOrigin } from "./feature.ts";
 export {
   collectCreations,
   collectEdits,

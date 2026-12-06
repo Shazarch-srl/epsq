@@ -36,8 +36,11 @@ export interface ReadStore {
   readonly srid: number;
   /** The project's completeness profile (NO_PROFILE when it has none). */
   readonly profile: Profile;
-  /** Per profile requirement and concrete class: features, and features missing it. */
-  completeness(): Promise<RequirementCount[]>;
+  /**
+   * Per profile requirement and concrete class: features, and features missing it; only
+   * the features named by `objectids`, when given.
+   */
+  completeness(objectids?: readonly string[]): Promise<RequirementCount[]>;
   countByClass(): Promise<ClassCount[]>;
   /** Top-level features of a class, or of all, whose name or objectid holds `search`. */
   listFeatures(query: {
@@ -48,12 +51,17 @@ export interface ReadStore {
   }): Promise<FeatureSummary[]>;
   getFeature(id: number): Promise<FeatureDetail | undefined>;
   /** Attributes with values in the current features of a class (top-level ones without). */
-  attributes(className: string | undefined): Promise<AttributeInUse[]>;
-  /** Current features a query finds: a page of them (named unless `names` is false), and how many match in all. */
+  attributes(
+    className: string | undefined,
+  ): Promise<{ attributes: AttributeInUse[]; sample?: number }>;
+  /**
+   * Current features a query finds: a page of them (named unless `names` is false), and how
+   * many match, up to a cap past which `more` is set.
+   */
   findFeatures(
     query: FeatureQuery,
     page: { limit: number; offset: number; names?: boolean },
-  ): Promise<{ total: number; features: FeatureSummary[] }>;
+  ): Promise<{ total: number; more?: true; features: FeatureSummary[] }>;
   selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
@@ -201,6 +209,22 @@ export function createApp(deps: {
 
   app.get("/profile", (c) => c.json(store.profile));
   app.get("/completeness", async (c) => c.json(await store.completeness()));
+  // The completeness of a selection: its objectids do not fit a URL.
+  app.post("/completeness", async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const objectids = (body as { objectids?: unknown } | undefined)?.objectids;
+    if (
+      !Array.isArray(objectids) ||
+      objectids.length > MAX_OBJECTIDS ||
+      !objectids.every((id) => typeof id === "string")
+    ) {
+      return c.json(
+        { error: `Body must be { objectids: string[] } with at most ${MAX_OBJECTIDS} items.` },
+        400,
+      );
+    }
+    return c.json(await store.completeness(objectids));
+  });
 
   app.get("/features/counts", async (c) => c.json(await store.countByClass()));
 

@@ -6,6 +6,7 @@ import {
   type FeatureSummary,
   type FeatureVersionRecord,
   MAX_OBJECTIDS,
+  NAME_PROPERTY,
   type NewFeature,
   type PropertyInput,
   type PropertyValue,
@@ -13,8 +14,8 @@ import {
 } from "@epsq/core";
 import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@epsq/schema";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Resource, useResource } from "./api.ts";
-import type { ClassPropertyView, StoredFinding } from "./api-types.ts";
+import { type Resource, type Sent, send, useResource } from "./api.ts";
+import type { ClassPropertyView, RequirementCount, StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
@@ -38,6 +39,8 @@ export function Inspector(props: {
   /** The selected feature; undefined when nothing is selected. */
   readonly feature: Resource<FeatureDetail> | undefined;
   readonly onSelect: (id: number) => void;
+  /** Select several features at once, e.g. the roofs of a part. */
+  readonly onSelectMany: (members: readonly Member[]) => void;
   /** Show the current version of a feature, by objectid. */
   readonly onShowCurrent: (objectid: string) => void;
   /** No change set is open: ask for one in place, then go on with `then`. */
@@ -104,6 +107,7 @@ export function Inspector(props: {
       <Properties
         detail={detail}
         onSelect={props.onSelect}
+        onSelectMany={props.onSelectMany}
         onNeedChangeSet={props.onNeedChangeSet}
       />
 
@@ -428,6 +432,8 @@ export function NewFeatureInspector(props: {
  */
 export function ManyInspector(props: {
   readonly members: readonly Member[];
+  /** Narrow the selection to some of its members, or to one. */
+  readonly onSelect: (members: readonly Member[]) => void;
   readonly onShow: () => void;
   readonly onClear: () => void;
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
@@ -490,6 +496,8 @@ export function ManyInspector(props: {
         }
       />
 
+      <SelectionCompleteness members={members} onSelect={props.onSelect} />
+
       <Section
         id="many-attributes"
         icon="attributes"
@@ -507,6 +515,9 @@ export function ManyInspector(props: {
           ) : undefined
         }
       >
+        {editing.readOnly !== undefined && shared.length === 0 && (
+          <p className="muted">Read-only: {editing.readOnly}.</p>
+        )}
         {tooMany && (
           <p className="notice" role="note">
             One edit takes at most {MAX_OBJECTIDS.toLocaleString()} features: select fewer.
@@ -574,7 +585,127 @@ export function ManyInspector(props: {
         )}
         {views === undefined && <Skeleton lines={2} />}
       </Section>
+
+      <Section id="many-members" icon="group" title="Selected" count={members.length}>
+        <ul className="member-list">
+          {members.slice(0, MEMBERS_LISTED).map((m) => (
+            <li key={m.objectid}>
+              <button
+                type="button"
+                className="feature-link member-link"
+                title={`Select only ${m.objectid}`}
+                onClick={() => props.onSelect([m])}
+              >
+                <ClassTile className={m.className} size="sm" />
+                <span className="feature-link-name">{classLabel(m.className)}</span>
+                <span className="muted">{m.objectid}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {members.length > MEMBERS_LISTED && (
+          <p className="muted">
+            and {(members.length - MEMBERS_LISTED).toLocaleString()} more; narrow the selection to
+            see them.
+          </p>
+        )}
+      </Section>
     </div>
+  );
+}
+
+/** How many selected features the inspector lists by name; beyond, a count. */
+const MEMBERS_LISTED = 30;
+
+/**
+ * What the profile finds missing in the selection (ADR-0013): per class and required property,
+ * how many lack it; each count narrows the selection to them, to fill it in.
+ */
+function SelectionCompleteness(props: {
+  readonly members: readonly Member[];
+  readonly onSelect: (members: readonly Member[]) => void;
+}) {
+  const { profile, dataVersion } = useEditing();
+  const [counts, setCounts] = useState<Sent<RequirementCount[]>>();
+  const [problem, setProblem] = useState<string>();
+  const key = props.members.map((m) => m.objectid).join(" ");
+  const required = profile !== undefined && profile.required.length > 0;
+  const tooMany = props.members.length > MAX_OBJECTIDS;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the members; data changes reload.
+  useEffect(() => {
+    if (!required || tooMany) return;
+    let current = true;
+    setCounts(undefined);
+    void send<RequirementCount[]>("POST", "/completeness", { objectids: key.split(" ") }).then(
+      (sent) => {
+        if (current) setCounts(sent);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [key, required, tooMany, dataVersion]);
+  if (!required || tooMany) return null;
+
+  const lacking = counts?.ok === true ? counts.data.filter((c) => c.missing > 0) : [];
+  const narrow = async (c: RequirementCount) => {
+    setProblem(undefined);
+    const query = new URLSearchParams({ class: c.className, property: c.property });
+    const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
+    if (response?.ok !== true) {
+      setProblem("Could not find those features: the EPSq server did not answer.");
+      return;
+    }
+    const found = new Set(((await response.json()) as { objectids: string[] }).objectids);
+    props.onSelect(props.members.filter((m) => found.has(m.objectid)));
+  };
+  return (
+    <Section
+      id="many-completeness"
+      icon="missing"
+      title="Completeness"
+      count={counts?.ok === true ? lacking.length || undefined : undefined}
+      tone={lacking.length > 0 ? "warning" : undefined}
+      explain={`What the profile “${profile.title}” requires and these features lack.`}
+    >
+      {counts === undefined && <Skeleton lines={2} />}
+      {counts?.ok === false && (
+        <p className="bar-problem" role="alert">
+          Could not count what is missing: {counts.message}
+        </p>
+      )}
+      {counts?.ok === true && lacking.length === 0 && (
+        <p className="muted">
+          {counts.data.length === 0
+            ? "The profile requires nothing of these."
+            : "Every one has what the profile requires."}
+        </p>
+      )}
+      {lacking.length > 0 && (
+        <ul className="missing-list" aria-label="Missing in the selection">
+          {lacking.map((c) => (
+            <li key={`${c.className} ${c.property}`}>
+              <span title={`${c.className} · ${c.property}`}>
+                {classLabel(c.className)} · {label(c.property)}
+              </span>
+              <button
+                type="button"
+                className="link-button"
+                title="Select only these, to fill it in"
+                onClick={() => void narrow(c)}
+              >
+                {c.missing.toLocaleString()} of {c.features.toLocaleString()} missing
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem !== undefined && (
+        <p className="bar-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -639,6 +770,7 @@ function AddProperty(props: {
 function Properties(props: {
   readonly detail: FeatureDetail;
   readonly onSelect: (id: number) => void;
+  readonly onSelectMany?: (members: readonly Member[]) => void;
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
 }) {
   const { detail } = props;
@@ -753,6 +885,7 @@ function Properties(props: {
         origin={originOf(name)}
         editing={editing}
         onSelect={props.onSelect}
+        {...(props.onSelectMany === undefined ? {} : { onSelectMany: props.onSelectMany })}
         {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
         {...(draft !== undefined && editing.canEdit
           ? { onUndo: () => void editing.revertProperty([detail.objectid], name) }
@@ -903,6 +1036,7 @@ function PropertyRow(props: {
   readonly origin: Origin;
   readonly editing: Editing;
   readonly onSelect: (id: number) => void;
+  readonly onSelectMany?: (members: readonly Member[]) => void;
   readonly onEdit?: () => void;
   readonly onUndo?: () => void;
 }) {
@@ -924,7 +1058,11 @@ function PropertyRow(props: {
             </span>
           ))}
           {draft === undefined ? (
-            <Values values={props.values} onSelect={props.onSelect} />
+            <Values
+              values={props.values}
+              onSelect={props.onSelect}
+              {...(props.onSelectMany === undefined ? {} : { onSelectMany: props.onSelectMany })}
+            />
           ) : (
             <span className="values">
               <Chip tone="draft" title="Set in the open change set, not committed yet">
@@ -1097,22 +1235,40 @@ const SUMMARY_FROM = 4;
 function Values(props: {
   readonly values: readonly PropertyValue[];
   readonly onSelect: (id: number) => void;
+  /** Given, each class in the summary selects its features (a part's roofs, its walls). */
+  readonly onSelectMany?: (members: readonly Member[]) => void;
 }) {
   const [all, setAll] = useState(false);
   const { values } = props;
   const related = values.every((v) => v.reference?.kind === "feature" && v.children.length === 0);
   if (related && values.length >= SUMMARY_FROM && !all) {
-    const counts = Map.groupBy(values, (v) =>
-      v.reference?.kind === "feature" ? v.reference.feature.className : "",
+    const features = values.flatMap((v) =>
+      v.reference?.kind === "feature" ? [v.reference.feature] : [],
     );
+    const { onSelectMany } = props;
     return (
       <span className="values">
-        {[...counts].map(([className, list]) => (
-          <Chip key={className}>
-            <ClassTile className={className} size="sm" />
-            {plural(list.length, classLabel(className).toLowerCase())}
-          </Chip>
-        ))}
+        {[...Map.groupBy(features, (f) => f.className)].map(([className, list]) => {
+          const content = (
+            <>
+              <ClassTile className={className} size="sm" />
+              {plural(list.length, classLabel(className).toLowerCase())}
+            </>
+          );
+          return onSelectMany === undefined ? (
+            <Chip key={className}>{content}</Chip>
+          ) : (
+            <button
+              key={className}
+              type="button"
+              className="chip chip-button"
+              title={list.length === 1 ? "Select it" : `Select these ${list.length}`}
+              onClick={() => onSelectMany(list)}
+            >
+              {content}
+            </button>
+          );
+        })}
         <button type="button" className="link-button" onClick={() => setAll(true)}>
           List all {values.length}
         </button>
@@ -1246,8 +1402,14 @@ function PropertyContent(props: {
   );
 }
 
-/** A value of a code type (one whose qualifiers name a code list), by the registry. */
+/**
+ * A value of a code type (one whose qualifiers name a code list), by the registry. A name
+ * without a code space is a plain name.
+ */
 function isCode(property: PropertyValue, registry: FormRegistry | undefined): boolean {
+  if (property.name === NAME_PROPERTY && !property.qualifiers.some((q) => q.name === "codeSpace")) {
+    return false;
+  }
   const type = property.type === undefined ? undefined : registry?.types.get(property.type);
   return type?.qualifiers.some((q) => q.namesCodelist === true) ?? false;
 }

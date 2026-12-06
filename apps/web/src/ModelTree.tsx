@@ -312,7 +312,9 @@ function ClassNode(props: {
 }
 
 interface Page {
+  /** How many match, up to MAX_OBJECTIDS; `more` when more do. */
   readonly total: number;
+  readonly more?: true;
   readonly features: readonly FeatureSummary[];
 }
 
@@ -372,7 +374,14 @@ function FindResults(props: {
     );
   }
   if (found.total === 0) {
-    return <p className="empty">Nothing matches. Loosen the text or a filter.</p>;
+    return (
+      <p className="empty">
+        Nothing matches.{" "}
+        {props.query.text === undefined
+          ? "Loosen a filter."
+          : "A name matches in part, an identifier only whole; loosen the text or a filter."}
+      </p>
+    );
   }
 
   const query = JSON.parse(debounced) as FeatureQuery;
@@ -400,6 +409,7 @@ function FindResults(props: {
     <>
       <div className="find-summary" role="status">
         <span>
+          {found.more && "More than "}
           <strong>{found.total.toLocaleString()}</strong> found
         </span>
         {found.total > 1 && (
@@ -408,7 +418,7 @@ function FindResults(props: {
             className="link-button"
             disabled={busy}
             title={
-              found.total > MAX_OBJECTIDS
+              found.more
                 ? `Selects the first ${MAX_OBJECTIDS.toLocaleString()}, as many as one change may edit`
                 : "Select them all, to edit them together in the inspector"
             }
@@ -444,7 +454,8 @@ function FindResults(props: {
               disabled={busy}
               onClick={() => void showMore()}
             >
-              Show {Math.min(left, FOUND).toLocaleString()} more of {left.toLocaleString()}
+              Show {Math.min(left, FOUND).toLocaleString()} more
+              {!found.more && ` of ${left.toLocaleString()}`}
             </button>
           </li>
         )}
