@@ -1,0 +1,22 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "annex-1",
+      "properties": { "name": "Court annex (archive)", "height": 4.2 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [13.4142885, 52.5182639],
+            [13.4144471, 52.5183117],
+            [13.414408, 52.5183601],
+            [13.4142493, 52.5183123],
+            [13.4142885, 52.5182639]
+          ]
+        ]
+      }
+    }
+  ]
+}

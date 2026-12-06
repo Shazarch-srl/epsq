@@ -222,6 +222,12 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   A code type's value reads "code list unknown" only when it is a code: a name without a code
   space is a plain name (GML 3.2.1, gml:CodeType). Checked on the Berlin tile, read-only role,
   dark and light: a court's part, its 3 roofs, the block boxed in the top view, 3 buildings.
+- The Berlin Mitte case (roadmap R2, 2026-12-06): its assignment done through the editor on
+  a clean case stack, 1400 × 900 dark, as `docs/tutorial/berlin-mitte.md` describes it. Found
+  and fixed: a committed part's height summarised by its references instead of its value
+  (the copy's rows were out of order), and the Change set panel widened by a long source
+  title in "Add a recorded source…" and by the commit question. Open: the footprint import
+  leaves the building unnamed though the file names it.
 
 ## Gaps, in order of impact
 

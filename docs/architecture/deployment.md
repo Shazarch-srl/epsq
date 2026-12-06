@@ -42,6 +42,16 @@ docker run --rm --network groma-dev_default -v /path/to/data:/data:ro \
 citydb-tool stores coordinates in the database SRID (`GROMA_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
 
+## The onboarding case
+
+`cases/berlin-mitte` (docs/tutorial/berlin-mitte.md) runs the dev compose file under another
+project name, `epsq-case`, with `.env.case`: its own database volume and ports 54330, 4340
+and 4330, so the case and the dev stack run side by side and the case never touches the dev
+database. `pnpm case:up` starts it, `pnpm case:load` downloads Berlin's tile, checks its
+SHA-256 and imports it with citydb-tool on the `epsq-case_default` network, and
+`pnpm case:check` runs `cases/berlin-mitte/check.sql`. `docker compose -p epsq-case -f
+compose-dev.yaml --env-file .env.case down -v` removes it with its database.
+
 ## Who is editing
 
 Writes need an identified person (ADR-0011). In development `GROMA_DEV_PERSON` in `.env.dev`

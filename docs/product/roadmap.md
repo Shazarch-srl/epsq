@@ -190,3 +190,49 @@ name; model-wide counts read at start take seconds at a million features (comple
 Exit: on the Berlin tile with a read-only role, find the buildings of one block by area, the
 ones with a given function, and one by its identifier; open a part and its roof surfaces;
 select the block and read its completeness, with no file prepared beforehand.
+
+### R2 — Onboarding on a real, reproducible case
+
+Status: steps 1–2 done (2026-12-06). `cases/berlin-mitte` holds Berlin's LoD 2 tile 392_5819
+(real, open data, pinned by its SHA-256) and a survey of the Littenstraße court constructed
+for training: a part's roof type, the court's storeys, and a new annex as a GeoJSON outline.
+The case runs in its own copy of the dev stack (`pnpm case:up`, `case:load`, `case:check`).
+`docs/tutorial/berlin-mitte.md` guides the assignment: find by name and by attribute, edit a
+part and a building, source the change from the survey, answer validation, import the annex,
+commit, read the history and check with `psql`. `check.sql` says which steps are done;
+`apps/server/src/case-berlin-mitte.db.test.ts` does the assignment through the API on every
+`pnpm test:db`, so the case keeps working as EPSq changes.
+
+Done through the editor on a clean case stack, it found:
+
+- a commit wrote the copied rows in hash order, so a part's height listed its references
+  before its value and the inspector summarised it as "topOfConstruction ·
+  lowestGroundPoint" instead of "29.219 m · measured" (the data was right); the copies now
+  keep the original order (`packages/db/src/commit.ts`);
+- the source list and the commit question ran past the Change set panel's edge;
+- the footprint import does not give the building the file's name: the tutorial has the
+  trainee add it (open);
+- the example profile asks every building for a roof type, while Berlin, as AdV data in
+  general, records it on the building parts: 174 buildings of the tile are "missing" it, and
+  the court's correction raises a warning the trainee accepts with a reason. Whether
+  completeness should count a property on every part of a building is a CityGML question
+  (OGC 20-010, Building module: `roofType` is a property of
+  [`AbstractBuilding`](https://docs.ogc.org/is/20-010/20-010.html#AbstractBuilding-section),
+  shared by Building and BuildingPart) for R5 (open).
+
+1. **The case**: a populated database, a later survey and the case's own stack, reproducible
+   from a clean checkout.
+2. **The guided assignment** and its check, in the tutorial, the check script and the
+   database test.
+3. **The editor points to it**: Getting started and the welcome name the case where it is
+   installed, without sending people of other projects to it.
+4. **An outside technician completes it alone** on a clean stack, from the tutorial alone;
+   what they stumble on becomes a fix or a change to the tutorial, recorded in
+   `docs/ux/review.md`.
+5. **The case grows with the release**: each priority adds its steps to the assignment and
+   to `check.sql` — R3 a roof corrected with the drawing tools, R4 the comparison before
+   approval, R5 a defect already in the data told from one introduced, R6 the DTM under the
+   annex, R7 the court exported and read back.
+
+Exit: someone who has not used EPSq completes the assignment from a clean stack with the
+tutorial alone, and `pnpm case:check` reads "done" for every step.

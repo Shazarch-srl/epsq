@@ -154,6 +154,9 @@ export async function writeCommit(
     lineage: `groma:change_set:${input.changeSetId}`,
   };
   await tx.query("drop table if exists pg_temp.fmap, pg_temp.gmap, pg_temp.amap, pg_temp.pmap");
+  // Each map numbers the copies in the order of the originals (PostgreSQL evaluates nextval
+  // after ORDER BY), so a copy lists its surfaces, attributes and parts as the original did:
+  // readers that follow row order, as the inspector's summary of a height does, see the same.
   await tx.query(
     `create temp table fmap on commit drop as
      with recursive tree (id) as (
@@ -163,7 +166,7 @@ export async function writeCommit(
          from tree t
          join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1
          join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)
-     select id as old_id, nextval('citydb.feature_seq') as new_id from tree`,
+     select id as old_id, nextval('citydb.feature_seq') as new_id from tree order by id`,
     [rootIds],
   );
   await tx.query(
@@ -178,7 +181,7 @@ export async function writeCommit(
   await tx.query(
     `create temp table gmap on commit drop as
      select g.id as old_id, nextval('citydb.geometry_data_seq') as new_id
-       from citydb.geometry_data g join fmap m on m.old_id = g.feature_id`,
+       from citydb.geometry_data g join fmap m on m.old_id = g.feature_id order by g.id`,
   );
   await tx.query(
     `insert into citydb.geometry_data (id, geometry, implicit_geometry, geometry_properties, feature_id)
@@ -190,7 +193,7 @@ export async function writeCommit(
   await tx.query(
     `create temp table amap on commit drop as
      select a.id as old_id, nextval('citydb.appearance_seq') as new_id
-       from citydb.appearance a join fmap m on m.old_id = a.feature_id`,
+       from citydb.appearance a join fmap m on m.old_id = a.feature_id order by a.id`,
   );
   await tx.query(
     `insert into citydb.appearance (id, objectid, identifier, identifier_codespace, theme,
@@ -217,7 +220,7 @@ export async function writeCommit(
   await tx.query(
     `create temp table pmap on commit drop as
      select p.id as old_id, nextval('citydb.property_seq') as new_id
-       from citydb.property p join fmap m on m.old_id = p.feature_id`,
+       from citydb.property p join fmap m on m.old_id = p.feature_id order by p.id`,
   );
   const copied = PROPERTY_COLUMNS.map((c) =>
     c === "val_geometry_id"

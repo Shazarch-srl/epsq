@@ -3,6 +3,7 @@
 | Read this                                                            | When                                                  |
 | -------------------------------------------------------------------- | ----------------------------------------------------- |
 | [product/vision.md](product/vision.md)                               | First. What EPSq is and is not.                       |
+| [tutorial/berlin-mitte.md](tutorial/berlin-mitte.md)                 | To learn EPSq by keeping a real model current.        |
 | [product/principles.md](product/principles.md)                       | Before any design decision.                           |
 | [product/roadmap.md](product/roadmap.md)                             | To know what comes next and when it is done.          |
 | [ux/guidelines.md](ux/guidelines.md)                                 | Before any UI work.                                   |

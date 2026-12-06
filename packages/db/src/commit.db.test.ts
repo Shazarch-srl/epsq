@@ -125,6 +125,22 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
     });
   });
 
+  it("keeps the original's row order in the copy: a height before its value and status", async () => {
+    const result = await commit();
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    const order = async (featureId: number | undefined) =>
+      (
+        await tx.query<{ name: string }>(
+          "select name from citydb.property where feature_id = $1 order by id",
+          [featureId],
+        )
+      ).rows.map((r) => r.name);
+    const building = result.versions.find((v) => v.objectid === "groma-test-building");
+    const original = (await order(building?.previousId)).filter((n) => n !== "function");
+    expect((await order(building?.newId)).filter((n) => n !== "function")).toEqual(original);
+    expect(original.slice(-3)).toEqual(["height", "value", "status"]);
+  });
+
   it("points the copy's references at the copied rows", async () => {
     const result = await commit();
     if (!result.ok) throw new Error(JSON.stringify(result.error));

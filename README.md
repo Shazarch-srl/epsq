@@ -27,6 +27,11 @@ Editor on <http://localhost:4300>, API on <http://localhost:4310>, database on
 `localhost:54320`. Production: copy `.env.example` to `.env`, fill it in, then
 `pnpm docker:prod`. Details in [docs/architecture/deployment.md](docs/architecture/deployment.md).
 
+To learn EPSq on a real model, follow the Berlin Mitte case: a square kilometre of Berlin's
+LoD 2 buildings, a survey to bring into it, and a guided assignment, in a stack of its own
+(`pnpm case:up`, `pnpm case:load`). Start at
+[docs/tutorial/berlin-mitte.md](docs/tutorial/berlin-mitte.md).
+
 ## Repository
 
 `packages/` pure libraries (schema registry, geometry, domain core, validation, db access) ·

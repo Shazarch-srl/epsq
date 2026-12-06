@@ -18,7 +18,11 @@
     "docker:dev:down": "docker compose -f compose-dev.yaml --env-file .env.dev down",
     "docker:prod": "docker compose --env-file .env up -d --build",
     "docker:prod:down": "docker compose --env-file .env down",
-    "db:migrate": "docker compose -f compose-dev.yaml --env-file .env.dev run --rm migrate"
+    "db:migrate": "docker compose -f compose-dev.yaml --env-file .env.dev run --rm migrate",
+    "case:up": "docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case up --build",
+    "case:down": "docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down",
+    "case:load": "sh cases/berlin-mitte/load.sh",
+    "case:check": "sh cases/berlin-mitte/check.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

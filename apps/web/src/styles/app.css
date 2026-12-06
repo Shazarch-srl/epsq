@@ -895,14 +895,6 @@ code {
   gap: var(--space-2);
 }
 
-.confirm {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1132,6 +1124,8 @@ code {
 
 .sources {
   display: grid;
+  /* A long source title in the list must not widen the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 

@@ -49,3 +49,4 @@ Use these terms in code, docs and UI. Add new ones in the same change that intro
 | **Preset**                    | Typical sizes a point tool starts from (a bench, a conifer); the fields stay editable.                                                                           |
 | **Undo** (a step)             | Appending the operations that bring the change set back to before a step (`compensation`); redo appends the step again.                                          |
 | **Review**                    | The end of the Change set tab: what will be committed, what blocks it, and Commit; the bar's primary action leads there.                                         |
+| **Onboarding case**           | A real model, a later survey and a guided assignment to learn EPSq on (`cases/`, roadmap R2); its check says which steps are done.                               |

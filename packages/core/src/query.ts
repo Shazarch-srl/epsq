@@ -46,7 +46,7 @@ export type PlanArea =
 export interface FeatureQuery {
   /** A registered class with its subclasses; without one, top-level features of every class. */
   readonly className?: string;
-  /** Contained in the objectid, the identifier or the name, case ignored. */
+  /** A whole objectid or identifier, or part of a name, case ignored in the name. */
   readonly text?: string;
   readonly where?: readonly AttributeCondition[];
   /** Features whose envelope meets this area. */
