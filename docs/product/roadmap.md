@@ -244,7 +244,13 @@ tutorial alone, and `pnpm case:check` reads "done" for every step.
 
 ### R3 — Create and correct with precise drawing tools
 
-Status: steps 1–3 built (2026-12-06); the rectangle and guides tried in the 3D view. The building tool already snaps a drawn corner to the corners of shown buildings and
+Status: steps 1–4 built (2026-12-06); the rectangle and guides tried in the 3D view, and the
+roof of `DEBE3DHRvSUoxIfN` corrected in the editor up to the change set (validated, not
+committed). Step 4 follows ADR-0017: the roof tool (C, or the tool bar) reads the part's
+surfaces (`GET /features/:id/surfaces`), keeps the footprint and, by rule B, the ground, walls
+and closures with their objectids, and records a `reshape-feature`; gable roofs now fit any
+footprint whose ridge line crosses the outline twice. Open: the exit's two `check.sql` steps.
+The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).
 
@@ -260,8 +266,8 @@ are classified and valid from the start (ADR-0006).
    to where guides cross each other or a facade, then onto a guide.
 4. **Correct an existing part's roof** keeping its identity: the part keeps its objectid and,
    where a surface still corresponds, so do its surfaces; parts it touches stay adjacent.
-   Which surfaces keep their identity when a roof changes shape is a CityGML question to
-   settle, with an ADR, before building it.
+   Settled by ADR-0017: the tool declares which surfaces continue; the roof tool keeps what
+   stands on the footprint (rule B), and a later face-by-face roof tool can keep a face.
 5. **Split and merge**, ordered by how often maintenance needs them.
 
 Exit: in the Berlin case, the annex drawn as a rectangle along the courtyard facade with

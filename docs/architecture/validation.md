@@ -24,8 +24,9 @@ check in M2+.
 
 ## Geometry rules
 
-They run on every feature a change set creates when it is validated. A polygon a solid
-shares with a boundary surface is checked once, on the surface.
+They run on every feature a change set creates, and on the new shape of every feature it
+reshapes (ADR-0017), when it is validated. A polygon a solid shares with a boundary surface is
+checked once, on the surface.
 
 | Rule                          | val3dity codes               | Default tolerance             |
 | ----------------------------- | ---------------------------- | ----------------------------- |

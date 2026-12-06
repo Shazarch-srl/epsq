@@ -17,7 +17,9 @@ export {
   type NewFeature,
   type NewGeometry,
   type NewPolygon,
+  type ReshapeFeatureParams,
   type RevertCreationParams,
+  ROOF_CORRECTION,
 } from "./creation.ts";
 export type {
   ClassCount,
@@ -34,6 +36,7 @@ export { NAME_PROPERTY, valueOrigin } from "./feature.ts";
 export {
   collectCreations,
   collectEdits,
+  collectReshapes,
   type DomainOperation,
   MAX_OBJECTIDS,
   type NamedPropertyInput,
@@ -59,7 +62,7 @@ export {
   parseFeatureQuery,
 } from "./query.ts";
 export { err, ok, type Result } from "./result.ts";
-export { compensation, lastCreation } from "./undo.ts";
+export { compensation, lastCreation, lastReshape } from "./undo.ts";
 export {
   type FeatureVersionRow,
   OBJECTID_CODE_SPACE,

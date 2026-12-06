@@ -6,7 +6,7 @@
  * Esc. The tools in `@epsq/geometry` name the classes; this file never does.
  */
 
-import { collectCreations, type NewFeature } from "@epsq/core";
+import { collectCreations, collectReshapes, type NewFeature } from "@epsq/core";
 import {
   areaProperty,
   buildArea,
@@ -366,9 +366,9 @@ function footprintMessage(problem: FootprintProblem): string {
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
- * Meshes of features that are not in the database yet: those created in the open change set
- * and the one being shaped. Their corners go to Earth-centred coordinates on the server,
- * a moment after the last change.
+ * Meshes of shapes that are not in the database yet: features created or reshaped in the open
+ * change set and the one being shaped. Their corners go to Earth-centred coordinates on the
+ * server, a moment after the last change.
  */
 export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefined {
   const { open } = useEditing();
@@ -376,9 +376,10 @@ export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefine
   const trees = useMemo(() => {
     // A feature being reshaped is drawn as its preview only.
     const created = live
-      ? [...collectCreations(open.changeSet.operations).values()].filter(
-          (c) => c.objectid !== preview?.objectid,
-        )
+      ? [
+          ...collectCreations(open.changeSet.operations).values(),
+          ...collectReshapes(open.changeSet.operations).values(),
+        ].filter((c) => c.objectid !== preview?.objectid)
       : [];
     return preview === undefined ? created : [...created, preview];
   }, [live, open, preview]);
@@ -441,13 +442,16 @@ function drawnSurfaces(
   );
 }
 
-const ROOFS: readonly { readonly type: RoofType; readonly label: string; readonly hint: string }[] =
-  [
-    { type: "flat", label: "Flat", hint: "One level roof at the given height." },
-    { type: "shed", label: "Shed", hint: "One slope, low along the longest wall." },
-    { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge along the long side." },
-    { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
-  ];
+export const ROOFS: readonly {
+  readonly type: RoofType;
+  readonly label: string;
+  readonly hint: string;
+}[] = [
+  { type: "flat", label: "Flat", hint: "One level roof at the given height." },
+  { type: "shed", label: "Shed", hint: "One slope, low along the longest wall." },
+  { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge along the long side." },
+  { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
+];
 
 /** The flow's panel in the inspector column while a feature is drawn or shaped. */
 export function NewFeaturePanel(props: { readonly builder: Builder }) {
@@ -533,8 +537,8 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
       ? undefined
       : shape.lod === 1
         ? "LoD 1 buildings are blocks with flat roofs."
-        : type !== "shed" && !rectangle
-          ? `A ${type} roof needs a rectangular footprint.`
+        : type === "hip" && !rectangle
+          ? "A hip roof needs a rectangular footprint."
           : undefined;
 
   return (
@@ -568,7 +572,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               <button type="button" className="link-button" onClick={builder.squareCorners}>
                 Square the corners
               </button>{" "}
-              to allow gable and hip roofs.
+              to allow a hip roof.
             </p>
           )}
           <fieldset className="value-fields">

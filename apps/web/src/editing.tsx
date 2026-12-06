@@ -68,6 +68,13 @@ export interface Editing {
   createFeature(feature: NewFeature, generator: CreateFeatureParams["generator"]): Promise<boolean>;
   /** Drop a feature created in this change set. */
   revertCreation(objectid: string): Promise<boolean>;
+  /** Give a current feature new geometry (ADR-0017). */
+  reshapeFeature(
+    feature: NewFeature,
+    generator: CreateFeatureParams["generator"],
+  ): Promise<boolean>;
+  /** Drop a reshape made in this change set. */
+  revertReshape(objectid: string): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
   createSource(source: Omit<Source, "id">): Promise<Source | undefined>;
   validate(): Promise<boolean>;
@@ -222,6 +229,12 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       createFeature: (feature, generator) =>
         operation("create-feature", generator === undefined ? { feature } : { feature, generator }),
       revertCreation: (objectid) => operation("revert-creation", { objectid }),
+      reshapeFeature: (feature, generator) =>
+        operation(
+          "reshape-feature",
+          generator === undefined ? { feature } : { feature, generator },
+        ),
+      revertReshape: (objectid) => operation("revert-reshape", { objectid }),
       async addSource(sourceId) {
         if ((await act(`/change-sets/${id}/sources`, { sourceId })) === undefined) return false;
         await act(`/change-sets/${id}/validate`);
@@ -295,5 +308,9 @@ function stepName(operation: DomainOperation): string {
       return `${classLabel(operation.params.feature.className)} added`;
     case "revert-creation":
       return "new feature removed";
+    case "reshape-feature":
+      return `${classLabel(operation.params.feature.className)} reshaped`;
+    case "revert-reshape":
+      return "reshape dropped";
   }
 }

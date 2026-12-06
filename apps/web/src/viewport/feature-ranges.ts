@@ -60,16 +60,26 @@ export function featureRanges(batch: Pick<MeshBatch, "features" | "featureIndex"
   return ranges;
 }
 
-/** The batch's triangles, less those of top-level features whose class is in `hidden`. */
+/**
+ * The batch's triangles, less those of top-level features whose class is in `hidden` and of
+ * features in `replaced` (by objectid, e.g. a part a draft reshapes), with what they contain.
+ */
 export function visibleIndices(
   batch: Pick<MeshBatch, "features" | "featureIndex" | "indices">,
   hidden: ReadonlySet<string>,
+  replaced: ReadonlySet<string> = new Set(),
 ): Uint32Array {
-  if (hidden.size === 0) return batch.indices;
+  if (hidden.size === 0 && replaced.size === 0) return batch.indices;
   const roots = rootsOf(batch);
-  const shown = batch.features.map((_, i) => {
+  const shown: boolean[] = [];
+  batch.features.forEach((feature, i) => {
     const root = batch.features[roots[i] ?? i];
-    return root !== undefined && !hidden.has(root.className);
+    // A containing feature comes first, so whether it is shown is already known.
+    shown[i] =
+      root !== undefined &&
+      !hidden.has(root.className) &&
+      !replaced.has(feature.objectid) &&
+      (feature.parent === undefined || shown[feature.parent] === true);
   });
   const keep: number[] = [];
   for (let i = 0; i < batch.indices.length; i += 3) {

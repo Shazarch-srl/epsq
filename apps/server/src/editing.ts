@@ -10,6 +10,7 @@ import {
   type ChangeSetStatus,
   collectCreations,
   collectEdits,
+  collectReshapes,
   commit,
   createChangeSet,
   type FeatureVersionRecord,
@@ -255,7 +256,9 @@ export function createEditing(deps: {
         await reopen(tx, changeSet);
         const draft: ChangeSet = { ...changeSet, status: "draft" };
         const edits = collectEdits(draft.operations);
-        const objectids = [...edits.keys()];
+        const objectids = [
+          ...new Set([...edits.keys(), ...collectReshapes(draft.operations).keys()]),
+        ];
         const partsOf = await partsAround(tx, objectids, partVia);
         const around = [
           ...new Set([
@@ -290,13 +293,17 @@ export function createEditing(deps: {
         if (!allowed.ok) return commitRefused(allowed.error.code);
         const edits = collectEdits(changeSet.operations);
         const creations = [...collectCreations(changeSet.operations).values()];
-        if (edits.size === 0 && creations.length === 0) return commitRefused("no-operations");
+        const reshapes = [...collectReshapes(changeSet.operations).values()];
+        if (edits.size === 0 && creations.length === 0 && reshapes.length === 0) {
+          return commitRefused("no-operations");
+        }
         const written = await writeCommit(tx, registry, {
           changeSetId: id,
           intent: changeSet.intent,
           committer: { id: committer.id, name: committer.name },
           edits,
           creations,
+          reshapes,
           now: now(),
         });
         if (!written.ok) {
@@ -324,7 +331,11 @@ export function createEditing(deps: {
             details: e,
           };
         }
-        return ok({ versions: written.versions, created: written.created });
+        return ok({
+          versions: written.versions,
+          created: written.created,
+          terminated: written.terminated,
+        });
       }),
 
     reject: (person, id) =>
@@ -383,21 +394,24 @@ async function agentOf(tx: Queryable, actor: Actor): Promise<Agent> {
   return findOrCreateModel(tx, actor.provider, actor.model);
 }
 
-/** The other open change sets and the features each edits or creates (ADR-0010). */
+/** The other open change sets and the features each edits, creates or reshapes (ADR-0010). */
 async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
   const open = [...(await listChangeSets(tx, "draft")), ...(await listChangeSets(tx, "validated"))];
   const drafts: OpenDraft[] = [];
   for (const summary of open.filter((c) => c.id !== except)) {
     const other = await loadChangeSet(tx, summary.id);
     if (other === undefined) continue;
-    const creations = [...collectCreations(other.operations).values()];
+    const trees = [
+      ...collectCreations(other.operations).values(),
+      ...collectReshapes(other.operations).values(),
+    ];
     drafts.push({
       id: other.id,
       intent: other.intent,
       author: summary.authorName,
       objectids: new Set([
         ...collectEdits(other.operations).keys(),
-        ...creations.flatMap(featureObjectids),
+        ...trees.flatMap(featureObjectids),
       ]),
     });
   }

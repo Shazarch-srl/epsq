@@ -1,6 +1,7 @@
 import {
   collectCreations,
   collectEdits,
+  collectReshapes,
   featureObjectids,
   type PropertyInput,
   type Source,
@@ -83,7 +84,8 @@ function Changes(props: {
   const creations = [...collectCreations(operations).values()];
   const createdIds = new Set(creations.flatMap(featureObjectids));
   const edits = [...collectEdits(operations)].filter(([objectid]) => !createdIds.has(objectid));
-  if (edits.length === 0 && creations.length === 0) {
+  const reshapes = [...collectReshapes(operations).values()];
+  if (edits.length === 0 && creations.length === 0 && reshapes.length === 0) {
     return <p className="empty">Nothing changed yet.</p>;
   }
   const values = (property: string, list: readonly PropertyInput[]) =>
@@ -125,6 +127,30 @@ function Changes(props: {
               </li>
             ))}
           </ul>
+        </li>
+      ))}
+      {reshapes.map((feature) => (
+        <li key={`reshape ${feature.objectid}`} className="change">
+          <span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => props.onSelectObject(feature.objectid)}
+            >
+              {feature.objectid}
+            </button>{" "}
+            → new shape
+          </span>
+          {editing.canEdit && (
+            <button
+              type="button"
+              className="link-button"
+              disabled={editing.busy}
+              onClick={() => void editing.revertReshape(feature.objectid)}
+            >
+              Undo
+            </button>
+          )}
         </li>
       ))}
       {creations.map((feature) => (
@@ -238,7 +264,11 @@ function Review(props: { readonly onCommitted: (versions: readonly FeatureVersio
 export function committing(operations: Parameters<typeof collectEdits>[0]): string {
   const creations = [...collectCreations(operations).values()];
   const createdIds = new Set(creations.flatMap(featureObjectids));
-  const edited = [...collectEdits(operations).keys()].filter((id) => !createdIds.has(id)).length;
+  const edited = new Set(
+    [...collectEdits(operations).keys(), ...collectReshapes(operations).keys()].filter(
+      (id) => !createdIds.has(id),
+    ),
+  ).size;
   return [
     edited > 0 ? `${plural(edited, "feature")} as new versions` : undefined,
     creations.length > 0 ? plural(creations.length, "new feature") : undefined,

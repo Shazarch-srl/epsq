@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import type { NewFeature } from "./feature-tree.ts";
+import { planarityDeviation } from "./planarity.ts";
+import berlin from "./roof-correction.fixture.json" with { type: "json" };
+import { correctRoof, type ExistingSurface, type PartShape, readPart } from "./roof-correction.ts";
+import { analyseShell } from "./shell.ts";
+
+/** Berlin's part DEBE3DHRvSUoxIfN (tile 392_5819): a stepped roof between two neighbours. */
+const surfaces = berlin as unknown as ExistingSurface[];
+const PART = { objectid: "DEBE3DHRvSUoxIfN", className: "bldg:BuildingPart" };
+
+function counter() {
+  let n = 0;
+  return () => `new-${++n}`;
+}
+
+function read(input: readonly ExistingSurface[]): PartShape {
+  const result = readPart(input);
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.part;
+}
+
+function corrected(part: PartShape, eavesHeight = 20, ridgeHeight = 29) {
+  const roof = { type: "gable", ridgeHeight } as const;
+  const result = correctRoof({ ...PART, part, eavesHeight, roof, newId: counter() });
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.feature;
+}
+
+const children = (feature: NewFeature) =>
+  feature.children.map((c) => [c.feature.objectid, c.feature.className] as const);
+
+describe("readPart", () => {
+  it("finds the surface standing on each footprint edge", () => {
+    const part = read(surfaces);
+    expect(part.footprint.points).toHaveLength(15);
+    expect(part.onEdge.every((s) => s !== undefined)).toBe(true);
+    const classes = part.onEdge.map((s) => s?.className);
+    expect(classes.filter((c) => c === "con:WallSurface")).toHaveLength(9);
+    expect(classes.filter((c) => c === "core:ClosureSurface")).toHaveLength(6);
+    expect(new Set(part.onEdge).size).toBe(15);
+    expect(part.baseHeight).toBeCloseTo(35.306, 3);
+    expect(part.eavesHeight).toBeCloseTo(55.632 - 35.306, 1);
+    expect(part.ridgeHeight).toBeCloseTo(64.53 - 35.306, 1);
+  });
+
+  it("needs one ground surface of one polygon", () => {
+    const without = surfaces.filter((s) => s.className !== "con:GroundSurface");
+    expect(readPart(without)).toMatchObject({ ok: false, problems: [{ code: "ground" }] });
+  });
+});
+
+describe("correctRoof", () => {
+  const part = read(surfaces);
+  const feature = corrected(part);
+  const kept = new Set([part.ground, ...part.onEdge].map((s) => s?.objectid));
+
+  it("keeps the part, its ground and what stands on the footprint, with their classes", () => {
+    expect(feature.objectid).toBe(PART.objectid);
+    expect(feature.className).toBe(PART.className);
+    const old = new Map(surfaces.map((s) => [s.objectid, s.className]));
+    for (const [objectid, className] of children(feature).filter(([id]) => kept.has(id))) {
+      expect(className).toBe(old.get(objectid));
+    }
+    expect(children(feature).filter(([id]) => kept.has(id))).toHaveLength(16);
+  });
+
+  it("makes a new roof and leaves out the old one and the walls on it", () => {
+    const fresh = children(feature).filter(([id]) => !kept.has(id));
+    expect(fresh.map(([, className]) => className)).toEqual(["con:RoofSurface", "con:RoofSurface"]);
+    const left = surfaces.filter((s) => !children(feature).some(([id]) => id === s.objectid));
+    expect(left.map((s) => s.className).sort()).toEqual([
+      "con:RoofSurface",
+      "con:RoofSurface",
+      "con:RoofSurface",
+      "con:WallSurface",
+      "con:WallSurface",
+      "con:WallSurface",
+    ]);
+  });
+
+  it("builds a closed, planar solid from the surfaces' polygons, all with new ids", () => {
+    const solid = feature.geometries[0]?.geometry;
+    expect(solid?.type).toBe("Solid");
+    const polygons = solid?.polygons ?? [];
+    const analysis = analyseShell(polygons);
+    expect([analysis.holeEdges, analysis.nonManifoldEdges, analysis.components]).toEqual([0, 0, 1]);
+    expect(analysis.flipped).toEqual([]);
+    for (const p of polygons) expect(planarityDeviation(p)).toBeLessThan(1e-6);
+    const surfacePolygons = feature.children.flatMap((c) =>
+      c.feature.geometries.flatMap((g) => g.geometry.polygons),
+    );
+    expect(polygons).toEqual(surfacePolygons);
+    const ids = [
+      solid?.objectid,
+      ...polygons.map((p) => p.objectid),
+      ...feature.children.map((c) => c.feature.geometries[0]?.geometry.objectid),
+    ];
+    expect(ids.every((id) => id?.startsWith("new-"))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("keeps one objectid for a wall standing on two edges, one polygon each", () => {
+    const at = (x: number, y: number, z: number) => [390000 + x, 5820000 + y, z] as const;
+    const wall = (id: string, ...corners: [number, number][]): ExistingSurface => ({
+      objectid: id,
+      className: "con:WallSurface",
+      rings: [
+        [
+          ...corners.map(([x, y]) => at(x, y, 0)),
+          ...corners.reverse().map(([x, y]) => at(x, y, 6)),
+        ],
+      ],
+    });
+    const straight: ExistingSurface[] = [
+      {
+        objectid: "g",
+        className: "con:GroundSurface",
+        rings: [[at(0, 0, 0), at(0, 8, 0), at(12, 8, 0), at(12, 0, 0), at(6, 0, 0), at(0, 0, 0)]],
+      },
+      wall("south", [0, 0], [6, 0], [12, 0]),
+      wall("east", [12, 0], [12, 8]),
+      wall("north", [12, 8], [0, 8]),
+    ];
+    const reshaped = corrected(read(straight), 6, 10);
+    const polygonsOf = (id: string) =>
+      reshaped.children.find((c) => c.feature.objectid === id)?.feature.geometries[0]?.geometry
+        .polygons.length;
+    expect(polygonsOf("south")).toBe(2);
+    expect(polygonsOf("east")).toBe(1);
+    // The west edge had no wall: it gets a new one.
+    expect(children(reshaped).filter(([, c]) => c === "con:WallSurface")).toHaveLength(4);
+  });
+
+  it("says why a roof cannot be built", () => {
+    const result = correctRoof({
+      ...PART,
+      part,
+      eavesHeight: 20,
+      roof: { type: "gable", ridgeHeight: 10 },
+      newId: counter(),
+    });
+    expect(result).toMatchObject({ ok: false, problems: [{ code: "ridge-below-eaves" }] });
+  });
+});

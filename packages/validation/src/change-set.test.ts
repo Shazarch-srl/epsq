@@ -108,6 +108,34 @@ describe("validateChangeSet on created geometry", () => {
   });
 });
 
+describe("validateChangeSet on reshaped geometry", () => {
+  const reshaping = (feature: NewFeature) =>
+    changeSet([{ name: "reshape-feature", params: { feature } }]);
+  const current = new Map([["new1", "bldg:Building"]]);
+
+  it("checks the new geometry of a current feature like a created one", () => {
+    const b = building();
+    const [solid] = b.geometries;
+    if (solid === undefined) throw new Error("expected a solid");
+    const gap = {
+      ...b,
+      geometries: [
+        { ...solid, geometry: { ...solid.geometry, polygons: solid.geometry.polygons.slice(1) } },
+      ],
+    };
+    expect(validateChangeSet(registry, reshaping(building()), current)).toEqual([]);
+    expect(
+      validateChangeSet(registry, reshaping(gap), current).map((f) => [f.ruleId, f.objectid]),
+    ).toEqual([["geometry.invalid-shell", "new1"]]);
+  });
+
+  it("reports a reshaped feature that is no longer current", () => {
+    expect(rules(reshaping(building()), new Map())).toEqual([
+      ["semantic.feature-current", "new1", undefined],
+    ]);
+  });
+});
+
 describe("validateChangeSet", () => {
   it("checks edits on a feature the change set creates against its new class", () => {
     const create = {

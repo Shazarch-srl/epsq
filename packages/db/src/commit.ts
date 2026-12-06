@@ -14,6 +14,7 @@ import {
 import { type CreationError, insertCreations } from "./create.ts";
 import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
+import { applyReshapes } from "./reshape.ts";
 
 export interface CommitInput {
   readonly changeSetId: string;
@@ -23,6 +24,8 @@ export interface CommitInput {
   readonly edits: ReadonlyMap<string, ReadonlyMap<string, readonly PropertyInput[]>>;
   /** Feature trees to create (see `collectCreations`, ADR-0012). */
   readonly creations: readonly NewFeature[];
+  /** New trees of current features (see `collectReshapes`, ADR-0017). */
+  readonly reshapes: readonly NewFeature[];
   readonly now: Date;
 }
 
@@ -50,6 +53,8 @@ export type CommitResult =
       readonly ok: true;
       readonly versions: readonly FeatureVersion[];
       readonly created: readonly { readonly objectid: string; readonly id: number }[];
+      /** Features ended without a new version: left out of a reshape (ADR-0017). */
+      readonly terminated: readonly string[];
     }
   | { readonly ok: false; readonly error: CommitError };
 
@@ -105,7 +110,17 @@ export async function writeCommit(
   input: CommitInput,
 ): Promise<CommitResult> {
   const created = new Set(input.creations.flatMap(featureObjectids));
-  const objectids = [...input.edits.keys()].filter((id) => !created.has(id));
+  const recreated = input.reshapes.find((r) => created.has(r.objectid));
+  if (recreated !== undefined) {
+    const message = "A feature created in this change set is reshaped by creating it again.";
+    return fail({ code: "invalid-creation", objectid: recreated.objectid, message });
+  }
+  const objectids = [
+    ...new Set([
+      ...[...input.edits.keys()].filter((id) => !created.has(id)),
+      ...input.reshapes.map((r) => r.objectid),
+    ]),
+  ];
 
   // 1. The current rows of the edited features, and their top-level roots, locked.
   const { rows: targets } = await tx.query<{ id: string; objectid: string; class_name: string }>(
@@ -166,7 +181,8 @@ export async function writeCommit(
          from tree t
          join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1
          join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)
-     select id as old_id, nextval('citydb.feature_seq') as new_id from tree order by id`,
+     select id as old_id, nextval('citydb.feature_seq') as new_id, false as dropped
+       from tree order by id`,
     [rootIds],
   );
   await tx.query(
@@ -251,6 +267,22 @@ export async function writeCommit(
   const newIdOf = new Map(mapped.map((m) => [m.old_id, m.new_id]));
   const edited = await applyEdits(tx, registry, input.edits, targets, newIdOf);
   if (!edited.ok) return edited;
+  const copyOf = (objectid: string) => {
+    const target = targets.find((t) => t.objectid === objectid);
+    const copyId = target === undefined ? undefined : newIdOf.get(target.id);
+    if (copyId === undefined) throw new Error(`Reshaped feature ${objectid} was not copied`);
+    return copyId;
+  };
+  const reshaped = await applyReshapes(
+    tx,
+    registry,
+    input.reshapes.map((tree) => ({ tree, copyId: copyOf(tree.objectid) })),
+    provenance,
+  );
+  if (!reshaped.ok) return fail(reshaped.error);
+  await tx.query("update fmap set dropped = true where new_id = any($1::bigint[])", [
+    reshaped.removed,
+  ]);
 
   // 4. Insert created trees and apply their edits; nothing older refers to them.
   const inserted = await insertCreations(tx, registry, input.creations, provenance);
@@ -271,13 +303,14 @@ export async function writeCommit(
   );
 
   // 6. Ledger.
-  const { rows: versions } = await tx.query<{
+  const { rows: changes } = await tx.query<{
     objectid: string;
     previous_id: number;
-    new_id: number;
+    new_id: number | null;
   }>(
     `insert into groma.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
-     select $1, f.objectid, 'modify', m.old_id, m.new_id
+     select $1, f.objectid, case when m.dropped then 'terminate' else 'modify' end, m.old_id,
+            case when m.dropped then null else m.new_id end
        from fmap m join citydb.feature f on f.id = m.old_id
      returning objectid, previous_feature_id::int as previous_id, new_feature_id::int as new_id`,
     [input.changeSetId],
@@ -287,7 +320,7 @@ export async function writeCommit(
      select $1, c.objectid, 'create', null, c.id
        from jsonb_to_recordset($2::jsonb) as c(objectid text, id bigint)
      returning objectid, new_feature_id::int as id`,
-    [input.changeSetId, JSON.stringify(inserted.created)],
+    [input.changeSetId, JSON.stringify([...inserted.created, ...reshaped.created])],
   );
   const { rows: committed } = await tx.query<{ id: string }>(
     `update groma.change_set set status = 'committed', committed_by = $2, committed_at = $3
@@ -298,12 +331,13 @@ export async function writeCommit(
 
   return {
     ok: true,
-    versions: versions.map((v) => ({
-      objectid: v.objectid,
-      previousId: v.previous_id,
-      newId: v.new_id,
-    })),
+    versions: changes.flatMap((v) =>
+      v.new_id === null
+        ? []
+        : [{ objectid: v.objectid, previousId: v.previous_id, newId: v.new_id }],
+    ),
     created: creations,
+    terminated: changes.filter((v) => v.new_id === null).map((v) => v.objectid),
   };
 }
 

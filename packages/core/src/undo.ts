@@ -9,6 +9,7 @@ import type { CreateFeatureParams } from "./creation.ts";
 import {
   collectCreations,
   collectEdits,
+  collectReshapes,
   type DomainOperation,
   type PropertyInput,
   parseOperation,
@@ -17,11 +18,22 @@ import {
 type Journal = readonly Pick<Operation, "name" | "params">[];
 
 /** The last `create-feature` of a feature, with how it was made; undefined if none. */
-export function lastCreation(journal: Journal, objectid: string): CreateFeatureParams | undefined {
+export const lastCreation = (journal: Journal, objectid: string) =>
+  lastTree(journal, "create-feature", objectid);
+
+/** The last `reshape-feature` of a feature, with how it was made; undefined if none. */
+export const lastReshape = (journal: Journal, objectid: string) =>
+  lastTree(journal, "reshape-feature", objectid);
+
+function lastTree(
+  journal: Journal,
+  name: "create-feature" | "reshape-feature",
+  objectid: string,
+): CreateFeatureParams | undefined {
   let last: CreateFeatureParams | undefined;
   for (const operation of journal) {
     const parsed = parseOperation(operation.name, operation.params);
-    if (parsed.ok && parsed.value.name === "create-feature") {
+    if (parsed.ok && parsed.value.name === name) {
       if (parsed.value.params.feature.objectid === objectid) last = parsed.value.params;
     }
   }
@@ -35,6 +47,7 @@ export function lastCreation(journal: Journal, objectid: string): CreateFeatureP
 export function compensation(before: Journal, operation: DomainOperation): DomainOperation[] {
   const edits = collectEdits(before);
   const creations = collectCreations(before);
+  const reshapes = collectReshapes(before);
   switch (operation.name) {
     case "set-property":
     case "revert-property": {
@@ -83,6 +96,18 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
           }),
         ),
       ];
+    }
+    case "reshape-feature": {
+      const { objectid } = operation.params.feature;
+      const earlier = reshapes.has(objectid) ? lastReshape(before, objectid) : undefined;
+      return earlier === undefined
+        ? [{ name: "revert-reshape", params: { objectid } }]
+        : [{ name: "reshape-feature", params: earlier }];
+    }
+    case "revert-reshape": {
+      const { objectid } = operation.params;
+      const earlier = reshapes.has(objectid) ? lastReshape(before, objectid) : undefined;
+      return earlier === undefined ? [] : [{ name: "reshape-feature", params: earlier }];
     }
   }
 }

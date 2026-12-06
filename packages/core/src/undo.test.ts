@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainOperation } from "./operations.ts";
-import { collectCreations, collectEdits } from "./operations.ts";
+import { collectCreations, collectEdits, collectReshapes } from "./operations.ts";
 import { compensation, lastCreation } from "./undo.ts";
 
 const tree = (objectid: string, className = "con:Thing") => ({
@@ -19,7 +19,11 @@ const op = (operation: DomainOperation) => ({
 /** Append `operation`, then its compensation: the journal must read as before it. */
 function undone(before: DomainOperation[], operation: DomainOperation) {
   const after = [...before, operation, ...compensation(before.map(op), operation)].map(op);
-  return { edits: collectEdits(after), creations: collectCreations(after) };
+  return {
+    edits: collectEdits(after),
+    creations: collectCreations(after),
+    reshapes: collectReshapes(after),
+  };
 }
 
 describe("compensation", () => {
@@ -65,6 +69,19 @@ describe("compensation", () => {
     });
     expect(creations.has("n")).toBe(true);
     expect(edits.get("n")?.get("bldg:function")).toEqual(code("1000"));
+  });
+
+  it("drops a first reshape of a current feature, or puts back the earlier one", () => {
+    const first: DomainOperation = { name: "reshape-feature", params: { feature: tree("p") } };
+    expect(undone([], first).reshapes.size).toBe(0);
+    const again: DomainOperation = {
+      name: "reshape-feature",
+      params: { feature: tree("p", "con:Other") },
+    };
+    expect(undone([first], again).reshapes.get("p")?.className).toBe("con:Thing");
+    const reverted: DomainOperation = { name: "revert-reshape", params: { objectid: "p" } };
+    expect(undone([first], reverted).reshapes.get("p")?.className).toBe("con:Thing");
+    expect(compensation([], reverted)).toEqual([]);
   });
 
   it("has nothing to undo when the operation changed nothing", () => {

@@ -1,4 +1,11 @@
-import { type ChangeSet, collectCreations, collectEdits, type NewFeature } from "@epsq/core";
+import {
+  type ChangeSet,
+  collectCreations,
+  collectEdits,
+  collectReshapes,
+  featureObjectids,
+  type NewFeature,
+} from "@epsq/core";
 import type { Registry } from "@epsq/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
 import {
@@ -44,7 +51,8 @@ export interface ContainedFeature {
  * Every rule that applies to a change set's edits, as run on the server before commit.
  * `classOf` gives the class of each edited feature's current version; missing ones are no
  * longer current and are reported. Features created in the change set have the class they
- * are created with, and their geometry is checked (val3dity-aligned rules). Created and
+ * are created with, and their geometry is checked (val3dity-aligned rules), as is the new
+ * geometry of reshaped features (ADR-0017). Created and
  * edited features are checked against the profile's requirements as the change set leaves
  * them.
  */
@@ -59,18 +67,16 @@ export function validateChangeSet(
   const creations = [...collectCreations(changeSet.operations).values()];
   const created = new Map(creations.flatMap(classesIn));
   for (const root of creations) findings.push(...geometryFindings(root, new Set()));
+  const reshapes = [...collectReshapes(changeSet.operations).values()];
+  for (const tree of reshapes) {
+    if (classOf.has(tree.objectid)) findings.push(...geometryFindings(tree, new Set()));
+    else findings.push(notCurrent(tree.objectid));
+  }
   const edits = collectEdits(changeSet.operations);
   for (const [objectid, properties] of edits) {
     const className = created.get(objectid) ?? classOf.get(objectid);
     if (className === undefined) {
-      findings.push({
-        ruleId: FEATURE_CURRENT,
-        ruleVersion: 1,
-        severity: "error",
-        objectid,
-        message: `Feature ${objectid} no longer has a current version. Remove it from this change set.`,
-        details: {},
-      });
+      findings.push(notCurrent(objectid));
       continue;
     }
     for (const [property, values] of properties) {
@@ -111,12 +117,19 @@ export function validateChangeSet(
       }
     }
   }
-  const touched = new Set([...edits.keys(), ...created.keys()]);
+  const touched = new Set([
+    ...edits.keys(),
+    ...created.keys(),
+    ...reshapes.flatMap(featureObjectids),
+  ]);
   findings.push(
     ...overlappingDraft.check({ objectids: touched, others: context.openDrafts ?? [] }, {}),
   );
+  const reshaped = new Set(reshapes.map((r) => r.objectid));
   const since = new Map(
-    [...(context.currentSince ?? [])].filter(([id]) => edits.has(id) && !created.has(id)),
+    [...(context.currentSince ?? [])].filter(
+      ([id]) => (edits.has(id) || reshaped.has(id)) && !created.has(id),
+    ),
   );
   findings.push(
     ...changedSinceOpened.check({ openedAt: changeSet.createdAt, currentSince: since }, {}),
@@ -150,6 +163,15 @@ function geometryFindings(feature: NewFeature, seen: Set<string>): Finding[] {
   }
   return findings;
 }
+
+const notCurrent = (objectid: string): Finding => ({
+  ruleId: FEATURE_CURRENT,
+  ruleVersion: 1,
+  severity: "error",
+  objectid,
+  message: `Feature ${objectid} no longer has a current version. Remove it from this change set.`,
+  details: {},
+});
 
 /** Each created feature's contained features, the whole tree down. */
 const containedIn = (feature: NewFeature): [string, ContainedFeature[]][] => [

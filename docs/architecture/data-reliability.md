@@ -54,6 +54,8 @@ For each new FEATURE row:
 
 Features a change set creates (ADR-0012) get the same columns and a `create` row in
 `groma.feature_change`; they have no previous row.
+A reshape (ADR-0017) records `modify` for the feature and what continues, `terminate` (no new
+row) for contained features its tool left out, and `create` for new ones.
 
 This keeps provenance visible to any 3DCityDB tool, even without EPSq. When EPSq
 terminates the previous row it sets only `termination_date`, so that row keeps its own

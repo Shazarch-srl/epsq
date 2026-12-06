@@ -119,6 +119,7 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
       committer: { id: PERSON, name: "Ada Surveyor" },
       edits,
       creations,
+      reshapes: [],
       now,
     });
   const rows = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>

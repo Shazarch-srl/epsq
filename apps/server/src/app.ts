@@ -9,7 +9,7 @@ import {
   parseFeatureQuery,
   type SourceKind,
 } from "@epsq/core";
-import type { AttributeInUse, RequirementCount, SelectionQuery } from "@epsq/db";
+import type { AttributeInUse, ContainedSurface, RequirementCount, SelectionQuery } from "@epsq/db";
 import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
 import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
 import type { Profile } from "@epsq/validation";
@@ -51,6 +51,8 @@ export interface ReadStore {
     offset: number;
   }): Promise<FeatureSummary[]>;
   getFeature(id: number): Promise<FeatureDetail | undefined>;
+  /** The surfaces a current feature contains, for the roof tool; undefined if not current. */
+  surfaces(id: number): Promise<ContainedSurface[] | undefined>;
   /** Attributes with values in the current features of a class (top-level ones without). */
   attributes(
     className: string | undefined,
@@ -305,6 +307,15 @@ export function createApp(deps: {
     if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
     const feature = await store.getFeature(id);
     return feature === undefined ? c.json({ error: "Feature not found." }, 404) : c.json(feature);
+  });
+
+  app.get("/features/:id/surfaces", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const surfaces = await store.surfaces(id);
+    return surfaces === undefined
+      ? c.json({ error: "No current feature with this id." }, 404)
+      : c.json(surfaces);
   });
 
   app.get("/meshes", async (c) => {

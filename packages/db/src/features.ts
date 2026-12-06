@@ -784,3 +784,42 @@ export async function countMissing(
   }
   return counts;
 }
+
+/** A surface contained in a feature, as the roof tool reads it (`@epsq/geometry` ExistingSurface). */
+export interface ContainedSurface {
+  readonly objectid: string;
+  readonly className: string;
+  readonly rings: [number, number, number][][];
+}
+
+/**
+ * The surfaces a current feature contains, each with the exterior rings of its polygons in the
+ * database CRS; solids (a part's own shell) are not surfaces. Undefined when the feature is not
+ * current.
+ */
+export async function containedSurfaces(
+  db: Queryable,
+  id: number,
+): Promise<ContainedSurface[] | undefined> {
+  const { rows: current } = await db.query(
+    `select 1 from citydb.feature f where f.id = $1 and ${CURRENT}`,
+    [id],
+  );
+  if (current.length === 0) return undefined;
+  const { rows } = await db.query<ContainedSurface>(
+    `select f.objectid, ${CLASS_NAME} as "className",
+            coalesce((select json_agg(
+                (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom), st_z(d.geom)) order by d.path)
+                   from st_dumppoints(st_exteriorring(pp.geom)) d)
+                order by g.id, pp.path)
+               from citydb.geometry_data g, st_dump(g.geometry) pp
+              where g.feature_id = f.id
+                and st_geometrytype(g.geometry) in ('ST_MultiPolygon', 'ST_Polygon')), '[]') as rings
+       from citydb.property p
+       join ${FROM} on f.id = p.val_feature_id
+      where p.feature_id = $1 and p.val_relation_type = 1 and ${CURRENT}
+      order by p.id`,
+    [id],
+  );
+  return rows.filter((r) => r.rings.length > 0);
+}

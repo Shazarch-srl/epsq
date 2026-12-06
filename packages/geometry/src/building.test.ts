@@ -28,6 +28,24 @@ const lShape = footprint([
   [0, 10],
 ]);
 
+const trapezoid = footprint([
+  [0, 0],
+  [12, 0],
+  [11, 8],
+  [1, 8],
+]);
+/** Open to the north: a ridge along it would cross the outline four times. */
+const uShape = footprint([
+  [0, 0],
+  [12, 0],
+  [12, 8],
+  [8, 8],
+  [8, 3],
+  [4, 3],
+  [4, 8],
+  [0, 8],
+]);
+
 /** A corner on a straight wall, as snapping onto a neighbour's wall leaves. */
 const collinear = footprint([
   [0, 0],
@@ -70,6 +88,14 @@ const cases: [string, BuildingInput["roof"], Footprint, number, number][] = [
   ["shed", { type: "shed", ridgeHeight: 9 }, rectangle, 6, 12 * 8 * 6 + (12 * 8 * 3) / 2],
   ["shed L-shaped", { type: "shed", ridgeHeight: 9 }, lShape, 8, Number.NaN],
   ["gable", { type: "gable", ridgeHeight: 10 }, rectangle, 7, 12 * 8 * 6 + (12 * 8 * 4) / 2],
+  ["gable over a trapezoid", { type: "gable", ridgeHeight: 10 }, trapezoid, 7, Number.NaN],
+  [
+    "gable over a straight-wall corner",
+    { type: "gable", ridgeHeight: 10 },
+    collinear,
+    8,
+    Number.NaN,
+  ],
   ["hip", { type: "hip", ridgeHeight: 10 }, rectangle, 9, 12 * 8 * 6 + (8 * 4 * (3 * 12 - 8)) / 6],
 ];
 
@@ -165,6 +191,7 @@ describe("buildShell", () => {
     ["height", { ...input({ type: "flat" }), eavesHeight: 0 }],
     ["ridge-below-eaves", input({ type: "gable", ridgeHeight: 5 })],
     ["needs-rectangle", input({ type: "hip", ridgeHeight: 10 }, lShape)],
+    ["ridge-crossing", input({ type: "gable", ridgeHeight: 10 }, uShape)],
     ["lod1-flat", input({ type: "gable", ridgeHeight: 10 }, rectangle, 1)],
   ])("refuses inputs with problem %s", (code, bad) => {
     expect(buildShell(bad)).toMatchObject({ ok: false, problems: [{ code }] });

@@ -35,6 +35,18 @@ const thing: FeatureDetail = {
 };
 
 const calls: unknown[] = [];
+const wall = {
+  objectid: "W1",
+  className: "con:WallSurface",
+  rings: [
+    [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 3],
+      [0, 0, 0],
+    ] as [number, number, number][],
+  ],
+};
 const store: ReadStore = {
   registry,
   srid: 25833,
@@ -59,6 +71,7 @@ const store: ReadStore = {
     return [thing];
   },
   getFeature: async (id) => (id === 7 ? thing : undefined),
+  surfaces: async (id) => (id === 7 ? [wall] : undefined),
   selectFeatures: async (query) => {
     calls.push(query);
     return { total: 1, objectids: ["T7"] };
@@ -254,6 +267,13 @@ describe("GET /features/:id", () => {
     expect(await (await app.request("/features/7")).json()).toEqual(thing);
     expect((await app.request("/features/8")).status).toBe(404);
     expect((await app.request("/features/abc")).status).toBe(400);
+  });
+});
+describe("GET /features/:id/surfaces", () => {
+  it("returns the surfaces of a current feature, or 404", async () => {
+    expect(await (await app.request("/features/7/surfaces")).json()).toEqual([wall]);
+    expect((await app.request("/features/8/surfaces")).status).toBe(404);
+    expect((await app.request("/features/x/surfaces")).status).toBe(400);
   });
 });
 

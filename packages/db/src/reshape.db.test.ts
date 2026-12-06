@@ -1,0 +1,207 @@
+/**
+ * Reshaped features (ADR-0017) against a real 3DCityDB (the dev stack), in a transaction that
+ * is rolled back. Skipped when no database is configured: run with `pnpm test:db`.
+ */
+import type { NewFeature } from "@epsq/core";
+import {
+  buildBuilding,
+  correctRoof,
+  type ExistingSurface,
+  readPart,
+  toFootprint,
+} from "@epsq/geometry";
+import type { Registry } from "@epsq/schema";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { writeCommit } from "./commit.ts";
+import { containedSurfaces } from "./features.ts";
+import { loadRegistry } from "./metadata.ts";
+
+const configured = process.env.PGHOST !== undefined;
+const created = new Date("2026-12-06T10:00:00Z");
+const corrected = new Date("2026-12-06T11:00:00Z");
+const CREATE = "00000000-0000-0000-0000-0000000c0de1";
+const RESHAPE = "00000000-0000-0000-0000-0000000c0de2";
+const PERSON = "00000000-0000-0000-0000-00000000ada0";
+const ID = "groma-test-reshape";
+
+/** A 12 × 8 m flat-roofed building, 6 m high. */
+function flatBuilding(): NewFeature {
+  const [x, y] = [390000, 5820000];
+  const footprint = toFootprint([
+    [x, y],
+    [x + 12, y],
+    [x + 12, y + 8],
+    [x, y + 8],
+  ]);
+  if (!footprint.ok) throw new Error("bad footprint");
+  const built = buildBuilding({
+    objectid: ID,
+    footprint: footprint.footprint,
+    baseHeight: 34,
+    eavesHeight: 6,
+    lod: 2,
+    roof: { type: "flat" },
+  });
+  if (!built.ok) throw new Error("bad building");
+  return built.feature;
+}
+
+/** The building with a gable roof, its surfaces' identity by rule B. */
+function gabled(building: NewFeature, surfaces: readonly ExistingSurface[]): NewFeature {
+  const part = readPart(surfaces);
+  if (!part.ok) throw new Error(JSON.stringify(part.problems));
+  let n = 0;
+  const result = correctRoof({
+    objectid: building.objectid,
+    className: building.className,
+    part: part.part,
+    eavesHeight: 6,
+    roof: { type: "gable", ridgeHeight: 10 },
+    newId: () => `${ID}-new-${++n}`,
+  });
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.feature;
+}
+
+describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
+  let pool: pg.Pool;
+  let tx: pg.PoolClient;
+  let registry: Registry;
+
+  beforeAll(async () => {
+    pool = new pg.Pool();
+    registry = await loadRegistry(pool);
+  });
+  afterAll(() => pool?.end());
+  beforeEach(async () => {
+    tx = await pool.connect();
+    await tx.query("begin");
+    await tx.query(
+      "insert into groma.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
+      [PERSON],
+    );
+    await tx.query(
+      `insert into groma.change_set (id, intent, status, author_id)
+       values ($1, 'Add a building', 'validated', $3), ($2, 'Correct its roof', 'validated', $3)`,
+      [CREATE, RESHAPE, PERSON],
+    );
+  });
+  afterEach(async () => {
+    await tx.query("rollback");
+    tx.release();
+  });
+
+  const commit = (
+    changeSetId: string,
+    now: Date,
+    input: Partial<Parameters<typeof writeCommit>[2]>,
+  ) =>
+    writeCommit(tx, registry, {
+      changeSetId,
+      intent: "test",
+      committer: { id: PERSON, name: "Ada Surveyor" },
+      edits: new Map(),
+      creations: [],
+      reshapes: [],
+      now,
+      ...input,
+    });
+  const rows = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
+    (await tx.query<T>(sql, params)).rows;
+
+  it("keeps the building, its ground and walls, ends the old roof and adds the new one", async () => {
+    const building = flatBuilding();
+    const first = await commit(CREATE, created, {
+      creations: [building],
+      edits: new Map([[ID, new Map([["bldg:function", [{ type: "core:Code", value: "1000" }]]])]]),
+    });
+    if (!first.ok) throw new Error(JSON.stringify(first.error));
+    const id = first.created.find((c) => c.objectid === ID)?.id;
+    const surfaces = await containedSurfaces(tx, Number(id));
+    expect(surfaces?.map((s) => s.className).sort()).toEqual([
+      "con:GroundSurface",
+      "con:RoofSurface",
+      ...Array(4).fill("con:WallSurface"),
+    ]);
+    const reshaped = gabled(building, surfaces ?? []);
+    const second = await commit(RESHAPE, corrected, { reshapes: [reshaped] });
+    if (!second.ok) throw new Error(JSON.stringify(second.error));
+
+    const kept = [
+      ID,
+      `${ID}-ground-1`,
+      `${ID}-wall-1`,
+      `${ID}-wall-2`,
+      `${ID}-wall-3`,
+      `${ID}-wall-4`,
+    ];
+    expect(second.versions.map((v) => v.objectid).sort()).toEqual(kept.sort());
+    expect(second.terminated).toEqual([`${ID}-roof-1`]);
+    expect(second.created.map((c) => c.objectid)).toHaveLength(2);
+
+    const changes = await rows<{ objectid: string; kind: string }>(
+      "select objectid, kind from groma.feature_change where change_set_id = $1 order by objectid",
+      [RESHAPE],
+    );
+    expect(changes.filter((c) => c.kind === "modify")).toHaveLength(6);
+    expect(changes.filter((c) => c.kind === "terminate").map((c) => c.objectid)).toEqual([
+      `${ID}-roof-1`,
+    ]);
+    expect(changes.filter((c) => c.kind === "create")).toHaveLength(2);
+
+    // The current tree: contained surfaces, their classes, the attribute kept.
+    const current = await rows<{ objectid: string; class: string }>(
+      `select c.objectid, o.classname as class
+         from citydb.feature b
+         join citydb.property p on p.feature_id = b.id and p.val_relation_type = 1
+         join citydb.feature c on c.id = p.val_feature_id
+         join citydb.objectclass o on o.id = c.objectclass_id
+        where b.objectid = $1 and b.termination_date is null
+        order by c.objectid`,
+      [ID],
+    );
+    expect(current.filter((c) => c.class === "RoofSurface")).toHaveLength(2);
+    expect(current.map((c) => c.objectid)).not.toContain(`${ID}-roof-1`);
+    expect(current.filter((c) => kept.includes(c.objectid))).toHaveLength(5);
+    const [attribute] = await rows<{ v: string }>(
+      `select p.val_string as v from citydb.feature b join citydb.property p on p.feature_id = b.id
+        where b.objectid = $1 and b.termination_date is null and p.name = 'function'`,
+      [ID],
+    );
+    expect(attribute?.v).toBe("1000");
+
+    // One solid of 7 polygons on the building; the envelope reaches the ridge.
+    const [solid] = await rows<{ patches: number; zmax: number }>(
+      `select st_numpatches(g.geometry) as patches, st_zmax(b.envelope) as zmax
+         from citydb.feature b join citydb.geometry_data g on g.feature_id = b.id
+        where b.objectid = $1 and b.termination_date is null`,
+      [ID],
+    );
+    expect(solid?.patches).toBe(7);
+    expect(solid?.zmax).toBeCloseTo(44, 6);
+
+    expect(await containedSurfaces(tx, Number(id))).toBeUndefined();
+    // Every earlier row is terminated, the old roof included, and nothing else changed on it.
+    const old = await rows<{ objectid: string; ended: Date }>(
+      `select objectid, termination_date as ended from citydb.feature
+        where objectid like $1 and creation_date = $2`,
+      [`${ID}%`, created.toISOString()],
+    );
+    expect(old).toHaveLength(7);
+    expect(old.every((o) => new Date(o.ended).getTime() === corrected.getTime())).toBe(true);
+  });
+
+  it("refuses a reshape that changes the class", async () => {
+    const building = flatBuilding();
+    await commit(CREATE, created, { creations: [building] });
+    const surfaces = building.children.map((c) => ({
+      objectid: c.feature.objectid,
+      className: c.feature.className,
+      rings: c.feature.geometries.flatMap((g) => g.geometry.polygons.map((p) => p.exterior)),
+    }));
+    const renamed = { ...gabled(building, surfaces), className: "bldg:BuildingPart" };
+    const refused = await commit(RESHAPE, corrected, { reshapes: [renamed] });
+    expect(refused).toMatchObject({ ok: false, error: { code: "invalid-creation" } });
+  });
+});

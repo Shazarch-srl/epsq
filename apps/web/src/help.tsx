@@ -49,6 +49,11 @@ const TOPICS = [
     text: "How detailed a geometry is: LoD 0 is a footprint, LoD 1 a block, LoD 2 adds roof shapes, LoD 3 adds openings such as windows and doors.",
   },
   {
+    id: "closure",
+    term: "Closure surface",
+    text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls.",
+  },
+  {
     id: "codelist",
     term: "Code list",
     text: "The allowed values of a property, such as building functions. EPSq shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
@@ -75,7 +80,7 @@ const PLACES = [
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too, and so is a roof correction (C): the footprint stays, the ground and walls keep their identity, the roof is new.",
   },
   {
     id: "changes",

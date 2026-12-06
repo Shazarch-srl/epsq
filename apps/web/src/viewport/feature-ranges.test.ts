@@ -72,6 +72,15 @@ describe("visibleIndices", () => {
     );
     expect([...shown]).toEqual([6, 6, 6]);
   });
+
+  it("hides a replaced part with its surfaces, and nothing else", () => {
+    const shown = visibleIndices(
+      { ...nested, indices: Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 6, 6]) },
+      new Set(),
+      new Set(["house-part"]),
+    );
+    expect([...shown]).toEqual([0, 1, 2, 6, 6, 6]);
+  });
 });
 
 describe("levelOf", () => {

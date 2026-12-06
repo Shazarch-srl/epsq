@@ -27,6 +27,17 @@ export interface RevertCreationParams {
   readonly objectid: string;
 }
 
+/**
+ * The `reshape-feature` operation (ADR-0017): the new geometry of a current feature, as a
+ * tree a geometry tool built. A contained feature keeping the objectid of a current one
+ * continues it; one with a new objectid is created; a current one under a property the tree
+ * uses that the tree leaves out is terminated. Same shape as `create-feature`.
+ */
+export type ReshapeFeatureParams = CreateFeatureParams;
+
+/** The roof tool (ADR-0017, rule B); its inputs are the roof, the eaves and the ridge. */
+export const ROOF_CORRECTION = { tool: "epsq roof correction", version: "1" } as const;
+
 const QUALIFIED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 const MAX_FEATURES = 2_000;
 const MAX_POLYGONS = 20_000;

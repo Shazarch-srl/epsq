@@ -8,6 +8,7 @@ import {
   type CreateFeatureParams,
   creationProblem,
   type NewFeature,
+  type ReshapeFeatureParams,
   type RevertCreationParams,
 } from "./creation.ts";
 import { err, ok, type Result } from "./result.ts";
@@ -30,7 +31,9 @@ export type DomainOperation =
   | { readonly name: "set-property"; readonly params: SetPropertyParams }
   | { readonly name: "revert-property"; readonly params: RevertPropertyParams }
   | { readonly name: "create-feature"; readonly params: CreateFeatureParams }
-  | { readonly name: "revert-creation"; readonly params: RevertCreationParams };
+  | { readonly name: "revert-creation"; readonly params: RevertCreationParams }
+  | { readonly name: "reshape-feature"; readonly params: ReshapeFeatureParams }
+  | { readonly name: "revert-reshape"; readonly params: RevertCreationParams };
 
 export type OperationError =
   | { readonly code: "unknown-operation"; readonly name: string }
@@ -48,9 +51,14 @@ export function parseOperation(
   params: unknown,
 ): Result<DomainOperation, OperationError> {
   const invalid = (message: string) => err({ code: "invalid-params" as const, message });
-  if (name === "create-feature" || name === "revert-creation") {
+  if (
+    name === "create-feature" ||
+    name === "revert-creation" ||
+    name === "reshape-feature" ||
+    name === "revert-reshape"
+  ) {
     if (!isRecord(params)) return invalid("Parameters must be an object.");
-    if (name === "revert-creation") {
+    if (name === "revert-creation" || name === "revert-reshape") {
       const { objectid } = params;
       if (typeof objectid !== "string" || objectid === "") return invalid("objectid is required.");
       return ok({ name, params: { objectid } });
@@ -106,7 +114,9 @@ export function collectEdits(
       edits.delete(parsedOperation.params.objectid);
       continue;
     }
-    if (parsedOperation.name === "create-feature") continue;
+    if (parsedOperation.name !== "set-property" && parsedOperation.name !== "revert-property") {
+      continue;
+    }
     for (const objectid of parsedOperation.params.objectids) {
       const byProperty = edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>();
       if (parsedOperation.name === "set-property") {
@@ -137,6 +147,24 @@ export function collectCreations(
     if (name === "revert-creation") creations.delete(params.objectid);
   }
   return creations;
+}
+
+/**
+ * The current features a change set reshapes, by objectid, with their new trees: a later
+ * reshape replaces an earlier one, and `revert-reshape` drops it (ADR-0017).
+ */
+export function collectReshapes(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, NewFeature> {
+  const reshapes = new Map<string, NewFeature>();
+  for (const operation of operations) {
+    const parsed = parseOperation(operation.name, operation.params);
+    if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
+    const { name, params } = parsed.value;
+    if (name === "reshape-feature") reshapes.set(params.feature.objectid, params.feature);
+    if (name === "revert-reshape") reshapes.delete(params.objectid);
+  }
+  return reshapes;
 }
 
 function inputProblem(value: unknown, depth: number): string | undefined {

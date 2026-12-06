@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   attributesOf,
   bboxAround,
+  containedSurfaces,
   countByClass,
   countMissing,
   findFeatures,
@@ -99,6 +100,7 @@ const store: ReadStore = {
     if (feature === undefined || feature.provenance.terminationDate !== undefined) return feature;
     return { ...feature, missing: await missingOf(pool, registry, profile, feature.objectid) };
   },
+  surfaces: (id) => containedSurfaces(pool, id),
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),

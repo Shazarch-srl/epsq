@@ -199,6 +199,8 @@ export function createThreeViewport(
   let tilesetUrl: string | undefined;
   let hidden: ReadonlySet<string> = new Set();
   let hiddenClasses: ReadonlySet<string> = new Set();
+  /** Features a draft replaces, by objectid: the draft is drawn in their place. */
+  let replaced: ReadonlySet<string> = new Set();
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
   let rectangle = false;
@@ -357,6 +359,17 @@ export function createThreeViewport(
     const o = frameOrigin ?? point;
     return new THREE.Vector3(point[0] - o[0], point[1] - o[1], point[2] - o[2]);
   };
+
+  /** Draw only the triangles of features not hidden by class or replaced by a draft. */
+  function reindex() {
+    if (batch === undefined || mesh === undefined || edges === undefined) return;
+    mesh.geometry.setIndex(
+      new THREE.BufferAttribute(visibleIndices(batch, hiddenClasses, replaced), 1),
+    );
+    edges.geometry.dispose();
+    edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
+    invalidate();
+  }
 
   /** Drop the triangles of hidden features from a tile mesh's index (original kept aside). */
   const applyHidden = (object: THREE.Object3D) => {
@@ -1111,7 +1124,9 @@ export function createThreeViewport(
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
       baseColors = baseColorsOf(next.normals);
       geometry.setAttribute("color", new THREE.BufferAttribute(baseColors.slice(), 3));
-      geometry.setIndex(new THREE.BufferAttribute(visibleIndices(next, hiddenClasses), 1));
+      geometry.setIndex(
+        new THREE.BufferAttribute(visibleIndices(next, hiddenClasses, replaced), 1),
+      );
       geometry.computeBoundingSphere();
       mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(local(next.origin));
@@ -1216,11 +1231,12 @@ export function createThreeViewport(
 
     hideClasses(classes) {
       hiddenClasses = classes;
-      if (batch === undefined || mesh === undefined || edges === undefined) return;
-      mesh.geometry.setIndex(new THREE.BufferAttribute(visibleIndices(batch, classes), 1));
-      edges.geometry.dispose();
-      edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
-      invalidate();
+      reindex();
+    },
+
+    hideReplaced(objectids) {
+      replaced = objectids;
+      reindex();
     },
 
     frameAll() {

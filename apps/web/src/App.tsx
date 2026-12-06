@@ -19,6 +19,7 @@ import { Section } from "./inspector-parts.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
+import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
@@ -57,6 +58,7 @@ function Editor() {
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   const builder = useBuilder(selectNew);
+  const corrector = useRoofCorrector();
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
   const showNew = useCallback(
@@ -93,7 +95,10 @@ function Editor() {
   const { sizes } = layout;
   // A tool or an import works in the inspector column: unfold it when one starts.
   const inspectorNeeded =
-    builder.stage !== "idle" || importer.panel !== undefined || needing !== undefined;
+    builder.stage !== "idle" ||
+    corrector.target !== undefined ||
+    importer.panel !== undefined ||
+    needing !== undefined;
   const unfold = layout.toggle;
   useEffect(() => {
     if (inspectorNeeded && !sizes.rightOpen) unfold("right");
@@ -308,6 +313,7 @@ function Editor() {
           frameRequest={frameRequest}
           dataVersion={dataVersion}
           builder={builder}
+          corrector={corrector}
           draft={draft}
           onImport={importer.pick}
           hiddenClasses={hiddenClasses}
@@ -356,6 +362,8 @@ function Editor() {
           (importer.panel ??
             (builder.stage !== "idle" ? (
               <NewFeaturePanel builder={builder} />
+            ) : corrector.target !== undefined ? (
+              <RoofCorrectionPanel corrector={corrector} />
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}

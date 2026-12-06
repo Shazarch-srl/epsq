@@ -51,20 +51,11 @@ export async function insertCreations(
   | { readonly ok: false; readonly error: CreationError }
 > {
   if (creations.length === 0) return { ok: true, created: [] };
-  const checked = creations.map((c) => check(registry, c)).find((e) => e !== undefined);
+  const checked = creations.map((c) => checkTree(registry, c)).find((e) => e !== undefined);
   if (checked !== undefined) return { ok: false, error: checked };
 
-  const objectids = creations.flatMap(allFeatures).map((f) => f.objectid);
-  const { rows: taken } = await tx.query<{ objectid: string }>(
-    "select distinct objectid from citydb.feature where objectid = any($1) and termination_date is null",
-    [objectids],
-  );
-  if (taken.length > 0) {
-    return {
-      ok: false,
-      error: { code: "objectid-taken", objectids: taken.map((t) => t.objectid) },
-    };
-  }
+  const taken = await takenObjectids(tx, creations.flatMap(allFeatures));
+  if (taken !== undefined) return { ok: false, error: taken };
 
   const ids = await idsByName(tx);
   const created: CreatedFeature[] = [];
@@ -72,8 +63,22 @@ export async function insertCreations(
   return { ok: true, created };
 }
 
+/** The error when some of these features' objectids belong to current features. */
+export async function takenObjectids(
+  tx: Queryable,
+  features: readonly NewFeature[],
+): Promise<CreationError | undefined> {
+  const { rows } = await tx.query<{ objectid: string }>(
+    "select distinct objectid from citydb.feature where objectid = any($1) and termination_date is null",
+    [features.map((f) => f.objectid)],
+  );
+  return rows.length === 0
+    ? undefined
+    : { code: "objectid-taken", objectids: rows.map((t) => t.objectid) };
+}
+
 /** Why a tree does not fit the registry, or undefined. */
-function check(registry: Registry, feature: NewFeature): CreationError | undefined {
+export function checkTree(registry: Registry, feature: NewFeature): CreationError | undefined {
   const invalid = (message: string): CreationError => ({
     code: "invalid-creation",
     objectid: feature.objectid,
@@ -98,13 +103,14 @@ function check(registry: Registry, feature: NewFeature): CreationError | undefin
     if (!isSubclass(registry, c.feature.className, def.target)) {
       return invalid(`${c.property} of ${feature.className} cannot hold a ${c.feature.className}.`);
     }
-    const problem = check(registry, c.feature);
+    const problem = checkTree(registry, c.feature);
     if (problem !== undefined) return problem;
   }
   return undefined;
 }
 
-async function insertFeature(
+/** Insert a checked tree; its FEATURE id. */
+export async function insertFeature(
   tx: Queryable,
   registry: Registry,
   ids: Ids,
@@ -112,7 +118,6 @@ async function insertFeature(
   provenance: Provenance,
   created: CreatedFeature[],
 ): Promise<string> {
-  const declared = effectiveProperties(registry, feature.className) ?? [];
   const polygons = allPolygons(feature);
   const { rows } = await tx.query<{ id: string }>(
     `insert into citydb.feature (objectclass_id, objectid, envelope, last_modification_date,
@@ -133,25 +138,54 @@ async function insertFeature(
   if (id === undefined) throw new Error("FEATURE insert returned no id");
   created.push({ objectid: feature.objectid, id, className: feature.className });
 
+  await insertGeometries(tx, registry, ids, id, feature);
+  for (const c of feature.children) {
+    await insertChild(tx, registry, ids, id, feature.className, c, provenance, created);
+  }
+  return id;
+}
+
+/** Insert a checked child tree under the feature `parentId`, of class `parentClass`. */
+export async function insertChild(
+  tx: Queryable,
+  registry: Registry,
+  ids: Ids,
+  parentId: string,
+  parentClass: string,
+  child: NewFeature["children"][number],
+  provenance: Provenance,
+  created: CreatedFeature[],
+): Promise<void> {
+  const def = find(effectiveProperties(registry, parentClass) ?? [], child.property) as PropertyDef;
+  const childId = await insertFeature(tx, registry, ids, child.feature, provenance, created);
+  await insertProperty(tx, ids, parentId, def, {
+    val_feature_id: childId,
+    val_relation_type: def.relationType === "contains" ? 1 : 0,
+  });
+}
+
+/** Insert a checked tree's own geometries on the FEATURE row `featureId`. */
+export async function insertGeometries(
+  tx: Queryable,
+  registry: Registry,
+  ids: Ids,
+  featureId: string,
+  feature: NewFeature,
+): Promise<void> {
+  const declared = effectiveProperties(registry, feature.className) ?? [];
   for (const g of feature.geometries) {
     const def = find(declared, g.property) as PropertyDef;
     const { rows: geometry } = await tx.query<{ id: string }>(
       `insert into citydb.geometry_data (geometry, geometry_properties, feature_id)
        values (st_setsrid(st_geomfromtext($1), (select srid from citydb.database_srs)), $2, $3)
        returning id::text`,
-      [wkt(g.geometry), geometryProperties(g.geometry), id],
+      [wkt(g.geometry), geometryProperties(g.geometry), featureId],
     );
-    await insertProperty(tx, ids, id, def, { val_geometry_id: geometry[0]?.id, val_lod: g.lod });
-  }
-  for (const c of feature.children) {
-    const def = find(declared, c.property) as PropertyDef;
-    const childId = await insertFeature(tx, registry, ids, c.feature, provenance, created);
-    await insertProperty(tx, ids, id, def, {
-      val_feature_id: childId,
-      val_relation_type: def.relationType === "contains" ? 1 : 0,
+    await insertProperty(tx, ids, featureId, def, {
+      val_geometry_id: geometry[0]?.id,
+      val_lod: g.lod,
     });
   }
-  return id;
 }
 
 async function insertProperty(
@@ -234,7 +268,8 @@ function required(map: ReadonlyMap<string, number>, key: string): number {
   return id;
 }
 
-const allFeatures = (f: NewFeature): NewFeature[] => [
+/** A tree's features, the root first. */
+export const allFeatures = (f: NewFeature): NewFeature[] => [
   f,
   ...f.children.flatMap((c) => allFeatures(c.feature)),
 ];

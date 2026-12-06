@@ -68,5 +68,13 @@ export {
   planarityDeviation,
   type Vec3,
 } from "./planarity.ts";
+export {
+  correctRoof,
+  type ExistingSurface,
+  type PartProblem,
+  type PartShape,
+  type RoofCorrection,
+  readPart,
+} from "./roof-correction.ts";
 export { analyseShell, type ShellAnalysis } from "./shell.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

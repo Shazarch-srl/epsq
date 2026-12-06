@@ -1,7 +1,7 @@
-import type { FeatureDetail, NewFeature } from "@epsq/core";
+import { collectReshapes, type FeatureDetail, type NewFeature } from "@epsq/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "../api.ts";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
@@ -10,6 +10,7 @@ import { useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
 import { type Builder, planCenter, rectangleToggle, useDrafts } from "../new-feature.tsx";
+import type { RoofCorrector } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
@@ -64,6 +65,7 @@ export function ViewportPanel(props: {
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
   readonly builder: Builder;
+  readonly corrector: RoofCorrector;
   /** A feature created in the open change set to show; a new object shows it again. */
   readonly draft: { readonly feature: NewFeature } | undefined;
   /** Pick an import package. */
@@ -268,8 +270,9 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
   }, [rectangle]);
+  const { corrector } = props;
   const draftBatch = useDrafts(
-    stage === "shaping" && built?.ok === true ? built.feature : undefined,
+    stage === "shaping" && built?.ok === true ? built.feature : corrector.preview,
   );
   drafts.current = draftBatch;
   useEffect(() => {
@@ -301,6 +304,19 @@ export function ViewportPanel(props: {
     viewportRef.current?.selectDraft(selectedNew);
   }, [selectedNew, draftBatch]);
   const editing = useEditing();
+  // Reshaped features are drawn as drafts, so their current shape is left out of the view.
+  const reshaped = editing.canEdit ? editing.open?.changeSet.operations : undefined;
+  const replaced = useMemo(
+    () =>
+      new Set([
+        ...(reshaped === undefined ? [] : collectReshapes(reshaped).keys()),
+        ...(corrector.preview === undefined ? [] : [corrector.preview.objectid]),
+      ]),
+    [reshaped, corrector.preview],
+  );
+  useEffect(() => {
+    viewportRef.current?.hideReplaced(replaced);
+  }, [replaced]);
 
   // A length typed while drawing puts the next corner that far towards the pointer.
   const [typed, setTyped] = useState("");
@@ -475,6 +491,22 @@ export function ViewportPanel(props: {
     else props.onNeedChangeSet(`A new ${makerLabel(maker)}`, start);
   };
 
+  const correctable =
+    creating("a roof correction") ??
+    (corrector.target !== undefined
+      ? "A roof correction is under way"
+      : feature === undefined || feature.id !== selectedId || group.size > 0
+        ? "Select one building or building part first"
+        : feature.provenance.terminationDate !== undefined
+          ? "This is an earlier version"
+          : undefined);
+  const correctRoof = () => {
+    if (feature === undefined) return;
+    const target = { id: feature.id, objectid: feature.objectid, className: feature.className };
+    const start = () => corrector.start(target);
+    if (editing.canEdit) start();
+    else props.onNeedChangeSet("A roof correction", start);
+  };
   const pointerTool = (next: PointerMode) => () => {
     if (drawing) props.builder.cancel();
     setMode(next);
@@ -513,6 +545,14 @@ export function ViewportPanel(props: {
     ],
     [
       ...(slot === undefined ? [] : [{ ...slot, more: makers }]),
+      {
+        name: "Correct the roof of the selection",
+        icon: "roof",
+        key: "c",
+        pressed: corrector.target !== undefined,
+        unavailable: correctable,
+        run: correctRoof,
+      },
       {
         name: "Import from Blender or GeoJSON…",
         icon: "import",
@@ -575,18 +615,20 @@ export function ViewportPanel(props: {
       ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
       : stage !== "idle"
         ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
-        : container !== undefined
-          ? {
-              name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
-              key: "Escape",
-              run: () => props.onSelect(container.id),
-            }
-          : {
-              name: "Clear the selection",
-              key: "Escape",
-              unavailable: nothingSelected,
-              run: () => props.onSelect(undefined),
-            };
+        : corrector.target !== undefined
+          ? { name: "Cancel the roof correction", key: "Escape", run: corrector.cancel }
+          : container !== undefined
+            ? {
+                name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+                key: "Escape",
+                run: () => props.onSelect(container.id),
+              }
+            : {
+                name: "Clear the selection",
+                key: "Escape",
+                unavailable: nothingSelected,
+                run: () => props.onSelect(undefined),
+              };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
   const guideCommand: Command = {
     name:

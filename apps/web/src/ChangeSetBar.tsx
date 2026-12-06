@@ -1,4 +1,4 @@
-import { collectCreations, collectEdits, featureObjectids } from "@epsq/core";
+import { collectCreations, collectEdits, collectReshapes, featureObjectids } from "@epsq/core";
 import { useEffect, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
@@ -218,12 +218,16 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
   );
 }
 
-/** Properties edited plus features added: what the bar counts as changes. */
+/** Properties edited plus features added or reshaped: what the bar counts as changes. */
 function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
   const creations = [...collectCreations(operations).values()];
   const createdIds = new Set(creations.flatMap(featureObjectids));
   const edits = [...collectEdits(operations)].filter(([id]) => !createdIds.has(id));
-  return creations.length + edits.reduce((n, [, properties]) => n + properties.size, 0);
+  return (
+    creations.length +
+    collectReshapes(operations).size +
+    edits.reduce((n, [, properties]) => n + properties.size, 0)
+  );
 }
 
 /**

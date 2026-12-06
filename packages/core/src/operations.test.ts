@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { collectEdits, MAX_OBJECTIDS, parseOperation } from "./operations.ts";
+import {
+  collectCreations,
+  collectEdits,
+  collectReshapes,
+  MAX_OBJECTIDS,
+  parseOperation,
+} from "./operations.ts";
 
 const code = (value: string) => ({ type: "core:Code", value });
 
@@ -75,6 +81,32 @@ describe("parseOperation", () => {
       ok: false,
       error: { code: "invalid-params" },
     });
+  });
+});
+
+describe("collectReshapes", () => {
+  const tree = (objectid: string, className: string) => ({
+    objectid,
+    className,
+    geometries: [],
+    children: [],
+  });
+
+  it("keeps the last reshape per feature, drops a reverted one, and leaves edits alone", () => {
+    const journal = [
+      { name: "reshape-feature", params: { feature: tree("p", "bldg:BuildingPart") } },
+      { name: "reshape-feature", params: { feature: tree("p", "bldg:Building") } },
+      { name: "reshape-feature", params: { feature: tree("q", "bldg:Building") } },
+      { name: "revert-reshape", params: { objectid: "q" } },
+    ];
+    expect([...collectReshapes(journal)]).toEqual([["p", tree("p", "bldg:Building")]]);
+    expect(collectEdits(journal).size).toBe(0);
+    expect(collectCreations(journal).size).toBe(0);
+  });
+
+  it("refuses a reshape that is not a well-formed tree", () => {
+    expect(parseOperation("reshape-feature", { feature: { objectid: "p" } }).ok).toBe(false);
+    expect(parseOperation("revert-reshape", {}).ok).toBe(false);
   });
 });
 

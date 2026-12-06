@@ -84,6 +84,8 @@ export interface Viewport {
   mark(marks: ReadonlyMap<string, MarkSeverity>): void;
   /** Leave out the features of these classes (layers turned off); empty shows all. */
   hideClasses(classes: ReadonlySet<string>): void;
+  /** Leave out these features (by objectid) and what they contain: drafts reshape them. */
+  hideReplaced(objectids: ReadonlySet<string>): void;
   /** Point the camera at everything shown. */
   frameAll(): void;
   /** Turn the camera to look north, keeping its distance and pitch. */

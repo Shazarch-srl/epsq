@@ -23,10 +23,21 @@
 3. `@epsq/validation` runs the affected rules after every operation; findings show in the UI.
 4. On **commit** (a person only), the server re-applies the operations against the current
    database state, re-validates, and in one transaction: writes new FEATURE rows (new versions
-   of edited features, ADR-0010, and created features, ADR-0012), terminates previous
-   versions, fills 3DCityDB lineage columns, and writes the ledger.
+   of edited and reshaped features, ADR-0010 and ADR-0017, and created features, ADR-0012),
+   terminates previous versions, fills 3DCityDB lineage columns, and writes the ledger.
 5. Conflicts (a feature changed since the draft started) block the commit and are shown for
    resolution.
+
+## Which surfaces continue when a shape changes
+
+A geometry tool that reshapes a current feature declares which contained features continue
+by keeping their objectids; the commit never matches them by geometry (ADR-0017). Each tool
+states its rule here:
+
+- **Roof correction** (`correctRoof`, `@epsq/geometry`), rule B: the footprint stays; the
+  ground surface and every wall or closure surface standing on a footprint edge keep their
+  objectid and class; the roof's surfaces and any surface not standing on the footprint are
+  terminated, and the new roof's surfaces are created.
 
 ## Package responsibilities
 
