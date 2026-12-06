@@ -15,11 +15,12 @@ and local models) and through the in-app command bar via provider adapters.
 The server answers MCP at `POST /mcp` (ADR-0014): JSON-RPC 2.0 over Streamable HTTP, plain
 JSON answers, no sessions. In development point a client at `http://localhost:4310/mcp`; in
 production at the editor's host, behind the proxy that identifies people. Without an
-identified person only `find` and `explain` work.
+identified person, or on a database the server may not write (deployment.md, "Connecting
+to an existing 3DCityDB"), only `find` and `explain` are offered.
 
 | Tool         | Status                                                                             |
 | ------------ | ---------------------------------------------------------------------------------- |
-| `find`       | Done: counts per class, or a class's features filtered by a property and value.    |
+| `find`       | Done: counts per class, or features by class, text, attribute conditions and box.  |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |

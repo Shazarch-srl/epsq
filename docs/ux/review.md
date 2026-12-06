@@ -54,7 +54,8 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   imported says why, point by point. Esc or Cancel closes the panel.
 - Import footprints (M2, 2026-12-04): the same tool, now "Import from Blender or GeoJSON…",
   takes a GeoJSON file of footprints. The panel says what each polygon becomes (an LoD 1
-  block), lists the ones that cannot be imported with the reason (a courtyard, a point),
+  block, courtyards kept), lists the ones that cannot be imported with the reason (a point,
+  a courtyard touching the outline),
   offers the file's numeric properties as the height, each with its range ("From “height”
   (9.5 m–21.5 m, 5 of 6)") or one height for all, and asks for the ground only where the
   file has none, suggesting it from the buildings nearby. Footprints without a height are
@@ -76,6 +77,11 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
 
 - Narrow windows (R7, 2026-12-04): under 900 px the panels stack and the change-set bar
   wraps instead of widening the page; panel headings keep their "?" and switches aligned.
+  Revised 2026-12-04: at 800 × 600 the 3D view was below the fold, 240 px high. Now the
+  side panels give way instead (at most 28% of the window each, the model panel not below
+  260 px), so three columns hold down to 720 px with the view in the middle; below that the
+  panels stack with the 3D view first. The bar's "Resume…" list no longer takes the width of
+  its longest intent.
 
 - Help where you are (R6, 2026-12-04): the Model, Inspector and bottom panels each have a
   "?" that opens the help at what that panel does; the 3D view's keys sheet links to its own
@@ -196,6 +202,17 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   the part or surface under the pointer, ⌘-click goes straight to the surface, hover shows
   what a click would select, and findings tint the surface they name; Esc goes back up. The
   inspector shows the whole path, "Part of Building › Building part".
+- Find (roadmap R1, 2026-12-05): the search box finds by identifier (objectid or
+  `identifier`) as well as name, and its filter button (count of filters on) opens a class,
+  attribute conditions and "Only in the area the 3D view shows". Attributes are read from the
+  data, generic ones included, with parts of a value (`Height › Value`), numbers compared by
+  size and a value list when there are few (codes labelled from the profile's code list).
+  Results give the total, a page at a time, and Select all (up to one change's 10,000), which
+  makes them the selection for the inspector and bulk edit. Checked on the dev data, read-only
+  role, 800 × 600 dark: gable roofs in the view, 21 found, all selected and lit in the view.
+- Read-only database (roadmap R1, 2026-12-05): the change-set bar says why nothing can be
+  edited, from the database role's privileges ("the database role epsq_reader may not write
+  citydb.feature and 17 other objects"), and the tools that write say the same.
 
 ## Gaps, in order of impact
 

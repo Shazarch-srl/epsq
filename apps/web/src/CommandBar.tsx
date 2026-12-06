@@ -119,8 +119,8 @@ export function CommandBar(props: { readonly onClose: () => void }) {
         ? "Checking for a language model…"
         : !ready
           ? "No language model is set up for this project"
-          : editing.person === undefined
-            ? "Read-only: no person is identified"
+          : editing.readOnly !== undefined
+            ? `Read-only: ${editing.readOnly}`
             : undefined,
   };
   const matches = [...matching(all(), query), ...goTo, ask];

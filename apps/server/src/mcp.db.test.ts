@@ -44,7 +44,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       profile: NO_PROFILE,
       countByClass: () => countByClass(tx),
       listFeatures: (q) => listFeatures(tx, q),
-      selectFeatures: (q) => selectFeatures(tx, q),
+      selectFeatures: (q) => selectFeatures(tx, registry, q),
       getFeature: (id) => getFeature(tx, registry, id),
     } as Partial<ReadStore> as ReadStore;
     const app = createApp({

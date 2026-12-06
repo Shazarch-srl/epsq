@@ -4,7 +4,7 @@
  * in registry terms and domain operations; writing tools only make draft change sets, which a
  * person reviews and commits in the editor (ADR-0007).
  */
-import { MAX_OBJECTIDS, parseOperation, type SourceKind } from "@epsq/core";
+import { CONDITION_OPS, parseFeatureQuery, parseOperation, type SourceKind } from "@epsq/core";
 import { buildBuilding, type NewFeature, type Roof, toFootprint, type Vec2 } from "@epsq/geometry";
 import { label, propertyViews } from "@epsq/schema";
 import type { Context, Hono } from "hono";
@@ -34,6 +34,8 @@ export interface McpDeps {
   readonly version: string;
   readonly store: ReadStore;
   readonly editing?: Editing;
+  /** Whether `editing` may write; on a read-only database only `find` and `explain` are offered. */
+  readonly writable?: boolean;
   readonly identify: (headers: Headers) => string | undefined;
   /** A fresh unique suffix for objectids of proposed buildings. */
   readonly newId: () => string;
@@ -153,51 +155,74 @@ export function toolsFor(deps: McpDeps): Tool[] {
     name: "find",
     title: "Find features",
     description:
-      "Without arguments: how many current features each class has. With a class (e.g. " +
-      "bldg:Building or Building): the features of that class, optionally only those with a " +
-      "property (e.g. bldg:roofType), or with it set to a value. Answers the total and up to " +
-      `${LISTED} objectids. Read-only.`,
+      "Without arguments: how many current features each class has. Otherwise the current " +
+      "features matching every criterion given: a class (e.g. bldg:Building or Building, with " +
+      "its subclasses), text in the objectid, identifier or name, attribute conditions (e.g. " +
+      '{"property": "bldg:function", "op": "=", "value": "31001_1010"}, or ' +
+      '{"property": "con:height/con:value", "op": ">", "value": "20"} for a part of a ' +
+      "property, or op missing for features without it), and a box in the database CRS. " +
+      `Answers the total and up to ${LISTED} features. Read-only.`,
     inputSchema: {
       type: "object",
       properties: {
         class: { type: "string", description: "Class name, qualified or local." },
-        property: { type: "string", description: "Qualified property name, e.g. bldg:function." },
-        value: { type: "string", description: "Only features whose property has this value." },
+        text: { type: "string", description: "Contained in the objectid, identifier or name." },
+        where: {
+          type: "array",
+          description: "Conditions that must all hold.",
+          items: {
+            type: "object",
+            properties: {
+              property: {
+                type: "string",
+                description: "Qualified property name, or property/part (con:height/con:value).",
+              },
+              op: { type: "string", enum: [...CONDITION_OPS] },
+              value: { type: "string", description: "Not given for present and missing." },
+            },
+            required: ["property", "op"],
+            additionalProperties: false,
+          },
+        },
+        bbox: {
+          type: "array",
+          items: { type: "number" },
+          minItems: 4,
+          maxItems: 4,
+          description: "[minX, minY, maxX, maxY] in the database CRS.",
+        },
       },
       additionalProperties: false,
     },
     readOnly: true,
     async call(args) {
-      if (args.class === undefined) {
+      if (Object.keys(args).length === 0) {
         const counts = await store.countByClass();
         return ok({ classes: counts.map((c) => ({ ...c, label: label(c.className) })) });
       }
-      const className = resolveClass(args.class);
-      if (className === undefined) return fail(`${String(args.class)} is not a registered class.`);
-      const property = args.property;
-      if (property !== undefined && (typeof property !== "string" || !QUALIFIED.test(property))) {
-        return fail("property must be a qualified name such as bldg:function.");
+      const className = args.class === undefined ? undefined : resolveClass(args.class);
+      if (args.class !== undefined && className === undefined) {
+        return fail(`${String(args.class)} is not a registered class.`);
       }
-      if (args.value !== undefined && (typeof args.value !== "string" || property === undefined)) {
-        return fail("value is a string and needs a property.");
-      }
-      const found = await store.selectFeatures({
-        className,
-        limit: MAX_OBJECTIDS,
-        ...(property === undefined
-          ? {}
-          : {
-              where: {
-                property,
-                ...(typeof args.value === "string" ? { value: args.value } : {}),
-              },
-            }),
-      });
+      const parsed = parseFeatureQuery(
+        {
+          ...(className === undefined ? {} : { className }),
+          text: args.text,
+          where: args.where,
+          ...(args.bbox === undefined ? {} : { area: { bbox: args.bbox } }),
+        },
+        registry,
+      );
+      if (!parsed.ok) return fail(parsed.error);
+      const found = await store.findFeatures(parsed.value, { limit: LISTED, offset: 0 });
       return ok({
-        class: className,
-        label: label(className),
+        ...(className === undefined ? {} : { class: className, label: label(className) }),
         total: found.total,
-        objectids: found.objectids.slice(0, LISTED),
+        features: found.features.map((f) => ({
+          objectid: f.objectid,
+          class: f.className,
+          ...(f.name === undefined ? {} : { name: f.name }),
+        })),
       });
     },
   };
@@ -266,7 +291,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
     },
   };
 
-  if (editing === undefined) return [find, explain];
+  if (editing === undefined || deps.writable === false) return [find, explain];
 
   const propose: Tool = {
     name: "propose",
@@ -663,7 +688,6 @@ function sameOrigin(c: Context): boolean {
 }
 
 const SOURCE_KINDS: SourceKind[] = ["dataset", "survey", "import", "derived", "manual", "llm"];
-const QUALIFIED = /^[^:\s]+:[^:\s]+$/;
 const ok = (value: object): ToolOutcome => ({ ok: true, value });
 const fail = (error: string): ToolOutcome => ({ ok: false, error });
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");

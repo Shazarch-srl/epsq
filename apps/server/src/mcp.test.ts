@@ -16,11 +16,18 @@ const build = createRegistry({
 });
 if (!build.ok) throw new Error("fixture registry");
 
+const found: unknown[] = [];
 const store = {
   registry: build.registry,
   profile: NO_PROFILE,
   countByClass: async () => [{ className: "x:Thing", count: 3 }],
-  selectFeatures: async () => ({ total: 3, objectids: ["T1", "T2", "T3"] }),
+  findFeatures: async (query) => {
+    found.push(query);
+    return {
+      total: 3,
+      features: ["T1", "T2"].map((objectid, i) => ({ id: i + 1, objectid, className: "x:Thing" })),
+    };
+  },
 } as Partial<ReadStore> as ReadStore;
 
 /** The parts of JSON-RPC answers these tests read. */
@@ -115,6 +122,8 @@ describe("MCP endpoint", () => {
       "propose",
       "map_import",
     ]);
+    const onReadOnlyDatabase = createApp({ version: "test", store, editing, readOnly: "replica" });
+    expect(await names(onReadOnlyDatabase)).toEqual(["find", "explain"]);
   });
 
   it("finds features of a class named by its local name", async () => {
@@ -123,8 +132,19 @@ describe("MCP endpoint", () => {
       class: "x:Thing",
       label: "Thing",
       total: 3,
-      objectids: ["T1", "T2", "T3"],
+      features: [
+        { objectid: "T1", class: "x:Thing" },
+        { objectid: "T2", class: "x:Thing" },
+      ],
     });
+  });
+
+  it("finds by text, attribute conditions and a box together", async () => {
+    const where = [{ property: "x:size", op: ">", value: "2" }];
+    await rpc(readOnly, call("find", { text: "T", where, bbox: [0, 0, 10, 10] }));
+    expect(found.at(-1)).toEqual({ text: "T", where, area: { bbox: [0, 0, 10, 10] } });
+    const wrong = await rpc(readOnly, call("find", { where: [{ property: "size", op: "=" }] }));
+    expect(wrong.body.result.content[0]?.text).toMatch(/qualified name/);
   });
 
   it("returns tool errors the model can act on", async () => {

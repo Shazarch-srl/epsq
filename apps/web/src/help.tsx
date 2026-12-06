@@ -55,7 +55,7 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "Find a feature by name or identifier (/). The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
+    text: "Find a feature by name or identifier (/). The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
   },
   {
     id: "view",
@@ -300,7 +300,8 @@ function GettingStarted() {
     <ol className="steps">
       <li>
         <strong>Find a feature.</strong> Click it in the 3D view, pick it in the model tree on the
-        left, or type its name in the search box above the tree.
+        left, or type its name or identifier in the search box above the tree; its filters find
+        features by class, attribute and area.
       </li>
       <li>
         <strong>Read it.</strong> The inspector on the right shows its properties; click a

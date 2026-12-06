@@ -38,8 +38,13 @@ interface Step {
 }
 
 export interface Editing {
-  /** Name of the identified person; undefined when the editor is read-only. */
+  /** Name of the identified person; undefined when nobody is identified. */
   readonly person: string | undefined;
+  /**
+   * Why nothing can be edited, in words for the person (nobody is identified, or the database
+   * role may not write); undefined when editing is possible.
+   */
+  readonly readOnly: string | undefined;
   /** The change set being worked on, if any. */
   readonly open: ChangeSetView | undefined;
   /** True while the open change set can take edits (draft or validated). */
@@ -87,7 +92,7 @@ export function useEditing(): Editing {
 }
 
 export function EditingProvider(props: { readonly children: ReactNode }) {
-  const me = useResource<{ person: { name: string } | null }>("/me");
+  const me = useResource<{ person: { name: string } | null; readOnly?: string }>("/me");
   const types = useResource<TypeView[]>("/registry/types");
   const codelists = useResource<CodelistView[]>("/registry/codelists");
   const profile = useResource<Profile>("/profile");
@@ -180,10 +185,18 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       }
       return true;
     };
+    const person = me?.status === "ok" ? (me.data.person?.name ?? undefined) : undefined;
+    const readOnly =
+      me?.status === "ok" && me.data.readOnly !== undefined
+        ? me.data.readOnly
+        : person === undefined
+          ? "no person is identified"
+          : undefined;
     return {
-      person: me?.status === "ok" ? (me.data.person?.name ?? undefined) : undefined,
+      person,
+      readOnly,
       open,
-      canEdit: status === "draft" || status === "validated",
+      canEdit: readOnly === undefined && (status === "draft" || status === "validated"),
       busy,
       problem,
       registry:

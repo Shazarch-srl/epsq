@@ -49,6 +49,14 @@ export {
   toProvJson,
 } from "./prov.ts";
 export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";
+export {
+  type AttributeCondition,
+  CONDITION_OPS,
+  type ConditionOp,
+  type FeatureQuery,
+  type PlanArea,
+  parseFeatureQuery,
+} from "./query.ts";
 export { err, ok, type Result } from "./result.ts";
 export { compensation, lastCreation } from "./undo.ts";
 export {

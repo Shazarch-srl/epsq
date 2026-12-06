@@ -179,7 +179,8 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
     return { kind, points, shape: { ...DEFAULT_SHAPE, ...fields, base } };
   }
   const points = plan(kind === "area" ? inputs.outline : inputs.footprint);
-  if (points === undefined) return undefined;
+  // The tool draws no courtyards: reshaping would fill them in.
+  if (points === undefined || inputs.courtyards !== undefined) return undefined;
   if (kind === "area") {
     const { height, lod } = inputs;
     if (typeof height !== "number" || (lod !== 0 && lod !== 1 && lod !== 2 && lod !== 3)) {

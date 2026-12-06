@@ -123,6 +123,13 @@ export function ViewportPanel(props: {
       viewportRef.current?.showDrafts(drafts.current);
       shown.current = new Set(batch.features.map((f) => f.id));
       loadedAt.current = area.kind === "near" ? area.point : batch.origin;
+      const [minX, minY, maxX, maxY] = area.kind === "bbox" ? area.bbox : [0, 0, 0, 0];
+      onStatus.current({
+        shown: {
+          centre: loadedAt.current,
+          radius: area.kind === "near" ? RADIUS : Math.max(maxX - minX, maxY - minY) / 2,
+        },
+      });
       setLoad({
         status: "ok",
         count: batch.features.filter((f) => f.parent === undefined).length,
@@ -440,8 +447,8 @@ export function ViewportPanel(props: {
 
   /** Why a creation tool cannot start; with no change set open, it offers to start one. */
   const creating = (what: string) =>
-    editing.person === undefined
-      ? "Read-only: no person is identified"
+    editing.readOnly !== undefined
+      ? `Read-only: ${editing.readOnly}`
       : editing.open !== undefined && !editing.canEdit
         ? `This change set is closed to edits; close it to add ${what}`
         : stage === "idle"
@@ -499,8 +506,7 @@ export function ViewportPanel(props: {
         name: "Import from Blender or GeoJSON…",
         icon: "import",
         key: "i",
-        unavailable:
-          editing.person === undefined ? "Read-only: no person is identified" : undefined,
+        unavailable: editing.readOnly === undefined ? undefined : `Read-only: ${editing.readOnly}`,
         run: props.onImport,
       },
     ],

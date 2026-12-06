@@ -390,7 +390,8 @@ export function NewFeatureInspector(props: {
       >
         {made === undefined ? (
           <p className="muted">
-            Made by {generator?.tool ?? "an import"}; its shape is changed there, not here.
+            Made by {generator?.tool ?? "an import"}, in a shape the editor's tools cannot reopen:
+            to change it, remove it and import or draw it again.
           </p>
         ) : (
           <Sheet>
@@ -495,7 +496,7 @@ export function ManyInspector(props: {
         title="Set on all of them"
         explain="A value set here is set on every selected feature, as one change."
         aside={
-          editing.person !== undefined && editing.open === undefined ? (
+          editing.readOnly === undefined && editing.open === undefined ? (
             <button
               type="button"
               className="button small"
@@ -776,7 +777,7 @@ function Properties(props: {
           </>
         }
         aside={
-          current && editing.person !== undefined && editing.open === undefined ? (
+          current && editing.readOnly === undefined && editing.open === undefined ? (
             <button
               type="button"
               className="button small"

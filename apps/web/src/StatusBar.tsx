@@ -4,6 +4,8 @@ import type { Vec3 } from "@epsq/geometry";
 export interface ViewStatus {
   /** How much of the area around the camera is shown, or that it is loading. */
   readonly area?: string | undefined;
+  /** The area loaded and shown: its Earth-centred centre and half-side in metres. */
+  readonly shown?: { readonly centre: Vec3; readonly radius: number } | undefined;
   /** The point under the pointer, in the database CRS. */
   readonly pointer?: { readonly at: Vec3; readonly srid: number } | undefined;
 }

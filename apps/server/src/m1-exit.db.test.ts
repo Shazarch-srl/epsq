@@ -39,7 +39,7 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
     tx = await pool.connect();
     await tx.query("begin");
     registry = await loadRegistry(tx);
-    const selected = await selectFeatures(tx, {
+    const selected = await selectFeatures(tx, registry, {
       className: "bldg:Building",
       limit: MAX_OBJECTIDS,
     });

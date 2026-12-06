@@ -3,11 +3,13 @@ import {
   type ChangeSetStatus,
   type ClassCount,
   type FeatureDetail,
+  type FeatureQuery,
   type FeatureSummary,
   MAX_OBJECTIDS,
+  parseFeatureQuery,
   type SourceKind,
 } from "@epsq/core";
-import type { RequirementCount, SelectionQuery } from "@epsq/db";
+import type { AttributeInUse, RequirementCount, SelectionQuery } from "@epsq/db";
 import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
 import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
 import type { Profile } from "@epsq/validation";
@@ -45,6 +47,13 @@ export interface ReadStore {
     offset: number;
   }): Promise<FeatureSummary[]>;
   getFeature(id: number): Promise<FeatureDetail | undefined>;
+  /** Attributes with values in the current features of a class (top-level ones without). */
+  attributes(className: string | undefined): Promise<AttributeInUse[]>;
+  /** Current features a query finds: a page of them (named unless `names` is false), and how many match in all. */
+  findFeatures(
+    query: FeatureQuery,
+    page: { limit: number; offset: number; names?: boolean },
+  ): Promise<{ total: number; features: FeatureSummary[] }>;
   selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
@@ -77,6 +86,8 @@ export function createApp(deps: {
   readonly newId?: () => string;
   /** The model behind the editor's command bar, when one is configured. */
   readonly assistant?: ChatProvider;
+  /** Why the database may not be written (`probeAccess`); absent when it may. */
+  readonly readOnly?: string;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -102,8 +113,12 @@ export function createApp(deps: {
     ),
   );
 
-  const editing = deps.editing;
-  if (editing !== undefined) routeEditing(app, editing, deps.identify ?? (() => undefined));
+  if (deps.editing !== undefined) {
+    routeEditing(app, deps.editing, deps.identify ?? (() => undefined), deps.readOnly);
+  }
+  // Imports and the command bar write: not offered on a read-only database.
+  const writable = deps.readOnly === undefined;
+  const editing = writable ? deps.editing : undefined;
 
   const store = deps.store;
   if (store === undefined) return app;
@@ -114,7 +129,8 @@ export function createApp(deps: {
   const mcp = {
     version: deps.version,
     store,
-    ...(editing === undefined ? {} : { editing }),
+    ...(deps.editing === undefined ? {} : { editing: deps.editing }),
+    writable,
     identify: deps.identify ?? (() => undefined),
     newId: deps.newId ?? randomUUID,
   };
@@ -197,6 +213,35 @@ export function createApp(deps: {
     const limit = clamp(Number(c.req.query("limit") ?? 50), 1, MAX_PAGE);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
     return c.json(await store.listFeatures({ className, search, limit, offset }));
+  });
+
+  // What a find condition can name for a class, read from the data (generic attributes too).
+  app.get("/features/attributes", async (c) => {
+    const className = c.req.query("class");
+    if (className !== undefined && !store.registry.classes.has(className)) {
+      return c.json({ error: "Query parameter `class` must be a registered class name." }, 400);
+    }
+    return c.json(await store.attributes(className));
+  });
+
+  // Reads with a body: a query with conditions and an area does not fit a URL well.
+  app.post("/features/find", async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const parsed = parseFeatureQuery(body, store.registry);
+    if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+    const { limit, offset, all } = (body ?? {}) as Record<string, unknown>;
+    // `all`: every match up to what one operation may edit, unnamed, to select them all.
+    return c.json(
+      await store.findFeatures(
+        parsed.value,
+        all === true
+          ? { limit: MAX_OBJECTIDS, offset: 0, names: false }
+          : {
+              limit: clamp(Number(limit ?? 50) || 50, 1, MAX_PAGE),
+              offset: Math.max(0, Number(offset ?? 0) || 0),
+            },
+      ),
+    );
   });
 
   // Before /features/:id. Answers up to as many objectids as one operation may edit.
@@ -287,11 +332,15 @@ const SOURCE_KINDS: readonly SourceKind[] = [
   "llm",
 ];
 
-/** Change sets, sources, findings and history. Every write needs an identified person. */
+/**
+ * Change sets, sources, findings and history. Every write needs an identified person and a
+ * database that may be written (`readOnly` says why it may not).
+ */
 function routeEditing(
   app: Hono,
   editing: Editing,
   identify: (headers: Headers) => string | undefined,
+  readOnly: string | undefined,
 ) {
   const answer = <T>(c: Context, outcome: Outcome<T>) =>
     outcome.ok
@@ -303,6 +352,9 @@ function routeEditing(
   const write =
     <T>(work: (person: string, body: Record<string, unknown>, c: Context) => Promise<Outcome<T>>) =>
     async (c: Context) => {
+      if (readOnly !== undefined) {
+        return c.json({ error: `This database is open read-only: ${readOnly}.` }, 403);
+      }
       const person = identify(c.req.raw.headers);
       if (person === undefined) return unidentified(c);
       const body: unknown = await c.req.json().catch(() => ({}));
@@ -314,7 +366,10 @@ function routeEditing(
 
   app.get("/me", (c) => {
     const person = identify(c.req.raw.headers);
-    return c.json({ person: person === undefined ? null : { name: person } });
+    return c.json({
+      person: person === undefined ? null : { name: person },
+      ...(readOnly === undefined ? {} : { readOnly }),
+    });
   });
 
   app.get("/sources", async (c) => answer(c, await editing.sources()));

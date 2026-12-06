@@ -50,6 +50,21 @@ describe("readToolInputs", () => {
     });
   });
 
+  it("does not offer to reshape an imported footprint with courtyards", () => {
+    const generator = {
+      ...FOOTPRINT_IMPORT,
+      inputs: {
+        footprint: square,
+        courtyards: [[...square].reverse()],
+        baseHeight: 36,
+        eavesHeight: 11.5,
+        roof: "flat",
+        lod: 1,
+      },
+    };
+    expect(readToolInputs(generator)).toBeUndefined();
+  });
+
   it("reads back what the area tool records", () => {
     const shape: Shape = { ...DEFAULT_SHAPE, base: "31.2", areaLod: 2 };
     expect(readToolInputs(toolInputs("area", square, shape))).toEqual({

@@ -35,6 +35,7 @@ import {
   mdiFence,
   mdiFileDocumentOutline,
   mdiFileTreeOutline,
+  mdiFilterVariant,
   mdiFitToPageOutline,
   mdiFitToScreenOutline,
   mdiFloorPlan,
@@ -125,6 +126,8 @@ const PATHS = {
   close: mdiClose,
   check: mdiCheck,
   search: mdiMagnify,
+  /** Narrow a search by class, attribute or area. */
+  filter: mdiFilterVariant,
   more: mdiDotsHorizontal,
   link: mdiLinkVariant,
   external: mdiOpenInNew,

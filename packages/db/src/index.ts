@@ -1,3 +1,4 @@
+export { type Access, decideAccess, probeAccess } from "./access.ts";
 export {
   type CommitError,
   type CommitInput,
@@ -6,10 +7,13 @@ export {
   writeCommit,
 } from "./commit.ts";
 export {
+  type AttributeInUse,
+  attributesOf,
   CURRENT,
   classesOf,
   countByClass,
   countMissing,
+  findFeatures,
   getFeature,
   listFeatures,
   propertyNamesOf,

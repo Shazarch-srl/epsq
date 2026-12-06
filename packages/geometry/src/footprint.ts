@@ -18,20 +18,25 @@ export type FootprintProblem =
       readonly edges: readonly [number, number];
       readonly message: string;
     }
-  | { readonly code: "too-small"; readonly area: number; readonly message: string };
+  | { readonly code: "too-small"; readonly area: number; readonly message: string }
+  | { readonly code: "courtyard"; readonly courtyard: number; readonly message: string };
 
 /** A checked footprint: open ring, counter-clockwise seen from above. */
 export interface Footprint {
   readonly points: readonly Vec2[];
+  /** Courtyards (inner rings), open and clockwise seen from above; absent when none. */
+  readonly holes?: readonly (readonly Vec2[])[];
+  /** The area covered, courtyards excluded (m²). */
   readonly area: number;
 }
 
 /**
- * Check and orient a footprint as drawn. A closing point equal to the first is dropped.
- * Returns every problem found, so a drawing tool can show them all.
+ * Check and orient a footprint as drawn, with its courtyards if any. A closing point equal to
+ * the first is dropped. Returns every problem found, so a drawing tool can show them all.
  */
 export function toFootprint(
   drawn: readonly Vec2[],
+  courtyards: readonly (readonly Vec2[])[] = [],
 ):
   | { readonly ok: true; readonly footprint: Footprint }
   | { readonly ok: false; readonly problems: FootprintProblem[] } {
@@ -71,7 +76,80 @@ export function toFootprint(
   }
   if (problems.length > 0) return { ok: false, problems };
   const points = signed > 0 ? open : [...open].reverse();
-  return { ok: true, footprint: { points, area: Math.abs(signed) } };
+  const holes: Vec2[][] = [];
+  courtyards.forEach((drawnHole, k) => {
+    const problem = courtyardProblem(points, holes, drawnHole);
+    const courtyard = k + 1;
+    if (typeof problem === "string") {
+      problems.push({
+        code: "courtyard",
+        courtyard,
+        message: `Courtyard ${courtyard}: ${problem}`,
+      });
+    } else holes.push(problem);
+  });
+  if (problems.length > 0) return { ok: false, problems };
+  const area = Math.abs(signed) - holes.reduce((sum, h) => sum + Math.abs(signedArea(h)), 0);
+  return { ok: true, footprint: { points, area, ...(holes.length > 0 ? { holes } : {}) } };
+}
+
+/**
+ * A courtyard as an open clockwise ring, or what is wrong with it: it must be a simple ring
+ * of at least 1 m² strictly inside the outline, touching neither it nor the courtyards before.
+ */
+function courtyardProblem(
+  outline: readonly Vec2[],
+  before: readonly (readonly Vec2[])[],
+  drawn: readonly Vec2[],
+): Vec2[] | string {
+  const open = isClosed(drawn) ? drawn.slice(0, -1) : [...drawn];
+  if (open.length < 3) return "it needs at least 3 corners.";
+  if (open.some((a, i) => distance(a, open[(i + 1) % open.length] as Vec2) < MIN_EDGE)) {
+    return `two corners are closer than ${MIN_EDGE * 100} cm.`;
+  }
+  if (selfIntersection(open) !== undefined) return "its edges cross.";
+  const signed = signedArea(open);
+  if (Math.abs(signed) < MIN_AREA) return `it is smaller than ${MIN_AREA} m².`;
+  if (ringsTouch(open, outline) || !open.every((p) => inside(p, outline))) {
+    return "it must lie inside the outline without touching it.";
+  }
+  for (const other of before) {
+    if (
+      ringsTouch(open, other) ||
+      inside(open[0] as Vec2, other) ||
+      inside(other[0] as Vec2, open)
+    ) {
+      return "it overlaps or touches another courtyard.";
+    }
+  }
+  return signed < 0 ? open : open.reverse();
+}
+
+const distance = (a: Vec2, b: Vec2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** Whether any edge of one ring touches or crosses any edge of the other. */
+function ringsTouch(a: readonly Vec2[], b: readonly Vec2[]): boolean {
+  const [ox, oy] = a[0] as Vec2;
+  const local = (r: readonly Vec2[]) => r.map(([x, y]): Vec2 => [x - ox, y - oy]);
+  const [la, lb] = [local(a), local(b)];
+  return la.some((p, i) =>
+    lb.some((q, j) =>
+      segmentsTouch(p, la[(i + 1) % la.length] as Vec2, q, lb[(j + 1) % lb.length] as Vec2),
+    ),
+  );
+}
+
+/** Whether `p` lies inside `ring` (even-odd rule); points on an edge are for `ringsTouch`. */
+function inside(p: Vec2, ring: readonly Vec2[]): boolean {
+  let result = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i] as Vec2;
+    const [xj, yj] = ring[j] as Vec2;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) {
+      result = !result;
+    }
+  }
+  return result;
 }
 
 /** Signed area (m²), positive for counter-clockwise rings; computed near the first point. */

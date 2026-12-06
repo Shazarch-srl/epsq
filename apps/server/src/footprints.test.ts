@@ -39,7 +39,8 @@ describe("readFootprints", () => {
     const [first, second] = read.value.footprints;
     expect(first).toMatchObject({ index: 0, label: "Town hall", id: 7 });
     expect(first?.numbers).toEqual({ height: 12, floors: 3 });
-    expect(first?.ring).toHaveLength(5);
+    expect(first?.rings).toHaveLength(1);
+    expect(first?.rings[0]).toHaveLength(5);
     expect(first?.ground).toBeUndefined();
     expect(second).toMatchObject({ index: 1, label: "Feature 2", numbers: {} });
   });
@@ -58,13 +59,17 @@ describe("readFootprints", () => {
     expect(read.ok && read.value.footprints).toHaveLength(1);
   });
 
-  it("skips what is not one simple polygon, saying why", () => {
+  it("keeps a polygon's courtyards as rings after its outline", () => {
+    const read = readFootprints(bytes(feature(polygon(square(0, 0, 10), square(2, 2, 2)))));
+    expect(read.ok && read.value.footprints[0]?.rings).toHaveLength(2);
+  });
+
+  it("skips what is not one polygon, saying why", () => {
     const read = readFootprints(
       bytes({
         type: "FeatureCollection",
         features: [
           feature({ type: "Point", coordinates: [0, 0] }),
-          feature(polygon(square(0, 0, 10), square(2, 2, 2))),
           feature({ type: "MultiPolygon", coordinates: [[square(0, 0, 1)], [square(5, 5, 1)]] }),
           feature(
             polygon([
@@ -81,7 +86,6 @@ describe("readFootprints", () => {
     expect(read.value.footprints).toEqual([]);
     expect(read.value.skipped.map((s) => s.problem)).toEqual([
       "It is a Point, not a Polygon.",
-      expect.stringContaining("hole"),
       expect.stringContaining("several polygons"),
       expect.stringContaining("positions"),
       "It has no geometry.",
@@ -133,28 +137,39 @@ describe("placeFootprints", () => {
     checksum: "sha256:0",
     skipped: [{ index: 1, label: "Feature 2", problem: "It has no geometry." }],
     footprints: [
-      { index: 0, label: "A", ring: [], numbers: {} },
-      { index: 2, label: "C", ring: [], numbers: {} },
+      { index: 0, label: "A", rings: [], numbers: {} },
+      { index: 2, label: "C", rings: [], numbers: {} },
     ],
   };
 
   it("checks each ring in the database CRS and keeps the file's order of what is skipped", () => {
     const { placed, skipped } = placeFootprints(file, [
       [
-        [0, 0],
-        [0, 10],
-        [10, 10],
-        [10, 0],
-        [0, 0],
+        [
+          [0, 0],
+          [0, 10],
+          [10, 10],
+          [10, 0],
+          [0, 0],
+        ],
+        [
+          [4, 4],
+          [6, 4],
+          [6, 6],
+          [4, 6],
+        ],
       ],
       [
-        [0, 0],
-        [0.1, 0],
-        [0, 0.1],
+        [
+          [0, 0],
+          [0.1, 0],
+          [0, 0.1],
+        ],
       ],
     ]);
     expect(placed).toHaveLength(1);
-    expect(placed[0]?.footprint.area).toBeCloseTo(100);
+    expect(placed[0]?.footprint.area).toBeCloseTo(96);
+    expect(placed[0]?.footprint.holes).toHaveLength(1);
     // Clockwise as given, counter-clockwise once checked.
     expect(placed[0]?.footprint.points.slice(0, 2)).toEqual([
       [10, 0],

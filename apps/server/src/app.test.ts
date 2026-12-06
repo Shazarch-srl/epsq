@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FeatureDetail } from "@epsq/core";
+import { type FeatureDetail, MAX_OBJECTIDS } from "@epsq/core";
 import { buildMeshBatch, decodeMeshBatch } from "@epsq/geometry";
 import { createRegistry, type Registry } from "@epsq/schema";
 import { NO_PROFILE } from "@epsq/validation";
@@ -55,6 +55,13 @@ const store: ReadStore = {
   selectFeatures: async (query) => {
     calls.push(query);
     return { total: 1, objectids: ["T7"] };
+  },
+  attributes: async (className) => [
+    { property: "x:size", features: 3, numeric: true, ...(className ? {} : { values: ["1"] }) },
+  ],
+  findFeatures: async (query, page) => {
+    calls.push({ query, page });
+    return { total: 1, features: [thing] };
   },
   meshes: async (bbox, limit) => {
     calls.push({ bbox, limit });
@@ -124,6 +131,53 @@ describe("GET /features", () => {
     });
     expect((await app.request("/features")).status).toBe(400);
     expect((await app.request("/features?search=%20")).status).toBe(400);
+  });
+});
+
+describe("POST /features/find", () => {
+  const find = (body: unknown) =>
+    app.request("/features/find", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("passes a checked query and a bounded page to the store", async () => {
+    const where = [{ property: "x:size", op: ">=", value: "3" }];
+    const response = await find({ className: "x:Thing", where, limit: 9999, offset: -5 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ total: 1, features: [{ objectid: "T7" }] });
+    expect(calls.at(-1)).toEqual({
+      query: { className: "x:Thing", where },
+      page: { limit: 200, offset: 0 },
+    });
+  });
+
+  it("answers every match unnamed, up to one operation's objectids, to select them all", async () => {
+    await find({ text: "T", all: true, limit: 5 });
+    expect(calls.at(-1)).toEqual({
+      query: { text: "T" },
+      page: { limit: MAX_OBJECTIDS, offset: 0, names: false },
+    });
+  });
+
+  it("says what is wrong with a query", async () => {
+    const response = await find({ className: "x:Nope" });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "className must be a registered class name, e.g. bldg:Building.",
+    });
+    expect((await find("everything")).status).toBe(400);
+  });
+});
+
+describe("GET /features/attributes", () => {
+  it("answers the attributes of a class, or of every top-level class", async () => {
+    const ofClass = await app.request("/features/attributes?class=x:Thing");
+    expect(await ofClass.json()).toEqual([{ property: "x:size", features: 3, numeric: true }]);
+    const all = await (await app.request("/features/attributes")).json();
+    expect(all).toEqual([{ property: "x:size", features: 3, numeric: true, values: ["1"] }]);
+    expect((await app.request("/features/attributes?class=x:Nope")).status).toBe(400);
   });
 });
 
@@ -241,6 +295,32 @@ describe("editing routes", () => {
     ]) {
       expect((await post(anonymous, path, {})).status).toBe(401);
     }
+  });
+
+  it("refuses every write on a read-only database and says why, also to a person", async () => {
+    const readOnly = createApp({
+      version: "test",
+      store,
+      editing,
+      identify: () => "Ada",
+      readOnly: "the database role reader may not write citydb.feature",
+    });
+    expect(await (await readOnly.request("/me")).json()).toEqual({
+      person: { name: "Ada" },
+      readOnly: "the database role reader may not write citydb.feature",
+    });
+    const before = received.length;
+    for (const path of ["/sources", "/change-sets", "/change-sets/x/commit", "/imports"]) {
+      const response = await post(readOnly, path, {});
+      expect(response.status, path).toBe(path === "/imports" ? 404 : 403);
+    }
+    expect(received.length).toBe(before);
+    const refused = await post(readOnly, "/change-sets", {});
+    expect(await refused.json()).toEqual({
+      error:
+        "This database is open read-only: the database role reader may not write citydb.feature.",
+    });
+    expect((await readOnly.request("/history?objectid=b1")).status).toBe(200);
   });
 
   it("lets anyone read change sets, sources and history", async () => {

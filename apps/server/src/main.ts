@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
+  attributesOf,
   bboxAround,
   countByClass,
   countMissing,
+  findFeatures,
   getFeature,
   groundIn,
   listFeatures,
   loadRegistry,
+  probeAccess,
   readMeshes,
   reprojectPlan,
   selectFeatures,
@@ -44,6 +47,14 @@ const srid = (await pool.query<{ srid: number }>("select srid from citydb.databa
   ?.srid;
 if (srid === undefined) throw new Error("citydb.database_srs is empty: is this a 3DCityDB?");
 
+// What the connecting role may do (roadmap R1): an institution's roles decide, not EPSq.
+const access = await probeAccess(pool);
+console.log(
+  access.edit
+    ? `database role ${access.role}: may edit`
+    : `database role ${access.role}: read-only, because ${access.reason}`,
+);
+
 const store: ReadStore = {
   registry,
   srid,
@@ -51,8 +62,10 @@ const store: ReadStore = {
   completeness: () => countMissing(pool, registry, profile.required),
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
-  selectFeatures: (query) => selectFeatures(pool, query),
+  selectFeatures: (query) => selectFeatures(pool, registry, query),
   getFeature: (id) => getFeature(pool, registry, id, profile.codeLists),
+  findFeatures: (query, page) => findFeatures(pool, registry, query, page),
+  attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
@@ -67,6 +80,7 @@ const editing = createEditing({
   transact: poolTransact(pool),
   newId: randomUUID,
   now: () => new Date(),
+  ledger: access.ledger,
 });
 
 // ADR-0011: a trusted proxy header in production; a fixed person only in development.
@@ -119,6 +133,7 @@ serve(
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(assistant === undefined ? {} : { assistant }),
+      ...(access.reason === undefined ? {} : { readOnly: access.reason }),
     }).fetch,
     port,
   },

@@ -56,7 +56,8 @@ citydb-tool 1.4.1 to CityGML 3.0: 20 buildings, 20 ground, 39 roof and 82 wall s
 each `lod2Solid` a closed shell of `xlink:href`s to its surfaces. Footprint import done
 (2026-12-04): a GeoJSON file of polygons becomes LoD 1 buildings in a sourced draft, the
 height from a property of the file or one value (`architecture/footprint-import.md`). Open —
-BuildingParts, openings, split/merge; courtyards in imported footprints.
+BuildingParts, openings, split/merge. Courtyards (inner rings) are imported since
+2026-12-04: the building tool walls them in under a flat roof.
 
 - Class-first tools: footprint (draw, snap, import), extrusion, parametric roofs (AdV roof
   types), BuildingParts, openings on walls, split/merge.
@@ -113,3 +114,60 @@ networks and linear features (walls, fences, hedges).
 - Geometry tools for Transportation, Vegetation, WaterBody, Relief, CityFurniture, LandUse.
 - CityGML 3.0 export including Versioning; PROV export of the ledger.
 - Multi-user: concurrent drafts, conflict detection at commit.
+
+## First public release — for people who maintain existing models
+
+Planned 2026-12-05. M0–M4 built an editor that creates and traces features; the first public
+release is for GIS technicians and researchers who **maintain a city model that already
+exists**. Working directly on the database is the reason to choose EPSq, so it comes first;
+an onboarding case on a populated model lets a newcomer see that value in the first session.
+Each priority ends with a proof that is checked, not hoped. Earlier milestones' open items are
+folded in where they belong.
+
+| #   | Capability                                        | Proof                                                                                                                                                                                                                                                                                      |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R1  | Open, read and query an existing 3DCityDB v5      | Connected to an institution's database with its own roles, a technician finds a building by area, class, attribute or identifier, explores its parts and surfaces and moves to a neighbourhood selection, with no intermediate files. Reading alone justifies installing EPSq.             |
+| R2  | Onboarding on a real, reproducible case           | A small populated database, a later survey and a guided assignment, growing with the release from the first search to correction, approval and checking from another client. An outside technician completes it alone; the same case feeds the tutorial, contributors and the paper.       |
+| R3  | Create and correct with precise drawing tools     | Rotatable rectangles, guides, snaps to vertices and lines: draw a footprint aligned with the street front, and correct the roof of a building part keeping its identity, linked surfaces and adjacent parts. Split and merge are ordered by how often they are needed.                     |
+| R4  | Compare, review and trace every change            | Before approval and in the history: previous geometry or value, proposal, source, author and reason side by side; with two drafts on one height, the approver also sees the current version. Months later a colleague can tell which survey decided. Same path for Blender and LLM drafts. |
+| R5  | Validate geometry, semantics and completeness     | Findings tell problems a change introduced from defects already there and from unmet local requirements, locate them on the feature, say how to fix them and run again. Compared with val3dity; a local code list; at least one real ADE to test how the UI follows the metadata.          |
+| R6  | DTM, imagery and GIS layers as working references | Heights read from the DTM and buildings checked against the ground; orthophotos and GIS layers over the model with source, date and CRS (vertical too). One can tell whether an offset comes from the building, the terrain or the reference. Relief editing waits for a real case.        |
+| R7  | Reuse by other tools and data exchange            | After an edit a second client reads the updated feature from the same database; CityGML export and re-import, including a modified part showing the right geometry in each past version; CityJSON as first users need it. Applied to every editing function as it lands.                   |
+| R8  | Windows and openings (LoD 3)                      | Pick the wall, place and size the opening with guides and snaps, check it against the facade, correct it later. Window, wall and their geometries stay consistent in the database and the export, also after moving the opening.                                                           |
+| R9  | Textures and photos aligned to facades            | Place a photo on a surface by matching points, adjust it and keep its source; it matches the modelled windows and still looks right after an edit and an export. Reuses R3's guides, snaps and surface selection.                                                                          |
+| R10 | LLM tools for search and verifiable proposals     | Natural-language queries and bulk proposals to review, e.g. buildings without a function, with values proposed only where a source supports them; the selection matches a reference query and every feature and source can be checked before approval.                                     |
+
+### R1 — Open, read and query an existing 3DCityDB v5
+
+Status: in progress (started 2026-12-05). Done — 1: the server probes the role's
+privileges at start (`packages/db/src/access.ts`) and runs read-only with the reason in the
+editor and in MCP; versions show without the ledger; reader and editor grants documented
+and tested. 2–3: `POST /features/find` and MCP `find` take class (with subclasses), text,
+attribute conditions (`=`, `!=`, `contains`, number comparisons, `present`, `missing`, on a
+property or a part of it) and a box or ring; `GET /features/attributes` lists what the data
+holds; the model panel's filters combine them with "only in the area the 3D view shows" and
+Select all. Open — a drawn area (waits for R3's drawing tools), 4, 5 and the exit check.
+
+1. **Respect the database's permissions.** The server reads what the connecting role may do:
+   with no write privilege on `citydb`, no `groma` ledger, or a read-only transaction (a
+   replica), it starts read-only and says why, instead of failing on the first write. The
+   ledger is read when it is there (history, change sets); a database without it is still
+   browsable. The editor shows read-only state and the reason. Deployment documents the roles
+   to create for readers and editors.
+2. **Find features by identifier, class, attribute and area** in one query: objectid,
+   identifier or name; a class with its subclasses; conditions on attributes, including
+   generic attributes the registry does not define (offered from the values in the database);
+   inside the current view or a drawn area. Total and a page of results; the same query in
+   MCP `find`.
+3. **A Find panel in the editor** where those filters combine; results frame in the 3D view;
+   "Select all" turns them into the selection (a neighbourhood), on which bulk edit and the
+   inspector already work.
+4. **Explore parts and surfaces** from a found feature (selection across levels, R19); close
+   the gaps the exit check finds.
+5. **Load only what is needed** at scale: query plans checked on a large dataset (indexes
+   3DCityDB provides; no full scans per keystroke). Open: a `citydb` schema other than
+   `citydb` (3DCityDB v5 can hold several).
+
+Exit: on the Berlin tile with a read-only role, find the buildings of one block by area, the
+ones with a given function, and one by its identifier; open a part and its roof surfaces;
+select the block and read its completeness, with no file prepared beforehand.

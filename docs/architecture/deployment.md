@@ -25,6 +25,11 @@ The two stacks use different project names, so their containers and volumes neve
 The editor always calls the API under `/api/`: Vite's proxy (dev) and nginx (prod) strip the
 prefix, so client code is identical in both.
 
+On macOS, file events through the bind mount are sometimes lost and the dev `server` keeps
+running old code (seen 2026-12-04: a change to `apps/server/src` was not picked up, and
+touching the file did not help). If an API answer contradicts the source, restart it:
+`docker compose -f compose-dev.yaml --env-file .env.dev restart server`.
+
 ## Importing data (development)
 
 Load CityGML into the dev database with citydb-tool on the stack's network:
@@ -44,6 +49,44 @@ names one. In production put an authenticating proxy (OIDC, e.g. oauth2-proxy or
 front of the `web` service and set `GROMA_AUTH_HEADER` to the header in which it passes the
 signed-in name. The proxy must overwrite that header on every request; without
 `GROMA_AUTH_HEADER` the editor is read-only.
+
+## Connecting to an existing 3DCityDB
+
+EPSq works on a 3DCityDB v5 that already holds an institution's model: point the server's
+`PG*` variables at it (no `db` service needed). At start the server reads what its database
+role may do and logs it (`database role epsq_reader: read-only, because …`); the editor says
+the same in the change-set bar. It edits only when the session is read-write, the `groma`
+ledger is there and the role holds every privilege a commit uses; otherwise it is read-only
+and browsing, search, history and MCP `find`/`explain` still work. Without the ledger,
+versions show without change sets. Privileges are read once: restart after changing grants.
+
+Create the ledger once with a role that owns or may create schemas
+(`packages/db/migrate.sh packages/db/migrations`), then grant EPSq's roles only what they need:
+
+```sql
+-- Readers: browse, search, history.
+grant usage on schema citydb, groma to epsq_reader;
+grant select on all tables in schema citydb, groma to epsq_reader;
+
+-- Editors: also commit change sets. Committing adds rows and terminates old versions
+-- (ADR-0003); it never deletes or changes anything else in citydb.
+grant usage on schema citydb, groma to epsq_editor;
+grant select on all tables in schema citydb, groma to epsq_editor;
+grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
+  citydb.appear_to_surface_data, citydb.surface_data_mapping to epsq_editor;
+grant update (termination_date) on citydb.feature to epsq_editor;
+grant usage on all sequences in schema citydb to epsq_editor;
+grant insert on all tables in schema groma to epsq_editor;
+grant update on groma.change_set, groma.finding to epsq_editor;
+```
+
+`packages/db/src/access.db.test.ts` checks that these editor grants are enough and that a
+reader is refused. A read replica or `default_transaction_read_only` makes EPSq read-only
+whatever the grants. The schema must be named `citydb` for now.
+
+To try read-only in development, create the reader in the dev database
+(`create role epsq_reader login password 'epsq-reader-dev-only'` plus the reader grants) and
+run the server on the host with the `server-read-only` entry of `.claude/launch.json`.
 
 ## Completeness profile
 

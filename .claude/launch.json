@@ -8,6 +8,21 @@
       "port": 4300
     },
     {
+      "name": "server-read-only",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": ["pnpm", "--filter", "@epsq/server", "dev"],
+      "port": 4310,
+      "env": {
+        "PGHOST": "localhost",
+        "PGPORT": "54320",
+        "PGDATABASE": "groma",
+        "PGUSER": "epsq_reader",
+        "PGPASSWORD": "epsq-reader-dev-only",
+        "GROMA_DEV_PERSON": "Local developer",
+        "GROMA_PROFILE": "../../profiles/example-lod2.json"
+      }
+    },
+    {
       "name": "spike-renderer",
       "runtimeExecutable": "corepack",
       "runtimeArgs": ["pnpm", "--filter", "@epsq/spike-renderer", "dev"],

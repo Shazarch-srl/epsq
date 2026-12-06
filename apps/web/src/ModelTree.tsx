@@ -1,25 +1,28 @@
-import type { ClassCount, FeatureSummary } from "@epsq/core";
+import { type ClassCount, type FeatureQuery, type FeatureSummary, MAX_OBJECTIDS } from "@epsq/core";
 import { classLabel, faceOf } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
-import { useResource } from "./api.ts";
+import { send, useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { usePublishCommands } from "./commands.tsx";
+import { FindFilters, useViewBox } from "./Find.tsx";
 import { ClassTile } from "./face.tsx";
+import { activeFilters, type Filters, findQuery, NO_FILTERS } from "./find-query.ts";
 import { FindingMark, useOpenFindings } from "./findings.tsx";
 import { CityGmlName } from "./help.tsx";
 import { Icon } from "./icons.tsx";
+import type { ViewStatus } from "./StatusBar.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /** Features listed per class at a time; "Show more" adds as many again. */
 const PAGE = 200;
-/** Search results shown at most; more means the search should be narrowed. */
+/** Found features listed at a time; "Show more" adds as many again. */
 const FOUND = 50;
 
 /**
- * Current top-level features grouped by class, or found by name or identifier; selecting one
- * opens it in the inspector. Each class is also a layer of the 3D view, shown, hidden or shown
- * alone in one click.
+ * Current top-level features grouped by class, or found by name, identifier, class, attribute
+ * and area (roadmap R1); selecting one opens it in the inspector. Each class is also a layer
+ * of the 3D view, shown, hidden or shown alone in one click.
  */
 export function ModelTree(props: {
   /** The selected feature, revealed in its class when it is a top-level one. */
@@ -35,50 +38,93 @@ export function ModelTree(props: {
   /** Classes whose layer is off. */
   readonly hidden: ReadonlySet<string>;
   readonly onHidden: (hidden: ReadonlySet<string>) => void;
+  /** The area the 3D view shows, for finding only there. */
+  readonly shown: ViewStatus["shown"];
 }) {
   const counts = useResource<ClassCount[]>("/features/counts", props.version);
   const { hidden, onHidden } = props;
-  const [query, setQuery] = useState("");
+  const [text, setText] = useState("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filtering, setFiltering] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const viewBox = useViewBox(filters.inView ? props.shown : undefined);
+  const query = findQuery(text, filters, viewBox);
+  const active = activeFilters(filters);
   usePublishCommands("layers", [
     {
       name: "Find a feature by name or identifier",
       key: "/",
       run: () => searchRef.current?.focus(),
     },
+    {
+      name: filtering ? "Hide the filters" : "Find features by class, attribute or area",
+      run: () => setFiltering(!filtering),
+    },
     ...(hidden.size === 0 ? [] : [{ name: "Show every class", run: () => onHidden(new Set()) }]),
   ]);
 
   const search = (
-    <input
-      ref={searchRef}
-      className="input tree-search"
-      type="search"
-      aria-label="Find a feature by name or identifier"
-      aria-keyshortcuts="/"
-      placeholder="Find by name or identifier"
-      value={query}
-      onChange={(e) => setQuery(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.preventDefault();
-        setQuery("");
-        e.currentTarget.blur();
-      }}
-    />
+    <>
+      <div className="find-bar">
+        <input
+          ref={searchRef}
+          className="input"
+          type="search"
+          aria-label="Find a feature by name or identifier"
+          aria-keyshortcuts="/"
+          placeholder="Find by name or identifier"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            setText("");
+            e.currentTarget.blur();
+          }}
+        />
+        <button
+          type="button"
+          className="icon-button filter-button"
+          aria-pressed={filtering}
+          aria-expanded={filtering}
+          aria-label={active > 0 ? `Filters, ${active} on` : "Filters"}
+          title="Find by class, attribute or area"
+          onClick={() => setFiltering(!filtering)}
+        >
+          <Icon name="filter" />
+          {active > 0 && <span className="filter-count">{active}</span>}
+        </button>
+      </div>
+      {filtering && (
+        <FindFilters
+          filters={filters}
+          onChange={setFilters}
+          classes={counts?.status === "ok" ? counts.data : []}
+        />
+      )}
+    </>
   );
-  if (query.trim() !== "") {
+  if (query !== undefined) {
     return (
       <>
         {search}
-        <SearchResults
-          query={query.trim()}
+        <FindResults
+          query={query}
+          version={props.version}
           selectedId={props.selected?.id}
           group={props.group}
           onSelect={props.onSelect}
           onToggle={props.onToggle}
           onSelectMany={props.onSelectMany}
         />
+      </>
+    );
+  }
+  if (filters.inView && viewBox === undefined) {
+    return (
+      <>
+        {search}
+        <p className="empty">Waiting for the 3D view to show an area…</p>
       </>
     );
   }
@@ -265,60 +311,145 @@ function ClassNode(props: {
   );
 }
 
-/** Features of any class whose name or identifier holds the query, as the server finds them. */
-function SearchResults(props: {
-  readonly query: string;
+interface Page {
+  readonly total: number;
+  readonly features: readonly FeatureSummary[];
+}
+
+type Found =
+  | { readonly status: "loading" }
+  | { readonly status: "error"; readonly message: string }
+  | ({ readonly status: "ok" } & Page);
+
+/** The features a query finds, a page at a time, with how many match and Select all. */
+function FindResults(props: {
+  readonly query: FeatureQuery;
+  /** A new value finds again, e.g. after a commit. */
+  readonly version: number;
   readonly selectedId: number | undefined;
   readonly group: ReadonlySet<string>;
   readonly onSelect: (id: number) => void;
   readonly onToggle: (feature: Member) => void;
   readonly onSelectMany: (features: readonly Member[]) => void;
 }) {
-  const [debounced, setDebounced] = useState(props.query);
+  // Typing and choosing filters change the query often: ask once it rests.
+  const key = JSON.stringify(props.query);
+  const [debounced, setDebounced] = useState(key);
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(props.query), 200);
+    const timer = setTimeout(() => setDebounced(key), 250);
     return () => clearTimeout(timer);
-  }, [props.query]);
-  const found = useResource<FeatureSummary[]>(
-    `/features?search=${encodeURIComponent(debounced)}&limit=${FOUND}`,
-  );
+  }, [key]);
+  const [found, setFound] = useState<Found>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const findings = useOpenFindings();
-  if (found === undefined || found.status === "loading") return <Skeleton lines={3} />;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `attempt` find again.
+  useEffect(() => {
+    let current = true;
+    setFound({ status: "loading" });
+    setProblem(undefined);
+    void send<Page>("POST", "/features/find", { ...JSON.parse(debounced), limit: FOUND }).then(
+      (sent) => {
+        if (!current) return;
+        setFound(sent.ok ? { status: "ok", ...sent.data } : { status: "error", ...sent });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [debounced, props.version, attempt]);
+
+  if (found.status === "loading") return <Skeleton lines={3} />;
   if (found.status === "error") {
-    return <ErrorState what="the search" message={found.message} retry={found.retry} />;
+    return (
+      <ErrorState
+        what="the search"
+        message={found.message}
+        retry={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
-  if (found.data.length === 0) {
-    return <p className="empty">No feature's name or identifier contains “{debounced}”.</p>;
+  if (found.total === 0) {
+    return <p className="empty">Nothing matches. Loosen the text or a filter.</p>;
   }
+
+  const query = JSON.parse(debounced) as FeatureQuery;
+  const showMore = async () => {
+    setBusy(true);
+    const sent = await send<Page>("POST", "/features/find", {
+      ...query,
+      limit: FOUND,
+      offset: found.features.length,
+    });
+    setBusy(false);
+    if (!sent.ok) setProblem(sent.message);
+    else setFound({ ...found, features: [...found.features, ...sent.data.features] });
+  };
+  const selectAll = async () => {
+    if (found.features.length >= found.total) return props.onSelectMany(found.features);
+    setBusy(true);
+    const sent = await send<Page>("POST", "/features/find", { ...query, all: true });
+    setBusy(false);
+    if (!sent.ok) setProblem(sent.message);
+    else props.onSelectMany(sent.data.features);
+  };
+  const left = found.total - found.features.length;
   return (
-    <ul className="tree" aria-label={`Features matching ${debounced}`}>
-      {found.data.length > 1 && (
-        <li>
+    <>
+      <div className="find-summary" role="status">
+        <span>
+          <strong>{found.total.toLocaleString()}</strong> found
+        </span>
+        {found.total > 1 && (
           <button
             type="button"
-            className="link-button tree-more"
-            onClick={() => props.onSelectMany(found.data)}
+            className="link-button"
+            disabled={busy}
+            title={
+              found.total > MAX_OBJECTIDS
+                ? `Selects the first ${MAX_OBJECTIDS.toLocaleString()}, as many as one change may edit`
+                : "Select them all, to edit them together in the inspector"
+            }
+            onClick={() => void selectAll()}
           >
-            Select all {found.data.length} found
+            Select all
           </button>
-        </li>
+        )}
+      </div>
+      {problem !== undefined && (
+        <p className="bar-problem" role="alert">
+          {problem}
+        </p>
       )}
-      {found.data.map((feature) => (
-        <li key={feature.id}>
-          <FeatureRow
-            feature={feature}
-            current={feature.id === props.selectedId || props.group.has(feature.objectid)}
-            findings={findings.get(feature.objectid) ?? []}
-            onSelect={props.onSelect}
-            onToggle={props.onToggle}
-            showClass
-          />
-        </li>
-      ))}
-      {found.data.length === FOUND && (
-        <li className="muted">The first {FOUND} matches; type more to narrow them down.</li>
-      )}
-    </ul>
+      <ul className="tree" aria-label="Features found">
+        {found.features.map((feature) => (
+          <li key={feature.id}>
+            <FeatureRow
+              feature={feature}
+              current={feature.id === props.selectedId || props.group.has(feature.objectid)}
+              findings={findings.get(feature.objectid) ?? []}
+              onSelect={props.onSelect}
+              onToggle={props.onToggle}
+              showClass
+            />
+          </li>
+        ))}
+        {left > 0 && (
+          <li>
+            <button
+              type="button"
+              className="link-button tree-more"
+              disabled={busy}
+              onClick={() => void showMore()}
+            >
+              Show {Math.min(left, FOUND).toLocaleString()} more of {left.toLocaleString()}
+            </button>
+          </li>
+        )}
+      </ul>
+    </>
   );
 }
 

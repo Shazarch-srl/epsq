@@ -7,6 +7,7 @@ Database access for 3DCityDB v5 and the `groma` ledger schema.
   `pnpm db:migrate` runs it on demand in development.
 - `src/ledger.test.ts` — runs the migrations on PGlite and checks every ledger invariant.
 - `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.
+- `src/access.ts` — what the connecting role may do: edit, or read with or without the ledger.
 - `src/features.ts` — read-only queries on current feature versions (`termination_date is
   null`): counts by class, lists, one feature with properties, references and provenance.
 - `src/meshes.ts` — geometry of current top-level features in an area, as a mesh batch.

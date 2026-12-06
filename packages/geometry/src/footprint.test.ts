@@ -11,6 +11,68 @@ const square = at([
   [0, 8],
 ]);
 
+describe("toFootprint with courtyards", () => {
+  const outline = at([
+    [0, 0],
+    [30, 0],
+    [30, 20],
+    [0, 20],
+  ]);
+  const yard = (x: number, y: number, w: number, h: number) =>
+    at([
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+    ]);
+
+  it("keeps courtyards clockwise and leaves them out of the area", () => {
+    const result = toFootprint(outline, [yard(2, 2, 5, 4), [...yard(20, 10, 4, 4)].reverse()]);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    expect(result.footprint.area).toBeCloseTo(600 - 20 - 16, 9);
+    for (const hole of result.footprint.holes ?? []) expect(signedArea(hole)).toBeLessThan(0);
+    expect(result.footprint.holes).toHaveLength(2);
+  });
+
+  it("has no holes when there are no courtyards", () => {
+    const result = toFootprint(outline);
+    expect(result.ok && "holes" in result.footprint).toBe(false);
+  });
+
+  it.each([
+    ["outside the outline", yard(40, 2, 5, 5), "inside the outline"],
+    ["touching the outline", yard(0, 2, 5, 5), "inside the outline"],
+    ["crossing the outline", yard(25, 2, 10, 5), "inside the outline"],
+    ["too small", yard(2, 2, 0.5, 0.5), "smaller than"],
+    [
+      "with crossing edges",
+      at([
+        [2, 2],
+        [6, 6],
+        [6, 2],
+        [2, 6],
+      ]),
+      "edges cross",
+    ],
+  ])("refuses a courtyard %s", (_, hole, message) => {
+    const result = toFootprint(outline, [hole]);
+    expect(result).toMatchObject({
+      ok: false,
+      problems: [{ code: "courtyard", courtyard: 1, message: expect.stringContaining(message) }],
+    });
+  });
+
+  it("refuses courtyards that overlap or nest", () => {
+    for (const second of [yard(4, 4, 5, 5), yard(3, 3, 1, 1)]) {
+      const result = toFootprint(outline, [yard(2, 2, 8, 8), second]);
+      expect(result).toMatchObject({
+        ok: false,
+        problems: [{ courtyard: 2, message: expect.stringContaining("another courtyard") }],
+      });
+    }
+  });
+});
+
 describe("toFootprint", () => {
   it("keeps a counter-clockwise ring and drops a closing point", () => {
     const result = toFootprint([...square, square[0] as Vec2]);

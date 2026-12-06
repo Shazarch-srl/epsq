@@ -164,6 +164,71 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
     expect(envelope.rows[0]).toEqual({ zmin: 36, zmax: 47.5 });
   }, 60_000);
 
+  it("imports a block with a courtyard as one closed, valid building", async () => {
+    const registry = await loadRegistry(tx);
+    let ids = 0;
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-4000-8008-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 4, 18, ids)),
+    });
+    const store = { registry, srid: 25833, profile: NO_PROFILE } as Partial<ReadStore> as ReadStore;
+    const app = createApp({
+      version: "test",
+      store,
+      editing,
+      identify: () => "Hof Hofmann",
+      newId: () => "courtyard",
+    });
+    const square = (x: number, y: number, size: number) => [
+      [x, y],
+      [x + size, y],
+      [x + size, y + size],
+      [x, y + size],
+      [x, y],
+    ];
+    const body = new FormData();
+    body.set(
+      "file",
+      new File(
+        [
+          JSON.stringify({
+            type: "Feature",
+            crs: blocks.crs,
+            properties: { name: "Hofblock" },
+            geometry: {
+              type: "Polygon",
+              coordinates: [square(393400, 5819750, 30), square(393410, 5819760, 10)],
+            },
+          }),
+        ],
+        "hof.geojson",
+      ),
+    );
+    body.set("mapping", JSON.stringify({ include: [0], height: { value: 15 }, ground: 36 }));
+    const response = await app.request("/imports/footprints", { method: "POST", body });
+    const drafted = (await response.json()) as {
+      changeSet: { id: string; status: string };
+      findings: unknown[];
+    };
+    expect(response.status).toBe(200);
+    expect(drafted.findings).toEqual([]);
+    expect(drafted.changeSet.status).toBe("validated");
+
+    const committed = await editing.commit("Hof Hofmann", drafted.changeSet.id);
+    if (!committed.ok) throw new Error(committed.error);
+    const id = committed.value.created.find((c) => c.objectid === "epsq-courtyard")?.id;
+    const solid = await tx.query<{ polygons: number; interiors: number }>(
+      `select count(*)::int as polygons, sum(st_numinteriorrings(d.geom))::int as interiors
+         from citydb.geometry_data g, st_dump(g.geometry) d where g.feature_id = $1`,
+      [id],
+    );
+    // Ground, 4 outer and 4 courtyard walls, roof; ground and roof have the courtyard cut out.
+    expect(solid.rows[0]).toEqual({ polygons: 10, interiors: 2 });
+  }, 60_000);
+
   it("imports through MCP for a model, the ground from the file's heights", async () => {
     const registry = await loadRegistry(tx);
     let ids = 0;

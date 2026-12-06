@@ -125,8 +125,14 @@ export function createEditing(deps: {
   readonly transact: Transact;
   readonly newId: () => string;
   readonly now: () => Date;
+  /**
+   * Whether the `groma` ledger can be read (default true). A 3DCityDB without it is browsed
+   * read-only: no change sets or sources, and versions without a change set.
+   */
+  readonly ledger?: boolean;
 }): Editing {
   const { registry, profile, transact, newId, now } = deps;
+  const ledger = deps.ledger ?? true;
 
   /** Load a change set locked for this transaction, run a step on it, answer its view. */
   const step = <T extends object = Record<string, never>>(
@@ -190,7 +196,7 @@ export function createEditing(deps: {
     });
 
   return {
-    sources: () => transact(async (tx) => ok(await listSources(tx))),
+    sources: () => (ledger ? transact(async (tx) => ok(await listSources(tx))) : none()),
 
     createSource: (person, source) =>
       transact(async (tx) => {
@@ -199,13 +205,16 @@ export function createEditing(deps: {
         return ok(await insertSource(tx, { ...source, title: source.title.trim() }));
       }),
 
-    changeSets: (status) => transact(async (tx) => ok(await listChangeSets(tx, status))),
+    changeSets: (status) =>
+      ledger ? transact(async (tx) => ok(await listChangeSets(tx, status))) : none(),
 
     changeSet: (id) =>
-      transact(async (tx) => {
-        if (!UUID.test(id) || (await loadChangeSet(tx, id)) === undefined) return notFound;
-        return ok(await view(tx, id, profile));
-      }),
+      !ledger || !UUID.test(id)
+        ? Promise.resolve(notFound)
+        : transact(async (tx) => {
+            if ((await loadChangeSet(tx, id)) === undefined) return notFound;
+            return ok(await view(tx, id, profile));
+          }),
 
     create: (actor, intent) =>
       transact(async (tx) => {
@@ -338,19 +347,22 @@ export function createEditing(deps: {
 
     history: (objectid) =>
       transact(async (tx) => {
-        const versions = await featureHistory(tx, objectid);
+        const versions = await featureHistory(tx, objectid, ledger);
         return versions.length === 0 ? notFound : ok(versions);
       }),
 
     prov: (query) =>
       transact(async (tx) => {
         if ("changeSetId" in query && !UUID.test(query.changeSetId)) return notFound;
-        const changeSets = await provChangeSets(tx, query);
+        const changeSets = ledger ? await provChangeSets(tx, query) : [];
         if ("changeSetId" in query && changeSets.length === 0) return notFound;
         return ok(toProvJson(changeSets));
       }),
   };
 }
+
+/** An empty list: what a database without the ledger has recorded. */
+const none = <T>() => Promise.resolve(ok<T[]>([]));
 
 /** The acting agent; a model is registered together with the person it works for. */
 async function agentOf(tx: Queryable, actor: Actor): Promise<Agent> {

@@ -32,14 +32,17 @@ export type BuildingProblem =
   | { readonly code: "height"; readonly message: string }
   | { readonly code: "ridge-below-eaves"; readonly message: string }
   | { readonly code: "needs-rectangle"; readonly message: string }
-  | { readonly code: "lod1-flat"; readonly message: string };
+  | { readonly code: "lod1-flat"; readonly message: string }
+  | { readonly code: "courtyard-flat"; readonly message: string };
 
 type SurfaceKind = "ground" | "wall" | "roof";
 
-/** A boundary polygon of the shell, outward-facing, as an open ring. */
+/** A boundary polygon of the shell, outward-facing, as open rings. */
 export interface ShellSurface {
   readonly kind: SurfaceKind;
   readonly ring: readonly Vec3[];
+  /** Courtyards cut out of a ground or roof surface, oriented against `ring`. */
+  readonly holes?: readonly (readonly Vec3[])[];
 }
 
 /** The class this tool makes, for the editor to name what is being created. */
@@ -73,6 +76,13 @@ export function buildShell(
   if (!(eaves > 0)) {
     problems.push({ code: "height", message: "The building needs a height above 0 m." });
   }
+  const holes = footprint.holes ?? [];
+  if (roof.type !== "flat" && holes.length > 0) {
+    problems.push({
+      code: "courtyard-flat",
+      message: "A building with a courtyard gets a flat roof here.",
+    });
+  }
   if (roof.type !== "flat") {
     if (input.lod === 1) {
       problems.push({ code: "lod1-flat", message: "LoD 1 buildings have flat roofs." });
@@ -98,15 +108,24 @@ export function buildShell(
 
   if (roof.type === "flat" || roof.type === "shed") {
     const height = roof.type === "flat" ? () => eaves : shedHeight(points, eaves, roof.ridgeHeight);
+    // A wall per edge; courtyards run clockwise, so their walls face into the courtyard.
+    const walls = (ring: readonly Vec2[]) =>
+      ring.map((a, i) => {
+        const b = ring[(i + 1) % ring.length] as Vec2;
+        return wall([at(a, 0), at(b, 0), at(b, height(b)), at(a, height(a))]);
+      });
+    const cut = (rings: readonly Vec3[][]) => (rings.length > 0 ? { holes: rings } : {});
     return {
       ok: true,
       surfaces: [
-        ground,
-        ...points.map((a, i) => {
-          const b = points[(i + 1) % points.length] as Vec2;
-          return wall([at(a, 0), at(b, 0), at(b, height(b)), at(a, height(a))]);
-        }),
-        { kind: "roof", ring: points.map((p) => at(p, height(p))) },
+        { ...ground, ...cut(holes.map((h) => [...h].reverse().map((p) => at(p, 0)))) },
+        ...walls(points),
+        ...holes.flatMap(walls),
+        {
+          kind: "roof",
+          ring: points.map((p) => at(p, height(p))),
+          ...cut(holes.map((h) => h.map((p) => at(p, height(p))))),
+        },
       ],
     };
   }
@@ -208,6 +227,10 @@ function longSideFirst(points: readonly Vec2[]): [Vec2, Vec2, Vec2, Vec2] {
 /** Objectids derive from the building's, so a unique building id keeps them all unique. */
 function toTree(objectid: string, lod: 1 | 2, surfaces: readonly ShellSurface[]): NewFeature {
   const close = (ring: readonly Vec3[]) => [...ring, ring[0] as Vec3];
+  const rings = (s: ShellSurface) => ({
+    exterior: close(s.ring),
+    ...(s.holes === undefined ? {} : { interiors: s.holes.map(close) }),
+  });
   if (lod === 1) {
     return {
       objectid,
@@ -222,7 +245,7 @@ function toTree(objectid: string, lod: 1 | 2, surfaces: readonly ShellSurface[])
             shellObjectid: `${objectid}-lod1-shell`,
             polygons: surfaces.map((s, i) => ({
               objectid: `${objectid}-lod1-poly-${i + 1}`,
-              exterior: close(s.ring),
+              ...rings(s),
             })),
           },
         },
@@ -235,7 +258,7 @@ function toTree(objectid: string, lod: 1 | 2, surfaces: readonly ShellSurface[])
     const n = (counts.get(s.kind) ?? 0) + 1;
     counts.set(s.kind, n);
     const id = `${objectid}-${s.kind}-${n}`;
-    const polygon: NewPolygon = { objectid: `${id}-poly`, exterior: close(s.ring) };
+    const polygon: NewPolygon = { objectid: `${id}-poly`, ...rings(s) };
     return { id, kind: s.kind, polygon };
   });
   return {

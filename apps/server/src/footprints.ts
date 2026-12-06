@@ -1,6 +1,6 @@
 /**
  * Building footprints from a GeoJSON file (RFC 7946, docs/architecture/footprint-import.md):
- * each polygon becomes an LoD 1 building, a block with a flat roof (OGC 20-010, "Levels of
+ * each polygon, courtyards included, becomes an LoD 1 building, a block with a flat roof (OGC 20-010, "Levels of
  * Detail"), in a draft change set sourced from the file. The person picks the height (a
  * property of the file or one value) and the ground; nothing else is read from the properties.
  */
@@ -18,14 +18,15 @@ const WGS84 = 4326;
 /** How far around imported footprints (m) the features giving their ground height may be. */
 const GROUND_MARGIN = 100;
 
-/** A polygon of the file, as written: its outer ring in the file's CRS. */
+/** A polygon of the file, as written, in the file's CRS. */
 export interface FileFootprint {
   /** Position of the feature in the file, from 0. */
   readonly index: number;
   /** What the person knows the feature by: its name, its id, or its position. */
   readonly label: string;
-  readonly ring: readonly Vec2[];
-  /** The lowest height of the ring when every corner has one. */
+  /** The outline, then its courtyards (inner rings). */
+  readonly rings: readonly (readonly Vec2[])[];
+  /** The lowest height of the outline when every corner has one. */
   readonly ground?: number;
   /** The feature's properties that are numbers, as height candidates. */
   readonly numbers: Readonly<Record<string, number>>;
@@ -85,7 +86,7 @@ export function readFootprints(
     const id = typeof f.id === "string" || typeof f.id === "number" ? f.id : undefined;
     const name = typeof properties.name === "string" ? properties.name.trim() : "";
     const label = name || (id === undefined ? `Feature ${index + 1}` : String(id));
-    const read = outerRing(f.geometry);
+    const read = polygonRings(f.geometry);
     if (typeof read === "string") {
       skipped.push({ index, label, problem: read });
       return;
@@ -96,12 +97,12 @@ export function readFootprints(
         return typeof n === "number" && Number.isFinite(n) ? [[key, n]] : [];
       }),
     );
-    const heights = read.map((p) => p[2]);
+    const heights = (read[0] ?? []).map((p) => p[2]);
     const ground = heights.every((z) => z !== undefined) ? Math.min(...heights) : undefined;
     footprints.push({
       index,
       label,
-      ring: read.map((p): Vec2 => [p[0], p[1]]),
+      rings: read.map((ring) => ring.map((p): Vec2 => [p[0], p[1]])),
       ...(ground === undefined ? {} : { ground }),
       numbers,
       ...(id === undefined ? {} : { id }),
@@ -135,8 +136,8 @@ export function sridOf(crs: unknown): number | undefined {
 
 type Position = readonly [number, number, number?];
 
-/** The outer ring of a Polygon (or a MultiPolygon of one), or why it is not a footprint. */
-function outerRing(geometry: unknown): Position[] | string {
+/** The rings of a Polygon (or a MultiPolygon of one), or why it is not a footprint. */
+function polygonRings(geometry: unknown): Position[][] | string {
   if (!isRecord(geometry)) return "It has no geometry.";
   let rings: unknown = geometry.coordinates;
   if (geometry.type === "MultiPolygon") {
@@ -148,15 +149,11 @@ function outerRing(geometry: unknown): Position[] | string {
     return `It is a ${String(geometry.type)}, not a Polygon.`;
   }
   if (!Array.isArray(rings) || rings.length === 0) return "Its polygon has no ring.";
-  if (rings.length > 1) {
-    return "Its polygon has a hole (a courtyard): footprints with holes cannot be imported yet.";
+  const read = rings.map((ring: unknown) => (Array.isArray(ring) ? ring.map(position) : []));
+  if (read.some((ring) => ring.length === 0 || ring.some((p) => p === undefined))) {
+    return "Its rings are not lists of [x, y] or [x, y, z] positions.";
   }
-  const ring = rings[0];
-  const positions = Array.isArray(ring) ? ring.map(position) : [];
-  if (positions.length === 0 || positions.some((p) => p === undefined)) {
-    return "Its ring is not a list of [x, y] or [x, y, z] positions.";
-  }
-  return positions as Position[];
+  return read as Position[][];
 }
 
 function position(value: unknown): Position | undefined {
@@ -182,17 +179,18 @@ export interface PlacedFootprint {
 }
 
 /**
- * Check each footprint, given its ring in the database CRS (`rings`, in the file's order):
+ * Check each footprint, given its rings in the database CRS (`rings`, in the file's order):
  * the placed ones, and the ones that are not footprints, with why.
  */
 export function placeFootprints(
   file: FootprintFile,
-  rings: readonly (readonly Vec2[])[],
+  rings: readonly (readonly (readonly Vec2[])[])[],
 ): { placed: PlacedFootprint[]; skipped: Skipped[] } {
   const placed: PlacedFootprint[] = [];
   const skipped: Skipped[] = [...file.skipped];
   file.footprints.forEach((source, i) => {
-    const checked = toFootprint(rings[i] ?? []);
+    const [outline = [], ...courtyards] = rings[i] ?? [];
+    const checked = toFootprint(outline, courtyards);
     if (checked.ok) placed.push({ source, footprint: checked.footprint });
     else
       skipped.push({
@@ -223,7 +221,7 @@ export async function openFootprints(
   if (!read.ok)
     return { ok: false, error: "This file cannot be imported.", details: read.problems };
   const file = read.value;
-  const rings = file.footprints.map((f) => f.ring);
+  const rings = file.footprints.flatMap((f) => f.rings);
   // One call for every corner of the file.
   const flat =
     file.srid === store.srid ? rings.flat() : await store.reproject(rings.flat(), file.srid);
@@ -233,10 +231,12 @@ export async function openFootprints(
   let at = 0;
   const placed = placeFootprints(
     file,
-    rings.map((ring) => {
-      at += ring.length;
-      return flat.slice(at - ring.length, at);
-    }),
+    file.footprints.map((f) =>
+      f.rings.map((ring) => {
+        at += ring.length;
+        return flat.slice(at - ring.length, at);
+      }),
+    ),
   );
   return { ok: true, value: { file, ...placed } };
 }
@@ -343,6 +343,7 @@ export async function draftFootprints(
           // The building tool's inputs, so the editor can reshape the building, and the file.
           inputs: {
             footprint: footprint.points,
+            ...(footprint.holes === undefined ? {} : { courtyards: footprint.holes }),
             baseHeight: ground,
             eavesHeight: height,
             roof: "flat",

@@ -1,0 +1,70 @@
+import { createRegistry } from "@epsq/schema";
+import { describe, expect, it } from "vitest";
+import { parseFeatureQuery } from "./query.ts";
+
+const built = createRegistry({
+  classes: [{ name: "bldg:Building", isAbstract: false, isTopLevel: true, properties: [] }],
+});
+if (!built.ok) throw new Error("fixture registry");
+const parse = (input: unknown) => parseFeatureQuery(input, built.registry);
+
+describe("parseFeatureQuery", () => {
+  it("accepts every criterion together and drops empty ones", () => {
+    const query = {
+      className: "bldg:Building",
+      text: " DEBE ",
+      where: [
+        { property: "bldg:function", op: "=", value: "31001_1010" },
+        { property: "con:height/con:value", op: ">", value: "20" },
+        { property: "bldg:roofType", op: "missing", value: "ignored" },
+      ],
+      area: { bbox: [0, 0, 10, 10] },
+    };
+    expect(parse(query)).toEqual({
+      ok: true,
+      value: {
+        ...query,
+        text: "DEBE",
+        where: [query.where[0], query.where[1], { property: "bldg:roofType", op: "missing" }],
+      },
+    });
+    expect(parse({ text: "  ", where: [] })).toEqual({ ok: true, value: {} });
+  });
+
+  it("accepts a ring as the area", () => {
+    const ring = [
+      [0, 0],
+      [5, 0],
+      [0, 5],
+    ];
+    expect(parse({ area: { ring } })).toEqual({ ok: true, value: { area: { ring } } });
+  });
+
+  it.each([
+    [[], /object/],
+    [{ className: "bldg:Bridge" }, /registered class/],
+    [{ text: 3 }, /text/],
+    [{ where: {} }, /list/],
+    [{ where: [{ property: "function", op: "=", value: "1" }] }, /qualified/],
+    [{ where: [{ property: "a:b/c:d/e:f", op: "present" }] }, /qualified/],
+    [{ where: [{ property: "a:b", op: "like", value: "1" }] }, /op must be/],
+    [{ where: [{ property: "a:b", op: "=" }] }, /needs a value/],
+    [{ where: [{ property: "a:b", op: ">", value: "tall" }] }, /not one/],
+    [{ area: { bbox: [10, 0, 0, 10] } }, /area/],
+    [
+      {
+        area: {
+          ring: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+      },
+      /area/,
+    ],
+  ])("refuses %j", (input, message) => {
+    const parsed = parse(input);
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.error).toMatch(message);
+  });
+});

@@ -1,7 +1,13 @@
 /**
  * Read-only access to features. Every read of "the model" goes through CURRENT (ADR-0003).
  */
-import type { ClassCount, FeatureDetail, FeatureSummary } from "@epsq/core";
+import type {
+  AttributeCondition,
+  ClassCount,
+  FeatureDetail,
+  FeatureQuery,
+  FeatureSummary,
+} from "@epsq/core";
 import { isSubclass, type Registry } from "@epsq/schema";
 import { interpretProperties, type PropertyRow } from "./interpret.ts";
 import type { Queryable } from "./queryable.ts";
@@ -22,6 +28,15 @@ const DISPLAY_NAME = `(select p.val_string from citydb.property p
     join citydb.namespace pn on pn.id = p.namespace_id
    where p.feature_id = f.id and p.parent_id is null and pn.alias = 'core' and p.name = 'name'
    order by p.id limit 1)`;
+
+/**
+ * Features with a name matching an ILIKE pattern, as one semi-join over the name rows:
+ * matching through DISPLAY_NAME runs a subquery per feature (and wakes PostgreSQL's JIT).
+ */
+const NAMED_LIKE = (pattern: string) => `f.id in (select p.feature_id from citydb.property p
+    join citydb.namespace pn on pn.id = p.namespace_id
+   where p.parent_id is null and pn.alias = 'core' and p.name = 'name'
+     and p.val_string ilike ${pattern})`;
 
 const SUMMARY = `f.id::int as id, f.objectid, ${CLASS_NAME} as class_name, ${DISPLAY_NAME} as name`;
 
@@ -63,8 +78,9 @@ export async function listFeatures(
     where.push(`${CLASS_NAME} = $${params.length}`);
   }
   if (query.search !== undefined && query.search !== "") {
-    params.push(`%${query.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    where.push(`(f.objectid ilike $${params.length} or ${DISPLAY_NAME} ilike $${params.length})`);
+    params.push(containing(query.search));
+    const like = `$${params.length}`;
+    where.push(`(f.objectid ilike ${like} or ${NAMED_LIKE(like)})`);
   }
   const { rows } = await db.query<SummaryRow>(
     `select * from (select ${SUMMARY} from ${FROM} where ${where.join(" and ")}) s
@@ -197,30 +213,188 @@ export interface SelectionQuery {
 /** Objectids of the current features a query selects, in objectid order, and how many match. */
 export async function selectFeatures(
   db: Queryable,
+  registry: Registry,
   query: SelectionQuery,
 ): Promise<{ readonly total: number; readonly objectids: string[] }> {
-  const params: unknown[] = [query.className, query.limit];
-  let filter = "";
-  if (query.where !== undefined) {
-    const [alias, name] = query.where.property.split(":");
-    params.push(alias, name);
-    const has = `select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
-       where p.feature_id = f.id and p.parent_id is null and pn.alias = $3 and p.name = $4`;
-    if (query.where.value === undefined) {
-      filter = `and not exists (${has})`;
+  const where = query.where;
+  const found = await findFeatures(
+    db,
+    registry,
+    {
+      className: query.className,
+      ...(where === undefined
+        ? {}
+        : {
+            where: [
+              where.value === undefined
+                ? { property: where.property, op: "missing" }
+                : { property: where.property, op: "=", value: where.value },
+            ],
+          }),
+    },
+    { limit: query.limit, offset: 0, names: false },
+  );
+  return { total: found.total, objectids: found.features.map((f) => f.objectid) };
+}
+
+/** A property row's value as text: codes, numbers, URIs and dates (as YYYY-MM-DD). */
+const TEXT = (p: string) =>
+  `coalesce(${p}.val_string, ${p}.val_int::text, ${p}.val_double::text, ${p}.val_uri,
+            to_char(${p}.val_timestamp, 'YYYY-MM-DD'))`;
+const NUMBER = (p: string) => `coalesce(${p}.val_double, ${p}.val_int::float8)`;
+
+/** `%text%` for ILIKE, with LIKE's own signs (backslash, percent, underscore) taken literally. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Current features matching every criterion of `query` (roadmap R1): a page of them in
+ * objectid order, named unless `names` is false, and how many match in all.
+ */
+export async function findFeatures(
+  db: Queryable,
+  registry: Registry,
+  query: FeatureQuery,
+  page: { readonly limit: number; readonly offset: number; readonly names?: boolean },
+): Promise<{ readonly total: number; readonly features: FeatureSummary[] }> {
+  const params: unknown[] = [page.limit, page.offset];
+  const param = (value: unknown) => `$${params.push(value)}`;
+  const where = [CURRENT];
+
+  const className = query.className;
+  if (className === undefined) {
+    where.push("o.is_toplevel = 1");
+  } else {
+    const classes = [...registry.classes.keys()].filter((c) => isSubclass(registry, c, className));
+    where.push(`${CLASS_NAME} = any(${param(classes)}::text[])`);
+  }
+  if (query.text !== undefined) {
+    const like = param(containing(query.text));
+    where.push(`(f.objectid ilike ${like} or f.identifier ilike ${like} or ${NAMED_LIKE(like)})`);
+  }
+  for (const condition of query.where ?? []) where.push(conditionSql(condition, param));
+  const area = query.area;
+  if (area !== undefined) {
+    const srid = "(select srid from citydb.database_srs)";
+    if ("bbox" in area) {
+      const [minX, minY, maxX, maxY] = area.bbox.map(param);
+      where.push(`f.envelope && st_makeenvelope(${minX}, ${minY}, ${maxX}, ${maxY}, ${srid})`);
     } else {
-      params.push(query.where.value);
-      filter = `and exists (${has} and coalesce(p.val_string, p.val_int::text, p.val_double::text,
-        p.val_uri, to_char(p.val_timestamp, 'YYYY-MM-DD')) = $5)`;
+      const ring = [...area.ring, ...area.ring.slice(0, 1)];
+      const wkt = `POLYGON((${ring.map(([x, y]) => `${x} ${y}`).join(", ")}))`;
+      // A drawn outline may cross itself: made valid rather than refused by GEOS.
+      const shape = `st_makevalid(st_geomfromtext(${param(wkt)}, ${srid}))`;
+      where.push(`f.envelope && ${shape} and st_intersects(st_force2d(f.envelope), ${shape})`);
     }
   }
-  const { rows } = await db.query<{ objectid: string; total: number }>(
-    `select f.objectid, count(*) over ()::int as total from ${FROM}
-      where ${CURRENT} and o.is_toplevel = 1 and ${CLASS_NAME} = $1 ${filter}
-      order by f.objectid limit $2`,
+
+  // Names are read for the page only: a subquery per row would be one per match otherwise.
+  const { rows } = await db.query<SummaryRow & { total: number }>(
+    `select f.id, f.objectid, f.class_name, f.total,
+            ${page.names === false ? "null" : DISPLAY_NAME} as name
+       from (select f.id::int as id, f.objectid, ${CLASS_NAME} as class_name,
+                    count(*) over ()::int as total
+               from ${FROM} where ${where.join(" and ")}
+              order by f.objectid limit $1 offset $2) f
+      order by f.objectid`,
     params,
   );
-  return { total: rows[0]?.total ?? 0, objectids: rows.map((r) => r.objectid) };
+  return { total: rows[0]?.total ?? 0, features: rows.map(toSummary) };
+}
+
+/** An attribute condition as SQL on the feature `f`, its values passed through `param`. */
+function conditionSql(c: AttributeCondition, param: (value: unknown) => string): string {
+  const [top = "", part] = c.property.split("/");
+  const named = (alias: string, qualified: string) => {
+    const [ns, name] = qualified.split(":");
+    return `${alias}n.alias = ${param(ns)} and ${alias}.name = ${param(name)}`;
+  };
+  // The value compared is the property's own (p), or that of its part (q).
+  const v = part === undefined ? "p" : "q";
+  const value =
+    c.op === "present" || c.op === "missing"
+      ? ""
+      : c.op === "contains"
+        ? `and ${TEXT(v)} ilike ${param(containing(c.value ?? ""))}`
+        : c.op === "=" || c.op === "!="
+          ? `and ${TEXT(v)} ${c.op === "=" ? "=" : "<>"} ${param(c.value)}`
+          : `and ${NUMBER(v)} ${c.op} ${param(Number(c.value))}::float8`;
+  const partJoin =
+    part === undefined
+      ? ""
+      : `join citydb.property q on q.parent_id = p.id
+         join citydb.namespace qn on qn.id = q.namespace_id and ${named("q", part)}`;
+  const has = `select 1 from citydb.property p
+       join citydb.namespace pn on pn.id = p.namespace_id ${partJoin}
+      where p.feature_id = f.id and p.parent_id is null and ${named("p", top)} ${value}`;
+  return c.op === "missing" ? `not exists (${has})` : `exists (${has})`;
+}
+
+/** Distinct values listed for an attribute that has no more than this many. */
+const LISTED_VALUES = 20;
+
+/**
+ * Attributes the current features of a class (with its subclasses; every top-level class
+ * without one) have values for, as a find condition names them: top-level properties with a
+ * value, and parts of the others (`con:height/con:value`). Generic attributes included, since
+ * they are read from the data, not the registry. Values are listed when there are few.
+ */
+export async function attributesOf(
+  db: Queryable,
+  registry: Registry,
+  className: string | undefined,
+): Promise<AttributeInUse[]> {
+  const params: unknown[] = [];
+  const classes =
+    className === undefined
+      ? "o.is_toplevel = 1"
+      : `${CLASS_NAME} = any($${params.push(
+          [...registry.classes.keys()].filter((c) => isSubclass(registry, c, className)),
+        )}::text[])`;
+  // `v` is the row whose value counts: the property's own, or its part's.
+  const { rows } = await db.query<{
+    property: string;
+    features: number;
+    numeric: boolean;
+    values: string[] | null;
+  }>(
+    `select a.property, count(distinct a.feature_id)::int as features,
+            bool_and(a.number is not null) as numeric,
+            case when count(distinct a.text) <= ${LISTED_VALUES}
+                 then array_agg(distinct a.text order by a.text) end as values
+       from (select f.id as feature_id,
+                    pn.alias || ':' || p.name || coalesce('/' || qn.alias || ':' || q.name, '')
+                      as property,
+                    ${TEXT("v")} as text, ${NUMBER("v")} as number
+               from ${FROM}
+               join citydb.property p on p.feature_id = f.id and p.parent_id is null
+               join citydb.namespace pn on pn.id = p.namespace_id
+               left join citydb.property q on q.parent_id = p.id
+               left join citydb.namespace qn on qn.id = q.namespace_id
+               cross join lateral (select case when q.id is null then p else q end as v) r
+               cross join lateral (select (r.v).*) v
+              where ${CURRENT} and ${classes}) a
+      where a.text is not null
+      group by a.property order by a.property`,
+    params,
+  );
+  return rows.map((r) => ({
+    property: r.property,
+    features: r.features,
+    numeric: r.numeric,
+    ...(r.values === null ? {} : { values: r.values }),
+  }));
+}
+
+/** An attribute with values in the data, as `attributesOf` finds it. */
+export interface AttributeInUse {
+  /** As a find condition names it: `bldg:function`, `con:height/con:value`. */
+  readonly property: string;
+  /** How many features have a value for it. */
+  readonly features: number;
+  /** Every value is a number, so `<`…`>=` apply. */
+  readonly numeric: boolean;
+  /** Its distinct values, when there are few. */
+  readonly values?: readonly string[];
 }
 
 /** Class of the current version of each objectid; objectids without one are left out. */

@@ -25,8 +25,8 @@ export function ChangeSetBar(props: {
   return (
     <header className="change-set-bar">
       <Brand />
-      {editing.person === undefined ? (
-        <span className="muted">Read-only · no person is identified, so nothing can be edited</span>
+      {editing.readOnly !== undefined ? (
+        <span className="muted">Read-only · {editing.readOnly}</span>
       ) : open === undefined ? (
         <NoChangeSet />
       ) : (
@@ -115,7 +115,7 @@ function NoChangeSet() {
       </button>
       {resumable.length > 0 && (
         <select
-          className="input"
+          className="input bar-resume"
           aria-label="Resume a change set"
           value=""
           onChange={(e) => editing.openChangeSet(e.target.value)}

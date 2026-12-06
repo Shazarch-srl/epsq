@@ -18,7 +18,13 @@ body {
   --left-width: var(--panel-width);
   --right-width: var(--panel-width);
   display: grid;
-  grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
+  /*
+   * Side panels give way in small windows so the 3D view keeps most of the width; the model
+   * panel not below 260 px, which its tabs, help and fold need.
+   */
+  grid-template-columns:
+    min(var(--left-width), max(28vw, 260px)) minmax(0, 1fr)
+    min(var(--right-width), 28vw);
   grid-template-rows: var(--bar-height) minmax(0, 1fr) var(--status-height);
   grid-template-areas:
     "bar bar bar"
@@ -115,6 +121,12 @@ body {
   padding: 0 var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+}
+
+/* Closed, the list shows only "Resume… (n)": long intents must not push the bar apart. */
+.bar-resume {
+  width: auto;
+  max-width: 12rem;
 }
 
 .brand {
@@ -397,11 +409,6 @@ body {
   flex: none;
   width: 16px;
   color: var(--color-text-muted);
-}
-
-.tree-search {
-  width: 100%;
-  margin-bottom: var(--space-2);
 }
 
 .feature-row .tree-label {
@@ -1034,7 +1041,7 @@ code {
   margin-top: calc(-1 * var(--space-3));
   background: var(--color-surface);
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-border);
 }
@@ -1050,6 +1057,7 @@ code {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1127,12 +1135,12 @@ code {
   gap: var(--space-3);
 }
 
-/* Narrow windows: stack the panels instead of clipping them. */
-@media (max-width: 900px) {
+/* Phone-sized windows: stack the panels, the 3D view first, instead of clipping them. */
+@media (max-width: 720px) {
   .frame {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(200px, 40vh) auto;
-    grid-template-areas: "bar" "tree" "inspector" "viewport" "status";
+    grid-template-rows: auto minmax(240px, 50vh) auto auto auto;
+    grid-template-areas: "bar" "viewport" "inspector" "tree" "status";
     height: auto;
     min-height: 100vh;
   }
@@ -2386,4 +2394,81 @@ code {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* Find: the search box, its filters and what they find */
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.find-bar .input {
+  flex: 1;
+}
+
+.filter-button {
+  position: relative;
+}
+
+.filter-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  padding: 0 var(--space-1);
+  color: var(--color-surface);
+  background: var(--color-accent);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.find-filters {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.find-filters .field > span:first-child,
+.find-filters .field-label {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* The attribute on its own line (labels are long), comparison and value under it. */
+.find-condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.find-condition > select:first-child {
+  grid-column: 1 / -1;
+}
+
+.find-condition + .find-condition {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.find-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+}
+
+.find-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-1);
+  font-size: var(--text-sm);
 }

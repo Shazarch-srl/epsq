@@ -247,8 +247,8 @@ export function FootprintPanel(props: {
               />
               <span className="muted">
                 {inspection.ground !== undefined
-                  ? "Suggested from the features already there."
-                  : "Nothing is modelled there yet: enter the terrain height."}
+                  ? "Suggested from the features nearby."
+                  : "Nothing is modelled nearby: enter the terrain height."}
                 {footprints.some((f) => f.ground !== undefined) &&
                   " Polygons with heights in the file use their own."}
               </span>

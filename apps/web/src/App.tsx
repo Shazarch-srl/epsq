@@ -262,6 +262,7 @@ function Editor() {
                   version={dataVersion}
                   hidden={hiddenClasses}
                   onHidden={setHiddenClasses}
+                  shown={viewStatus.shown}
                 />
                 <Section
                   id="missing"

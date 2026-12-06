@@ -51,14 +51,13 @@ function shell(roof: BuildingInput["roof"], fp = rectangle): ShellSurface[] {
   return result.surfaces;
 }
 
-const volume = (surfaces: readonly ShellSurface[]) =>
-  analyseShell(surfaces.map((s) => ({ exterior: s.ring }))).volume;
+const polygons = (surfaces: readonly ShellSurface[]) =>
+  surfaces.map((s) => ({ exterior: s.ring, interiors: s.holes ?? [] }));
+const volume = (surfaces: readonly ShellSurface[]) => analyseShell(polygons(surfaces)).volume;
 
 /** Closed, manifold, connected and consistently oriented. */
 function shellProblems(surfaces: readonly ShellSurface[]) {
-  const { holeEdges, nonManifoldEdges, components, flipped } = analyseShell(
-    surfaces.map((s) => ({ exterior: s.ring })),
-  );
+  const { holeEdges, nonManifoldEdges, components, flipped } = analyseShell(polygons(surfaces));
   return { holeEdges, nonManifoldEdges, components, flipped };
 }
 const sound = { holeEdges: 0, nonManifoldEdges: 0, components: 1, flipped: [] };
@@ -74,7 +73,43 @@ const cases: [string, BuildingInput["roof"], Footprint, number, number][] = [
   ["hip", { type: "hip", ridgeHeight: 10 }, rectangle, 9, 12 * 8 * 6 + (8 * 4 * (3 * 12 - 8)) / 6],
 ];
 
+/** A 30 × 20 m block around a 10 × 6 m courtyard. */
+const block = (() => {
+  const result = toFootprint(
+    [
+      [X, Y],
+      [X + 30, Y],
+      [X + 30, Y + 20],
+      [X, Y + 20],
+    ],
+    [
+      [
+        [X + 10, Y + 7],
+        [X + 20, Y + 7],
+        [X + 20, Y + 13],
+        [X + 10, Y + 13],
+      ],
+    ],
+  );
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.footprint;
+})();
+
 describe("buildShell", () => {
+  it("builds a closed shell around a courtyard, its walls facing into it", () => {
+    const surfaces = shell({ type: "flat" }, block);
+    expect(surfaces.map((s) => s.kind)).toEqual(["ground", ...Array(8).fill("wall"), "roof"]);
+    expect(surfaces[0]?.holes).toHaveLength(1);
+    expect(surfaces.at(-1)?.holes).toHaveLength(1);
+    expect(shellProblems(surfaces)).toEqual(sound);
+    expect(volume(surfaces)).toBeCloseTo((30 * 20 - 10 * 6) * 6, 6);
+  });
+
+  it("gives a building with a courtyard a flat roof only", () => {
+    const result = buildShell(input({ type: "shed", ridgeHeight: 9 }, block));
+    expect(result.ok || result.problems.map((p) => p.code)).toEqual(["courtyard-flat"]);
+  });
+
   it.each(cases)("builds a closed, planar, outward %s shell", (_, roof, fp, faces, expected) => {
     const surfaces = shell(roof, fp);
     expect(surfaces).toHaveLength(faces);
