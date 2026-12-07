@@ -7,6 +7,7 @@ import {
   addSource,
   appendOperation,
   type ChangeSet,
+  type ChangeSetComparison,
   type ChangeSetStatus,
   collectCreations,
   collectEdits,
@@ -28,6 +29,7 @@ import {
 import {
   type ChangeSetSummary,
   classesOf,
+  compareChangeSet,
   type FeatureVersion,
   featureHistory,
   findOrCreateModel,
@@ -48,6 +50,7 @@ import {
   type StoredFinding,
   setChangeSetStatus,
   waiveFinding,
+  withChanges,
   writeCommit,
 } from "@epsq/db";
 import { type Registry, referencesIn } from "@epsq/schema";
@@ -93,6 +96,8 @@ export interface Editing {
   createSource(person: string, source: Omit<Source, "id">): Promise<Outcome<Source>>;
   changeSets(status?: ChangeSetStatus): Promise<Outcome<ChangeSetSummary[]>>;
   changeSet(id: string): Promise<Outcome<ChangeSetView>>;
+  /** What the change set's review compares: values when it was opened, and now (R4). */
+  comparison(id: string): Promise<Outcome<ChangeSetComparison>>;
   create(actor: Actor, intent: string): Promise<Outcome<ChangeSetView>>;
   addSource(actor: Actor, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
   append(actor: Actor, id: string, name: string, params: unknown): Promise<Outcome<ChangeSetView>>;
@@ -220,6 +225,15 @@ export function createEditing(deps: {
         : transact(async (tx) => {
             if ((await loadChangeSet(tx, id)) === undefined) return notFound;
             return ok(await view(tx, id, profile));
+          }),
+
+    comparison: (id) =>
+      !ledger || !UUID.test(id)
+        ? Promise.resolve(notFound)
+        : transact(async (tx) => {
+            const changeSet = await loadChangeSet(tx, id);
+            if (changeSet === undefined) return notFound;
+            return ok(await compareChangeSet(tx, registry, changeSet, profile.codeLists));
           }),
 
     create: (actor, intent) =>
@@ -396,7 +410,8 @@ export function createEditing(deps: {
     history: (objectid) =>
       transact(async (tx) => {
         const versions = await featureHistory(tx, objectid, ledger);
-        return versions.length === 0 ? notFound : ok(versions);
+        if (versions.length === 0) return notFound;
+        return ok(await withChanges(tx, registry, versions, profile.codeLists));
       }),
 
     prov: (query) =>

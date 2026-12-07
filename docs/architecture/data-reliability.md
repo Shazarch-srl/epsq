@@ -76,6 +76,27 @@ These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export write
 `creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
 exit block, 2026-12-04). Provenance leaves EPSq with the ledger's PROV export.
 
+## Before and after
+
+The answers to the first questions are shown where they are needed (roadmap R4):
+
+- **In a change set's review** (`GET /change-sets/:id/comparison`, the Change set panel):
+  for each existing feature it changes and each property it sets, the values when the change
+  set was opened, the proposal and, when another commit changed the feature since, the values
+  now with that commit's intent, committer and date: committing replaces them (ADR-0010). The
+  version "when opened" is the one whose lifespan holds the change set's `created_at`. Who
+  proposed the operations, when not only its author, is named: a model with the person it
+  worked for and their words.
+- **In a feature's history** (`GET /history`, the History section): each version lists what
+  it changed from the one before, property by property, with its sources (kind and capture
+  date), committer and proposers.
+
+Values are compared as the inspector reads them (`changedProperties` in `@epsq/core`): row
+and geometry ids, which every commit's copy renews, do not count, and a referenced feature
+is its objectid. A new shape is told by the operation that made it, not by comparing
+geometry; showing the earlier and the proposed shape side by side in the 3D view is still to
+do.
+
 ## PROV export
 
 `GET /prov?changeSet=<id>` or `?objectid=<objectid>` (and "Download its provenance" in the

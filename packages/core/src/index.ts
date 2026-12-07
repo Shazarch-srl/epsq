@@ -26,17 +26,28 @@ export {
   type SplitFeatureParams,
 } from "./creation.ts";
 export type {
+  ChangeSetComparison,
   ClassCount,
+  EditedFeature,
   Envelope,
   FeatureDetail,
   FeatureProvenance,
   FeatureSummary,
   FeatureVersionRecord,
   MissingProperty,
+  PropertyChange,
   PropertyReference,
   PropertyValue,
+  ProposedOperation,
+  Proposer,
 } from "./feature.ts";
-export { NAME_PROPERTY, valueOrigin } from "./feature.ts";
+export {
+  changedProperties,
+  NAME_PROPERTY,
+  proposersOf,
+  sameValues,
+  valueOrigin,
+} from "./feature.ts";
 export {
   changedMembers,
   GROUP,

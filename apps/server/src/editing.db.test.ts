@@ -115,6 +115,69 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     });
   });
 
+  it("compares a draft with the feature as it was when opened and as a later commit left it", async () => {
+    const first = await draft("1000");
+    const second = await draft("1010");
+    const before = await call("GET", `/change-sets/${second}/comparison`);
+    expect(before.body).toMatchObject({
+      features: [
+        {
+          objectid: "epsq-test-building",
+          properties: [{ property: "bldg:function", opened: [{ value: "9998" }] }],
+        },
+      ],
+      proposedBy: [],
+    });
+    expect(JSON.stringify(before.body)).not.toContain('"since"');
+
+    await call("POST", `/change-sets/${first}/validate`);
+    await call("POST", `/change-sets/${first}/commit`);
+    const after = await call("GET", `/change-sets/${second}/comparison`);
+    expect(after.body).toMatchObject({
+      features: [
+        {
+          objectid: "epsq-test-building",
+          since: { changeSet: { id: first, intent: "Fix the test building" } },
+          properties: [
+            { property: "bldg:function", opened: [{ value: "9998" }], now: [{ value: "1000" }] },
+          ],
+        },
+      ],
+    });
+    expect((await call("GET", "/change-sets/not-a-uuid/comparison")).status).toBe(404);
+  });
+
+  it("tells in the history what each version changed and who proposed it", async () => {
+    const created = await call("POST", "/change-sets", { intent: "Function from the survey" });
+    const id = created.body.changeSet.id;
+    const source = await call("POST", "/sources", { kind: "survey", title: "Site visit" });
+    await call("POST", `/change-sets/${id}/sources`, { sourceId: source.body.id });
+    const model = { person: "Ada Surveyor", provider: "test", model: "m-1", instruction: "Set it" };
+    await editing.appendAll(model, id, [setFunction("1000")]);
+    await call("POST", `/change-sets/${id}/validate`);
+    expect((await call("POST", `/change-sets/${id}/commit`)).status).toBe(200);
+
+    const history = await call("GET", "/history?objectid=epsq-test-building");
+    expect(history.body).toMatchObject([
+      {
+        changeSet: {
+          proposedBy: [
+            { name: "test m-1", kind: "llm", requestedBy: "Ada Surveyor", instruction: "Set it" },
+          ],
+        },
+        changes: [
+          {
+            property: "bldg:function",
+            before: [{ value: "9998" }],
+            after: [{ value: "1000" }],
+          },
+        ],
+      },
+      { id: expect.any(Number) },
+    ]);
+    expect(JSON.stringify((history.body as unknown as unknown[])[1])).not.toContain("changes");
+  });
+
   it("reports what the profile requires, blocking only when the profile says so", async () => {
     const roofType: Profile = {
       ...NO_PROFILE,

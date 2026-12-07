@@ -478,6 +478,7 @@ function routeEditing(
     write((person, body) => editing.create(person, text(body.intent))),
   );
   app.get("/change-sets/:id", async (c) => answer(c, await editing.changeSet(idOf(c))));
+  app.get("/change-sets/:id/comparison", async (c) => answer(c, await editing.comparison(idOf(c))));
   app.post(
     "/change-sets/:id/sources",
     write((person, body, c) => editing.addSource(person, idOf(c), text(body.sourceId))),

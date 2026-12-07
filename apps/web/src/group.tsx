@@ -17,7 +17,7 @@ import {
   NAME_PROPERTY,
 } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import { plural } from "./ChangeSetPanel.tsx";
 import type { Member } from "./Completeness.tsx";
@@ -55,6 +55,14 @@ export function useGrouper(onMade: (objectid: string) => void): Grouper {
     setName("");
     setRole("");
   }, []);
+  // The group is made in the open change set: closing or leaving it ends the tool, as it ends
+  // the drafts the panel shows. Starting one from the panel keeps the tool open.
+  const openId = editing.open?.changeSet.id;
+  const lastOpen = useRef(openId);
+  useEffect(() => {
+    if (lastOpen.current !== undefined && lastOpen.current !== openId) cancel();
+    lastOpen.current = openId;
+  }, [openId, cancel]);
   const group = {
     objectid: "",
     name,

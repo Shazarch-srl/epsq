@@ -55,6 +55,8 @@ people early, as waivable warnings:
   creates the same feature; the finding names it and its author.
 - `concurrency.changed-since-opened`: a feature this change set edits got a new version from
   another commit after this change set was opened; check its history before committing.
+  The Change set panel shows that commit and the values it left next to the proposal
+  (`data-reliability.md`, "Before and after").
 
 ## Completeness profiles
 

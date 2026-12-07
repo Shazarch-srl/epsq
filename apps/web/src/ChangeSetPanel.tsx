@@ -1,9 +1,11 @@
 import {
+  type ChangeSetComparison,
   collectCreations,
   collectEdits,
   collectMerges,
   collectReshapes,
   collectSplits,
+  type FeatureVersionRecord,
   featureObjectids,
   NAME_PROPERTY,
   type PropertyInput,
@@ -14,6 +16,7 @@ import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
+import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
 import { CityGmlName, Term, useHelp } from "./help.tsx";
@@ -82,6 +85,12 @@ function Changes(props: {
 }) {
   const editing = useEditing();
   const { open, registry } = editing;
+  // Every append adds operations and every commit bumps dataVersion: either reads it again.
+  const compared = useResource<ChangeSetComparison>(
+    open === undefined ? null : `/change-sets/${open.changeSet.id}/comparison`,
+    "Comparing with the model",
+    editing.dataVersion + (open?.changeSet.operations.length ?? 0),
+  );
   if (open === undefined) return null;
   const { operations } = open.changeSet;
   const creations = [...collectCreations(operations).values()];
@@ -95,6 +104,8 @@ function Changes(props: {
   const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.[0]?.value;
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
+  const comparison = compared?.status === "ok" ? compared.data : undefined;
+  const featureOf = (objectid: string) => comparison?.features.find((f) => f.objectid === objectid);
   if (
     edits.length === 0 &&
     creations.length === 0 &&
@@ -114,137 +125,176 @@ function Changes(props: {
       ))
     );
   return (
-    <ul className="change-list">
-      {edits.map(([objectid, properties]) => (
-        <li key={objectid}>
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => props.onSelectObject(objectid)}
-          >
-            {objectid}
-          </button>
-          <ul>
-            {[...properties].map(([property, list]) => (
-              <li key={property} className="change">
-                <span>
-                  {label(property)} → {values(property, list)}
-                </span>
-                {editing.canEdit && (
-                  <button
-                    type="button"
-                    className="link-button"
-                    disabled={editing.busy}
-                    onClick={() => void editing.revertProperty([objectid], property)}
-                  >
-                    Undo
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-      {reshapes.map((feature) => (
-        <li key={`reshape ${feature.objectid}`} className="change">
-          <span>
+    <>
+      <ul className="change-list">
+        {edits.map(([objectid, properties]) => (
+          <li key={objectid}>
             <button
               type="button"
               className="link-button"
-              onClick={() => props.onSelectObject(feature.objectid)}
+              onClick={() => props.onSelectObject(objectid)}
             >
-              {feature.objectid}
-            </button>{" "}
-            → new shape
-          </span>
-          {editing.canEdit && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={editing.busy}
-              onClick={() => void editing.revertReshape(feature.objectid)}
-            >
-              Undo
+              {objectid}
             </button>
-          )}
-        </li>
-      ))}
-      {splits.map(({ feature, pieces }) => (
-        <li key={`split ${feature.objectid}`} className="change">
-          <span>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => props.onSelectObject(feature.objectid)}
-            >
-              {feature.objectid}
-            </button>{" "}
-            → split, with {pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}
-          </span>
-          {editing.canEdit && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={editing.busy}
-              onClick={() => void editing.revertSplit(feature.objectid)}
-            >
-              Undo
-            </button>
-          )}
-        </li>
-      ))}
-      {merges.map(({ feature, merged }) => (
-        <li key={`merge ${feature.objectid}`} className="change">
-          <span>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => props.onSelectObject(feature.objectid)}
-            >
-              {feature.objectid}
-            </button>{" "}
-            → merged with {merged.join(", ")}, which {merged.length === 1 ? "ends" : "end"}
-          </span>
-          {editing.canEdit && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={editing.busy}
-              onClick={() => void editing.revertMerge(feature.objectid)}
-            >
-              Undo
-            </button>
-          )}
-        </li>
-      ))}
-      {creations.map((feature) => (
-        <li key={feature.objectid} className="change">
-          <span>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => props.onSelectNew(feature.objectid)}
-            >
-              New {classLabel(feature.className).toLowerCase()}
-              {nameOf(feature.objectid) !== undefined && ` “${nameOf(feature.objectid)}”`}
-            </button>{" "}
-            <CityGmlName name={feature.className} />
-          </span>
-          {editing.canEdit && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={editing.busy}
-              onClick={() => void editing.revertCreation(feature.objectid)}
-            >
-              Remove
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+            <ChangedSince since={featureOf(objectid)?.since} />
+            <ul>
+              {[...properties].map(([property, list]) => {
+                const was = featureOf(objectid)?.properties.find((p) => p.property === property);
+                return (
+                  <li key={property} className="change">
+                    <span>
+                      {label(property)}
+                      {was === undefined ? (
+                        " → "
+                      ) : (
+                        <>
+                          : <StoredValues values={was.opened} /> →{" "}
+                        </>
+                      )}
+                      {values(property, list)}
+                    </span>
+                    {was?.now !== undefined && (
+                      <span className="change-since">
+                        Now <StoredValues values={was.now} />, from a later commit: yours replaces
+                        it.
+                      </span>
+                    )}
+                    {editing.canEdit && (
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={editing.busy}
+                        onClick={() => void editing.revertProperty([objectid], property)}
+                      >
+                        Undo
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
+        {reshapes.map((feature) => (
+          <li key={`reshape ${feature.objectid}`} className="change">
+            <span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onSelectObject(feature.objectid)}
+              >
+                {feature.objectid}
+              </button>{" "}
+              → new shape
+            </span>
+            {editing.canEdit && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={editing.busy}
+                onClick={() => void editing.revertReshape(feature.objectid)}
+              >
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+        {splits.map(({ feature, pieces }) => (
+          <li key={`split ${feature.objectid}`} className="change">
+            <span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onSelectObject(feature.objectid)}
+              >
+                {feature.objectid}
+              </button>{" "}
+              → split, with {pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}
+            </span>
+            {editing.canEdit && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={editing.busy}
+                onClick={() => void editing.revertSplit(feature.objectid)}
+              >
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+        {merges.map(({ feature, merged }) => (
+          <li key={`merge ${feature.objectid}`} className="change">
+            <span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onSelectObject(feature.objectid)}
+              >
+                {feature.objectid}
+              </button>{" "}
+              → merged with {merged.join(", ")}, which {merged.length === 1 ? "ends" : "end"}
+            </span>
+            {editing.canEdit && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={editing.busy}
+                onClick={() => void editing.revertMerge(feature.objectid)}
+              >
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+        {creations.map((feature) => (
+          <li key={feature.objectid} className="change">
+            <span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onSelectNew(feature.objectid)}
+              >
+                New {classLabel(feature.className).toLowerCase()}
+                {nameOf(feature.objectid) !== undefined && ` “${nameOf(feature.objectid)}”`}
+              </button>{" "}
+              <CityGmlName name={feature.className} />
+            </span>
+            {editing.canEdit && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={editing.busy}
+                onClick={() => void editing.revertCreation(feature.objectid)}
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {comparison !== undefined && <Proposers proposers={comparison.proposedBy} />}
+    </>
   );
 }
+
+/** A note that another commit changed the feature after this change set was opened. */
+function ChangedSince(props: { readonly since: FeatureVersionRecord | undefined }) {
+  const { since } = props;
+  if (since === undefined) return null;
+  return (
+    <p className="change-since">
+      Changed since this change set was opened
+      {since.changeSet === undefined
+        ? ", outside EPSq"
+        : `: “${since.changeSet.intent}”, committed by ${since.changeSet.committedBy}`}
+      {since.creationDate !== undefined && ` on ${dateFormat.format(new Date(since.creationDate))}`}
+      .
+    </p>
+  );
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** What committing writes, and the commit itself, confirmed inline; discarding, likewise. */
 function Review(props: { readonly onCommitted: (versions: readonly FeatureVersion[]) => void }) {

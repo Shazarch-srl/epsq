@@ -2,18 +2,28 @@
  * Versions of a feature, newest first: the FEATURE rows sharing its objectid (ADR-0003)
  * joined with the ledger entries of the change sets that produced them (ADR-0004).
  */
-import { collectEdits, type FeatureVersionRecord } from "@epsq/core";
+import {
+  changedProperties,
+  collectEdits,
+  type FeatureVersionRecord,
+  type ProposedOperation,
+  proposersOf,
+} from "@epsq/core";
+import type { Registry } from "@epsq/schema";
+import { getFeature } from "./features.ts";
 import type { Queryable } from "./queryable.ts";
 
 const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
             f.updating_person, c.id::text as change_set_id, c.intent, a.name as committed_by,
             c.committed_at,
-            (select json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title)
+            (select json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title,
+                                               'captured_at', s.captured_at)
                              order by s.title)
                from epsq.change_set_source cs join epsq.source s on s.id = cs.source_id
               where cs.change_set_id = c.id) as sources,
-            (select json_agg(json_build_object('name', o.name, 'params', o.params) order by o.seq)
-               from epsq.operation o
+            (select json_agg(json_build_object('name', o.name, 'params', o.params,
+                                               'agent', oa.name, 'kind', oa.kind) order by o.seq)
+               from epsq.operation o join epsq.agent oa on oa.id = o.agent_id
               where o.change_set_id = c.id and o.params->'objectids' ? $1) as operations
        from citydb.feature f
        left join epsq.feature_change fc on fc.new_feature_id = f.id
@@ -44,8 +54,8 @@ export async function featureHistory(
     intent: string | null;
     committed_by: string | null;
     committed_at: Date | null;
-    sources: { id: string; kind: string; title: string }[] | null;
-    operations: { name: string; params: Record<string, unknown> }[] | null;
+    sources: { id: string; kind: string; title: string; captured_at: string | null }[] | null;
+    operations: OperationRow[] | null;
   }>(
     `${ledger ? WITH_LEDGER : WITHOUT_LEDGER}
       order by f.termination_date is null desc, f.creation_date desc nulls last, f.id desc`,
@@ -68,13 +78,45 @@ export async function featureHistory(
             intent: r.intent,
             committedBy: r.committed_by,
             committedAt: r.committed_at.toISOString(),
-            sources: r.sources ?? [],
+            sources: (r.sources ?? []).map(({ captured_at, ...s }) =>
+              captured_at === null ? s : { ...s, capturedAt: new Date(captured_at).toISOString() },
+            ),
             properties: [
               ...(collectEdits(r.operations ?? [])
                 .get(objectid)
                 ?.keys() ?? []),
             ],
+            proposedBy: proposersOf(r.operations ?? [], r.committed_by),
           },
         }),
   }));
+}
+
+interface OperationRow extends ProposedOperation {
+  readonly name: string;
+  readonly params: Record<string, unknown>;
+}
+
+/**
+ * The history with what each version changed from the one before it (`history` newest
+ * first, as featureHistory returns it), read through the registry as the inspector reads it.
+ */
+export async function withChanges(
+  db: Queryable,
+  registry: Registry,
+  history: readonly FeatureVersionRecord[],
+  defaultCodeLists: Readonly<Record<string, string>> = {},
+): Promise<FeatureVersionRecord[]> {
+  const properties = new Map<number, Awaited<ReturnType<typeof getFeature>>>();
+  // One after another: inside a transaction `db` is a client that runs one query at a time.
+  for (const v of history.length > 1 ? history : []) {
+    properties.set(v.id, await getFeature(db, registry, v.id, defaultCodeLists));
+  }
+  return history.map((version, i) => {
+    const before = properties.get(history[i + 1]?.id ?? -1);
+    const after = properties.get(version.id);
+    return before === undefined || after === undefined
+      ? version
+      : { ...version, changes: changedProperties(before.properties, after.properties) };
+  });
 }

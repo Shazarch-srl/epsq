@@ -1883,6 +1883,30 @@ code {
   padding-left: var(--space-3);
 }
 
+/* Before and after (roadmap R4): what a later commit changed, what a version changed. */
+.change-since {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+}
+
+.version-changes,
+.proposers {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.proposers {
+  list-style: none;
+}
+
+.proposers q {
+  margin-left: var(--space-1);
+}
+
 .change,
 .member-list {
   display: grid;

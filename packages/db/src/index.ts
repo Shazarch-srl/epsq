@@ -7,6 +7,7 @@ export {
   type FeatureVersion,
   writeCommit,
 } from "./commit.ts";
+export { compareChangeSet } from "./compare.ts";
 export {
   type AttributeInUse,
   attributesOf,
@@ -26,7 +27,7 @@ export {
   type SelectionQuery,
   selectFeatures,
 } from "./features.ts";
-export { featureHistory } from "./history.ts";
+export { featureHistory, withChanges } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {
   type ChangeSetSummary,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type FeatureVersionRecord, valueOrigin } from "./feature.ts";
+import {
+  changedProperties,
+  type FeatureVersionRecord,
+  type PropertyValue,
+  sameValues,
+  valueOrigin,
+} from "./feature.ts";
 
 const version = (id: number, properties?: string[]): FeatureVersionRecord => ({
   id,
@@ -13,6 +19,7 @@ const version = (id: number, properties?: string[]): FeatureVersionRecord => ({
           committedAt: "2026-12-03T10:00:00.000Z",
           sources: [],
           properties,
+          proposedBy: [],
         },
       }),
 });
@@ -36,5 +43,53 @@ describe("valueOrigin", () => {
 
   it("knows nothing of versions not in the history", () => {
     expect(valueOrigin(history, 99, "core:name")).toBeUndefined();
+  });
+});
+
+const value = (name: string, extra: Partial<PropertyValue> = {}): PropertyValue => ({
+  id: 1,
+  name,
+  qualifiers: [],
+  children: [],
+  ...extra,
+});
+
+describe("changedProperties", () => {
+  const roof = (code: string, id = 1) =>
+    value("bldg:roofType", { id, type: "core:Code", value: code });
+  const wall = (objectid: string, id: number) =>
+    value("bldg:boundary", {
+      id,
+      reference: {
+        kind: "feature",
+        relation: "contains",
+        feature: { id, objectid, className: "con:WallSurface" },
+      },
+    });
+
+  it("lists the properties whose values differ, with both sides", () => {
+    expect(changedProperties([roof("9999"), value("core:name")], [roof("3100", 7)])).toEqual([
+      { property: "bldg:roofType", before: [roof("9999")], after: [roof("3100", 7)] },
+      { property: "core:name", before: [value("core:name")], after: [] },
+    ]);
+  });
+
+  it("ignores what a commit's copy renews: row ids, geometry ids, order", () => {
+    const solid = (id: number) =>
+      value("bldg:lod2Solid", { id, reference: { kind: "geometry", id } });
+    const before = [roof("1000"), wall("w1", 3), wall("w2", 4), solid(5)];
+    const after = [wall("w2", 13), solid(15), wall("w1", 14), roof("1000", 12)];
+    expect(changedProperties(before, after)).toEqual([]);
+  });
+
+  it("tells a referenced feature by its objectid, and a qualifier or a child", () => {
+    expect(sameValues([wall("w1", 3)], [wall("w9", 3)])).toBe(false);
+    const height = (uom: string, child?: PropertyValue) =>
+      value("con:height", {
+        qualifiers: [{ name: "uom", value: uom }],
+        children: child === undefined ? [] : [child],
+      });
+    expect(sameValues([height("m")], [height("ft")])).toBe(false);
+    expect(sameValues([height("m", value("con:status"))], [height("m")])).toBe(false);
   });
 });

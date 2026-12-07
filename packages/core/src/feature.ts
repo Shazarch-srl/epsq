@@ -109,10 +109,111 @@ export interface FeatureVersionRecord {
       readonly id: string;
       readonly kind: string;
       readonly title: string;
+      /** When the source was captured (a survey's date), ISO 8601. */
+      readonly capturedAt?: string;
     }[];
     /** Properties the change set ended up setting on this feature. */
     readonly properties: readonly string[];
+    /** Who proposed its operations on this feature, when not only the committer. */
+    readonly proposedBy: readonly Proposer[];
   };
+  /** What this version changed from the one before it; unset for the oldest version. */
+  readonly changes?: readonly PropertyChange[];
+}
+
+/** An agent that proposed operations: a person, or a model working for one (ADR-0014). */
+export interface Proposer {
+  readonly name: string;
+  readonly kind: "person" | "software" | "llm";
+  /** For a model: the person it worked for and what they asked, word for word. */
+  readonly requestedBy?: string;
+  readonly instruction?: string;
+}
+
+/** An operation as far as who proposed it: its parameters and its agent. */
+export interface ProposedOperation {
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly agent: string;
+  readonly kind: Proposer["kind"];
+}
+
+/**
+ * The distinct proposers of `operations`; none when the person `reviewer` proposed them all,
+ * since then there is nobody else to name.
+ */
+export function proposersOf(
+  operations: readonly ProposedOperation[],
+  reviewer: string,
+): Proposer[] {
+  const byKey = new Map<string, Proposer>();
+  for (const { params, agent, kind } of operations) {
+    const proposer: Proposer = {
+      name: agent,
+      kind,
+      ...(typeof params.requestedBy === "string" ? { requestedBy: params.requestedBy } : {}),
+      ...(typeof params.instruction === "string" ? { instruction: params.instruction } : {}),
+    };
+    byKey.set(JSON.stringify(proposer), proposer);
+  }
+  const all = [...byKey.values()];
+  return all.every((p) => p.kind === "person" && p.name === reviewer) ? [] : all;
+}
+
+/** A top-level property whose values differ between two versions of a feature. */
+export interface PropertyChange {
+  readonly property: string;
+  readonly before: readonly PropertyValue[];
+  readonly after: readonly PropertyValue[];
+}
+
+/**
+ * What a value says, without what the copy of a version renews: row ids and geometry ids
+ * change with every commit (ADR-0010), so a geometry counts as the same here; a new shape is
+ * told by the operation that made it. A referenced feature is its objectid.
+ */
+function signature(value: PropertyValue): string {
+  const reference =
+    value.reference === undefined
+      ? undefined
+      : value.reference.kind === "feature"
+        ? `${value.reference.relation} ${value.reference.feature.objectid}`
+        : value.reference.kind;
+  return JSON.stringify([
+    value.type,
+    value.value,
+    [...value.qualifiers].map((q) => `${q.name}=${q.value}`).sort(),
+    reference,
+    value.children.map(signature).sort(),
+  ]);
+}
+
+/** Whether two lists hold the same values, in any order. */
+export function sameValues(a: readonly PropertyValue[], b: readonly PropertyValue[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = a.map(signature).sort();
+  const right = b.map(signature).sort();
+  return left.every((s, i) => s === right[i]);
+}
+
+/** The top-level properties whose values differ from `before` to `after`, by name. */
+export function changedProperties(
+  before: readonly PropertyValue[],
+  after: readonly PropertyValue[],
+): PropertyChange[] {
+  const byName = (values: readonly PropertyValue[]) => {
+    const map = new Map<string, PropertyValue[]>();
+    for (const v of values) map.set(v.name, [...(map.get(v.name) ?? []), v]);
+    return map;
+  };
+  const was = byName(before);
+  const is = byName(after);
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .map((property) => ({
+      property,
+      before: was.get(property) ?? [],
+      after: is.get(property) ?? [],
+    }))
+    .filter((c) => !sameValues(c.before, c.after));
 }
 
 /**
@@ -129,4 +230,28 @@ export function valueOrigin(
   if (start < 0) return undefined;
   const older = history.slice(start);
   return older.find((v) => v.changeSet?.properties.includes(property)) ?? older.at(-1);
+}
+
+/**
+ * A feature a change set changes, read for its review (roadmap R4): its values when the change
+ * set was opened and, if another commit changed the feature since, its values now.
+ */
+export interface EditedFeature {
+  readonly objectid: string;
+  /** The version current when the change set was opened; unset if the feature did not exist. */
+  readonly opened?: number;
+  /** The current version, when another commit made it after the change set was opened. */
+  readonly since?: FeatureVersionRecord;
+  /** Each property the change set sets on it. `now` is set when it differs from `opened`. */
+  readonly properties: readonly {
+    readonly property: string;
+    readonly opened: readonly PropertyValue[];
+    readonly now?: readonly PropertyValue[];
+  }[];
+}
+
+/** What a change set's review compares, and who proposed its operations besides its author. */
+export interface ChangeSetComparison {
+  readonly features: readonly EditedFeature[];
+  readonly proposedBy: readonly Proposer[];
 }

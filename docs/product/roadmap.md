@@ -303,3 +303,32 @@ are classified and valid from the start (ADR-0006).
 Exit: in the Berlin case, the annex drawn as a rectangle along the courtyard facade with
 typed lengths, and the roof of DEBE3DHRvSUoxIfN corrected keeping its objectid, both in
 `check.sql`.
+
+### R4 — Compare, review and trace every change
+
+Status: steps 1–3 done (2026-12-07). The Change set panel reads
+`GET /change-sets/:id/comparison`: for each existing feature the change set changes, the
+values of each property it sets as they were when it was opened, the proposal and, when
+another commit changed the feature since, the values now with that commit's intent,
+committer and date ("Now Satteldach 3100, from a later commit: yours replaces it"). The
+History section lists under each version what it changed from the one before ("Roof type:
+Sonstiges 9999 → Satteldach 3100"), its sources with kind and capture date, and who proposed
+it when not only the committer: a model with the person it worked for and their words.
+Values are compared as the inspector reads them (`changedProperties` in `@epsq/core`;
+`architecture/data-reliability.md`, "Before and after"). Checked on the Berlin case with two
+drafts on one part's roof type, the first committed, and a model's proposal over MCP.
+
+1. **Values before and after in the review**: when opened, proposed and, if changed since,
+   now, with the commit that changed them.
+2. **What each version changed, in the history**, with its sources, committer and proposers.
+3. **The same path for every proposer**: a person's edits, a model's proposal (MCP or the
+   command bar) and an import package show their proposer and sources the same way.
+4. **Shapes side by side**: the earlier and the proposed shape of a roof correction, split
+   or merge in the 3D view before commit, and an earlier version's shape from the history.
+5. **The case's step**: in the Berlin case a second draft on the court's storeys, opened
+   before the first is committed; the trainee sees both values and decides with the survey.
+
+Exit: in the Berlin case, with two drafts on one value and the first committed, the approver
+of the second sees the value it was opened on, the committed one and the proposal, each with
+source, author and reason, and the shapes side by side for a roof correction; afterwards the
+history says which survey decided.
