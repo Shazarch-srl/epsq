@@ -267,3 +267,94 @@ export function terrainSurface(
   }
   return { points, indices };
 }
+
+/**
+ * The grid's cells that meet a box in its CRS, as a grid of their own: the detail the 3D view
+ * asks for near the camera. Undefined when fewer than two rows or columns meet it.
+ */
+export function gridWindow(
+  grid: TerrainGrid,
+  box: {
+    readonly west: number;
+    readonly south: number;
+    readonly east: number;
+    readonly north: number;
+  },
+): TerrainGrid | undefined {
+  const c0 = Math.max(0, Math.floor((box.west - grid.west) / grid.cellWidth));
+  const c1 = Math.min(grid.columns, Math.ceil((box.east - grid.west) / grid.cellWidth));
+  const r0 = Math.max(0, Math.floor((grid.north - box.north) / grid.cellHeight));
+  const r1 = Math.min(grid.rows, Math.ceil((grid.north - box.south) / grid.cellHeight));
+  if (c1 - c0 < 2 || r1 - r0 < 2) return undefined;
+  const columns = c1 - c0;
+  const heights = new Float32Array((r1 - r0) * columns);
+  for (let r = r0; r < r1; r++) {
+    heights.set(
+      grid.heights.subarray(r * grid.columns + c0, r * grid.columns + c1),
+      (r - r0) * columns,
+    );
+  }
+  return {
+    ...grid,
+    columns,
+    rows: r1 - r0,
+    west: grid.west + c0 * grid.cellWidth,
+    north: grid.north - r0 * grid.cellHeight,
+    heights,
+  };
+}
+
+/**
+ * The height at (`x`, `y`) in the grid's CRS, interpolated between the four cell centres
+ * around it; within half a cell of the edge, the edge cells' own. Where one of the four has no
+ * height, the nearest cell's; undefined off the grid or where that one has none either.
+ */
+export function heightAt(grid: TerrainGrid, x: number, y: number): number | undefined {
+  const { columns, rows, heights } = grid;
+  // Position in cells from the centre of cell (0, 0).
+  const fx = (x - grid.west) / grid.cellWidth - 0.5;
+  const fy = (grid.north - y) / grid.cellHeight - 0.5;
+  if (!(fx >= -0.5 && fy >= -0.5 && fx <= columns - 0.5 && fy <= rows - 0.5)) return undefined;
+  const c = Math.min(Math.max(Math.floor(fx), 0), columns - 2);
+  const r = Math.min(Math.max(Math.floor(fy), 0), rows - 2);
+  const tx = Math.min(Math.max(fx - c, 0), 1);
+  const ty = Math.min(Math.max(fy - r, 0), 1);
+  const at = (dr: number, dc: number) => heights[(r + dr) * columns + c + dc] as number;
+  const [nw, ne, sw, se] = [at(0, 0), at(0, 1), at(1, 0), at(1, 1)];
+  if ([nw, ne, sw, se].some(Number.isNaN)) {
+    const nearest = at(Math.round(ty), Math.round(tx));
+    return Number.isNaN(nearest) ? undefined : nearest;
+  }
+  return (nw * (1 - tx) + ne * tx) * (1 - ty) + (sw * (1 - tx) + se * tx) * ty;
+}
+
+/**
+ * The lowest and highest terrain heights along a closed outline, sampled at least once per
+ * cell on every edge, or at one point; undefined unless the grid has a height all along it.
+ * The lowest is where the Berlin LoD 2 model puts a building's ground (R6, measured against
+ * the DGM1: median 0.10 m below it).
+ */
+export function groundAlong(
+  grid: TerrainGrid,
+  points: readonly (readonly [number, number])[],
+): { readonly lowest: number; readonly highest: number } | undefined {
+  const step = Math.min(grid.cellWidth, grid.cellHeight);
+  let [lowest, highest] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const sample = (x: number, y: number) => {
+    const h = heightAt(grid, x, y);
+    if (h === undefined) return false;
+    lowest = Math.min(lowest, h);
+    highest = Math.max(highest, h);
+    return true;
+  };
+  for (let i = 0; i < points.length; i++) {
+    const [ax, ay] = points[i] as readonly [number, number];
+    const [bx, by] = points[(i + 1) % points.length] as readonly [number, number];
+    const n = points.length === 1 ? 0 : Math.ceil(Math.hypot(bx - ax, by - ay) / step);
+    for (let k = 0; k <= n; k++) {
+      const t = n === 0 ? 0 : k / n;
+      if (!sample(ax + (bx - ax) * t, ay + (by - ay) * t)) return undefined;
+    }
+  }
+  return points.length === 0 ? undefined : { lowest, highest };
+}

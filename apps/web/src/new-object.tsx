@@ -5,7 +5,15 @@
  */
 import { presetsOf } from "./makers.ts";
 import type { Builder } from "./new-feature.tsx";
-import { Choice, Metres, Presets, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  Choice,
+  GroundNote,
+  Metres,
+  Presets,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 
 export function PointPanel(props: { readonly builder: Builder }) {
   const { builder } = props;
@@ -139,6 +147,7 @@ export function PointPanel(props: { readonly builder: Builder }) {
               value={shape.base}
               onChange={(base) => set({ base })}
             />
+            <GroundNote builder={builder} />
           </details>
           <ToolProblems problems={problems} />
           <ToolActions

@@ -39,6 +39,17 @@ Planarity and folds are checked only on polygons whose rings are sound. Not chec
 shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
 (601).
 
+### Against the terrain
+
+Where a terrain layer lies under it (ADR-0021), `geometry.ground-offset` compares a feature's
+lowest height with the terrain's lowest point along the outline of its faces lying there: a
+warning beyond 0.5 m above or 2 m below, the spread Berlin's LoD 2 tile keeps on its DGM1.
+It runs on what a change set creates, adds as building parts, reshapes, splits and merges; the
+server reads the terrain along each outline (`groundAlongOutline` in `@epsq/db`) and passes the
+readings to validation, which stays pure. No layer under it, no check. Its details give the
+heights, the offset, the layer and its vertical datum. It has no val3dity code. An offset the
+stored version had at the same height on the same terrain is one already in the data (below).
+
 ### Introduced or already in the data
 
 Existing data has defects of its own: Berlin's LoD 2 tile, for one, has folded polygons and
@@ -54,8 +65,8 @@ to the millimetre match (for a shell, the feature): ids and a ring's start point
 ### Checking what is stored
 
 `GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features
-it contains, as stored, and answers the defects and how many polygons were read; nothing is
-written. Each defect comes with where it is (`at`, Earth-centred lines, as the 3D view draws):
+it contains, as stored, the terrain under it included, and answers the defects and how many
+polygons were read; nothing is written. Each defect comes with where it is (`at`, Earth-centred lines, as the 3D view draws):
 the polygon's rings, a shell's open (302) or overused (303) edges, or the faces flipped (307);
 a solid in pieces (305) has none. The inspector offers it as "Check the geometry" under
 Structure and shape: each defect says what to do, outlines itself in the 3D view through

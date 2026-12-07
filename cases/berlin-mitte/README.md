@@ -50,7 +50,8 @@ is constructed for training**; the model is real.
 
 [`dgm1/`](dgm1/README.md): Berlin's official terrain model (DGM1, 1 m, laser scan of
 November–December 2025) cut to the tile's buildings, 1.8 MB. The trainee drops it on the 3D
-view to see the ground under the model (roadmap R6). Unlike the model it is committed: the cut
+view to see the ground under the model, and the annex then takes its ground height from it
+(roadmap R6; `check.sql` step 11). Unlike the model it is committed: the cut
 is ours, and its README says how it was made from the two published sheets (35 MB).
 
 ## The colleague's draft

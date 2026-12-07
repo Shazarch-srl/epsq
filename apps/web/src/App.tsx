@@ -95,6 +95,7 @@ function Editor() {
   const [terrainVersion, setTerrainVersion] = useState(0);
   const terrains = useResource<TerrainLayer[]>("/terrains", "Loading terrain", terrainVersion);
   const [hiddenTerrains, setHiddenTerrains] = useState<ReadonlySet<string>>(new Set());
+  const [seeThroughTerrains, setSeeThroughTerrains] = useState<ReadonlySet<string>>(new Set());
   const [placement, setPlacement] = useState<DefectLines>(NO_DEFECT);
   const terrainImport = useMemo(
     () => ({
@@ -359,6 +360,8 @@ function Editor() {
                       layers={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
                       hidden={hiddenTerrains}
                       onHidden={setHiddenTerrains}
+                      seeThrough={seeThroughTerrains}
+                      onSeeThrough={setSeeThroughTerrains}
                       onRetired={() => setTerrainVersion((n) => n + 1)}
                     />
                   )}
@@ -421,6 +424,7 @@ function Editor() {
           onDropFile={importer.open}
           terrains={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
           hiddenTerrains={hiddenTerrains}
+          seeThroughTerrains={seeThroughTerrains}
           placement={placement}
           hiddenClasses={hiddenClasses}
           onStatus={onViewStatus}

@@ -505,8 +505,14 @@ body {
   background: var(--color-bg);
 }
 
-.layer-button[aria-pressed="true"]:last-child {
+.layer-button[aria-pressed="true"]:last-child,
+.layer-button.see-through[aria-pressed="true"] {
   color: var(--color-selection);
+}
+
+.layer-button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .layer-off .tree-label {
@@ -2345,6 +2351,16 @@ code {
 
 .section-toggle .icon + .icon {
   color: var(--color-text-muted);
+}
+
+/* Align model sections with the disclosure, icon and label columns of class rows. */
+.model-tree .section-toggle {
+  margin-left: 0;
+}
+
+.model-tree .section-toggle .icon + .icon {
+  flex: none;
+  width: calc(var(--control-height) - var(--space-1));
 }
 
 .section.tone-warning .section-toggle .icon + .icon {

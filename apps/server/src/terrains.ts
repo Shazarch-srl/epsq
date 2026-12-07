@@ -3,7 +3,7 @@
  * retire one, and mesh one for the 3D view. Adding and retiring need an identified person and
  * a database that may be written; neither changes the city model.
  */
-import type { NewTerrain, TerrainLayer } from "@epsq/db";
+import type { GroundReading, NewTerrain, TerrainLayer } from "@epsq/db";
 import { checkedGrid, encodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import type { Context, Hono } from "hono";
 
@@ -13,19 +13,33 @@ export interface TerrainStore {
   add(terrain: NewTerrain): Promise<TerrainLayer>;
   /** False when there is no such layer not retired yet. */
   retire(id: string, person: string): Promise<boolean>;
-  /** At most `side` points along the layer's longer side; undefined when there is none. */
-  mesh(id: string, side: number): Promise<MeshBatch | undefined>;
+  /**
+   * At most `side` points along the layer's longer side, or with `near` (EPSG:4978) along the
+   * square of cells within `radius` metres of it; undefined when there is no such layer.
+   */
+  mesh(
+    id: string,
+    side: number,
+    near?: { readonly point: Vec3; readonly radius: number },
+  ): Promise<MeshBatch | undefined>;
   /** Whether PostGIS knows this EPSG code. */
   knownSrid(srid: number): Promise<boolean>;
   /** Points from EPSG:`srid` to EPSG:4978. */
   toEcef(points: readonly Vec3[], srid: number): Promise<Vec3[]>;
   /** The database CRS's EPSG code: a grid's CRS when its file names none. */
   readonly databaseSrid: number;
+  /** The ground along an outline or at a point (database CRS), from the layer covering it. */
+  ground(points: readonly (readonly [number, number])[]): Promise<GroundReading | undefined>;
 }
+
+/** Most points an outline sent for its ground may have. */
+const MAX_OUTLINE = 1000;
 
 /** Points along a mesh's longer side the view may ask for. */
 const MAX_SIDE = 2000;
 const DEFAULT_SIDE = 400;
+/** Widest detail the view may ask for near the camera, in metres from it. */
+const MAX_RADIUS = 5000;
 
 /** What the editor sends with the heights, in the form field `layer` as JSON. */
 interface LayerFields {
@@ -104,6 +118,41 @@ export function routeTerrains(
     return c.json({ srid: s, corners: await store.toEcef(corners, s as number) });
   });
 
+  // The ground a feature drawn here stands on: the lowest and highest terrain heights along its
+  // outline (or at its point), in the database CRS, from the most recent layer covering it all;
+  // null where none does.
+  app.post("/terrains/ground", async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const points =
+      typeof body === "object" && body !== null && "points" in body ? body.points : undefined;
+    const valid =
+      Array.isArray(points) &&
+      points.length >= 1 &&
+      points.length <= MAX_OUTLINE &&
+      points.every(
+        (p) =>
+          Array.isArray(p) &&
+          p.length >= 2 &&
+          Number.isFinite(p[0]) &&
+          Number.isFinite(p[1]) &&
+          typeof p[0] === "number" &&
+          typeof p[1] === "number",
+      );
+    if (!valid) {
+      return c.json(
+        {
+          error: `Send \`points\`: 1 to ${MAX_OUTLINE} [x, y] pairs in the database CRS, an outline or one point.`,
+        },
+        400,
+      );
+    }
+    const outline = (points as number[][]).map((p): [number, number] => [
+      p[0] as number,
+      p[1] as number,
+    ]);
+    return c.json((await store.ground(outline)) ?? null);
+  });
+
   app.post("/terrains", async (c) => {
     const { person, refused } = writer(c);
     if (person === undefined) return refused;
@@ -174,8 +223,26 @@ export function routeTerrains(
     if (!Number.isInteger(side) || side < 2 || side > MAX_SIDE) {
       return c.json({ error: `\`side\` is a whole number from 2 to ${MAX_SIDE}.` }, 400);
     }
+    const near = c.req.query("near");
+    const at = near?.split(",").map(Number) ?? [];
+    const [x = Number.NaN, y = Number.NaN, z = Number.NaN] = at;
+    const radius = Number(c.req.query("radius"));
+    const valid =
+      at.length === 3 &&
+      [x, y, z, radius].every(Number.isFinite) &&
+      radius > 0 &&
+      radius <= MAX_RADIUS;
+    if (near !== undefined && !valid) {
+      return c.json(
+        {
+          error: `\`near\` is x,y,z in EPSG:4978, with \`radius\` in metres up to ${MAX_RADIUS}.`,
+        },
+        400,
+      );
+    }
     const id = c.req.param("id");
-    const mesh = isLayerId(id) ? await store.mesh(id, side) : undefined;
+    const around = near === undefined ? undefined : { point: [x, y, z] as const, radius };
+    const mesh = isLayerId(id) ? await store.mesh(id, side, around) : undefined;
     return mesh === undefined
       ? c.json({ error: "No terrain layer with this id is shown." }, 404)
       : c.body(encodeMeshBatch(mesh), 200, { "content-type": "application/octet-stream" });

@@ -115,3 +115,15 @@ export interface TerrainLayer {
   readonly addedBy: string;
   readonly addedAt: string;
 }
+
+/** The terrain's lowest and highest heights along an outline, as `POST /terrains/ground` reads them. */
+export interface GroundReading {
+  readonly lowest: number;
+  readonly highest: number;
+  readonly layer: {
+    readonly id: string;
+    readonly name: string;
+    readonly sourceId: string;
+    readonly verticalSrid?: number;
+  };
+}

@@ -309,6 +309,9 @@ export function TerrainLayers(props: {
   readonly layers: readonly TerrainLayer[];
   readonly hidden: ReadonlySet<string>;
   readonly onHidden: (hidden: ReadonlySet<string>) => void;
+  /** Layers drawn see-through, to show what lies under the ground. */
+  readonly seeThrough: ReadonlySet<string>;
+  readonly onSeeThrough: (seeThrough: ReadonlySet<string>) => void;
   readonly onRetired: () => void;
 }) {
   const editing = useEditing();
@@ -342,6 +345,7 @@ export function TerrainLayers(props: {
       <ul className="terrain-layers">
         {props.layers.map((layer) => {
           const hidden = props.hidden.has(layer.id);
+          const seeThrough = props.seeThrough.has(layer.id);
           return (
             <li key={layer.id}>
               <div className={hidden ? "tree-class layer-off" : "tree-class"}>
@@ -390,6 +394,21 @@ export function TerrainLayers(props: {
                 </details>
                 <button
                   type="button"
+                  className="layer-button see-through"
+                  aria-pressed={seeThrough}
+                  aria-label={`See through ${layer.name}`}
+                  title={
+                    seeThrough
+                      ? `Draw ${layer.name} opaque`
+                      : `See through ${layer.name}, to what lies under the ground`
+                  }
+                  disabled={hidden}
+                  onClick={() => props.onSeeThrough(toggled(props.seeThrough, layer.id))}
+                >
+                  <Icon name="see-through" />
+                </button>
+                <button
+                  type="button"
                   className="layer-button"
                   aria-pressed={!hidden}
                   aria-label={`Show ${layer.name} in the 3D view`}
@@ -398,12 +417,7 @@ export function TerrainLayers(props: {
                       ? `Show ${layer.name} in the 3D view`
                       : `Hide ${layer.name} in the 3D view`
                   }
-                  onClick={() => {
-                    const next = new Set(props.hidden);
-                    if (hidden) next.delete(layer.id);
-                    else next.add(layer.id);
-                    props.onHidden(next);
-                  }}
+                  onClick={() => props.onHidden(toggled(props.hidden, layer.id))}
                 >
                   <Icon name={hidden ? "hidden" : "eye"} />
                 </button>
@@ -414,4 +428,11 @@ export function TerrainLayers(props: {
       </ul>
     </>
   );
+}
+
+/** The set with `id` added, or taken out when it was in. */
+function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
 }

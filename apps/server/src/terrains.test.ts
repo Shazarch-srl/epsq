@@ -6,6 +6,7 @@ import { routeTerrains, type TerrainStore } from "./terrains.ts";
 
 const ID = "00000000-0000-4000-8000-0000000000d1";
 const added: NewTerrain[] = [];
+let meshedNear: unknown;
 const store: TerrainStore = {
   list: async () => [],
   add: async (terrain) => {
@@ -13,8 +14,9 @@ const store: TerrainStore = {
     return { id: ID, name: terrain.name } as TerrainLayer;
   },
   retire: async (id) => id === ID,
-  mesh: async (id) =>
-    id === ID
+  mesh: async (id, _side, near) => {
+    meshedNear = near;
+    return id === ID
       ? surfaceMeshBatch(
           [0, 0, 0],
           { id: 0, objectid: ID, className: "terrain" },
@@ -26,11 +28,17 @@ const store: TerrainStore = {
           ],
           [0, 1, 2],
         )
-      : undefined,
+      : undefined;
+  },
   // As PostGIS: horizontal CRSs only, so the vertical datum 7837 is recorded unchecked.
   knownSrid: async (srid) => srid === 25833,
   toEcef: async (points) => points.map(([x, y, z]) => [x + 1, y + 1, z + 1]),
   databaseSrid: 25833,
+  // Covered east of x 392000 only.
+  ground: async (points) =>
+    points.every(([x]) => x >= 392000)
+      ? { lowest: 34.2, highest: 35.1, layer: { id: ID, name: "DGM1", sourceId: "s1" } }
+      : undefined,
 };
 
 function app(person: string | undefined, readOnly?: string) {
@@ -99,6 +107,12 @@ describe("terrain routes", () => {
     expect(decodeMeshBatch(await mesh.arrayBuffer()).indices).toEqual(Uint32Array.of(0, 1, 2));
     expect((await app("Tess").request("/terrains/nope/mesh")).status).toBe(404);
     expect((await app("Tess").request(`/terrains/${ID}/mesh?side=1`)).status).toBe(400);
+    const near = await app("Tess").request(`/terrains/${ID}/mesh?near=1,2,3&radius=200`);
+    expect(near.status).toBe(200);
+    expect(meshedNear).toEqual({ point: [1, 2, 3], radius: 200 });
+    for (const query of ["near=1,2&radius=200", "near=1,2,3", "near=1,2,3&radius=9000"]) {
+      expect((await app("Tess").request(`/terrains/${ID}/mesh?${query}`)).status).toBe(400);
+    }
     expect((await app("Tess").request(`/terrains/${ID}/retire`, { method: "POST" })).status).toBe(
       200,
     );
@@ -127,5 +141,23 @@ describe("terrain routes", () => {
     });
     expect((await post({ ...box, srid: 4 })).status).toBe(422);
     expect((await post({ ...box, west: "a" })).status).toBe(400);
+  });
+
+  it("reads the ground along an outline, null where no layer covers it, 400 for no points", async () => {
+    const ground = (points: unknown) =>
+      app(undefined).request("/terrains/ground", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ points }),
+      });
+    const covered = await ground([
+      [392001, 5819001],
+      [392005, 5819001],
+      [392005, 5819004],
+    ]);
+    expect(await covered.json()).toMatchObject({ lowest: 34.2, layer: { sourceId: "s1" } });
+    expect(await (await ground([[391000, 5819001]])).json()).toBeNull();
+    expect((await ground([])).status).toBe(400);
+    expect((await ground([[392001, "north"]])).status).toBe(400);
   });
 });

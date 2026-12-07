@@ -71,7 +71,7 @@ const TOPICS = [
   {
     id: "terrain",
     term: "Terrain layer",
-    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import….",
+    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button beside a layer's eye makes it see-through, to show what lies under the ground.",
   },
   {
     id: "crs",

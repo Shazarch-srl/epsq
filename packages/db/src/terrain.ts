@@ -4,6 +4,8 @@
  */
 import type { Source } from "@epsq/core";
 import {
+  gridWindow,
+  groundAlong,
   type MeshBatch,
   surfaceMeshBatch,
   type TerrainGrid,
@@ -165,16 +167,11 @@ export async function retireTerrain(db: Queryable, id: string, person: string): 
   return rows.length === 1;
 }
 
-/**
- * A layer's surface for the 3D view, at most `side` points along its longer side, its points
- * transformed by PostGIS from the layer's CRS to EPSG:4978 as feature meshes are. Undefined
- * when there is no such layer.
- */
-export async function terrainMesh(
+/** A layer's grid as stored, in its CRS; undefined when there is no such layer not retired. */
+export async function readTerrainGrid(
   db: Queryable,
   id: string,
-  side: number,
-): Promise<MeshBatch | undefined> {
+): Promise<(TerrainGrid & { readonly srid: number }) | undefined> {
   const { rows } = await db.query<{
     srid: number;
     west: number;
@@ -196,7 +193,8 @@ export async function terrainMesh(
   const view = new DataView(bytes.buffer);
   const heights = new Float32Array(row.column_count * row.row_count);
   for (let i = 0; i < heights.length; i++) heights[i] = view.getFloat32(i * 4, true);
-  const grid: TerrainGrid = {
+  return {
+    srid: row.srid,
     columns: row.column_count,
     rows: row.row_count,
     west: row.west,
@@ -205,10 +203,33 @@ export async function terrainMesh(
     cellHeight: row.cell_height,
     heights,
   };
-  const step = Math.max(1, Math.ceil(Math.max(grid.columns, grid.rows) / side));
-  const { points, indices } = terrainSurface(grid, step);
-  const ecef = await toEcef(db, points, row.srid);
-  const origin = ecef[Math.floor(ecef.length / 2)] ?? [0, 0, 0];
+}
+
+/**
+ * A layer's surface for the 3D view, at most `side` points along its longer side, its points
+ * transformed by PostGIS from the layer's CRS to EPSG:4978 as feature meshes are. With `near`
+ * (EPSG:4978) only the square of cells within `radius` metres of it, the detail the view asks
+ * for close up: empty when the layer is not there. Undefined when there is no such layer.
+ */
+export async function terrainMesh(
+  db: Queryable,
+  id: string,
+  side: number,
+  near?: { readonly point: Vec3; readonly radius: number },
+): Promise<MeshBatch | undefined> {
+  const layer = await readTerrainGrid(db, id);
+  if (layer === undefined) return undefined;
+  let grid: TerrainGrid | undefined = layer;
+  if (near !== undefined) {
+    const [[x, y] = [0, 0]] = await transform(db, [near.point], 4978, layer.srid);
+    const r = near.radius;
+    grid = gridWindow(layer, { west: x - r, south: y - r, east: x + r, north: y + r });
+  }
+  const step =
+    grid === undefined ? 1 : Math.max(1, Math.ceil(Math.max(grid.columns, grid.rows) / side));
+  const { points, indices } = grid === undefined ? EMPTY : terrainSurface(grid, step);
+  const ecef = await toEcef(db, points, layer.srid);
+  const origin = ecef[Math.floor(ecef.length / 2)] ?? near?.point ?? [0, 0, 0];
   return surfaceMeshBatch(
     origin,
     { id: 0, objectid: id, className: "terrain" },
@@ -218,19 +239,108 @@ export async function terrainMesh(
   );
 }
 
+const EMPTY = { points: [], indices: [] } as const;
+
+/** A layer whose extent holds some points, with the points in the layer's CRS. */
+export interface TerrainAt {
+  readonly layer: TerrainLayer;
+  readonly points: readonly (readonly [number, number])[];
+}
+
+/**
+ * The layers not retired whose extent holds all `points` (EPSG:`srid`), most recently added
+ * first, each with the points transformed by PostGIS into its CRS.
+ */
+export async function terrainsAt(
+  db: Queryable,
+  points: readonly (readonly [number, number])[],
+  srid: number,
+): Promise<TerrainAt[]> {
+  if (points.length === 0) return [];
+  const { rows } = await db.query<{ id: string; points: [number, number][] }>(
+    `select t.id::text,
+            (select json_agg(json_build_array(st_x(q), st_y(q)) order by n)
+               from (select st_transform(st_setsrid(st_makepoint(x, y), $3), t.srid) as q, n
+                       from unnest($1::float8[], $2::float8[]) with ordinality as u(x, y, n)) p)
+              as points
+       from epsq.terrain t
+      where t.retired_at is null
+      order by t.added_at desc, t.id`,
+    [points.map((p) => p[0]), points.map((p) => p[1]), srid],
+  );
+  if (rows.length === 0) return [];
+  const layers = new Map((await listTerrains(db)).map((l) => [l.id, l]));
+  return rows.flatMap((row) => {
+    const layer = layers.get(row.id);
+    const east = layer === undefined ? 0 : layer.west + layer.columns * layer.cellWidth;
+    const south = layer === undefined ? 0 : layer.north - layer.rows * layer.cellHeight;
+    const inside = row.points.every(
+      ([x, y]) =>
+        layer !== undefined && x >= layer.west && x <= east && y >= south && y <= layer.north,
+    );
+    return layer !== undefined && inside ? [{ layer, points: row.points }] : [];
+  });
+}
+
+/** The terrain's lowest and highest heights along an outline, and the layer they come from. */
+export interface GroundReading {
+  readonly lowest: number;
+  readonly highest: number;
+  readonly layer: {
+    readonly id: string;
+    readonly name: string;
+    /** Its file's source, for the change set that uses the height (ADR-0021). */
+    readonly sourceId: string;
+    readonly verticalSrid?: number;
+  };
+}
+
+/**
+ * The ground along an outline or at a point (EPSG:`srid`), from the most recent layer covering
+ * it all; undefined where none does. `grid` may give layers' grids from a cache.
+ */
+export async function groundAlongOutline(
+  db: Queryable,
+  points: readonly (readonly [number, number])[],
+  srid: number,
+  grid: (id: string) => Promise<TerrainGrid | undefined> = (id) => readTerrainGrid(db, id),
+): Promise<GroundReading | undefined> {
+  for (const at of await terrainsAt(db, points, srid)) {
+    const layerGrid = await grid(at.layer.id);
+    const read = layerGrid === undefined ? undefined : groundAlong(layerGrid, at.points);
+    if (read === undefined) continue;
+    const { id, name, source, verticalSrid } = at.layer;
+    return {
+      ...read,
+      layer: {
+        id,
+        name,
+        sourceId: source.id,
+        ...(verticalSrid === undefined ? {} : { verticalSrid }),
+      },
+    };
+  }
+  return undefined;
+}
+
 /** Points from EPSG:`srid` to EPSG:4978 by PostGIS. */
-export async function toEcef(
+export const toEcef = (db: Queryable, points: readonly Vec3[], srid: number) =>
+  transform(db, points, srid, 4978);
+
+/** Points from EPSG:`from` into EPSG:`to`, by PostGIS. */
+async function transform(
   db: Queryable,
   points: readonly Vec3[],
-  srid: number,
+  from: number,
+  to: number,
 ): Promise<Vec3[]> {
   if (points.length === 0) return [];
   const { rows } = await db.query<{ x: number; y: number; z: number }>(
     `select st_x(p) as x, st_y(p) as y, st_z(p) as z
-       from (select st_transform(st_setsrid(st_makepoint(x, y, z), $4), 4978) as p, n
+       from (select st_transform(st_setsrid(st_makepoint(x, y, z), $4::int), $5::int) as p, n
                from unnest($1::float8[], $2::float8[], $3::float8[]) with ordinality as u(x, y, z, n)) t
       order by n`,
-    [points.map((p) => p[0]), points.map((p) => p[1]), points.map((p) => p[2]), srid],
+    [points.map((p) => p[0]), points.map((p) => p[1]), points.map((p) => p[2]), from, to],
   );
   return rows.map((r): Vec3 => [r.x, r.y, r.z]);
 }

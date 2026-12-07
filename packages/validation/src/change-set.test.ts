@@ -183,6 +183,33 @@ describe("validateChangeSet on reshaped geometry", () => {
     expect(kept.some((f) => isBlocking(f, profile))).toBe(false);
   });
 
+  it("checks what it shapes against the terrain, telling an offset already there", () => {
+    const ground = (lowest: number) =>
+      new Map([["new1", { lowest, highest: lowest + 1, layer: { name: "dgm1" } }]]);
+    const offsets = (cs: ChangeSet, stored: NewFeature[] = [], storedLowest = 32) =>
+      validateChangeSet(registry, cs, current, {
+        profile: NO_PROFILE,
+        propertiesOf: new Map(),
+        stored,
+        ground: ground(32),
+        storedGround: ground(storedLowest),
+      })
+        .filter((f) => f.ruleId === "geometry.ground-offset")
+        .map((f) => [f.objectid, f.severity, f.details.offset, f.details.alreadyThere]);
+
+    // The building stands at 34 m, 2 m above the terrain's lowest point along it.
+    expect(offsets(creating(building()))).toEqual([["new1", "warning", 2, undefined]]);
+    expect(offsets(reshaping(building()), [building()])).toEqual([["new1", "info", 2, true]]);
+    // Read on another terrain before, the same height is a new offset.
+    expect(offsets(reshaping(building()), [building()], 33.9)).toEqual([
+      ["new1", "warning", 2, undefined],
+    ]);
+    // Without a terrain under it, nothing is said.
+    expect(
+      validateChangeSet(registry, creating(building()), current).map((f) => f.ruleId),
+    ).not.toContain("geometry.ground-offset");
+  });
+
   it("reports a reshaped feature that is no longer current", () => {
     expect(rules(reshaping(building()), new Map())).toEqual([
       ["semantic.feature-current", "new1", undefined],

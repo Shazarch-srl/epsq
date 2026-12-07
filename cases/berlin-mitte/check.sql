@@ -104,6 +104,17 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
     (10, 'Berlin''s DGM1 is under the model as a terrain layer, heights in DHHN2016',
      exists (select 1 from epsq.terrain t join epsq.source s on s.id = t.source_id
               where t.retired_at is null and t.vertical_srid = 7837
-                and s.checksum = 'sha256:d97d4d26ee21b41fe9071ea11505f0cbcbbc43ff51c8dc9011f06e4bcf3dc875'))
+                and s.checksum = 'sha256:d97d4d26ee21b41fe9071ea11505f0cbcbbc43ff51c8dc9011f06e4bcf3dc875')),
+    -- The annex on that ground (roadmap R6): the change set that drew it cites the terrain's
+    -- file, as the editor does when the ground height it reads from it is kept, and the
+    -- validation, run against the terrain, did not find it above or below the ground.
+    (11, 'The annex stands on the DGM1: its ground height read from it and checked',
+     exists (select 1 from annex a
+               join epsq.feature_change fc on fc.objectid = a.objectid and fc.kind = 'create'
+               join epsq.change_set_source css on css.change_set_id = fc.change_set_id
+               join epsq.terrain t on t.source_id = css.source_id
+              where t.retired_at is null and t.vertical_srid = 7837)
+     and not exists (select 1 from annex a join epsq.finding fi on fi.objectid = a.objectid
+                      where fi.rule_id = 'geometry.ground-offset'))
   ) as steps (n, step, done)
  order by n;

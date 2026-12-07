@@ -42,6 +42,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { type Resource, send, useResource } from "./api.ts";
+import type { GroundReading } from "./api-types.ts";
 import { type Command, shortcutLabel } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName, Term } from "./help.tsx";
@@ -60,7 +61,14 @@ import {
   toolInputs,
   treeOf,
 } from "./tool-inputs.ts";
-import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  GroundNote,
+  Metres,
+  RidgeChoice,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 
 /** A corner, or the point an object stands at: Earth-centred and in the database CRS. */
 interface Corner {
@@ -94,6 +102,11 @@ export interface Builder {
   /** Why the outline cannot be finished, or why a corner was not added. */
   readonly problems: readonly string[];
   readonly shape: Shape;
+  /**
+   * The terrain's heights along the outline or at the point, when a terrain layer covers it
+   * (ADR-0021): its lowest is the ground suggested, and using it cites the layer's source.
+   */
+  readonly ground: GroundReading | undefined;
   readonly footprint: Footprint | undefined;
   readonly built:
     | { readonly ok: true; readonly feature: NewFeature }
@@ -225,6 +238,23 @@ export function useBuilder(
   }, []);
   const [problems, setProblems] = useState<string[]>([]);
   const [shape, setShapeState] = useState<Shape>(DEFAULT_SHAPE);
+  const [ground, setGround] = useState<GroundReading>();
+  const groundRun = useRef(0);
+  /** The terrain under what was drawn: suggests the ground, unless no layer covers it. */
+  const readGround = useCallback(
+    async (points: readonly Vec2[]) => {
+      const run = ++groundRun.current;
+      setGround(undefined);
+      const sent = await track("Reading the ground from the terrain", () =>
+        send<GroundReading | null>("POST", "/terrains/ground", { points }),
+      );
+      if (run !== groundRun.current || !sent.ok || sent.data === null) return;
+      const reading = sent.data;
+      setGround(reading);
+      setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
+    },
+    [track],
+  );
   const [objectid, setObjectid] = useState("");
   const [replacing, setReplacing] = useState(false);
   const [placed, setPlaced] = useState(0);
@@ -237,6 +267,8 @@ export function useBuilder(
   useEffect(() => () => drawingRun.current?.abort(), []);
 
   const resetDrawing = () => {
+    groundRun.current++;
+    setGround(undefined);
     drawingRun.current?.abort();
     const next = new AbortController();
     drawingRun.current = next;
@@ -292,23 +324,27 @@ export function useBuilder(
   }, [assembly, assemble, assembled]);
   const built: Builder["built"] = assembled?.ok ? assembled : drawn;
 
-  const finishWith = useCallback((list: readonly Corner[]) => {
-    const result = toFootprint(list.map((c): Vec2 => [c.crs[0], c.crs[1]]));
-    if (!result.ok) {
-      setProblems(result.problems.map(footprintMessage));
-      return;
-    }
-    const lowest = Math.min(...list.map((c) => c.crs[2]));
-    const rectangle = isRectangle(result.footprint.points);
-    setShapeState((s) => ({
-      ...s,
-      base: lowest.toFixed(2),
-      roof: rectangle || s.roof !== "hip" ? s.roof : "flat",
-    }));
-    setProblems([]);
-    drawingRun.current?.abort();
-    setStage("shaping");
-  }, []);
+  const finishWith = useCallback(
+    (list: readonly Corner[]) => {
+      const result = toFootprint(list.map((c): Vec2 => [c.crs[0], c.crs[1]]));
+      if (!result.ok) {
+        setProblems(result.problems.map(footprintMessage));
+        return;
+      }
+      const lowest = Math.min(...list.map((c) => c.crs[2]));
+      const rectangle = isRectangle(result.footprint.points);
+      setShapeState((s) => ({
+        ...s,
+        base: lowest.toFixed(2),
+        roof: rectangle || s.roof !== "hip" ? s.roof : "flat",
+      }));
+      setProblems([]);
+      drawingRun.current?.abort();
+      setStage("shaping");
+      void readGround(result.footprint.points);
+    },
+    [readGround],
+  );
 
   const newObjectid = () => setObjectid(`epsq-${crypto.randomUUID()}`);
   const drawPart = () => {
@@ -329,6 +365,7 @@ export function useBuilder(
     corners,
     problems,
     shape,
+    ground,
     footprint,
     built,
     placed,
@@ -455,6 +492,7 @@ export function useBuilder(
         setShapeState((s) => ({ ...s, base: crs[2].toFixed(2) }));
         drawingRun.current?.abort();
         setStage("shaping");
+        void readGround([[crs[0], crs[1]]]);
       });
     },
     undo() {
@@ -483,6 +521,8 @@ export function useBuilder(
     },
     cancel() {
       setAssembly(undefined);
+      groundRun.current++;
+      setGround(undefined);
       drawingRun.current?.abort();
       setStage("idle");
       setCorners([]);
@@ -515,6 +555,14 @@ export function useBuilder(
     },
     async add() {
       if (!editing.canEdit || editing.busy) return false;
+      // A ground height read from a terrain layer cites the layer's file (ADR-0021).
+      const groundSource =
+        ground !== undefined && num(shape.base) === Number(ground.lowest.toFixed(2))
+          ? ground.layer.sourceId
+          : undefined;
+      const citeGround = async () => {
+        if (groundSource !== undefined) await editing.addSource(groundSource);
+      };
       if (assembly !== undefined) {
         if (assembled?.ok !== true || drawn?.ok !== true || footprint === undefined) return false;
         const parts = [...assembly.parts, drawn.feature];
@@ -548,6 +596,7 @@ export function useBuilder(
             return false;
           onExtended(snapshot.version);
         }
+        await citeGround();
         setAssembly(undefined);
         setObjectid(assembly.root);
         setStage("idle");
@@ -560,6 +609,7 @@ export function useBuilder(
       if (!(await editing.createFeature(built.feature, toolInputs(maker.kind, points, shape)))) {
         return false;
       }
+      await citeGround();
       // A tree's sizes are also its attributes, so they read in the inspector and the export.
       if (maker.kind === "tree") {
         const tree = { objectid, at: [0, 0, 0] as Vec3, ...treeOf(shape) };
@@ -944,6 +994,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
             value={shape.base}
             onChange={(base) => builder.setShape({ base })}
           />
+          <GroundNote builder={builder} />
           <Metres
             label={shape.roof === "flat" ? "Height" : "Eaves height"}
             hint="Above the ground."

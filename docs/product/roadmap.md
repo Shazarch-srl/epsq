@@ -388,20 +388,32 @@ Exit: as in the table above.
 
 ### R6 — DTM, imagery and GIS layers as working references
 
-Status: step 1 built and step 2 in part (2026-12-07, ADR-0021). A GeoTIFF (strips or tiles,
-uncompressed, LZW or Deflate, Cloud Optimized included; not BigTIFF), an ESRI ASCII Grid or an
-XYZ grid dropped on the 3D view, or opened with **Import…**, is read in the editor
+Status: steps 1–4 and 7 built (2026-12-07, ADR-0021); 5 and 6 open. A GeoTIFF (strips or
+tiles, uncompressed, LZW or Deflate, Cloud Optimized included; not BigTIFF), an ESRI ASCII Grid
+or an XYZ grid dropped on the 3D view, or opened with **Import…**, is read in the editor
 (`@epsq/geometry`, no new dependency): the panel says the grid, heights, cells without a
 height and corner, takes the CRS and vertical datum from the file or asks (the database's CRS
 as the stated default, the vertical datum "unknown" when left empty), and outlines where the
 tile falls before **Add terrain** stores it in `epsq.terrain` with the file as its source
 (name and SHA-256). The Model panel's **Terrain** section lists the layers with source, CRS,
-vertical datum, grid, heights and who added them; each is shown or hidden in one click and
-retired, not deleted. The view draws a layer from a mesh of at most 400 points a side that the
-server makes and places with PostGIS. Still open in step 2: see-through, and detail that
-follows the distance (a DGM1 tile is drawn at 2.5 m); a `dem:TINRelief` in the database is not
-read yet. Files are read on the editor's main thread: a 1 km DGM1 XYZ tile (about 30 MB of
-text) takes a few seconds.
+vertical datum, grid, heights and who added them; each is shown or hidden, or made
+see-through, in one click, and retired, not deleted. The view draws a layer from a mesh of at
+most 400 points a side that the server makes and places with PostGIS; when the camera is
+within a few hundred metres of the ground it also asks for the cells around its target, down
+to the file's own (1 m for DGM1), and draws them in place of the whole there. A
+`dem:TINRelief` in the database is not read yet. Files are read on the editor's main thread:
+a 1 km DGM1 XYZ tile (about 30 MB of text) takes a few seconds.
+
+Step 3: a new building, tree or object reads its ground from the terrain under it
+(`POST /terrains/ground`): the lowest point along its outline, the convention Berlin's
+buildings follow on the DGM1 (ADR-0021), with the highest beside it and the vertical datum.
+Kept, the height cites the layer's file as a source of the change set. Step 4: the rule
+`geometry.ground-offset` warns when what a change set shapes stands more than 0.5 m above or
+2 m below the terrain, an offset the stored version already had marked as such; the
+inspector's "Check the geometry" runs it on what is stored. On Berlin's tile, of 1,546
+buildings and parts, 18 stand more than 0.5 m above the DGM1 (up to 3.5 m) and 73 more than
+2 m below it (up to 4.5 m, a part of the Chinese embassy): data to look at, not to correct
+blindly.
 
 A terrain model is only useful if getting it in is as simple as opening a file. The person
 has a DTM tile from a mapping agency, in the format it came in; EPSq takes it as it is, says
@@ -427,9 +439,10 @@ what it understood, and shows it.
 6. **Where an offset comes from**: at a point, the heights of the building, the DTM and the
    reference side by side with their vertical datums, so one can tell which is off.
 7. **The case's step**: Berlin's DGM1 under the court; the annex's ground checked against it.
-   The first half is built (2026-12-07): the case carries the DGM1 cut to the tile's
-   buildings as a 1.8 MB GeoTIFF (`cases/berlin-mitte/dgm1/`, made from the two published
-   2 km sheets of XYZ, 35 MB zipped), the tutorial's step 5 drops it on the view, and
-   `check.sql` step 10 finds it. The annex's ground waits on steps 3 and 4.
+   Built (2026-12-07): the case carries the DGM1 cut to the tile's buildings as a 1.8 MB
+   GeoTIFF (`cases/berlin-mitte/dgm1/`, made from the two published 2 km sheets of XYZ, 35 MB
+   zipped), the tutorial's step 5 drops it on the view before the annex is drawn, and
+   `check.sql` finds it (step 10) and the annex standing on it, its height read from it and
+   its file cited (step 11).
 
 Exit: as in the table above, starting from a DTM file as the agency publishes it.

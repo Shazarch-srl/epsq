@@ -29,6 +29,7 @@ import type {
   MarkSeverity,
   PickedFeature,
   PointerMode,
+  TerrainDetail,
   Tool,
   ViewAppearance,
   Viewport,
@@ -280,33 +281,57 @@ export function createThreeViewport(
   const placementMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
   const placementLines = new THREE.LineSegments(new THREE.BufferGeometry(), placementMaterial);
   // Terrain layers (ADR-0021): matte, behind the model's faces where they meet, receiving shadows.
-  const terrainMaterial = new THREE.MeshStandardMaterial({
-    roughness: 1,
-    polygonOffset: true,
-    polygonOffsetFactor: 2,
-    polygonOffsetUnits: 2,
-  });
+  // The detail near the camera sits a little in front of the whole layer where both are drawn.
+  const terrainMaterials = [false, true].flatMap((detail) =>
+    [false, true].map(
+      (seeThrough) =>
+        new THREE.MeshStandardMaterial({
+          roughness: 1,
+          polygonOffset: true,
+          polygonOffsetFactor: detail ? 1 : 2,
+          polygonOffsetUnits: detail ? 1 : 2,
+          transparent: seeThrough,
+          opacity: seeThrough ? 0.45 : 1,
+          depthWrite: !seeThrough,
+        }),
+    ),
+  );
+  const terrainMaterial = (detail: boolean, seeThrough: boolean) =>
+    terrainMaterials[(detail ? 2 : 0) + (seeThrough ? 1 : 0)] as THREE.MeshStandardMaterial;
   const terrainBatches = new Map<string, MeshBatch>();
-  const terrainMeshes = new Map<string, THREE.Mesh>();
+  const terrainDetails = new Map<string, TerrainDetail>();
+  let seeThroughTerrains: ReadonlySet<string> = new Set();
+  const terrainMeshes: THREE.Mesh[] = [];
   /** Draw the terrain layers given so far; they wait for the frame the model sets. */
   const drawTerrain = () => {
-    for (const mesh of terrainMeshes.values()) {
+    for (const mesh of terrainMeshes) {
       scene.remove(mesh);
       mesh.geometry.dispose();
     }
-    terrainMeshes.clear();
+    terrainMeshes.length = 0;
     if (frameOrigin === undefined) return;
-    for (const [id, batch] of terrainBatches) {
+    const add = (batch: MeshBatch, indices: Uint32Array, material: THREE.Material) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(batch.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(batch.normals, 3));
-      geometry.setIndex(new THREE.BufferAttribute(batch.indices, 1));
+      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, terrainMaterial);
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(local(batch.origin));
       mesh.receiveShadow = true;
       scene.add(mesh);
-      terrainMeshes.set(id, mesh);
+      terrainMeshes.push(mesh);
+    };
+    for (const [id, batch] of terrainBatches) {
+      const seeThrough = seeThroughTerrains.has(id);
+      const detail = terrainDetails.get(id);
+      add(
+        batch,
+        detail === undefined ? batch.indices : outsideDetail(batch, detail),
+        terrainMaterial(false, seeThrough),
+      );
+      if (detail !== undefined)
+        add(detail.batch, detail.batch.indices, terrainMaterial(true, seeThrough));
     }
     invalidate();
   };
@@ -336,7 +361,7 @@ export function createThreeViewport(
     sketchMaterial.color.copy(palette.draft);
     defectMaterial.color.copy(palette.error);
     placementMaterial.color.copy(palette.draft);
-    terrainMaterial.color.copy(palette.terrain);
+    for (const material of terrainMaterials) material.color.copy(palette.terrain);
     defectCornerMaterial.color.copy(palette.error);
     beforeMaterial.color.copy(palette.before);
     beforeEdgeMaterial.color.copy(palette.before);
@@ -1641,7 +1666,17 @@ export function createThreeViewport(
       if (batch === undefined || batch.indices.length === 0) terrainBatches.delete(id);
       else terrainBatches.set(id, batch);
       drawTerrain();
-      invalidate();
+    },
+
+    showTerrainDetail(id, detail) {
+      if (detail === undefined || detail.batch.indices.length === 0) terrainDetails.delete(id);
+      else terrainDetails.set(id, detail);
+      drawTerrain();
+    },
+
+    seeThroughTerrain(ids) {
+      seeThroughTerrains = ids;
+      drawTerrain();
     },
 
     showPlacement(lines) {
@@ -1840,4 +1875,31 @@ function parse(colors: ViewportColors) {
     draft: new THREE.Color(colors.draft),
     before: new THREE.Color(colors.before),
   };
+}
+
+/**
+ * The whole layer's triangles but those within the detail's circle: there the detail is drawn
+ * instead. Corners within the radius in 3D are within it seen from above, inside the square the
+ * detail covers.
+ */
+function outsideDetail(batch: MeshBatch, detail: TerrainDetail): Uint32Array {
+  const [cx, cy, cz] = detail.centre.map((c, i) => c - (batch.origin[i] as number)) as [
+    number,
+    number,
+    number,
+  ];
+  const r2 = (detail.radius * 0.95) ** 2;
+  const p = batch.positions;
+  const inside = (v: number) =>
+    ((p[v * 3] as number) - cx) ** 2 +
+      ((p[v * 3 + 1] as number) - cy) ** 2 +
+      ((p[v * 3 + 2] as number) - cz) ** 2 <
+    r2;
+  const kept: number[] = [];
+  const { indices } = batch;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]] as [number, number, number];
+    if (!(inside(a) && inside(b) && inside(c))) kept.push(a, b, c);
+  }
+  return Uint32Array.from(kept);
 }

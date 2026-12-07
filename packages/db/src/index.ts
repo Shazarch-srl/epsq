@@ -67,12 +67,17 @@ export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
 export {
   addTerrain,
+  type GroundReading,
+  groundAlongOutline,
   knownSrid,
   listTerrains,
   type NewTerrain,
+  readTerrainGrid,
   retireTerrain,
+  type TerrainAt,
   type TerrainLayer,
   terrainMesh,
+  terrainsAt,
   toEcef,
 } from "./terrain.ts";
 export { versioningHistory } from "./versioning.ts";

@@ -141,6 +141,10 @@ export interface Viewport {
   showDefect(lines: readonly (readonly Vec3[])[]): void;
   /** Draw a terrain layer by its id, under the model and never picked; undefined removes it. */
   showTerrain(id: string, batch: MeshBatch | undefined): void;
+  /** Draw a layer's detail near the camera in place of its coarser whole; undefined removes it. */
+  showTerrainDetail(id: string, detail: TerrainDetail | undefined): void;
+  /** Draw these terrain layers see-through, the others opaque. */
+  seeThroughTerrain(ids: ReadonlySet<string>): void;
   /**
    * Outline, in the draft colour and seen through everything, where something not stored yet
    * would go (a terrain tile being imported), and point the camera at it; empty clears it.
@@ -158,4 +162,11 @@ export interface Viewport {
   setAppearance(appearance: ViewAppearance): void;
   setColors(colors: ViewportColors): void;
   dispose(): void;
+}
+
+/** A terrain layer's cells within `radius` metres of an Earth-centred point, finer than its whole. */
+export interface TerrainDetail {
+  readonly batch: MeshBatch;
+  readonly centre: Vec3;
+  readonly radius: number;
 }

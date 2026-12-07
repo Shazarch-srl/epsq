@@ -12,6 +12,7 @@ import {
   countOutsideLists,
   findFeatures,
   getFeature,
+  groundAlongOutline,
   groundIn,
   knownSrid,
   listFeatures,
@@ -21,6 +22,7 @@ import {
   readFeatureExtent,
   readGeometryTree,
   readMeshes,
+  readTerrainGrid,
   readVersionMesh,
   reprojectPlan,
   retireTerrain,
@@ -30,7 +32,15 @@ import {
   transformPoints,
 } from "@epsq/db";
 import type { Vec3 } from "@epsq/geometry";
-import { checkGeometry, NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
+import {
+  checkGeometry,
+  footingOf,
+  joinGround,
+  NO_PROFILE,
+  outlinesOf,
+  type Profile,
+  parseProfile,
+} from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
@@ -133,7 +143,8 @@ const store: ReadStore = {
   checkGeometry: async (objectid) => {
     const tree = await readGeometryTree(pool, objectid);
     if (tree === undefined) return undefined;
-    const checked = checkGeometry(tree);
+    const footing = footingOf(tree);
+    const checked = checkGeometry(tree, footing && (await groundUnder(outlinesOf(footing))));
     // The rules read the database CRS; the view draws where each defect is Earth-centred.
     const ecef = await transformPoints(
       pool,
@@ -155,6 +166,16 @@ const store: ReadStore = {
 };
 const tilesDir = process.env.EPSQ_TILES_DIR || undefined;
 
+/** Grids of the layers read lately: a DGM1 tile is 4 MB, read once, never changed. */
+const grids = new Map<string, Promise<Awaited<ReturnType<typeof readTerrainGrid>>>>();
+const terrainGrid = (id: string) => {
+  const cached = grids.get(id) ?? readTerrainGrid(pool, id);
+  grids.delete(id);
+  grids.set(id, cached);
+  for (const old of grids.keys()) if (grids.size > 4) grids.delete(old);
+  return cached;
+};
+
 // Terrain reference layers (ADR-0021); a layer and its source are stored together.
 const terrains: TerrainStore = {
   list: () => listTerrains(pool),
@@ -167,11 +188,16 @@ const terrains: TerrainStore = {
     return added.value;
   },
   retire: (id, person) => retireTerrain(pool, id, person),
-  mesh: (id, side) => terrainMesh(pool, id, side),
+  mesh: (id, side, near) => terrainMesh(pool, id, side, near),
   knownSrid: (srid) => knownSrid(pool, srid),
   toEcef: (points, srid) => toEcef(pool, points, srid),
   databaseSrid: srid,
+  ground: (points) => groundAlongOutline(pool, points, srid, terrainGrid),
 };
+
+/** The terrain along each ring a feature stands on, joined: is it on the ground (R6). */
+const groundUnder = async (outlines: readonly (readonly (readonly [number, number])[])[]) =>
+  joinGround(await Promise.all(outlines.map((outline) => terrains.ground(outline))));
 
 const editing = createEditing({
   registry,
@@ -180,6 +206,7 @@ const editing = createEditing({
   newId: randomUUID,
   now: () => new Date(),
   ledger: access.ledger,
+  groundUnder,
 });
 
 // ADR-0011: a trusted proxy header in production; a fixed person only in development.

@@ -1649,8 +1649,9 @@ function FeatureFindings(props: { readonly objectid: string }) {
 }
 
 /**
- * The geometry checks a change set gets, run on request on the shape as stored (roadmap R5):
- * defects already in the data, each one outlined in the 3D view and its surface selectable.
+ * The geometry checks a change set gets, run on request on the shape as stored (roadmap R5),
+ * the terrain under it included (R6): defects already in the data, each one outlined in the
+ * 3D view and its surface selectable.
  */
 function ShapeCheck(props: {
   readonly objectid: string;
@@ -1685,7 +1686,7 @@ function ShapeCheck(props: {
         </button>
         <p className="muted">
           The checks a change set's shapes get, on the shape as it is stored: what is wrong with it
-          already.
+          already, and whether it stands on the terrain where a terrain layer lies under it.
         </p>
       </div>
     );

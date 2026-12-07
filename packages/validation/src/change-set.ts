@@ -18,7 +18,13 @@ import {
   type OpenDraft,
   overlappingDraft,
 } from "./concurrency/concurrent-edits.ts";
-import { type Defect, geometryDefects, markAlreadyThere } from "./geometry/tree.ts";
+import type { GroundUnder } from "./geometry/ground-offset.ts";
+import {
+  type Defect,
+  geometryDefects,
+  groundDefectsOf,
+  markAlreadyThere,
+} from "./geometry/tree.ts";
 import { NO_PROFILE, type Profile } from "./profile.ts";
 import { changeSetSource } from "./provenance/change-set-source.ts";
 import type { Finding } from "./rule.ts";
@@ -44,6 +50,33 @@ export interface ValidationContext {
    * merges: a geometry defect they already had is told apart from one the change makes.
    */
   readonly stored?: readonly GeometryTree[];
+  /**
+   * The terrain along the footing of each feature `standingIn` gives, by objectid, and along
+   * that of each stored tree: whether it stands on the ground (roadmap R6).
+   */
+  readonly ground?: ReadonlyMap<string, GroundUnder>;
+  readonly storedGround?: ReadonlyMap<string, GroundUnder>;
+}
+
+/**
+ * The features of a change set whose shape it makes, each checked against the terrain:
+ * created ones, building parts added, and reshaped, split and merged ones.
+ */
+export function standingIn(changeSet: ChangeSet): GeometryTree[] {
+  const ops = changeSet.operations;
+  const splits = [...collectSplits(ops).values()];
+  const trees = [
+    ...collectCreations(ops).values(),
+    ...splits.flatMap((s) => [s.feature, ...s.pieces]),
+    ...[...collectBuildingParts(ops).values()].flatMap((e) =>
+      buildingPartCreations(e).filter((p) =>
+        e.parts.some((added) => added.objectid === p.objectid),
+      ),
+    ),
+    ...collectReshapes(ops).values(),
+    ...[...collectMerges(ops).values()].map((m) => m.feature),
+  ];
+  return [...new Map(trees.map((t) => [t.objectid, t])).values()];
 }
 
 /** A feature contained in another: through which property, and its class. */
@@ -92,7 +125,15 @@ export function validateChangeSet(
     if (classOf.has(tree.objectid)) defects.push(...geometryDefects(tree));
     else findings.push(notCurrent(tree.objectid));
   }
-  findings.push(...markAlreadyThere(defects, (context.stored ?? []).flatMap(geometryDefects)));
+  for (const tree of standingIn(changeSet)) {
+    if (created.has(tree.objectid) || classOf.has(tree.objectid))
+      defects.push(...groundDefectsOf(tree, context.ground?.get(tree.objectid)));
+  }
+  const before = (context.stored ?? []).flatMap((tree) => [
+    ...geometryDefects(tree),
+    ...groundDefectsOf(tree, context.storedGround?.get(tree.objectid)),
+  ]);
+  findings.push(...markAlreadyThere(defects, before));
   const ending = merges.flatMap((m) => m.merged);
   for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
   const edits = collectEdits(changeSet.operations);

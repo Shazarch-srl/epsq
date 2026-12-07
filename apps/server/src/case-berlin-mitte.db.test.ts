@@ -12,6 +12,8 @@ import {
   addTerrain,
   containedSurfaces,
   findFeatures,
+  type GroundReading,
+  groundAlongOutline,
   groundIn,
   knownSrid,
   loadRegistry,
@@ -26,7 +28,13 @@ import {
   toFootprint,
   type Vec2,
 } from "@epsq/geometry";
-import { checkGeometry, type GeometryCheck, type Profile, parseProfile } from "@epsq/validation";
+import {
+  checkGeometry,
+  type GeometryCheck,
+  joinGround,
+  type Profile,
+  parseProfile,
+} from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
@@ -105,7 +113,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
   it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
-    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do to do");
+    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do to do to do");
 
     const registry = await loadRegistry(tx);
     let ids = 0;
@@ -116,6 +124,8 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       // Own prefix and person: database tests run in parallel transactions (see m2-exit).
       newId: () => `00000000-0000-4000-8009-${String(++ids).padStart(12, "0")}`,
       now: () => new Date(Date.UTC(2026, 11, 6, 10, ids)),
+      groundUnder: async (outlines) =>
+        joinGround(await Promise.all(outlines.map((o) => groundAlongOutline(tx, o, 25833)))),
     });
     const store = {
       registry,
@@ -133,6 +143,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       databaseSrid: 25833,
       knownSrid: (srid) => knownSrid(tx, srid),
       add: (terrain) => addTerrain(tx, terrain),
+      ground: (points) => groundAlongOutline(tx, points, 25833),
     } as Partial<TerrainStore> as TerrainStore;
     const app = createApp({
       version: "test",
@@ -274,54 +285,6 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect(compared.value.proposedBy).toEqual([{ name: "Case colleague", kind: "person" }]);
     await post(`/change-sets/${register}/reject`);
 
-    // The annex drawn from the survey's tape, in a draft of its own.
-    const footprint = toFootprint(drawnAnnex());
-    if (!footprint.ok) throw new Error(JSON.stringify(footprint.problems));
-    const [sw = [0, 0]] = footprint.footprint.points;
-    const baseHeight = Number(await groundIn(tx, [sw[0] - 30, sw[1] - 30, sw[0] + 30, sw[1] + 30]));
-    const objectid = "case-annex";
-    const drawn = buildBuilding({
-      objectid,
-      footprint: footprint.footprint,
-      baseHeight,
-      eavesHeight: 4.2,
-      lod: 2,
-      roof: { type: "flat" },
-    });
-    if (!drawn.ok) throw new Error(JSON.stringify(drawn.problems));
-    const draft = (await post("/change-sets", { intent: "Court annex from the 2026 survey" }))
-      .changeSet.id;
-    await post(`/change-sets/${draft}/operations`, {
-      name: "create-feature",
-      params: {
-        feature: drawn.feature,
-        generator: {
-          tool: "epsq-web building tool",
-          version: "1",
-          inputs: {
-            footprint: footprint.footprint.points,
-            baseHeight,
-            eavesHeight: 4.2,
-            roof: "flat",
-            lod: 2,
-          },
-        },
-      },
-    });
-    await post(`/change-sets/${draft}/sources`, { sourceId: survey.id });
-    // The trainee gives its codes from the survey.
-    for (const [property, value] of [
-      ["bldg:function", "31001_3015"],
-      ["bldg:roofType", "1000"],
-    ]) {
-      await post(`/change-sets/${draft}/operations`, {
-        name: "set-property",
-        params: { objectids: [objectid], property, values: [{ type: "core:Code", value }] },
-      });
-    }
-    expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
-    expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
-
     // The ground under the model: the trainee drops the case's DGM1 cut on the 3D view; the
     // editor reads it and sends its heights, the file's name and checksum.
     const tif = await readFile(new URL("dgm1/dgm1_392_5819.tif", CASE));
@@ -357,6 +320,60 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     );
     expect((await app.request("/terrains", { method: "POST", body: form })).status).toBe(200);
 
-    expect(await steps()).toBe("done done done done done done done done done done");
+    // The annex drawn from the survey's tape, in a draft of its own.
+    const footprint = toFootprint(drawnAnnex());
+    if (!footprint.ok) throw new Error(JSON.stringify(footprint.problems));
+    // The editor reads the ground along the outline from the terrain and suggests its lowest.
+    const ground = (await post("/terrains/ground", {
+      points: footprint.footprint.points,
+    })) as unknown as GroundReading;
+    expect(ground.layer.name).toBe("dgm1_392_5819");
+    const baseHeight = Number(ground.lowest.toFixed(2));
+    const objectid = "case-annex";
+    const drawn = buildBuilding({
+      objectid,
+      footprint: footprint.footprint,
+      baseHeight,
+      eavesHeight: 4.2,
+      lod: 2,
+      roof: { type: "flat" },
+    });
+    if (!drawn.ok) throw new Error(JSON.stringify(drawn.problems));
+    const draft = (await post("/change-sets", { intent: "Court annex from the 2026 survey" }))
+      .changeSet.id;
+    await post(`/change-sets/${draft}/operations`, {
+      name: "create-feature",
+      params: {
+        feature: drawn.feature,
+        generator: {
+          tool: "epsq-web building tool",
+          version: "1",
+          inputs: {
+            footprint: footprint.footprint.points,
+            baseHeight,
+            eavesHeight: 4.2,
+            roof: "flat",
+            lod: 2,
+          },
+        },
+      },
+    });
+    // The height from the terrain cites its file, as the editor does when it is kept.
+    await post(`/change-sets/${draft}/sources`, { sourceId: ground.layer.sourceId });
+    await post(`/change-sets/${draft}/sources`, { sourceId: survey.id });
+    // The trainee gives its codes from the survey.
+    for (const [property, value] of [
+      ["bldg:function", "31001_3015"],
+      ["bldg:roofType", "1000"],
+    ]) {
+      await post(`/change-sets/${draft}/operations`, {
+        name: "set-property",
+        params: { objectids: [objectid], property, values: [{ type: "core:Code", value }] },
+      });
+    }
+    expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
+    expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
+
+    expect(await steps()).toBe("done done done done done done done done done done done");
   }, 120_000);
 });

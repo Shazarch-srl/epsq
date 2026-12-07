@@ -13,10 +13,11 @@ import { classLabel } from "@epsq/schema";
 import type { ReactNode } from "react";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
-import { CityGmlName } from "./help.tsx";
+import { CityGmlName, Term } from "./help.tsx";
 import { Icon, isIconName } from "./icons.tsx";
 import { isPresetShape, type Preset } from "./makers.ts";
-import type { Shape } from "./tool-inputs.ts";
+import type { Builder } from "./new-feature.tsx";
+import { isPointKind, type Shape } from "./tool-inputs.ts";
 
 /** "New tree or plant · Step 2 of 2 · Size", with the class's tile and CityGML name. */
 export function ToolHeader(props: {
@@ -232,5 +233,39 @@ export function ToolActions(props: {
         Cancel
       </button>
     </div>
+  );
+}
+
+/**
+ * Where the ground height comes from when a terrain layer covers the outline (ADR-0021): the
+ * layer and its lowest point along the outline, or at the point, with the way back to it.
+ */
+export function GroundNote(props: { readonly builder: Builder }) {
+  const { ground, shape, maker } = props.builder;
+  if (ground === undefined) return null;
+  const lowest = ground.lowest.toFixed(2);
+  const along = isPointKind(maker.kind)
+    ? "its height here"
+    : `its lowest point along the outline (highest ${ground.highest.toFixed(2)} m)`;
+  const datum =
+    ground.layer.verticalSrid === undefined
+      ? "of unknown vertical datum"
+      : `in EPSG:${ground.layer.verticalSrid}`;
+  return Number(shape.base) === Number(lowest) ? (
+    <p className="muted ground-note">
+      From the <Term topic="terrain">terrain</Term> “{ground.layer.name}”: {along}, heights {datum}.
+      Its file becomes a <Term topic="source">source</Term> of the change set.
+    </p>
+  ) : (
+    <p className="muted ground-note">
+      The terrain “{ground.layer.name}” gives {lowest} m.{" "}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() => props.builder.setShape({ base: lowest })}
+      >
+        Use it
+      </button>
+    </p>
   );
 }

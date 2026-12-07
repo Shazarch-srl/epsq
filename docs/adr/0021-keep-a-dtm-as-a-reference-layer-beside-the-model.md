@@ -37,9 +37,19 @@ reference a change set to review and commit (ADR-0004, ADR-0007).
   without a new dependency), shows what it understood and where the tile falls, asks what the
   file does not say, and sends the grid as binary; the server checks its shape and CRS
   before storing it.
+- The ground a feature stands on, read from a layer, is the terrain's **lowest point along
+  its outline** (cells interpolated between centres, the outline sampled every cell). Berlin's
+  LoD 2 buildings stand that way on its DGM1: against the lowest point the median offset is
+  0.10 m below and 44% are within 0.1 m; against the mean or the highest the offsets spread
+  further. The editor suggests it, with the highest point beside it.
+- Buildings are checked against the same reading: the rule `geometry.ground-offset` warns
+  beyond 0.5 m above or 2 m below, the spread Berlin's tile keeps (95% of 1,546 buildings and
+  parts between 1.93 m below and 0.13 m above). A warning, not an error: the terrain may be the
+  one that is off, or in another vertical datum.
 - The 3D view draws a layer from a mesh the server makes at the detail asked for, its corners
   transformed by PostGIS from the layer's CRS to EPSG:4978, as features are drawn: terrain and
-  buildings agree wherever both are right.
+  buildings agree wherever both are right. Close up, the view also asks for the cells around
+  what the camera looks at, finer, and draws them in place of the whole there.
 - A `dem:TINRelief` already in `citydb` is model content and stays there; the view reads it
   as terrain too. Turning a reference layer into Relief features is a separate operation,
   decided when a real case needs it.
@@ -52,5 +62,6 @@ reference a change set to review and commit (ADR-0004, ADR-0007).
   project that wants its terrain in the model needs the Relief operation above.
 - Heights read from a layer depend on its vertical datum: a layer whose datum differs from
   the model's, or is unknown, is said so wherever its heights are used (roadmap R6 step 6).
-- A whole tile is stored at full resolution (4 MB for DGM1); the view must not draw it whole:
-  detail by distance is R6 step 2.
+- A whole tile is stored at full resolution (4 MB for DGM1) and never drawn whole: 400 points
+  along its longer side, and the cells within a few hundred metres of the camera's target at
+  up to full resolution (about 5 MB for 300 m of DGM1).

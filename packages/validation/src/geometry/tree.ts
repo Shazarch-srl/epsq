@@ -5,6 +5,7 @@
 import { analyseShell, type GeometryTree, type NewPolygon, type Vec3 } from "@epsq/geometry";
 import type { Finding } from "../rule.ts";
 import { foldedPolygon } from "./folded-polygon.ts";
+import { closedRing, footingOf, type GroundUnder, groundDefects } from "./ground-offset.ts";
 import { invalidRing } from "./invalid-ring.ts";
 import { invalidShell } from "./invalid-shell.ts";
 import { nonPlanarPolygon } from "./non-planar-polygon.ts";
@@ -75,12 +76,7 @@ function defectsIn(feature: GeometryTree, seen: Set<string>): Defect[] {
 
 /** A polygon's rings, each closed. */
 function rings(polygon: NewPolygon): DefectLines {
-  return [polygon.exterior, ...(polygon.interiors ?? [])].map((ring) => {
-    const [first, last] = [ring[0], ring.at(-1)];
-    const closed =
-      first === undefined || (last !== undefined && first.every((c, i) => c === last[i]));
-    return closed ? ring : [...ring, first];
-  });
+  return [polygon.exterior, ...(polygon.interiors ?? [])].map(closedRing);
 }
 
 /** A polygon's corners to the millimetre, in no order: ids and start points may differ. */
@@ -118,8 +114,11 @@ export interface GeometryCheck {
   readonly findings: readonly LocatedFinding[];
 }
 
-/** The geometry rules on a tree read back from the database: defects already in the data. */
-export function checkGeometry(tree: GeometryTree): GeometryCheck {
+/**
+ * The geometry rules on a tree read back from the database: defects already in the data.
+ * With the terrain along its footing, also whether it stands on it (R6).
+ */
+export function checkGeometry(tree: GeometryTree, ground?: GroundUnder): GeometryCheck {
   const ids = new Set<string>();
   const count = (feature: GeometryTree): void => {
     for (const { geometry } of feature.geometries)
@@ -129,6 +128,14 @@ export function checkGeometry(tree: GeometryTree): GeometryCheck {
   count(tree);
   return {
     polygons: ids.size,
-    findings: geometryDefects(tree).map(({ finding, at }) => ({ ...finding, at })),
+    findings: [...geometryDefects(tree), ...groundDefectsOf(tree, ground)].map(
+      ({ finding, at }) => ({ ...finding, at }),
+    ),
   };
+}
+
+/** The ground rule on a tree whose footing the terrain was read along. */
+export function groundDefectsOf(tree: GeometryTree, ground: GroundUnder | undefined): Defect[] {
+  const footing = footingOf(tree);
+  return footing === undefined ? [] : groundDefects(footing, ground);
 }

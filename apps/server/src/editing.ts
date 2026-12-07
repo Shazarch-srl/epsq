@@ -57,15 +57,19 @@ import {
   withChanges,
   writeCommit,
 } from "@epsq/db";
-import type { GeometryTree } from "@epsq/geometry";
+import type { GeometryTree, Vec2 } from "@epsq/geometry";
 import { type Registry, referencesIn } from "@epsq/schema";
 import {
   type Finding,
+  footingOf,
+  type GroundUnder,
   isBlocking,
   isWaivable,
   type OpenDraft,
+  outlinesOf,
   type Profile,
   profilePartProperties,
+  standingIn,
   validateChangeSet,
 } from "@epsq/validation";
 import type { Outcome, Transact } from "./transaction.ts";
@@ -145,8 +149,23 @@ export function createEditing(deps: {
    * read-only: no change sets or sources, and versions without a change set.
    */
   readonly ledger?: boolean;
+  /** The terrain along outlines in the database CRS, where a layer covers them (ADR-0021). */
+  readonly groundUnder?: (
+    outlines: readonly (readonly Vec2[])[],
+  ) => Promise<GroundUnder | undefined>;
 }): Editing {
   const { registry, profile, transact, newId, now } = deps;
+  /** The terrain under each tree that stands on a footing, by objectid. */
+  const groundOf = async (trees: readonly GeometryTree[]) => {
+    const ground = new Map<string, GroundUnder>();
+    if (deps.groundUnder === undefined) return ground;
+    for (const tree of trees) {
+      const footing = footingOf(tree);
+      const reading = footing && (await deps.groundUnder(outlinesOf(footing)));
+      if (reading !== undefined) ground.set(tree.objectid, reading);
+    }
+    return ground;
+  };
   const partVia = profilePartProperties(registry, profile);
   const ledger = deps.ledger ?? true;
 
@@ -318,13 +337,16 @@ export function createEditing(deps: {
         ];
         const classOf = await classesOf(tx, around);
         const propertiesOf = await propertyNamesOf(tx, around);
+        const stored = await storedTrees(tx, reshaped);
         const findings = validateChangeSet(registry, draft, classOf, {
           profile,
           propertiesOf,
           partsOf,
           openDrafts: await openDrafts(tx, id),
           currentSince: await currentSince(tx, objectids),
-          stored: await storedTrees(tx, reshaped),
+          stored,
+          ground: await groundOf(standingIn(draft)),
+          storedGround: await groundOf(stored),
         });
         const waived = new Set(
           (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),

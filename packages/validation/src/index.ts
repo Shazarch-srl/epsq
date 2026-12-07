@@ -2,6 +2,7 @@ export {
   type ContainedFeature,
   isBlocking,
   isWaivable,
+  standingIn,
   type ValidationContext,
   validateChangeSet,
 } from "./change-set.ts";
@@ -17,6 +18,15 @@ export {
   overlappingDraft,
 } from "./concurrency/concurrent-edits.ts";
 export { foldedPolygon } from "./geometry/folded-polygon.ts";
+export {
+  type Footing,
+  footingOf,
+  type GroundSubject,
+  type GroundUnder,
+  groundOffset,
+  joinGround,
+  outlinesOf,
+} from "./geometry/ground-offset.ts";
 export { invalidRing } from "./geometry/invalid-ring.ts";
 export { invalidShell, type ShellSubject } from "./geometry/invalid-shell.ts";
 export { nonPlanarPolygon, type PolygonSubject } from "./geometry/non-planar-polygon.ts";

@@ -38,6 +38,7 @@ import type {
   MarkSeverity,
   PickedFeature,
   PointerMode,
+  TerrainDetail,
   ViewAppearance,
   Viewport,
   ViewportColors,
@@ -115,6 +116,7 @@ export function ViewportPanel(props: {
   /** Terrain reference layers (ADR-0021), and those turned off. */
   readonly terrains: readonly TerrainLayer[];
   readonly hiddenTerrains: ReadonlySet<string>;
+  readonly seeThroughTerrains: ReadonlySet<string>;
   /** Where something being imported would go, Earth-centred lines; empty for none. */
   readonly placement: DefectLines;
   /** Classes whose layer is off. */
@@ -270,6 +272,7 @@ export function ViewportPanel(props: {
       onHover: (feature, at) => setHover(feature === undefined ? undefined : { feature, ...at }),
       onPickDraft: (objectid) => onSelectNew.current(objectid),
       onMoveEnd: (target, reach) => {
+        setTerrainView({ target, reach });
         localStorage.setItem(VIEW_KEY, JSON.stringify(target));
         if (locating.current?.pending) return;
         const at = loadedAt.current;
@@ -787,6 +790,64 @@ export function ViewportPanel(props: {
     }
     return () => controller.abort();
   }, [props.terrains, props.hiddenTerrains, begin, terrainAttempt]);
+  useEffect(() => {
+    viewportRef.current?.seeThroughTerrain(props.seeThroughTerrains);
+  }, [props.seeThroughTerrains]);
+  // Close up, each shown layer's cells around what the camera looks at, finer than the whole;
+  // the last detail stays until the next is there.
+  const [terrainView, setTerrainView] = useState<{ target: Vec3; reach: number }>();
+  const terrainDetails = useRef(new Map<string, TerrainDetail>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a retry loads them again.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport === undefined || terrainView === undefined) return;
+    const { target } = terrainView;
+    const radius = Math.max(DETAIL_RADIUS, terrainView.reach);
+    const controller = new AbortController();
+    for (const id of [...terrainDetails.current.keys()]) {
+      const layer = props.terrains.find((t) => t.id === id);
+      const finer = layer !== undefined && detailStep(layer, radius) < detailStep(layer);
+      if (finer && !props.hiddenTerrains.has(id)) continue;
+      terrainDetails.current.delete(id);
+      viewport.showTerrainDetail(id, undefined);
+    }
+    for (const layer of props.terrains) {
+      if (props.hiddenTerrains.has(layer.id)) continue;
+      const step = detailStep(layer, radius);
+      if (step >= detailStep(layer)) continue;
+      const current = terrainDetails.current.get(layer.id);
+      if (
+        current !== undefined &&
+        distance(current.centre, target) < current.radius / 3 &&
+        detailStep(layer, current.radius) === step
+      ) {
+        continue;
+      }
+      const end = begin(`Loading the terrain “${layer.name}” close up`);
+      const near = `near=${target.join(",")}&radius=${Math.round(radius)}`;
+      fetch(`/api/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}&${near}`, {
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
+          const batch = decodeMeshBatch(await response.arrayBuffer());
+          if (controller.signal.aborted) return;
+          const detail = { batch, centre: target, radius };
+          terrainDetails.current.set(layer.id, detail);
+          viewport.showTerrainDetail(layer.id, detail);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          // The whole layer stays drawn, coarser.
+          setTerrainProblem({
+            name: layer.name,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        })
+        .finally(end);
+    }
+    return () => controller.abort();
+  }, [terrainView, props.terrains, props.hiddenTerrains, begin, terrainAttempt]);
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
@@ -1415,6 +1476,22 @@ function ViewportStatus(props: { readonly load: Load }) {
 
 /** Points along a terrain layer's longer side the view asks for (ADR-0021). */
 const TERRAIN_SIDE = 400;
+/** The least distance around what the camera looks at that a layer's detail covers (m). */
+const DETAIL_RADIUS = 100;
+
+/**
+ * Cells between the points the view draws of a layer: of the whole, or of its cells within
+ * `radius` metres of a point.
+ */
+function detailStep(layer: TerrainLayer, radius?: number): number {
+  const across = (count: number, cell: number) =>
+    radius === undefined ? count : Math.min(count, (2 * radius) / cell);
+  const cells = Math.max(
+    across(layer.columns, layer.cellWidth),
+    across(layer.rows, layer.cellHeight),
+  );
+  return Math.max(1, Math.ceil(cells / TERRAIN_SIDE));
+}
 
 /** Viewport colours come from design tokens, like every other colour in the UI. */
 function tokenColors(): ViewportColors {

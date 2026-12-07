@@ -18,6 +18,7 @@ import {
   mdiChevronDown,
   mdiChevronRight,
   mdiCircleEditOutline,
+  mdiCircleOpacity,
   mdiClipboardAlertOutline,
   mdiClose,
   mdiCodeTags,
@@ -119,6 +120,8 @@ const PATHS = {
   // Panels and actions
   eye: mdiEyeOutline,
   hidden: mdiEyeOffOutline,
+  /** Drawn see-through, to what lies behind or under it. */
+  "see-through": mdiCircleOpacity,
   /** This one alone. */
   isolate: mdiBullseye,
   "fold-left": mdiDockLeft,

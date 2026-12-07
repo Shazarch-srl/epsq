@@ -176,14 +176,17 @@ Then draw the annex:
    goes 12 m along the guide. The bar under the 3D view shows each length as you type it.
 5. Press X for a rectangle, point north into the courtyard, type `6` and press Enter. The
    rectangle closes the outline: "Footprint 72.0 m² · 4 corners · rectangular".
-6. In the inspector choose **Flat** and set **Height** to `4.2`; keep the **Ground height**
-   EPSq suggests from the buildings nearby. **Add to change set**: EPSq asks for a change set,
-   as for any edit; call it `Court annex from the 2026 survey`.
+6. In the inspector choose **Flat** and set **Height** to `4.2`. Keep the **Ground height**
+   EPSq reads from the terrain: the note under it names the DGM1, gives the lowest point along
+   the outline (the highest beside it) and says the file becomes a source of the change set.
+   **Add to change set**: EPSq asks for a change set, as for any edit; call it
+   `Court annex from the 2026 survey`.
 7. Validation warns that the annex has no function and no roof type. In the inspector, fill in
    **Function** Gericht (`31001_3015`) and **Roof type** Flachdach (`1000`, flat), as the survey
    says.
-8. In **Review and commit**, add the survey as the source (**Add a recorded source…**). No
-   findings remain. **Commit**.
+8. In **Review and commit**, the DGM1 is already among the sources; add the survey too
+   (**Add a recorded source…**). No findings remain: the annex stands on the terrain, which
+   validation checks as it checks the shape. **Commit**.
 
 The survey also gives the annex's outline as measured with GNSS, in
 `survey-2026/annex.geojson`; **Import from Blender or GeoJSON…** would bring it in as it is.

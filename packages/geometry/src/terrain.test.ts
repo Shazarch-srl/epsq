@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MAX_CELLS, readAsciiGrid, readXyz, type TerrainGrid, terrainSurface } from "./terrain.ts";
+import {
+  gridWindow,
+  groundAlong,
+  heightAt,
+  MAX_CELLS,
+  readAsciiGrid,
+  readXyz,
+  type TerrainGrid,
+  terrainSurface,
+} from "./terrain.ts";
 import { readGeoTiff } from "./terrain-geotiff.ts";
 
 const fixture = (name: string) =>
@@ -118,5 +127,66 @@ describe("terrainSurface", () => {
     // Columns 0, 3, 6 and rows 0, 3, 4.
     expect(coarse.points).toHaveLength(9);
     expect(coarse.indices.length / 3).toBe(8);
+  });
+});
+
+describe("heightAt and groundAlong", () => {
+  // 3 × 3 cells of 1 m from (100, 203): centres at x 100.5–102.5, y 202.5–200.5; one hole.
+  const grid: TerrainGrid = {
+    columns: 3,
+    rows: 3,
+    west: 100,
+    north: 203,
+    cellWidth: 1,
+    cellHeight: 1,
+    heights: Float32Array.from([10, 11, 12, 13, 14, 15, 16, 17, Number.NaN]),
+  };
+
+  it("cuts the cells meeting a box out as a grid of their own", () => {
+    const window = gridWindow(grid, { west: 101.2, south: 200.5, east: 103.5, north: 202.5 });
+    expect(window).toMatchObject({ columns: 2, rows: 3, west: 101, north: 203 });
+    expect([...(window?.heights ?? [])]).toEqual([11, 12, 14, 15, 17, Number.NaN]);
+    expect(gridWindow(grid, { west: 102.2, south: 200, east: 110, north: 203 })).toBeUndefined();
+    expect(gridWindow(grid, { west: 0, south: 0, east: 10, north: 10 })).toBeUndefined();
+  });
+
+  it("gives a cell centre's height and interpolates between centres", () => {
+    expect(heightAt(grid, 100.5, 202.5)).toBe(10);
+    expect(heightAt(grid, 101, 202.5)).toBeCloseTo(10.5);
+    expect(heightAt(grid, 101, 202)).toBeCloseTo(12);
+  });
+
+  it("keeps the edge cells' heights out to the grid's edge, and nothing beyond", () => {
+    expect(heightAt(grid, 100, 203)).toBe(10);
+    expect(heightAt(grid, 99.9, 202)).toBeUndefined();
+    expect(heightAt(grid, 101, 203.1)).toBeUndefined();
+  });
+
+  it("takes the nearest cell next to a hole, and nothing in it", () => {
+    expect(heightAt(grid, 101.9, 201.1)).toBe(14);
+    expect(heightAt(grid, 102.1, 200.9)).toBeUndefined();
+    expect(heightAt(grid, 102.5, 200.5)).toBeUndefined();
+  });
+
+  it("reads the lowest and highest along an outline, or at one point", () => {
+    const outline: [number, number][] = [
+      [100.5, 202.5],
+      [101.5, 202.5],
+      [101.5, 201.5],
+      [100.5, 201.5],
+    ];
+    expect(groundAlong(grid, outline)).toEqual({ lowest: 10, highest: 14 });
+    expect(groundAlong(grid, [[101.5, 201.5]])).toEqual({ lowest: 14, highest: 14 });
+  });
+
+  it("reads nothing when the outline leaves the grid or crosses a hole", () => {
+    expect(
+      groundAlong(grid, [
+        [100.5, 202.5],
+        [104, 202.5],
+        [100.5, 201],
+      ]),
+    ).toBeUndefined();
+    expect(groundAlong(grid, [[102.5, 200.5]])).toBeUndefined();
   });
 });
