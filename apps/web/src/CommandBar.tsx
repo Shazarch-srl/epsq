@@ -29,6 +29,14 @@ interface Step {
 /** Features offered at most; the model panel's search lists more. */
 const FEATURES = 5;
 
+/** What one can ask, offered before the first question; the first asks EPSq itself. */
+const EXAMPLES = [
+  "What can you do?",
+  "Which buildings have no roof type?",
+  "Which building parts enclose more than 10,000 m³?",
+  "Explain the history of the selected feature",
+];
+
 const TOOL_WORDS: Readonly<Record<string, string>> = {
   find: "Looked for features",
   explain: "Read a feature or class",
@@ -123,7 +131,11 @@ export function CommandBar(props: { readonly onClose: () => void }) {
             ? `Read-only: ${editing.readOnly}`
             : undefined,
   };
-  const matches = [...matching(all(), query), ...goTo, ask];
+  // Asking comes first while nothing is typed, so it is seen; then after what matches.
+  const matches =
+    query.trim() === ""
+      ? [ask, ...matching(all(), query)]
+      : [...matching(all(), query), ...goTo, ask];
   const current = Math.min(active, matches.length - 1);
   useEffect(() => {
     document.getElementById(`command-${current}`)?.scrollIntoView({ block: "nearest" });
@@ -136,12 +148,21 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     command.run();
   }
 
+  const asked = useRef<AbortController>(undefined);
+  useEffect(() => () => asked.current?.abort(), []);
   async function askModel(instruction: string) {
+    asked.current?.abort();
+    const controller = new AbortController();
+    asked.current = controller;
     setBusy(true);
     setAnswer(undefined);
-    const sent = await send<{ reply: string; steps: Step[] }>("POST", "/assistant", {
-      instruction,
-    });
+    const sent = await send<{ reply: string; steps: Step[] }>(
+      "POST",
+      "/assistant",
+      { instruction },
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
     setBusy(false);
     setAnswer(sent.ok ? sent.data : { error: sent.message, steps: [] });
   }
@@ -222,8 +243,21 @@ export function CommandBar(props: { readonly onClose: () => void }) {
               ? `${availability.data.provider ?? ""} ${availability.data.model ?? ""}`
               : ""
           }
+          answered={answer !== undefined}
           onQuery={setQuery}
-          onAsk={() => void askModel(query)}
+          onAsk={(question) => {
+            setQuery(question);
+            void askModel(question);
+          }}
+          onStop={() => {
+            asked.current?.abort();
+            setBusy(false);
+            setAnswer({
+              error:
+                "Stopped waiting. A draft it was preparing may still appear among the change sets.",
+              steps: [],
+            });
+          }}
           onBack={() => {
             setAsking(false);
             setAnswer(undefined);
@@ -272,16 +306,26 @@ export function CommandBar(props: { readonly onClose: () => void }) {
 function AskPanel(props: {
   readonly query: string;
   readonly busy: boolean;
+  readonly answered: boolean;
   readonly model: string;
   readonly onQuery: (query: string) => void;
-  readonly onAsk: () => void;
+  readonly onAsk: (question: string) => void;
+  readonly onStop: () => void;
   readonly onBack: () => void;
 }) {
+  // Seconds since the question went, so a long answer is seen to be under way.
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    setSeconds(0);
+    if (!props.busy) return;
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [props.busy]);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        props.onAsk();
+        props.onAsk(props.query);
       }}
     >
       <label htmlFor="command-input" className="muted">
@@ -299,13 +343,43 @@ function AskPanel(props: {
           // biome-ignore lint/a11y/noAutofocus: the person chose to ask; the question goes here.
           autoFocus
         />
-        <button type="submit" className="button primary" disabled={props.busy}>
-          {props.busy ? "Working…" : "Ask"}
-        </button>
+        {props.busy ? (
+          <button type="button" className="button" onClick={props.onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="submit" className="button primary">
+            Ask
+          </button>
+        )}
         <button type="button" className="button" onClick={props.onBack}>
           Commands
         </button>
       </div>
+      {props.busy && (
+        <div className="ask-progress" role="status">
+          <div className="progress-bar" aria-hidden="true" />
+          <span className="muted">
+            Working for {seconds} s: it looks features up and reads them, and may prepare a draft.
+            Answers take up to a minute.
+          </span>
+        </div>
+      )}
+      {!props.busy && !props.answered && (
+        <div className="ask-examples">
+          <span className="muted">For example</span>
+          {EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              className="link-button"
+              onClick={() => props.onAsk(example)}
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="muted">Answered by {props.model}. It never commits.</p>
     </form>
   );

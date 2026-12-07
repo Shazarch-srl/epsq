@@ -21,6 +21,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 | Tool         | Status                                                                             |
 | ------------ | ---------------------------------------------------------------------------------- |
 | `find`       | Done: counts per class, or features by class, text, attribute conditions and box.  |
+|              | `measures` compares a computed quantity: `volume` (m³) of the highest-LoD solids.  |
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.    |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).          |
@@ -28,6 +29,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 |              | Current features reshaped keeping their objectid, by the editor's own tools:       |
 |              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                  |
+|              | Corners under 1 cm apart join only with `joinCloseCorners`, the person's yes.      |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 |              | GeoJSON footprints (`geojson`, `height`) become LoD 1 buildings; footprint-import. |
 
@@ -40,7 +42,10 @@ deployment.md) through a provider adapter: Anthropic's Messages API, OpenAI's Re
 (which its reasoning models need for tools; nothing is stored at OpenAI), or the Chat
 Completions API of compatible local servers. It uses `find`, `explain` and `propose`; the server
 fills in the model id and the person's words itself, so they are recorded exactly. A draft it
-prepares opens with one click for review. Up to 8 tool rounds per instruction.
+prepares opens with one click for review. Up to 8 tool rounds per instruction. While it works,
+the panel shows the seconds elapsed and a Stop button (the request is abandoned; a draft
+already written stays among the change sets); before a question it offers examples, the first
+being "What can you do?", which the model answers in a few lines with an example each.
 
 ## Rules
 

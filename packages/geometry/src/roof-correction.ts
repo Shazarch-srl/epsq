@@ -17,7 +17,13 @@ import {
   shellPolygon,
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
-import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from "./footprint.ts";
+import {
+  type Footprint,
+  type FootprintProblem,
+  MIN_EDGE,
+  toFootprint,
+  type Vec2,
+} from "./footprint.ts";
 import type { Vec3 } from "./planarity.ts";
 
 /** A boundary surface of the feature as it is in the database. */
@@ -40,6 +46,46 @@ export interface PartShape {
   /** Per footprint edge (from corner i to i + 1), the surface standing on it, if any. */
   readonly onEdge: readonly (ExistingSurface | undefined)[];
   readonly ground: ExistingSurface;
+  /** Corners dropped because they were closer than 1 cm to the one before (`joinCloseCorners`). */
+  readonly joined: number;
+}
+
+export interface ReadOptions {
+  /**
+   * Join consecutive footprint corners closer than 1 cm, keeping the first: data often has
+   * them, and a footprint refuses them. Each joined corner moves by less than 1 cm and the
+   * sliver of wall between them ends; the person chooses it, as it changes the geometry of
+   * surfaces that keep their objectid.
+   */
+  readonly joinCloseCorners?: boolean;
+}
+
+/** Whether the tools could read the part had its close corners been joined. */
+export const joinable = (problems: readonly PartProblem[]) =>
+  problems.length > 0 && problems.every((p) => p.code === "short-edge");
+
+/** The ring without corners closer than MIN_EDGE to the one kept before them, and how many went. */
+function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } {
+  const open = [...ring];
+  const [first] = open;
+  const last = open.at(-1);
+  if (first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1]) {
+    open.pop();
+  }
+  const kept: Vec2[] = [];
+  for (const p of open) {
+    const before = kept.at(-1);
+    if (before === undefined || Math.hypot(p[0] - before[0], p[1] - before[1]) >= MIN_EDGE) {
+      kept.push(p);
+    }
+  }
+  // The ring closes on itself: the last corner kept may sit on the first.
+  const [start] = kept;
+  const end = kept.at(-1);
+  if (start !== undefined && end !== undefined && kept.length > 1) {
+    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < MIN_EDGE) kept.pop();
+  }
+  return { points: kept, joined: open.length - kept.length };
 }
 
 export type PartProblem = { readonly code: "ground"; readonly message: string } | FootprintProblem;
@@ -52,6 +98,7 @@ const SAME_POINT = 0.01;
 /** The footprint, heights and edge surfaces of a feature, or why its roof cannot be corrected. */
 export function readPart(
   surfaces: readonly ExistingSurface[],
+  options: ReadOptions = {},
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
@@ -62,7 +109,10 @@ export function readPart(
     const message = "Correcting a roof needs one ground surface made of one polygon.";
     return { ok: false, problems: [{ code: "ground", message }] };
   }
-  const drawn = toFootprint(ring.map((p): Vec2 => [p[0], p[1]]));
+  const plan = ring.map((p): Vec2 => [p[0], p[1]]);
+  const corners =
+    options.joinCloseCorners === true ? joinCorners(plan) : { points: plan, joined: 0 };
+  const drawn = toFootprint(corners.points);
   if (!drawn.ok) return drawn;
   const { footprint } = drawn;
   const baseHeight = Math.min(...ring.map((p) => p[2]));
@@ -84,6 +134,7 @@ export function readPart(
       ridgeHeight: Math.max(...tops),
       onEdge,
       ground,
+      joined: corners.joined,
     },
   };
 }

@@ -55,8 +55,9 @@ function ToolButton(props: { readonly tool: Tool }) {
     >
       <Icon name={tool.icon} />
       <span className="tool-tip" id={tipId} role="tooltip">
-        <span>
-          {tool.name} <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
+        <span className="tool-tip-head">
+          <span>{tool.name}</span>
+          <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
         </span>
         {off && <span className="tool-tip-note">{tool.unavailable}</span>}
       </span>

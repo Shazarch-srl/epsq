@@ -225,7 +225,16 @@ export function createThreeViewport(
   const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
   const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
   const guideLines = new THREE.LineSegments(new THREE.BufferGeometry(), guideMaterial);
-  for (const object of [sketchLine, sketchCorners, guideLines]) {
+  // The outline of an area on its way, on the ground: where features are about to appear.
+  const loadingMaterial = new THREE.LineDashedMaterial({
+    dashSize: 12,
+    gapSize: 8,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.6,
+  });
+  const loadingLine = new THREE.LineLoop(new THREE.BufferGeometry(), loadingMaterial);
+  for (const object of [sketchLine, sketchCorners, guideLines, loadingLine]) {
     object.renderOrder = 10;
     object.frustumCulled = false;
     scene.add(object);
@@ -242,6 +251,7 @@ export function createThreeViewport(
     sketchMaterial.color.copy(palette.draft);
     cornerMaterial.color.copy(palette.draft);
     guideMaterial.color.copy(palette.draft);
+    loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.ground);
   };
@@ -335,7 +345,10 @@ export function createThreeViewport(
       settle = setTimeout(() => {
         if (frameOrigin === undefined || controls === undefined) return;
         const t = controls.target;
-        callbacks.onMoveEnd([t.x + frameOrigin[0], t.y + frameOrigin[1], t.z + frameOrigin[2]]);
+        callbacks.onMoveEnd(
+          [t.x + frameOrigin[0], t.y + frameOrigin[1], t.z + frameOrigin[2]],
+          camera.position.distanceTo(t),
+        );
       }, SETTLE_MS);
     });
 
@@ -1306,6 +1319,31 @@ export function createThreeViewport(
       return true;
     },
 
+    showLoading(area) {
+      loadingLine.geometry.dispose();
+      loadingLine.geometry = new THREE.BufferGeometry();
+      if (area !== undefined && frameOrigin !== undefined) {
+        const centre = local(area.centre);
+        // On the ground, the height the shown features stand on.
+        centre.addScaledVector(up, ground.position.dot(up) - centre.dot(up));
+        const r = area.radius;
+        const corners = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([e = 0, n = 0]) =>
+          centre
+            .clone()
+            .addScaledVector(east, e * r)
+            .addScaledVector(north, n * r),
+        );
+        loadingLine.geometry.setFromPoints(corners);
+        loadingLine.computeLineDistances();
+      }
+      invalidate();
+    },
+
     setRectangle(on) {
       rectangle = on;
       drawSketch();
@@ -1412,6 +1450,7 @@ export function createThreeViewport(
       sketchLine.geometry.dispose();
       sketchCorners.geometry.dispose();
       guideLines.geometry.dispose();
+      loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();
       for (const m of [
@@ -1423,6 +1462,7 @@ export function createThreeViewport(
         sketchMaterial,
         cornerMaterial,
         guideMaterial,
+        loadingMaterial,
       ]) {
         m.dispose();
       }

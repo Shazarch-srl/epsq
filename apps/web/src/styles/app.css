@@ -204,6 +204,46 @@ body {
   height: 100%;
 }
 
+/* Work under way of unknown length: a short stretch running along a thin line. */
+.progress-bar {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+}
+
+/* Along the top of the 3D view while an area loads. */
+.viewport-loading {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+
+.progress-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--color-selection);
+  animation: viewport-loading 1.2s ease-in-out infinite;
+}
+
+@keyframes viewport-loading {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 340% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
 .viewport-canvas:focus-visible {
   outline: 2px solid var(--color-selection);
   outline-offset: -2px;
@@ -1229,6 +1269,9 @@ code {
   left: var(--space-3);
   display: flex;
   flex-direction: column;
+  /* A short 3D view gets a second column rather than tools hidden past its edge. */
+  flex-wrap: wrap;
+  max-height: calc(100% - 2 * var(--space-3));
   align-items: center;
   gap: 2px;
   padding: var(--space-1);
@@ -1347,13 +1390,14 @@ code {
 
 .tool-tip {
   position: absolute;
-  top: 0;
+  top: 50%;
   left: calc(100% + var(--space-2));
   z-index: 2;
   display: none;
-  gap: 2px;
+  gap: var(--space-1);
   width: max-content;
-  max-width: 28ch;
+  max-width: 34ch;
+  transform: translateY(-50%);
   padding: var(--space-2) var(--space-3);
   color: var(--color-text);
   background: var(--color-surface);
@@ -1368,6 +1412,20 @@ code {
 .tool:hover .tool-tip,
 .tool:focus-visible .tool-tip {
   display: grid;
+}
+
+/* The name wraps; its key stays whole beside the first line. */
+.tool-tip-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  line-height: 1.4;
+}
+
+.tool-tip .shortcut {
+  flex: none;
+  padding: 0 var(--space-1);
+  white-space: nowrap;
 }
 
 .tool-tip-note {
@@ -1514,7 +1572,13 @@ code {
   justify-content: flex-end;
 }
 
-/* The command bar. */
+/* The command bar: anchored near the top, so its input stays put while the list changes. */
+.command-bar {
+  margin-top: 12vh;
+  max-height: calc(88vh - var(--space-6));
+  padding-top: var(--space-6);
+}
+
 .command-find {
   display: grid;
   gap: var(--space-2);
@@ -1593,6 +1657,20 @@ code {
 .command-reply {
   margin: 0;
   white-space: pre-wrap;
+}
+
+.ask-progress {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.ask-examples {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
 }
 
 .command-steps {

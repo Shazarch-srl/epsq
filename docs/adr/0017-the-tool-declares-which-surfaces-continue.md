@@ -50,7 +50,11 @@ decide. Three rules were weighed:
    the contained features it keeps), and the contained features under the properties the tree
    names. Everything else is copied as ADR-0010 says: attributes, other geometry (a terrain
    intersection curve), other contained features, appearances.
-4. **Rule (B) for the roof tool.** The footprint does not change. The ground surface, and every
+4. **Rule (B) for the roof tool.** The footprint does not change, with one exception the
+   person chooses (added 2026-12-07): corners closer than 1 cm, which the kernel refuses
+   (ADR-0006), are joined only when the person says so; each moves onto the corner before it,
+   by less than 1 cm, the surface standing on the vanished edge ends, and the generator inputs
+   record `joinCloseCorners`. Splits and merges read parts the same way (ADR-0018). The ground surface, and every
    wall and closure surface standing on a footprint edge, keep their objectid and class; a
    surface standing on several edges keeps one objectid with a polygon per edge; an edge with
    no surface gets a new wall. Every roof surface, and every surface not standing on the

@@ -35,6 +35,8 @@ import type {
 
 /** Half-side of the area loaded around a point, in metres. */
 const RADIUS = 400;
+/** The largest half-side loaded when the view is zoomed out. */
+const MAX_REACH = 1500;
 /** Most features one area load shows; more means the area is shown partially. */
 const LIMIT = 3000;
 const TILESET = "/api/tiles/tileset.json";
@@ -43,7 +45,7 @@ const VIEW_KEY = "epsq.viewAt";
 
 type Area =
   | { readonly kind: "bbox"; readonly bbox: readonly [number, number, number, number] }
-  | { readonly kind: "near"; readonly point: Vec3 };
+  | { readonly kind: "near"; readonly point: Vec3; readonly radius?: number };
 
 type Load =
   | { readonly status: "idle" }
@@ -94,6 +96,8 @@ export function ViewportPanel(props: {
   const viewportRef = useRef<Viewport>(undefined);
   const shown = useRef(new Set<number>());
   const loadedAt = useRef<Vec3>(undefined);
+  /** Half-side of the area last loaded, in metres. */
+  const loadedRadius = useRef(RADIUS);
   const pickedInView = useRef(false);
   const triedAround = useRef<number>(undefined);
   const abort = useRef<AbortController>(undefined);
@@ -125,10 +129,13 @@ export function ViewportPanel(props: {
     const controller = new AbortController();
     abort.current = controller;
     setLoad({ status: "loading" });
+    viewportRef.current?.showLoading(
+      area.kind === "near" ? { centre: area.point, radius: area.radius ?? RADIUS } : undefined,
+    );
     const query =
       area.kind === "bbox"
         ? `bbox=${area.bbox.join(",")}`
-        : `near=${area.point.join(",")}&radius=${RADIUS}`;
+        : `near=${area.point.join(",")}&radius=${area.radius ?? RADIUS}`;
     try {
       const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
         signal: controller.signal,
@@ -141,12 +148,9 @@ export function ViewportPanel(props: {
       shown.current = new Set(batch.features.map((f) => f.id));
       loadedAt.current = area.kind === "near" ? area.point : batch.origin;
       const [minX, minY, maxX, maxY] = area.kind === "bbox" ? area.bbox : [0, 0, 0, 0];
-      onStatus.current({
-        shown: {
-          centre: loadedAt.current,
-          radius: area.kind === "near" ? RADIUS : Math.max(maxX - minX, maxY - minY) / 2,
-        },
-      });
+      loadedRadius.current =
+        area.kind === "near" ? (area.radius ?? RADIUS) : Math.max(maxX - minX, maxY - minY) / 2;
+      onStatus.current({ shown: { centre: loadedAt.current, radius: loadedRadius.current } });
       setLoad({
         status: "ok",
         count: batch.features.filter((f) => f.parent === undefined).length,
@@ -158,6 +162,9 @@ export function ViewportPanel(props: {
       const message = error instanceof Error ? error.message : String(error);
       setLoad({ status: "error", message, retry: () => void loadArea(area) });
       return false;
+    } finally {
+      // A newer load draws its own outline.
+      if (!controller.signal.aborted) viewportRef.current?.showLoading(undefined);
     }
   }, []);
 
@@ -202,11 +209,15 @@ export function ViewportPanel(props: {
       onBoxSelect: (features, add) => onSelectMany.current(features, add),
       onHover: (feature, at) => setHover(feature === undefined ? undefined : { feature, ...at }),
       onPickDraft: (objectid) => onSelectNew.current(objectid),
-      onMoveEnd: (target) => {
+      onMoveEnd: (target, reach) => {
         localStorage.setItem(VIEW_KEY, JSON.stringify(target));
         const at = loadedAt.current;
-        if (at !== undefined && distance(at, target) > RADIUS / 2) {
-          void loadArea({ kind: "near", point: target });
+        if (at === undefined) return;
+        // Load again when the camera moved away, or zoomed out past what is loaded.
+        const radius = Math.min(Math.max(reach, RADIUS), MAX_REACH);
+        const covered = loadedRadius.current;
+        if (distance(at, target) > covered / 2 || radius > covered) {
+          void loadArea({ kind: "near", point: target, radius });
         }
       },
       onHeading: setHeading,
@@ -233,14 +244,13 @@ export function ViewportPanel(props: {
       .catch(() => undefined);
 
     // Open on the city: where the camera last stopped, or around the model's first feature.
-    // Not when the address names a feature: selecting it loads its area.
-    if (!window.location.hash.includes("feature=")) {
-      void startingArea().then(async (area) => {
-        // A selection made meanwhile has loaded its own area; this one must not replace it.
-        if (area === undefined || abort.current !== undefined) return;
-        if (await loadArea(area)) viewport.frameAll();
-      });
-    }
+    // Also when the address names a feature, which may have ended since: its selection,
+    // if it comes, loads its own area over this one.
+    void startingArea().then(async (area) => {
+      // A selection made meanwhile has loaded its own area; this one must not replace it.
+      if (area === undefined || abort.current !== undefined) return;
+      if (await loadArea(area)) viewport.frameAll();
+    });
 
     return () => {
       abort.current?.abort();
@@ -428,7 +438,9 @@ export function ViewportPanel(props: {
   }, [hiddenClasses]);
   useEffect(() => {
     const at = loadedAt.current;
-    if (dataVersion > 0 && at !== undefined) void loadArea({ kind: "near", point: at });
+    if (dataVersion > 0 && at !== undefined) {
+      void loadArea({ kind: "near", point: at, radius: loadedRadius.current });
+    }
   }, [dataVersion, loadArea]);
 
   useEffect(() => {
@@ -759,6 +771,13 @@ export function ViewportPanel(props: {
                   : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
+      {load.status === "loading" && (
+        <div
+          className="viewport-loading progress-bar"
+          role="progressbar"
+          aria-label="Loading the features in this area"
+        />
+      )}
       <ViewportStatus load={load} />
       <Welcome />
       <ToolBar groups={tools} />
@@ -886,6 +905,8 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         <dd>Move across the ground</dd>
         <dt>Scroll or pinch</dt>
         <dd>Zoom towards the pointer</dd>
+        <dt>A blue frame</dt>
+        <dd>The view has the keyboard: arrows move it, letters choose tools</dd>
         <dt>Click · double-click</dt>
         <dd>Select a feature · and fly to it</dd>
         <dt>Shift+click, Shift+box</dt>

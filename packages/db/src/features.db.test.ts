@@ -157,6 +157,45 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
     expect(await find({ text: "town%wing" })).toEqual([]);
   });
 
+  it("finds by volume: each feature's highest-LoD solid, its contained features' added", async () => {
+    // A box as a solid, faces outwards, on the far-away test envelope.
+    const box = (x: number, y: number, z: number) => {
+      const p = (i: number, j: number, k: number) => `${i * x} ${j * y} ${k * z}`;
+      const face = (...c: [number, number, number][]) =>
+        `((${[...c, c[0] as [number, number, number]].map((v) => p(...v)).join(", ")}))`;
+      return `POLYHEDRALSURFACE Z (${[
+        face([0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]),
+        face([0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]),
+        face([0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]),
+        face([1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]),
+        face([1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]),
+        face([0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]),
+      ].join(", ")})`;
+    };
+    const solid = async (objectid: string, lod: string, wkt: string) =>
+      tx.query(
+        `with g as (
+           insert into citydb.geometry_data (geometry, geometry_properties, feature_id)
+           select st_geomfromtext($3, (select srid from citydb.database_srs)), '{"type": 9}', f.id
+             from citydb.feature f where f.objectid = $1 returning id, feature_id)
+         insert into citydb.property (feature_id, namespace_id, datatype_id, name, val_geometry_id, val_lod)
+         select g.feature_id, (select id from citydb.namespace where alias = 'core'),
+                (select id from citydb.datatype where typename = 'GeometryProperty'),
+                'lod' || $2 || 'Solid', g.id, $2
+           from g`,
+        [objectid, lod, wkt],
+      );
+    await solid(HERE, "1", box(10, 10, 6));
+    await solid(HERE, "2", box(10, 10, 12));
+    await solid("groma-test-roof", "2", box(2, 2, 2));
+    const volume = (op: string, value: number) =>
+      find({ text: HERE, measures: [{ measure: "volume", op, value }] } as FeatureQuery);
+    // 10 × 10 × 12 at LoD 2, not the LoD 1 box, and the 2 m cube it contains: 1,208 m³.
+    expect(await volume(">", 1207.9)).toEqual([HERE]);
+    expect(await volume("<", 1208.1)).toEqual([HERE]);
+    expect(await volume(">", 1208.1)).toEqual([]);
+  });
+
   it("counts up to as many features as one change may edit, and says when there are more", async () => {
     const walls = await findFeatures(
       tx,

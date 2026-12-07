@@ -7,6 +7,7 @@
 import {
   CONDITION_OPS,
   MAX_OBJECTIDS,
+  MEASURES,
   type PropertyValue,
   parseFeatureQuery,
   parseOperation,
@@ -177,7 +178,9 @@ export function toolsFor(deps: McpDeps): Tool[] {
       "conditions (e.g. " +
       '{"property": "bldg:function", "op": "=", "value": "31001_1010"}, or ' +
       '{"property": "con:height/con:value", "op": ">", "value": "20"} for a part of a ' +
-      "property, or op missing for features without it), and a box in the database CRS. " +
+      "property, or op missing for features without it), measures taken from the geometry " +
+      '(e.g. {"measure": "volume", "op": ">", "value": 1000} in cubic metres, which features ' +
+      "without a solid never meet), and a box in the database CRS. " +
       `Answers the total (with more: true past ${MAX_OBJECTIDS.toLocaleString("en")}) and up to ${LISTED} features. Read-only.`,
     inputSchema: {
       type: "object",
@@ -198,6 +201,20 @@ export function toolsFor(deps: McpDeps): Tool[] {
               value: { type: "string", description: "Not given for present and missing." },
             },
             required: ["property", "op"],
+            additionalProperties: false,
+          },
+        },
+        measures: {
+          type: "array",
+          description: "Conditions on what is measured from the geometry; all must hold.",
+          items: {
+            type: "object",
+            properties: {
+              measure: { type: "string", enum: [...MEASURES] },
+              op: { type: "string", enum: ["<", "<=", ">", ">="] },
+              value: { type: "number", description: "Cubic metres for volume." },
+            },
+            required: ["measure", "op", "value"],
             additionalProperties: false,
           },
         },
@@ -230,6 +247,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
           ...(className === undefined ? {} : { className }),
           text: args.text,
           where: args.where,
+          measures: args.measures,
           ...(args.bbox === undefined ? {} : { area: { bbox: args.bbox } }),
         },
         registry,
@@ -410,6 +428,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
             required: ["objectid", "roof", "eavesHeight"],
             properties: {
               objectid: { type: "string" },
+              joinCloseCorners: JOIN_SCHEMA,
               roof: { enum: ["flat", "shed", "gable", "hip"] },
               eavesHeight: { type: "number", description: "Wall height above the ground." },
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
@@ -442,6 +461,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
               left: ROOF_SCHEMA("The piece left of the cut, walking from its first point."),
               right: ROOF_SCHEMA("The piece right of the cut."),
               continuing: { enum: ["left", "right"] },
+              joinCloseCorners: JOIN_SCHEMA,
             },
           },
         },
@@ -457,6 +477,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
             properties: {
               objectids: { type: "array", items: { type: "string" }, minItems: 2 },
               continuing: { type: "string" },
+              joinCloseCorners: JOIN_SCHEMA,
               roof: { enum: ["flat", "shed", "gable", "hip"] },
               eavesHeight: { type: "number", description: "Wall height above the ground." },
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
@@ -830,6 +851,14 @@ const ROOF_SCHEMA = (description: string) => ({
     ridgeAcross: { type: "boolean", description: "Gable only: the ridge runs across." },
   },
 });
+
+/** The person's choice to join footprint corners closer than 1 cm, which the tools refuse. */
+const JOIN_SCHEMA = {
+  type: "boolean",
+  description:
+    "Join footprint corners closer than 1 cm, each onto the one before it. Only when the " +
+    "person agrees, after an error says corners are closer than 1 cm.",
+};
 
 const SOURCE_KINDS: SourceKind[] = ["dataset", "survey", "import", "derived", "manual", "llm"];
 const ok = (value: object): ToolOutcome => ({ ok: true, value });

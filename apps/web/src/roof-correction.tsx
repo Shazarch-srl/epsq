@@ -7,9 +7,8 @@ import { collectReshapes, type NewFeature, ROOF_CORRECTION } from "@epsq/core";
 import {
   type BuildingProblem,
   correctRoof,
-  type ExistingSurface,
   type PartShape,
-  readPart,
+  type ReadOptions,
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
@@ -17,7 +16,15 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./new-feature.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
-import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  JoinCorners,
+  Metres,
+  RidgeChoice,
+  readSurfaces,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 
 /** The feature whose roof is corrected: its current row, objectid and class. */
 export interface RoofTarget {
@@ -39,7 +46,7 @@ export interface RoofCorrector {
   readonly part:
     | { readonly status: "loading" }
     | { readonly status: "ok"; readonly part: PartShape }
-    | { readonly status: "error"; readonly message: string }
+    | { readonly status: "error"; readonly message: string; readonly joinable: boolean }
     | undefined;
   readonly shape: RoofShape;
   readonly built:
@@ -48,7 +55,7 @@ export interface RoofCorrector {
     | undefined;
   /** The new shape to draw in place of the target, while the tool is open. */
   readonly preview: NewFeature | undefined;
-  start(target: RoofTarget): void;
+  start(target: RoofTarget, options?: ReadOptions): void;
   setShape(patch: Partial<RoofShape>): void;
   cancel(): void;
   add(): Promise<void>;
@@ -67,17 +74,12 @@ export function useRoofCorrector(): RoofCorrector {
     ridgeAcross: false,
   });
 
-  const start = useCallback((next: RoofTarget) => {
+  const start = useCallback((next: RoofTarget, options: ReadOptions = {}) => {
     setTarget(next);
     setPart({ status: "loading" });
-    void fetch(`/api/features/${next.id}/surfaces`).then(async (response) => {
-      if (!response.ok) {
-        setPart({ status: "error", message: "Could not read its surfaces." });
-        return;
-      }
-      const read = readPart((await response.json()) as ExistingSurface[]);
+    void readSurfaces(next.id, options).then((read) => {
       if (!read.ok) {
-        setPart({ status: "error", message: read.problems.map((p) => p.message).join(" ") });
+        setPart({ status: "error", message: read.message, joinable: read.joinable });
         return;
       }
       const { eavesHeight, ridgeHeight } = read.part;
@@ -126,6 +128,7 @@ export function useRoofCorrector(): RoofCorrector {
         eaves: Number(shape.eaves),
         ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
         ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+        ...(part?.status === "ok" && part.part.joined > 0 ? { joinCloseCorners: true } : {}),
       };
       if (await editing.reshapeFeature(built.feature, { ...ROOF_CORRECTION, inputs })) cancel();
     },
@@ -156,6 +159,9 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
       </p>
       {part?.status === "loading" && <p className="muted">Reading its surfaces…</p>}
       {part?.status === "error" && <ToolProblems problems={[part.message]} />}
+      {part?.status === "error" && part.joinable && (
+        <JoinCorners onJoin={() => corrector.start(target, { joinCloseCorners: true })} />
+      )}
       {part?.status === "ok" && (
         <form
           className="fields"
@@ -167,8 +173,10 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
         >
           <p className="muted">
             Footprint {part.part.footprint.area.toFixed(1)} m² · {part.part.footprint.points.length}{" "}
-            corners · roof now {metres(part.part.eavesHeight)}–{metres(part.part.ridgeHeight)} m
-            above the ground
+            corners
+            {part.part.joined > 0 && ` (${part.part.joined} joined, each less than 1 cm away)`} ·
+            roof now {metres(part.part.eavesHeight)}–{metres(part.part.ridgeHeight)} m above the
+            ground
           </p>
           <fieldset className="value-fields">
             <legend>Roof</legend>

@@ -49,8 +49,11 @@ export interface ViewportCallbacks {
   ) => void;
   /** A draft (a feature created in the open change set) under a click, by objectid. */
   readonly onPickDraft: (objectid: string) => void;
-  /** The camera stopped moving; `target` is the Earth-centred point it looks at. */
-  readonly onMoveEnd: (target: Vec3) => void;
+  /**
+   * The camera stopped moving; `target` is the Earth-centred point it looks at and `reach`
+   * how far from it the view shows, in metres (the camera's distance from it).
+   */
+  readonly onMoveEnd: (target: Vec3, reach: number) => void;
   /** The camera turned: radians clockwise from north, 0 when it looks north. */
   readonly onHeading: (heading: number) => void;
   /** The point under the resting pointer, on a feature or the ground (Earth-centred). */
@@ -101,6 +104,8 @@ export interface Viewport {
    * a click or `putCornerAlong` puts its other two corners.
    */
   setRectangle(on: boolean): void;
+  /** Outline on the ground the area being loaded, Earth-centred; undefined clears it. */
+  showLoading(area: { readonly centre: Vec3; readonly radius: number } | undefined): void;
   /**
    * Add a guide along the facade or drawn edge nearest the pointer, or parallel to it
    * `distance` metres away on the pointer's side; drawing snaps to guides until it ends.

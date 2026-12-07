@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { NewFeature } from "./feature-tree.ts";
 import { planarityDeviation } from "./planarity.ts";
 import berlin from "./roof-correction.fixture.json" with { type: "json" };
-import { correctRoof, type ExistingSurface, type PartShape, readPart } from "./roof-correction.ts";
+import {
+  correctRoof,
+  type ExistingSurface,
+  joinable,
+  type PartShape,
+  readPart,
+} from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
 
 /** Berlin's part DEBE3DHRvSUoxIfN (tile 392_5819): a stepped roof between two neighbours. */
@@ -42,6 +48,25 @@ describe("readPart", () => {
     expect(part.baseHeight).toBeCloseTo(35.306, 3);
     expect(part.eavesHeight).toBeCloseTo(55.632 - 35.306, 1);
     expect(part.ridgeHeight).toBeCloseTo(64.53 - 35.306, 1);
+  });
+
+  it("joins corners closer than 1 cm only when asked, keeping what stands on each edge", () => {
+    // A corner 4 mm after the ground's third, as data often has.
+    const close = surfaces.map((s) => {
+      if (s.className !== "con:GroundSurface") return s;
+      const [ring = []] = s.rings;
+      const third = ring[2] ?? [0, 0, 0];
+      const near = [third[0] + 0.004, third[1], third[2]] as const;
+      return { ...s, rings: [[...ring.slice(0, 3), near, ...ring.slice(3)]] };
+    });
+    const refused = readPart(close);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(joinable(refused.problems)).toBe(true);
+    const joined = readPart(close, { joinCloseCorners: true });
+    if (!joined.ok) throw new Error(JSON.stringify(joined.problems));
+    expect(joined.part.joined).toBe(1);
+    expect(joined.part.onEdge).toEqual(read(surfaces).onEdge);
+    expect(read(surfaces).joined).toBe(0);
   });
 
   it("needs one ground surface of one polygon", () => {

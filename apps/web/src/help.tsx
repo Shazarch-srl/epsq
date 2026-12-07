@@ -75,7 +75,7 @@ const PLACES = [
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. The tool bar on the left holds the tools; the corner mark of the make-a-feature tool lists all it can make; ? lists every key.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. The tool bar on the left holds the tools; the corner mark of the make-a-feature tool lists all it can make; ? lists every key. A blue frame round the view means it has the keyboard: the arrows move it and letters choose tools; click elsewhere and it lets go.",
   },
   {
     id: "inspector",

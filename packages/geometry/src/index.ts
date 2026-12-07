@@ -77,8 +77,10 @@ export {
 export {
   correctRoof,
   type ExistingSurface,
+  joinable,
   type PartProblem,
   type PartShape,
+  type ReadOptions,
   type RoofCorrection,
   readPart,
 } from "./roof-correction.ts";

@@ -52,7 +52,9 @@ every addition passes the checklist at the end of this file.
   context (navigate, select, make a feature, import, frame, help…), grouped and separated by
   thin dividers. Tools that make features share one slot, which shows the last one used; its
   corner mark lists them all, each with its key, so the bar does not grow with every class. Each
-  is an icon with a tooltip giving its name and shortcut, and an accessible name. Nothing
+  is an icon with a tooltip giving its name and shortcut on one line (the key never wraps
+  away from the name), and an accessible name; a bar taller than the view wraps into a second
+  column. Nothing
   important lives only in a menu or only behind a key.
 - **One icon set.** Material Design Icons (`@mdi/js`), filled glyphs on a 24 px grid in
   `currentColor`, used through `apps/web/src/icons.tsx`, which names each icon by its meaning
@@ -173,6 +175,9 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 - **Motion explains.** Selecting from the tree or a finding flies to the feature (under
   600 ms, eased; instant with `prefers-reduced-motion`).
 - **Fast and calm.** Render on demand; load by area; never block the panels while loading.
+  While an area loads, a thin bar runs along the top of the view and a dashed square on the
+  ground marks the area; zooming out widens it (up to 1.5 km). A blue frame round the view
+  means it has the keyboard: arrows move it, letters choose tools.
 
 ## For people new to CityGML
 

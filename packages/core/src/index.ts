@@ -66,6 +66,9 @@ export {
   CONDITION_OPS,
   type ConditionOp,
   type FeatureQuery,
+  MEASURES,
+  type Measure,
+  type MeasureCondition,
   type PlanArea,
   parseFeatureQuery,
 } from "./query.ts";

@@ -31,6 +31,13 @@ describe("parseFeatureQuery", () => {
     expect(parse({ text: "  ", where: [] })).toEqual({ ok: true, value: {} });
   });
 
+  it("accepts conditions on a measure, a number given as text too", () => {
+    expect(parse({ measures: [{ measure: "volume", op: ">", value: "1000" }] })).toEqual({
+      ok: true,
+      value: { measures: [{ measure: "volume", op: ">", value: 1000 }] },
+    });
+  });
+
   it("accepts a ring as the area", () => {
     const ring = [
       [0, 0],
@@ -50,6 +57,9 @@ describe("parseFeatureQuery", () => {
     [{ where: [{ property: "a:b", op: "like", value: "1" }] }, /op must be/],
     [{ where: [{ property: "a:b", op: "=" }] }, /needs a value/],
     [{ where: [{ property: "a:b", op: ">", value: "tall" }] }, /not one/],
+    [{ measures: [{ measure: "mass", op: ">", value: 1 }] }, /measure must be/],
+    [{ measures: [{ measure: "volume", op: "=", value: 1 }] }, /compares with/],
+    [{ measures: [{ measure: "volume", op: ">", value: "big" }] }, /needs a number/],
     [{ area: { bbox: [10, 0, 0, 10] } }, /area/],
     [
       {

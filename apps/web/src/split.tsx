@@ -7,10 +7,9 @@ import { collectSplits, type NewFeature, SPLIT } from "@epsq/core";
 import {
   type CutFootprint,
   cutFootprint,
-  type ExistingSurface,
   KEPT_BY_CONTINUING,
   type PartShape,
-  readPart,
+  type ReadOptions,
   splitPart,
   type Vec2,
   type Vec3,
@@ -22,7 +21,15 @@ import { Term } from "./help.tsx";
 import { ROOFS, transform } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
-import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  JoinCorners,
+  Metres,
+  RidgeChoice,
+  readSurfaces,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 
 type Side = "left" | "right";
 
@@ -44,7 +51,7 @@ export interface Splitter {
   readonly part:
     | { readonly status: "loading" }
     | { readonly status: "ok"; readonly part: PartShape }
-    | { readonly status: "error"; readonly message: string }
+    | { readonly status: "error"; readonly message: string; readonly joinable: boolean }
     | undefined;
   /** The cut's points as clicked: none, one, or both. */
   readonly cut: readonly CutPoint[];
@@ -62,7 +69,7 @@ export interface Splitter {
     | undefined;
   /** The two pieces to draw in place of the target, while the tool is open. */
   readonly previews: readonly NewFeature[];
-  start(target: RoofTarget): void;
+  start(target: RoofTarget, options?: ReadOptions): void;
   addPoint(ecef: Vec3): void;
   redraw(): void;
   setContinuing(side: Side): void;
@@ -88,19 +95,14 @@ export function useSplitter(): Splitter {
   });
   const [newObjectid, setNewObjectid] = useState("");
 
-  const start = useCallback((next: RoofTarget) => {
+  const start = useCallback((next: RoofTarget, options: ReadOptions = {}) => {
     setTarget(next);
     setCut([]);
     setNewObjectid(`epsq-${crypto.randomUUID()}`);
     setPart({ status: "loading" });
-    void fetch(`/api/features/${next.id}/surfaces`).then(async (response) => {
-      if (!response.ok) {
-        setPart({ status: "error", message: "Could not read its surfaces." });
-        return;
-      }
-      const read = readPart((await response.json()) as ExistingSurface[]);
+    void readSurfaces(next.id, options).then((read) => {
       if (!read.ok) {
-        setPart({ status: "error", message: read.problems.map((p) => p.message).join(" ") });
+        setPart({ status: "error", message: read.message, joinable: read.joinable });
         return;
       }
       const { eavesHeight, ridgeHeight } = read.part;
@@ -225,6 +227,7 @@ export function useSplitter(): Splitter {
             cut: [plan(a), plan(b)],
             continuing,
             roofs: { left: inputs("left"), right: inputs("right") },
+            ...(part?.status === "ok" && part.part.joined > 0 ? { joinCloseCorners: true } : {}),
           },
         },
       });
@@ -264,6 +267,9 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
       </p>
       {part?.status === "loading" && <p className="muted">Reading its surfaces…</p>}
       {part?.status === "error" && <ToolProblems problems={[part.message]} />}
+      {part?.status === "error" && part.joinable && (
+        <JoinCorners onJoin={() => splitter.start(target, { joinCloseCorners: true })} />
+      )}
       {part?.status === "ok" && splitter.cut.length < 2 && (
         <p>
           Draw the cut in the 3D view: click outside the footprint on one side, then outside it on

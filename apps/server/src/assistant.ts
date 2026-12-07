@@ -289,7 +289,11 @@ const SYSTEM =
   "You help a person edit a CityGML 3.0 city model in EPSq. Use find and explain to " +
   "look things up, and propose to prepare changes as a draft change set; you cannot commit, " +
   "the person reviews and commits. Coordinates are in the database CRS, in metres. Answer " +
-  "briefly in plain language, naming features by their objectid.";
+  "briefly in plain language, naming features by their objectid. Asked what you can do, say " +
+  "it in a few lines with an example each: find features by class, name, attributes, volume " +
+  "or area, and count them; explain a feature (its attributes, shape and history) or a " +
+  "class; prepare a draft that sets or clears attributes, adds buildings from a footprint, " +
+  "corrects a roof, splits a part or merges parts.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
 const MAX_ROUNDS = 8;
 /** Arguments the server fills in for the command bar; the model need not give them. */

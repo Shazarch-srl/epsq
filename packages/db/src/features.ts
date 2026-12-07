@@ -426,6 +426,9 @@ export async function findFeatures(
     where.push(textMatch(query.text, param));
   }
   for (const condition of query.where ?? []) where.push(conditionSql(condition, param));
+  for (const m of query.measures ?? []) {
+    where.push(`${VOLUME_SQL} ${m.op} ${param(m.value)}::double precision`);
+  }
   const area = query.area;
   if (area !== undefined) {
     const srid = "(select srid from citydb.database_srs)";
@@ -475,6 +478,40 @@ async function classIds(db: Queryable, classes: readonly string[]): Promise<numb
   );
   return rows.map((r) => r.id);
 }
+
+/**
+ * The volume (m³) the solids of the feature `f` and of the features it contains enclose, the
+ * highest LoD of each; null without a solid. PostGIS without SFCGAL has no ST_Volume: each
+ * face's fan of triangles adds its signed volume against a corner of the solid's box (the
+ * divergence theorem), which holds for any planar face, holes included. Faces are oriented
+ * outwards in CityGML (OGC 20-010 §10.1.4 Solid); the sum's sign is dropped anyway.
+ */
+const VOLUME_SQL = `(
+  with recursive tree (id) as (
+    select f.id
+    union all
+    select p.val_feature_id from citydb.property p join tree t on p.feature_id = t.id
+     where p.val_relation_type = 1),
+  solids as (
+    select distinct on (p.feature_id) g.geometry as geom
+      from tree t
+      join citydb.property p on p.feature_id = t.id and p.val_geometry_id is not null
+      join citydb.geometry_data g on g.id = p.val_geometry_id
+     where (g.geometry_properties->>'type')::int = 9
+     order by p.feature_id, p.val_lod desc)
+  select sum((select abs(sum(ax * (by_ * cz - bz * cy) + ay * (bz * cx - bx * cz)
+                             + az * (bx * cy - by_ * cx))) / 6
+                from (select first_value(x) over w as ax, first_value(y) over w as ay,
+                             first_value(z) over w as az, x as bx, y as by_, z as bz,
+                             lead(x) over w as cx, lead(y) over w as cy, lead(z) over w as cz
+                        from (select (d.path)[1] as face, (d.path)[2] as ring, (d.path)[3] as k,
+                                     st_x(d.geom) - st_xmin(s.geom) as x,
+                                     st_y(d.geom) - st_ymin(s.geom) as y,
+                                     st_z(d.geom) - st_zmin(s.geom) as z
+                                from st_dumppoints(s.geom) d) v
+                      window w as (partition by face, ring order by k)) t
+               where cx is not null))
+    from solids s)`;
 
 /** An attribute condition as SQL on the feature `f`, its values passed through `param`. */
 function conditionSql(c: AttributeCondition, param: (value: unknown) => string): string {

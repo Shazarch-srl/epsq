@@ -11,12 +11,16 @@ import {
 
 /** The surfaces of a flat-roofed block 6 m high, as the database gives them. */
 function block(id: string, x0: number, y0: number, x1: number, y1: number): ExistingSurface[] {
-  const corners: Vec2[] = [
+  return prism(id, [
     [x0, y0],
     [x1, y0],
     [x1, y1],
     [x0, y1],
-  ];
+  ]);
+}
+
+/** A flat-roofed prism 6 m high over counter-clockwise corners. */
+function prism(id: string, corners: readonly Vec2[]): ExistingSurface[] {
   return [
     {
       objectid: `${id}-ground`,
@@ -24,7 +28,7 @@ function block(id: string, x0: number, y0: number, x1: number, y1: number): Exis
       rings: [[...corners].reverse().map(([x, y]) => [x, y, 0] as const)],
     },
     ...corners.map((a, i): ExistingSurface => {
-      const b = corners[(i + 1) % 4] as Vec2;
+      const b = corners[(i + 1) % corners.length] as Vec2;
       const ring = [
         [a[0], a[1], 0],
         [b[0], b[1], 0],
@@ -46,6 +50,18 @@ const FEATURES: Record<string, { id: number; className: string; surfaces: Existi
   small: { id: 2, className: "bldg:BuildingPart", surfaces: block("small", 20, 0, 25, 10) },
   apart: { id: 3, className: "bldg:BuildingPart", surfaces: block("apart", 40, 0, 45, 10) },
   house: { id: 4, className: "bldg:Building", surfaces: block("house", 25, 0, 30, 10) },
+  // A corner 4 mm from the first, as some surveyed footprints have.
+  close: {
+    id: 5,
+    className: "bldg:BuildingPart",
+    surfaces: prism("close", [
+      [60, 0],
+      [60.004, 0],
+      [80, 0],
+      [80, 10],
+      [60, 10],
+    ]),
+  },
 };
 
 function deps(): ReshapeDeps {
@@ -104,6 +120,19 @@ describe("proposed reshapes", () => {
     // A gable over 20 × 10 m: the ridge at 9 m runs along the long side.
     expect(JSON.stringify(proposed.operation.params)).toContain("[0,5,9]");
     expect(JSON.stringify(proposed.operation.params)).toContain("big-wall-0");
+  });
+
+  it("join corners closer than 1 cm only when told to", async () => {
+    const refused = errorOf(await proposedRoof(deps(), { objectid: "close", ...flat }));
+    expect(refused).toContain("closer than 1 cm");
+    expect(refused).toContain("joinCloseCorners: true");
+    const joined = await proposedRoof(deps(), {
+      objectid: "close",
+      ...flat,
+      joinCloseCorners: true,
+    });
+    if (!joined.ok) throw new Error(joined.error);
+    expect(JSON.stringify(joined.operation.params)).toContain('"joinCloseCorners":true');
   });
 
   it("split so the larger piece continues unless told otherwise", async () => {

@@ -4,7 +4,7 @@
  * the result goes into the change set as one `merge-features`; the others end in it.
  */
 import { collectMerges, MERGE, type NewFeature } from "@epsq/core";
-import { type ExistingSurface, mergeParts, type PartShape, readPart } from "@epsq/geometry";
+import { mergeParts, type PartShape, type ReadOptions } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
 import { useEditing } from "./editing.tsx";
@@ -12,7 +12,15 @@ import { Term } from "./help.tsx";
 import { ROOFS } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
-import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  JoinCorners,
+  Metres,
+  RidgeChoice,
+  readSurfaces,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 
 interface RoofShape {
   readonly roof: RoofType;
@@ -27,7 +35,7 @@ export interface Merger {
   readonly parts:
     | { readonly status: "loading" }
     | { readonly status: "ok"; readonly parts: readonly PartShape[] }
-    | { readonly status: "error"; readonly message: string }
+    | { readonly status: "error"; readonly message: string; readonly joinable: boolean }
     | undefined;
   /** The objectid of the one that continues. */
   readonly continuing: string | undefined;
@@ -38,7 +46,7 @@ export interface Merger {
     | undefined;
   /** The merged feature to draw in place of the targets, while the tool is open. */
   readonly previews: readonly NewFeature[];
-  start(targets: readonly RoofTarget[]): void;
+  start(targets: readonly RoofTarget[], options?: ReadOptions): void;
   setContinuing(objectid: string): void;
   setShape(patch: Partial<RoofShape>): void;
   cancel(): void;
@@ -61,25 +69,19 @@ export function useMerger(): Merger {
     ridgeAcross: false,
   });
 
-  const start = useCallback((next: readonly RoofTarget[]) => {
+  const start = useCallback((next: readonly RoofTarget[], options: ReadOptions = {}) => {
     setTargets(next);
     setParts({ status: "loading" });
-    void Promise.all(
-      next.map(async (target) => {
-        const response = await fetch(`/api/features/${target.id}/surfaces`);
-        if (!response.ok) return { ok: false as const, message: "Could not read its surfaces." };
-        const read = readPart((await response.json()) as ExistingSurface[]);
-        return read.ok
-          ? read
-          : { ok: false as const, message: read.problems.map((p) => p.message).join(" ") };
-      }),
-    ).then((reads) => {
+    void Promise.all(next.map((target) => readSurfaces(target.id, options))).then((reads) => {
       const failed = reads.findIndex((r) => !r.ok);
       const read = reads.flatMap((r) => (r.ok ? [r.part] : []));
       if (failed >= 0 || read.length !== next.length) {
         const bad = reads[failed];
-        const message = bad !== undefined && !bad.ok ? bad.message : "";
-        setParts({ status: "error", message: `${next[failed]?.objectid}: ${message}` });
+        setParts({
+          status: "error",
+          message: `${next[failed]?.objectid}: ${bad !== undefined && !bad.ok ? bad.message : ""}`,
+          joinable: bad !== undefined && !bad.ok && bad.joinable,
+        });
         return;
       }
       setParts({ status: "ok", parts: read });
@@ -146,6 +148,9 @@ export function useMerger(): Merger {
         eaves: Number(shape.eaves),
         ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
         ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+        ...(parts?.status === "ok" && parts.parts.some((p) => p.joined > 0)
+          ? { joinCloseCorners: true }
+          : {}),
       };
       const done = await editing.mergeFeatures({
         feature: built.feature,
@@ -186,6 +191,9 @@ export function MergePanel(props: { readonly merger: Merger }) {
       </p>
       {parts?.status === "loading" && <p className="muted">Reading their surfaces…</p>}
       {parts?.status === "error" && <ToolProblems problems={[parts.message]} />}
+      {parts?.status === "error" && parts.joinable && (
+        <JoinCorners onJoin={() => merger.start(targets, { joinCloseCorners: true })} />
+      )}
       {parts?.status === "ok" && (
         <form
           className="fields"

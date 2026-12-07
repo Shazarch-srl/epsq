@@ -163,6 +163,10 @@ selected from the chip and lit in the view; the block's completeness ("Roof type
 missing"). Gaps found and closed: summary chips that did nothing, a selection inspector
 without completeness or members and empty when read-only, names marked "code list unknown".
 
+Later (2026-12-07): `find` over MCP compares a computed `volume` (m³) of each feature's
+highest-LoD solids, so "parts over 10,000 m³" no longer needs a stored volume; the Find panel
+does not offer it yet.
+
 Open — a drawn area to find in (waits for R3's drawing tools); a `citydb` schema with another
 name; model-wide counts read at start take seconds at a million features (completeness about
 5 s, counts per class 0.4 s), not blocking the editor.
@@ -261,7 +265,9 @@ two or more parts, or buildings without parts, selected) joins footprints that s
 of wall, proposes the largest to keep the objectid, takes the roof over the whole and records
 one `merge-features`; the others end in it (cases 3 and 4). Over MCP, `propose` takes roof
 corrections, splits and merges through the same kernel, and `explain` gives a part's footprint
-to place a cut on (llm-tools.md).
+to place a cut on (llm-tools.md). Real parts with footprint corners under 1 cm apart, which
+the three tools refused, are read with those corners joined when the person chooses it
+(ADR-0017 point 4; `joinCloseCorners` over MCP).
 The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).

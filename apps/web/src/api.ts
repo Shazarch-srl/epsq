@@ -56,12 +56,18 @@ export type Sent<T> =
   | { readonly ok: false; readonly message: string };
 
 /** Send a write to `/api{path}` with a JSON body. Never throws. */
-export async function send<T>(method: "POST", path: string, body: unknown = {}): Promise<Sent<T>> {
+export async function send<T>(
+  method: "POST",
+  path: string,
+  body: unknown = {},
+  signal?: AbortSignal,
+): Promise<Sent<T>> {
   try {
     const response = await fetch(`/api${path}`, {
       method,
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
     });
     const isJson = response.headers.get("content-type")?.includes("application/json");
     const answer: unknown = isJson ? await response.json() : undefined;

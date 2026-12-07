@@ -37,6 +37,20 @@ export interface AttributeCondition {
   readonly value?: string;
 }
 
+/** What is measured from a feature's geometry rather than read from its attributes. */
+export const MEASURES = ["volume"] as const;
+export type Measure = (typeof MEASURES)[number];
+
+/**
+ * A condition on a measure: `volume` is the cubic metres its solids and those of its parts
+ * enclose, the highest LoD of each; features without a solid have none and never match.
+ */
+export interface MeasureCondition {
+  readonly measure: Measure;
+  readonly op: "<" | "<=" | ">" | ">=";
+  readonly value: number;
+}
+
 /** A plan area in the database CRS: a box, or a ring of at least three points. */
 export type PlanArea =
   | { readonly bbox: readonly [number, number, number, number] }
@@ -49,6 +63,7 @@ export interface FeatureQuery {
   /** A whole objectid or identifier, or part of a name, case ignored in the name. */
   readonly text?: string;
   readonly where?: readonly AttributeCondition[];
+  readonly measures?: readonly MeasureCondition[];
   /** Features whose envelope meets this area. */
   readonly area?: PlanArea;
 }
@@ -90,6 +105,18 @@ export function parseFeatureQuery(
     }
     if (where.length > 0) query.where = where;
   }
+  if (q.measures !== undefined) {
+    if (!Array.isArray(q.measures) || q.measures.length > MAX_CONDITIONS) {
+      return err(`measures must be a list of at most ${MAX_CONDITIONS} conditions.`);
+    }
+    const measures: MeasureCondition[] = [];
+    for (const m of q.measures) {
+      const parsed = parseMeasure(m);
+      if (!parsed.ok) return parsed;
+      measures.push(parsed.value);
+    }
+    if (measures.length > 0) query.measures = measures;
+  }
   if (q.area !== undefined) {
     const area = parseArea(q.area);
     if (!area.ok) return area;
@@ -117,6 +144,19 @@ function parseCondition(input: unknown): Result<AttributeCondition, string> {
     return err(`${property} ${op} compares numbers: ${c.value} is not one.`);
   }
   return ok({ property, op, value: c.value });
+}
+
+function parseMeasure(input: unknown): Result<MeasureCondition, string> {
+  const m = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  const measure = m.measure as Measure;
+  if (!MEASURES.includes(measure)) return err(`measure must be one of ${MEASURES.join(" ")}.`);
+  const op = m.op as MeasureCondition["op"];
+  if (!NUMERIC.includes(op)) return err(`A measure compares with ${NUMERIC.join(" ")}.`);
+  const value = typeof m.value === "string" ? Number(m.value) : m.value;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return err(`${measure} ${op} needs a number.`);
+  }
+  return ok({ measure, op, value });
 }
 
 function parseArea(input: unknown): Result<PlanArea, string> {

@@ -2,6 +2,13 @@
  * Parts every tool panel shares (docs/ux/guidelines.md, "Class first"): a header with the
  * class's face and the step, metre fields, presets, problems, and the actions that end a step.
  */
+import {
+  type ExistingSurface,
+  joinable,
+  type PartShape,
+  type ReadOptions,
+  readPart,
+} from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import type { ReactNode } from "react";
 import { useEditing } from "./editing.tsx";
@@ -157,6 +164,43 @@ export function ToolProblems(props: { readonly problems: readonly string[] }) {
         <li key={p}>{p}</li>
       ))}
     </ul>
+  );
+}
+
+/** What the reshaping tools read of a current feature, or why they cannot read it. */
+export async function readSurfaces(
+  id: number,
+  options: ReadOptions,
+): Promise<
+  | { readonly ok: true; readonly part: PartShape }
+  | { readonly ok: false; readonly message: string; readonly joinable: boolean }
+> {
+  const response = await fetch(`/api/features/${id}/surfaces`);
+  if (!response.ok) return { ok: false, message: "Could not read its surfaces.", joinable: false };
+  const read = readPart((await response.json()) as ExistingSurface[], options);
+  return read.ok
+    ? read
+    : {
+        ok: false,
+        message: read.problems.map((p) => p.message).join(" "),
+        joinable: joinable(read.problems),
+      };
+}
+
+/** The choice to join footprint corners closer than 1 cm, when only they stop a tool. */
+export function JoinCorners(props: { readonly onJoin: () => void }) {
+  return (
+    <div className="fields">
+      <p className="muted">
+        Join them? Each corner moves by less than 1 cm, onto the one before it, and the sliver of
+        wall between them ends; the ground and the other walls keep their object IDs.
+      </p>
+      <div className="editor-actions">
+        <button type="button" className="button" onClick={props.onJoin}>
+          Join close corners
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -54,7 +54,7 @@ export function ChangeSetBar(props: {
         title="Find a command or ask EPSq (⌘K / Ctrl+K)"
         onClick={() => command.setOpen(true)}
       >
-        Commands <kbd className="shortcut">⌘K</kbd>
+        Ask or find <kbd className="shortcut">⌘K</kbd>
       </button>
       {command.open && <CommandBar onClose={() => command.setOpen(false)} />}
     </header>

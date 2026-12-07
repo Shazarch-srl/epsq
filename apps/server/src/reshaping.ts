@@ -9,9 +9,11 @@ import {
   correctRoof,
   cutFootprint,
   type ExistingSurface,
+  joinable,
   KEPT_BY_CONTINUING,
   mergeParts,
   type PartShape,
+  type ReadOptions,
   type Roof,
   readPart,
   splitPart,
@@ -75,6 +77,7 @@ export function shapeOf(surfaces: readonly ExistingSurface[] | undefined) {
 async function readCurrent(
   deps: ReshapeDeps,
   objectid: string,
+  options: ReadOptions,
 ): Promise<
   { ok: true; objectid: string; className: string; part: PartShape } | { ok: false; error: string }
 > {
@@ -83,8 +86,13 @@ async function readCurrent(
     return { ok: false, error: `There is no current feature ${objectid}.` };
   const surfaces = await deps.surfaces(current.id);
   if (surfaces === undefined) return { ok: false, error: `${objectid} is not current.` };
-  const read = readPart(surfaces);
-  if (!read.ok) return { ok: false, error: `${objectid}: ${messages(read.problems)}` };
+  const read = readPart(surfaces, options);
+  if (!read.ok) {
+    const join = joinable(read.problems)
+      ? " Ask the person whether to join them (joinCloseCorners: true)."
+      : "";
+    return { ok: false, error: `${objectid}: ${messages(read.problems)}${join}` };
+  }
   return { ok: true, objectid, className: current.className, part: read.part };
 }
 
@@ -95,7 +103,7 @@ export async function proposedRoof(
 ): Promise<Proposed> {
   const roof = parseRoof(value);
   if (!roof.ok) return roof;
-  const read = await readCurrent(deps, text(value.objectid));
+  const read = await readCurrent(deps, text(value.objectid), joining(value));
   if (!read.ok) return read;
   const built = correctRoof({ ...read, ...roof, newId: () => `epsq-${deps.newId()}` });
   if (!built.ok) return { ok: false, error: messages(built.problems) };
@@ -130,7 +138,7 @@ export async function proposedSplit(
   if (side !== undefined && side !== "left" && side !== "right") {
     return { ok: false, error: "continuing is left or right." };
   }
-  const read = await readCurrent(deps, text(value.objectid));
+  const read = await readCurrent(deps, text(value.objectid), joining(value));
   if (!read.ok) return read;
   const pieces = cutFootprint(read.part.footprint, [a, b]);
   if (!pieces.ok) return { ok: false, error: messages(pieces.problems) };
@@ -174,7 +182,7 @@ export async function proposedMerge(
   if (!roof.ok) return roof;
   const reads = [];
   for (const objectid of objectids) {
-    const read = await readCurrent(deps, objectid);
+    const read = await readCurrent(deps, objectid, joining(value));
     if (!read.ok) return read;
     reads.push(read);
   }
@@ -206,6 +214,9 @@ export async function proposedMerge(
   };
 }
 
+const joining = (value: Readonly<Record<string, unknown>>): ReadOptions => ({
+  joinCloseCorners: value.joinCloseCorners === true,
+});
 const isPoint = (p: unknown): p is Vec2 =>
   Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
 const messages = (problems: readonly { readonly message: string }[]) =>
