@@ -4,6 +4,8 @@
  * The only code that writes to `citydb`. Runs inside the caller's transaction.
  */
 import {
+  type AddBuildingPartsParams,
+  buildingPartCreations,
   featureObjectids,
   type MergeFeaturesParams,
   type NewFeature,
@@ -17,11 +19,23 @@ import {
   type Registry,
   toPropertyRows,
 } from "@epsq/schema";
-import { type CreationError, insertCreations } from "./create.ts";
+import {
+  type BuildingPartsPlan,
+  buildingPartsPlan,
+  buildingPartsSource,
+  moveBuildingEnvelope,
+} from "./building-parts.ts";
+import {
+  type CreatedFeature,
+  type CreationError,
+  checkTree,
+  insertCreations,
+  takenObjectids,
+} from "./create.ts";
 import { idsByName } from "./ids.ts";
 import { endMerged } from "./merge.ts";
 import type { Queryable } from "./queryable.ts";
-import { applyReshapes } from "./reshape.ts";
+import { applyReshapes, recomputeEnvelopes } from "./reshape.ts";
 import { insertPieces } from "./split.ts";
 
 export interface CommitInput {
@@ -32,6 +46,7 @@ export interface CommitInput {
   readonly edits: ReadonlyMap<string, ReadonlyMap<string, readonly PropertyInput[]>>;
   /** Feature trees to create (see `collectCreations`, ADR-0012). */
   readonly creations: readonly NewFeature[];
+  readonly buildingParts?: readonly AddBuildingPartsParams[];
   /** New trees of current features (see `collectReshapes`, ADR-0017). */
   readonly reshapes: readonly NewFeature[];
   /** Current features cut in pieces (see `collectSplits`, ADR-0018). */
@@ -124,8 +139,13 @@ export async function writeCommit(
   registry: Registry,
   input: CommitInput,
 ): Promise<CommitResult> {
+  const extensions = input.buildingParts ?? [];
   const created = new Set(
-    [...input.creations, ...input.splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
+    [
+      ...input.creations,
+      ...input.splits.flatMap((s) => s.pieces),
+      ...extensions.flatMap(buildingPartCreations),
+    ].flatMap(featureObjectids),
   );
   // What continues a split or a merge is the feature's new tree, applied as a reshape is.
   const reshapes = [
@@ -142,6 +162,7 @@ export async function writeCommit(
     ...new Set([
       ...[...input.edits.keys()].filter((id) => !created.has(id)),
       ...reshapes.map((r) => r.objectid),
+      ...extensions.map((e) => e.feature.objectid),
       ...input.merges.flatMap((m) => m.merged),
     ]),
   ];
@@ -200,6 +221,40 @@ export async function writeCommit(
     [rootIds],
   );
   if (locked.length !== rootIds.length) return fail({ code: "changed-meanwhile" });
+
+  const plans: BuildingPartsPlan[] = [];
+  for (const extension of extensions) {
+    const objectid = extension.feature.objectid;
+    const target = targets.find((t) => t.objectid === objectid);
+    if (target?.id !== String(extension.baseVersion)) return fail({ code: "changed-meanwhile" });
+    const source = await buildingPartsSource(tx, extension.baseVersion);
+    if (!source.ok) return fail({ code: "invalid-creation", objectid, message: source.problem });
+    const related = new Set([
+      objectid,
+      ...source.snapshot.members.flatMap((m) => featureObjectids(m.feature)),
+    ]);
+    if (
+      reshapes.some((r) => related.has(r.objectid)) ||
+      input.merges.some((m) => m.merged.some((id) => related.has(id)))
+    ) {
+      return fail({
+        code: "invalid-creation",
+        objectid,
+        message: "Finish the other shape edits to this building before adding parts.",
+      });
+    }
+    const prepared = buildingPartsPlan(source.snapshot, extension);
+    if (!prepared.ok)
+      return fail({ code: "invalid-creation", objectid, message: prepared.problem });
+    const editedWall = prepared.plan.ended.find((id) => input.edits.has(id));
+    if (editedWall !== undefined)
+      return fail({
+        code: "invalid-creation",
+        objectid: editedWall,
+        message: `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
+      });
+    plans.push(prepared.plan);
+  }
 
   // 2. Copy each tree. Temporary maps old id → new id per table; dropped at commit.
   const provenance = {
@@ -313,13 +368,33 @@ export async function writeCommit(
     if (copyId === undefined) throw new Error(`Feature ${objectid} was not copied`);
     return copyId;
   };
+  const mainParts: CreatedFeature[] = [];
+  for (const plan of plans) {
+    if (plan.main === undefined) continue;
+    const checked = checkTree(registry, plan.tree);
+    if (checked !== undefined) return fail(checked);
+    const taken = await takenObjectids(tx, [plan.main.feature]);
+    if (taken !== undefined) return fail(taken);
+    await moveBuildingEnvelope(
+      tx,
+      registry,
+      copyOf(plan.tree.objectid),
+      plan.main,
+      provenance,
+      mainParts,
+    );
+  }
   const reshaped = await applyReshapes(
     tx,
     registry,
-    reshapes.map((tree) => ({ tree, copyId: copyOf(tree.objectid) })),
+    [...reshapes, ...plans.map((p) => p.tree)].map((tree) => ({
+      tree,
+      copyId: copyOf(tree.objectid),
+    })),
     provenance,
   );
   if (!reshaped.ok) return fail(reshaped.error);
+  for (const main of mainParts) await recomputeEnvelopes(tx, main.id);
   const ended = await endMerged(
     tx,
     input.merges.map((m) => ({
@@ -344,7 +419,12 @@ export async function writeCommit(
     provenance,
   );
   if (!pieces.ok) return fail(pieces.error);
-  const createdTargets = [...inserted.created, ...pieces.created].map((c) => ({
+  const createdTargets = [
+    ...inserted.created,
+    ...pieces.created,
+    ...reshaped.created,
+    ...mainParts,
+  ].map((c) => ({
     id: c.id,
     objectid: c.objectid,
     class_name: c.className,
@@ -379,7 +459,7 @@ export async function writeCommit(
      returning objectid, new_feature_id::int as id`,
     [
       input.changeSetId,
-      JSON.stringify([...inserted.created, ...reshaped.created, ...pieces.created]),
+      JSON.stringify([...inserted.created, ...reshaped.created, ...pieces.created, ...mainParts]),
     ],
   );
   await tx.query(

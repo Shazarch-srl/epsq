@@ -340,3 +340,31 @@ Exit: in the Berlin case, with two drafts on one value and the first committed, 
 of the second sees the value it was opened on, the committed one and the proposal, each with
 source, author and reason, and the shapes side by side for a roof correction; afterwards the
 history says which survey decided.
+
+### R5 — Validate geometry, semantics and completeness
+
+Status: steps 1–2 built (2026-12-07). Berlin's tile, checked with EPSq's geometry rules,
+already has about 140 folded polygons (val3dity 204), 70 solids with gaps or other shell
+defects (302, 303, 305), 2 non-planar polygons (203) and 3 invalid rings (104). Until now a
+roof correction, split or merge re-checked every surface it keeps, so such a defect blocked
+a commit that did not cause it.
+
+1. **Introduced or already there**: validation reads back the stored geometry of the
+   features a change set reshapes, splits or merges (`readGeometryTree`); a defect they
+   already had is a note, "Already in the data before this change", that never blocks; one
+   the change makes or worsens is an error. The same defect is recognised by rule, val3dity
+   code and the polygon's corners, whatever its ids or start point.
+2. **Check what is stored**: "Check the geometry" in the inspector runs the same rules on a
+   current feature and what it contains (`GET /geometry-check`), lists the defects already in
+   the data with what to do, selects the surface each one is on, and runs again on request.
+3. **Locate it in the 3D view**: the defective polygon marked in the view, not only its
+   surface selected.
+4. **Compared with val3dity**: the case tile through val3dity and through EPSq's rules, codes
+   compared and differences explained (the fold tolerance first).
+5. **A local code list**: stored values checked against the lists the profile binds (the
+   AdV lists in the Berlin case), like geometry.
+6. **A real ADE**, to test how the UI follows the metadata.
+7. **The case's step**: in the Berlin case, a defect found by checking a part, and a change
+   over a part with one that says it was already there.
+
+Exit: as in the table above.

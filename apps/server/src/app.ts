@@ -16,9 +16,10 @@ import type {
   RequirementCount,
   SelectionQuery,
 } from "@epsq/db";
+import type { BuildingPartsSource } from "@epsq/geometry";
 import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
 import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
-import type { Profile } from "@epsq/validation";
+import type { GeometryCheck, Profile } from "@epsq/validation";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { type ChatProvider, converse } from "./assistant.ts";
@@ -59,6 +60,7 @@ export interface ReadStore {
   getFeature(id: number): Promise<FeatureDetail | undefined>;
   /** The surfaces a current feature contains, for the roof tool; undefined if not current. */
   surfaces(id: number): Promise<ContainedSurface[] | undefined>;
+  buildingParts(id: number): Promise<BuildingPartsSource>;
   /** Attributes with values in the current features of a class (top-level ones without). */
   attributes(
     className: string | undefined,
@@ -76,6 +78,8 @@ export interface ReadStore {
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
   /** One feature version's mesh, terminated ones included; undefined without geometry. */
   versionMesh(id: number): Promise<MeshBatch | undefined>;
+  /** A current feature's geometry checked as stored; undefined when it is not current. */
+  checkGeometry(objectid: string): Promise<GeometryCheck | undefined>;
   extent(objectids: readonly string[]): Promise<FeatureExtent | undefined>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
@@ -323,6 +327,23 @@ export function createApp(deps: {
     return surfaces === undefined
       ? c.json({ error: "No current feature with this id." }, 404)
       : c.json(surfaces);
+  });
+
+  app.get("/features/:id/building-parts", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    return c.json(await store.buildingParts(id));
+  });
+
+  app.get("/geometry-check", async (c) => {
+    const objectid = c.req.query("objectid");
+    if (objectid === undefined || objectid === "") {
+      return c.json({ error: "Query parameter `objectid` is required." }, 400);
+    }
+    const checked = await store.checkGeometry(objectid);
+    return checked === undefined
+      ? c.json({ error: "No current feature with this objectid." }, 404)
+      : c.json(checked);
   });
 
   app.get("/meshes", async (c) => {

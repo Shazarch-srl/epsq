@@ -37,7 +37,26 @@ checked once, on the surface.
 
 Planarity and folds are checked only on polygons whose rings are sound. Not checked yet:
 shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
-(601). Geometry of features that already exist is not re-checked: EPSq does not change it.
+(601).
+
+### Introduced or already in the data
+
+Existing data has defects of its own: Berlin's LoD 2 tile, for one, has folded polygons and
+solids with gaps. A reshape, split or merge keeps surfaces of the stored feature, so its new
+shape can carry them. Validation therefore reads back the stored geometry of every feature a
+change set reshapes, splits or merges (`readGeometryTree` in `@epsq/db`) and runs the same
+rules on it. A finding the stored version already had becomes a note (severity `info`,
+`details.alreadyThere: true`, message "Already in the data before this change: …") that never
+blocks the commit, whatever the profile says; a defect the change makes or worsens stays an
+error. Two findings are the same defect when rule, val3dity code and the polygon's corners
+to the millimetre match (for a shell, the feature): ids and a ring's start point may differ.
+
+### Checking what is stored
+
+`GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features
+it contains, as stored, and answers the defects and how many polygons were read; nothing is
+written. The inspector offers it as "Check the geometry" under Structure and shape: each
+defect says what to do and selects the surface it is on.
 
 ## Rules
 

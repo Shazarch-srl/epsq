@@ -5,12 +5,21 @@
  */
 
 import {
+  ADD_BUILDING_PARTS,
   type CreateFeatureParams,
   FOOTPRINT_IMPORT,
   lastCreation,
+  type NewFeature,
   type Operation,
+  parseOperation,
 } from "@epsq/core";
-import type { ObjectShape, Roof, TreeInput, Vec2 } from "@epsq/geometry";
+import {
+  BUILDING_PART_CLASS,
+  type ObjectShape,
+  type Roof,
+  type TreeInput,
+  type Vec2,
+} from "@epsq/geometry";
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
 
@@ -224,6 +233,37 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
       ...(typeof ridgeHeight === "number" ? { ridge: String(ridgeHeight) } : {}),
     },
   };
+}
+
+/** Restore the last part in a new draft building and the raw parts it joins. */
+export function readBuildingAssemblyInputs(generator: Generator | undefined) {
+  if (
+    generator?.tool !== ADD_BUILDING_PARTS.tool ||
+    generator.version !== ADD_BUILDING_PARTS.version
+  )
+    return undefined;
+  const { lastPartId, precedingParts, virtual } = generator.inputs;
+  if (
+    typeof lastPartId !== "string" ||
+    typeof virtual !== "boolean" ||
+    !Array.isArray(precedingParts) ||
+    precedingParts.length === 0
+  )
+    return undefined;
+  const read = readToolInputs({ ...TOOL.building, inputs: generator.inputs });
+  if (read?.kind !== "building" || read.shape.lod !== 2) return undefined;
+  const parts: NewFeature[] = [];
+  for (const feature of precedingParts as unknown[]) {
+    const operation = parseOperation("create-feature", { feature });
+    if (
+      !operation.ok ||
+      operation.value.name !== "create-feature" ||
+      operation.value.params.feature.className !== BUILDING_PART_CLASS
+    )
+      return undefined;
+    parts.push(operation.value.params.feature);
+  }
+  return { read, parts, virtual, lastPartId };
 }
 
 /** How the last `create-feature` of a feature says it was made, if it says so. */

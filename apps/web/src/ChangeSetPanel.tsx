@@ -1,5 +1,7 @@
 import {
+  buildingPartCreations,
   type ChangeSetComparison,
+  collectBuildingParts,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -8,10 +10,12 @@ import {
   type FeatureVersionRecord,
   featureObjectids,
   NAME_PROPERTY,
+  type NewFeature,
   type PropertyInput,
   type Source,
   type SourceKind,
 } from "@epsq/core";
+import { BUILDING_PART_CLASS } from "@epsq/geometry";
 import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
@@ -95,8 +99,13 @@ function Changes(props: {
   const { operations } = open.changeSet;
   const creations = [...collectCreations(operations).values()];
   const splits = [...collectSplits(operations).values()];
+  const extensions = collectBuildingParts(operations);
   const createdIds = new Set(
-    [...creations, ...splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
+    [
+      ...creations,
+      ...splits.flatMap((s) => s.pieces),
+      ...[...extensions.values()].flatMap(buildingPartCreations),
+    ].flatMap(featureObjectids),
   );
   const allEdits = collectEdits(operations);
   const edits = [...allEdits].filter(([objectid]) => !createdIds.has(objectid));
@@ -104,6 +113,25 @@ function Changes(props: {
   const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.[0]?.value;
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
+  const partsList = (parts: readonly NewFeature[]) =>
+    parts.length === 0 ? null : (
+      <ul>
+        {parts.map((part, i) => (
+          <li key={part.objectid}>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => props.onSelectNew(part.objectid)}
+            >
+              {nameOf(part.objectid) ?? `Building part ${i + 1}`}
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  const extensionParts = new Map(
+    [...extensions].map(([id, extension]) => [id, buildingPartCreations(extension)]),
+  );
   const comparison = compared?.status === "ok" ? compared.data : undefined;
   const featureOf = (objectid: string) => comparison?.features.find((f) => f.objectid === objectid);
   if (
@@ -185,18 +213,23 @@ function Changes(props: {
               >
                 {feature.objectid}
               </button>{" "}
-              → new shape
+              {extensions.has(feature.objectid) ? "→ building parts added" : "→ new shape"}
             </span>
             {editing.canEdit && (
               <button
                 type="button"
                 className="link-button"
                 disabled={editing.busy}
-                onClick={() => void editing.revertReshape(feature.objectid)}
+                onClick={() =>
+                  void (extensions.has(feature.objectid)
+                    ? editing.revertBuildingParts(feature.objectid)
+                    : editing.revertReshape(feature.objectid))
+                }
               >
                 Undo
               </button>
             )}
+            {partsList(extensionParts.get(feature.objectid) ?? [])}
           </li>
         ))}
         {splits.map(({ feature, pieces }) => (
@@ -269,6 +302,11 @@ function Changes(props: {
               >
                 Remove
               </button>
+            )}
+            {partsList(
+              feature.children.flatMap(({ feature: child }) =>
+                child.className === BUILDING_PART_CLASS ? [child] : [],
+              ),
             )}
           </li>
         ))}

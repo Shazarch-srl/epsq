@@ -135,6 +135,54 @@ describe("validateChangeSet on reshaped geometry", () => {
     ).toEqual([["geometry.invalid-shell", "new1"]]);
   });
 
+  it("tells a defect the stored version already had from one the change makes", () => {
+    // A roof corner raised 30 cm: the roof is no longer planar, nor the solid closed.
+    const warped = (feature: NewFeature, ids = ""): NewFeature => ({
+      ...feature,
+      objectid: feature.objectid,
+      geometries: feature.geometries.map((g) => ({
+        ...g,
+        geometry: {
+          ...g.geometry,
+          polygons: g.geometry.polygons.map((p) => {
+            if (p.objectid !== "new1-roof-1-poly") return { ...p, objectid: `${ids}${p.objectid}` };
+            const [first = [0, 0, 0], ...rest] = p.exterior;
+            const raised: typeof first = [first[0], first[1], first[2] + 0.3];
+            // Stored with other ids and from another corner: the same polygon all the same.
+            const others = rest.slice(0, -1);
+            const ring =
+              ids === "" ? [raised, ...others, raised] : [...others, raised, others[0] ?? raised];
+            return { ...p, objectid: `${ids}${p.objectid}`, exterior: ring };
+          }),
+        },
+      })),
+      children: feature.children.map((c) => ({ ...c, feature: warped(c.feature, ids) })),
+    });
+    const findings = (stored: NewFeature[]) =>
+      validateChangeSet(registry, reshaping(warped(building())), current, {
+        profile: { ...NO_PROFILE, blocking: ["geometry.non-planar-polygon"] },
+        propertiesOf: new Map(),
+        stored,
+      }).filter((f) => f.ruleId.startsWith("geometry"));
+
+    const introduced = findings([building()]);
+    expect(introduced.map((f) => [f.ruleId, f.objectid, f.severity])).toEqual([
+      ["geometry.non-planar-polygon", "new1-roof-1", "error"],
+      ["geometry.invalid-shell", "new1", "error"],
+    ]);
+    expect(introduced.every((f) => isBlocking(f))).toBe(true);
+
+    const kept = findings([warped(building(), "stored-")]);
+    expect(kept.map((f) => [f.objectid, f.severity, f.details.alreadyThere])).toEqual([
+      ["new1-roof-1", "info", true],
+      ["new1", "info", true],
+    ]);
+    expect(kept[0]?.message).toMatch(/^Already in the data before this change: /);
+    // Not even a profile that makes the rule blocking blocks a defect the change did not make.
+    const profile = { ...NO_PROFILE, blocking: ["geometry.non-planar-polygon"] };
+    expect(kept.some((f) => isBlocking(f, profile))).toBe(false);
+  });
+
   it("reports a reshaped feature that is no longer current", () => {
     expect(rules(reshaping(building()), new Map())).toEqual([
       ["semantic.feature-current", "new1", undefined],

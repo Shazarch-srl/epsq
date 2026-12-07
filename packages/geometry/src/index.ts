@@ -14,7 +14,21 @@ export {
   type Roof,
   type ShellSurface,
 } from "./building.ts";
-export type { NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
+export {
+  assembleBuilding,
+  BUILDING_BOUNDARY_PROPERTY,
+  BUILDING_PART_CLASS,
+  BUILDING_PART_PROPERTY,
+  type BuildingPartsSnapshot,
+  type BuildingPartsSource,
+  buildBuildingPart,
+  extendBuilding,
+  mainPartId,
+  PART_SOLID_PROPERTY,
+  PART_SURFACE_PROPERTY,
+  snapBuildingPartCorner,
+} from "./building-parts.ts";
+export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
 export {
   type Footprint,
   type FootprintProblem,

@@ -64,12 +64,14 @@ every addition passes the checklist at the end of this file.
   its count and can be shown, hidden or isolated in the 3D view in one click; the state is
   visible at a glance. Classes read in plain words, CityGML names on demand.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
-  V select, B new building, L/G/W/Q/R new land use, plant cover, water, square, road,
+  V select, B new building, J add a part to a building, L/G/W/Q/R new land use, plant cover, water, square, road,
   E new tree, U new city furniture, O new other object, C correct the roof, S split, M merge,
   K group, I import, F frame selection, A show all, T top view, Y the shape before the change, D view appearance, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help. One key, one command: the app reports a key claimed
   twice. In the tool bar, the arrow keys, Home and End move between tools.
+- **Unavailable menu items.** Dim the label and icon and keep the reason available on hover.
+  Clicking an unavailable item leaves the menu open.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way; a part or a surface selected goes up to what
   contains it; then the selection clears.

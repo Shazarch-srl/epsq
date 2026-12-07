@@ -1,4 +1,5 @@
 import {
+  type AddBuildingPartsParams,
   type CreateFeatureParams,
   compensation,
   type DomainOperation,
@@ -73,6 +74,8 @@ export interface Editing {
   createFeature(feature: NewFeature, generator: CreateFeatureParams["generator"]): Promise<boolean>;
   /** Drop a feature created in this change set. */
   revertCreation(objectid: string): Promise<boolean>;
+  addBuildingParts(params: AddBuildingPartsParams): Promise<boolean>;
+  revertBuildingParts(objectid: string): Promise<boolean>;
   /** Give a current feature new geometry (ADR-0017). */
   reshapeFeature(
     feature: NewFeature,
@@ -260,6 +263,8 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       createFeature: (feature, generator) =>
         operation("create-feature", generator === undefined ? { feature } : { feature, generator }),
       revertCreation: (objectid) => operation("revert-creation", { objectid }),
+      addBuildingParts: (params) => operation("add-building-parts", params),
+      revertBuildingParts: (objectid) => operation("revert-building-parts", { objectid }),
       reshapeFeature: (feature, generator) =>
         operation(
           "reshape-feature",
@@ -375,6 +380,10 @@ function stepName(operation: DomainOperation): string {
       return "split dropped";
     case "merge-features":
       return `${classLabel(operation.params.feature.className)}s merged`;
+    case "add-building-parts":
+      return "building parts added";
+    case "revert-building-parts":
+      return "building parts dropped";
     case "revert-merge":
       return "merge dropped";
   }

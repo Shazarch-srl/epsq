@@ -21,6 +21,15 @@ export interface StoredFinding {
   readonly blocking: boolean;
 }
 
+/** A current feature's shape checked as stored, as `GET /geometry-check` sends it (R5). */
+export interface GeometryCheck {
+  readonly polygons: number;
+  readonly findings: readonly Pick<
+    StoredFinding,
+    "ruleId" | "severity" | "objectid" | "message" | "details"
+  >[];
+}
+
 /** The onboarding case installed with the database, as `GET /case` sends it (roadmap R2). */
 export interface InstalledCase {
   readonly title: string;

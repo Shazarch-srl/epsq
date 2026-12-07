@@ -5,7 +5,13 @@ import {
   type FeatureDetail,
   type NewFeature,
 } from "@epsq/core";
-import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
+import {
+  BUILDING_CLASS,
+  BUILDING_PART_CLASS,
+  decodeMeshBatch,
+  type MeshBatch,
+  type Vec3,
+} from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
@@ -362,11 +368,22 @@ export function ViewportPanel(props: {
   }, [rectangle]);
   const { corrector } = props;
   const shaped = stage === "shaping" && built?.ok === true ? built.feature : corrector.preview;
+  const { stagedPreview, assembly, assembled } = props.builder;
+  const buildingPreview =
+    assembly?.target !== undefined &&
+    (assembled?.ok === true || stagedPreview?.objectid === assembly.root)
+      ? assembly.root
+      : undefined;
   const { previews: pieces } = props.splitter;
   const { previews: joined, targets: joining } = props.merger;
   const previews = useMemo(
-    () => [...pieces, ...joined, ...(shaped === undefined ? [] : [shaped])],
-    [shaped, pieces, joined],
+    () => [
+      ...pieces,
+      ...joined,
+      ...(stagedPreview === undefined ? [] : [stagedPreview]),
+      ...(shaped === undefined ? [] : [shaped]),
+    ],
+    [shaped, stagedPreview, pieces, joined],
   );
   const {
     batch: draftBatch,
@@ -382,7 +399,7 @@ export function ViewportPanel(props: {
   const keepOutline =
     !cutting &&
     (stage === "shaping" || (stage === "idle" && props.selectedNew === buildingDraft)) &&
-    !shownDrafts.has(buildingDraft);
+    !shownDrafts.has(shaped?.objectid ?? buildingDraft);
   useEffect(() => {
     viewportRef.current?.showSketch(
       drawing || keepOutline ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
@@ -447,6 +464,9 @@ export function ViewportPanel(props: {
         ...(joined.some((preview) => shownDrafts.has(preview.objectid))
           ? joining.map((t) => t.objectid)
           : []),
+        ...(buildingPreview !== undefined && shownDrafts.has(buildingPreview)
+          ? [buildingPreview]
+          : []),
         ...(corrector.preview !== undefined && shownDrafts.has(corrector.preview.objectid)
           ? [corrector.preview.objectid]
           : []),
@@ -454,7 +474,7 @@ export function ViewportPanel(props: {
           ? pieces.slice(0, 1).map((p) => p.objectid)
           : []),
       ]),
-    [reshaped, corrector.preview, pieces, joined, joining, shownDrafts],
+    [reshaped, buildingPreview, corrector.preview, pieces, joined, joining, shownDrafts],
   );
   useEffect(() => {
     viewportRef.current?.hideReplaced(replaced);
@@ -734,7 +754,7 @@ export function ViewportPanel(props: {
   };
 
   /** Why a tool that works on the selected building or part cannot start. */
-  const onSelected = (what: string) =>
+  const onSelected = (what: string, selectionHint = "Select one building or building part first") =>
     creating(what) ??
     (corrector.target !== undefined
       ? "A roof correction is under way"
@@ -743,7 +763,7 @@ export function ViewportPanel(props: {
         : props.merger.targets.length > 0
           ? "A merge is under way"
           : feature === undefined || feature.id !== selectedId || group.size > 0
-            ? "Select one building or building part first"
+            ? selectionHint
             : feature.provenance.terminationDate !== undefined
               ? "This is an earlier version"
               : undefined);
@@ -806,12 +826,28 @@ export function ViewportPanel(props: {
       className: maker.className,
       group: face.module,
       key: maker.key,
-      pressed: stage !== "idle" && props.builder.maker.className === maker.className,
+      pressed:
+        stage !== "idle" &&
+        assembly?.target === undefined &&
+        props.builder.maker.className === maker.className,
       unavailable: creating("new features"),
       run: () => startTool(maker),
     };
   });
   const slot = makers.find((m) => m.className === lastMade.className) ?? makers[0];
+  const addBuildingPart: Tool = {
+    name: "Add part to selected",
+    icon: "building-part",
+    className: BUILDING_PART_CLASS,
+    group: faceOf(BUILDING_PART_CLASS).module,
+    key: "j",
+    unavailable:
+      onSelected("a building part", "Select one building first") ??
+      (feature?.className === BUILDING_CLASS ? undefined : "Select one building first"),
+    run: () => startOnSelected("Add a building part", { start: props.builder.startExtension }),
+  };
+  const creationTools = [...makers, addBuildingPart];
+  const otherCreationTools = creationTools.filter((tool) => tool.name !== slot?.name);
   const appearanceTool: Tool = {
     name: "View appearance",
     icon: "view-appearance",
@@ -842,7 +878,7 @@ export function ViewportPanel(props: {
       appearanceTool,
     ],
     [
-      ...(slot === undefined ? [] : [{ ...slot, more: makers }]),
+      ...(slot === undefined ? [] : [{ ...slot, more: creationTools }]),
       {
         name: "Correct the roof of the selection",
         icon: "roof",
@@ -985,7 +1021,7 @@ export function ViewportPanel(props: {
     : [];
   usePublishCommands("viewport", [
     ...tools.flat().map(({ more: _more, panel: _panel, ...tool }) => tool),
-    ...makers.filter((m) => m.name !== slot?.name),
+    ...otherCreationTools,
     ...rectangleCommand,
     north,
     onEscape,
@@ -1035,7 +1071,13 @@ export function ViewportPanel(props: {
       )}
       {stage !== "idle" && (
         <ToolStrip
-          name={`${props.builder.replacing ? "Reshape" : "New"} ${makerLabel(props.builder.maker)}`}
+          name={
+            assembly === undefined
+              ? `${props.builder.replacing ? "Reshape" : "New"} ${makerLabel(props.builder.maker)}`
+              : assembly.target === undefined
+                ? `${props.builder.replacing ? "Reshape" : "New"} building part`
+                : "Add a building part"
+          }
           builder={props.builder}
           typed={typed}
           guides={guides}
@@ -1119,10 +1161,7 @@ export function ViewportPanel(props: {
         </button>
       )}
       {helpOpen && (
-        <NavigationHelp
-          tools={[...tools.flat(), ...makers.filter((m) => m.name !== slot?.name)]}
-          onClose={closeHelp}
-        />
+        <NavigationHelp tools={[...tools.flat(), ...otherCreationTools]} onClose={closeHelp} />
       )}
     </div>
   );

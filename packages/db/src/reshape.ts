@@ -192,7 +192,7 @@ export async function removeCopies(tx: Queryable, roots: readonly string[]): Pro
  * everything they contain, as citydb-tool writes it: (min x, min y, min z) → (max x, min y,
  * min z) → (max x, max y, max z) → (min x, max y, max z).
  */
-async function recomputeEnvelopes(tx: Queryable, featureId: string) {
+export async function recomputeEnvelopes(tx: Queryable, featureId: string) {
   await tx.query(
     `with recursive up (id) as (
        select $1::bigint

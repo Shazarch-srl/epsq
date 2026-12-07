@@ -40,7 +40,8 @@ export type BuildingProblem =
   | { readonly code: "needs-rectangle"; readonly message: string }
   | { readonly code: "ridge-crossing"; readonly message: string }
   | { readonly code: "lod1-flat"; readonly message: string }
-  | { readonly code: "courtyard-flat"; readonly message: string };
+  | { readonly code: "courtyard-flat"; readonly message: string }
+  | { readonly code: "shared-boundary"; readonly message: string };
 
 export type SurfaceKind = "ground" | "wall" | "roof";
 
@@ -54,6 +55,12 @@ export interface ShellSurface {
 
 /** The class this tool makes, for the editor to name what is being created. */
 export const BUILDING_CLASS = "bldg:Building";
+
+/** Virtual boundary between modeled spaces (OGC 20-010 §8.2.1.19). */
+export const CLOSURE_CLASS = "core:ClosureSurface";
+
+/** Object IDs for virtual contacts with a counterpart owned by another part. */
+export const BUILDING_PART_CONTACT_PREFIX = "epsq-part-contact-";
 
 export const CLASS_OF: Readonly<Record<SurfaceKind, string>> = {
   ground: "con:GroundSurface",

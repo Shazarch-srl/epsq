@@ -44,6 +44,8 @@ const PAIRS: [string, string, number][] = [
     ["info", bg, 4.5],
     ["draft", bg, 4.5],
   ]),
+  // Disabled menu labels stay legible on the menu surface.
+  ["text-disabled", "surface", 4.5],
   // Text on filled buttons and finding marks.
   ["surface", "accent", 4.5],
   ["surface", "error", 4.5],

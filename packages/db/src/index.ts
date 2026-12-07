@@ -1,4 +1,5 @@
 export { type Access, decideAccess, probeAccess } from "./access.ts";
+export { buildingPartsPlan, buildingPartsSource } from "./building-parts.ts";
 export { type CodelistInput, registerCodelist } from "./codelists.ts";
 export {
   type CommitError,
@@ -27,6 +28,7 @@ export {
   type SelectionQuery,
   selectFeatures,
 } from "./features.ts";
+export { readGeometryTree } from "./geometry-tree.ts";
 export { featureHistory, withChanges } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {

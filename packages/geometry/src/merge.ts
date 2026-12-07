@@ -17,7 +17,7 @@ import {
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from "./footprint.ts";
-import type { ExistingSurface, PartShape } from "./roof-correction.ts";
+import { type ExistingSurface, type PartShape, sharedBoundaryProblem } from "./roof-correction.ts";
 
 /** How close (m) two corners, or a corner and an edge, must be to meet. */
 const MEET = 0.01;
@@ -159,6 +159,9 @@ export function mergeParts(
   | { readonly ok: true; readonly feature: NewFeature }
   | { readonly ok: false; readonly problems: (MergeProblem | BuildingProblem)[] } {
   const { part, merged, newId } = input;
+  if (part.sharedBoundary || merged.some((p) => p.sharedBoundary)) {
+    return { ok: false, problems: [sharedBoundaryProblem] };
+  }
   const union = mergeFootprints([part.footprint, ...merged.map((m) => m.footprint)]);
   if (!union.ok) return union;
   const shell = buildShell({

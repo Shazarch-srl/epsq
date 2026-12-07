@@ -117,6 +117,32 @@ describe("compensation", () => {
     ).toEqual([]);
   });
 
+  it("restores a reverted building extension and the attributes of its new part", () => {
+    const part = tree("wing", "bldg:BuildingPart");
+    const extension: DomainOperation = {
+      name: "add-building-parts",
+      params: {
+        feature: {
+          ...tree("building", "bldg:Building"),
+          children: [{ property: "bldg:buildingPart", feature: part }],
+        },
+        baseVersion: 4,
+        parts: [part],
+        virtual: true,
+      },
+    };
+    const reverted: DomainOperation = {
+      name: "revert-building-parts",
+      params: { objectid: "building" },
+    };
+    expect(compensation([], extension)).toEqual([reverted]);
+    const before = [extension, set(["wing"], "1000")];
+    expect(collectEdits([...before, reverted].map(op)).has("wing")).toBe(false);
+    const { edits, reshapes } = undone(before, reverted);
+    expect(reshapes.has("building")).toBe(true);
+    expect(edits.get("wing")?.get("bldg:function")).toEqual(code("1000"));
+  });
+
   it("undoes a merge, bringing back the split it replaced with its pieces' attributes", () => {
     const merge: DomainOperation = {
       name: "merge-features",

@@ -246,6 +246,8 @@ export function createThreeViewport(
   let cornerCells = new Map<string, THREE.Vector3[]>();
   /** Facades of the shown buildings, seen from above, by every plan cell they cross. */
   let facadeCells = new Map<string, PlanSegment[]>();
+  let draftCornerCells = new Map<string, THREE.Vector3[]>();
+  let draftFacadeCells = new Map<string, PlanSegment[]>();
   /** What the cursor snapped to while drawing, if anything. */
   let snapped: Snap | undefined;
   // Lengths, the area and the snap mark are HTML over the canvas: crisp text at any zoom.
@@ -578,9 +580,17 @@ export function createThreeViewport(
     const attribute = drafts?.geometry.getAttribute("color");
     if (draftBatch === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
     const array = attribute.array as Float32Array;
+    const selectedObjectid =
+      selectedDraft ?? batch?.features[indexOf.get(selected ?? 0) ?? -1]?.objectid;
+    const highlighted = draftBatch.features.map(
+      (feature, i, all) =>
+        feature.objectid === selectedObjectid ||
+        (feature.parent !== undefined &&
+          feature.parent < i &&
+          all[feature.parent]?.objectid === selectedObjectid),
+    );
     draftBatch.featureIndex.forEach((index, vertex) => {
-      const color =
-        draftBatch?.features[index]?.objectid === selectedDraft ? palette.selection : palette.draft;
+      const color = highlighted[index] ? palette.selection : palette.draft;
       array.set([color.r, color.g, color.b], vertex * 3);
     });
     attribute.needsUpdate = true;
@@ -695,10 +705,18 @@ export function createThreeViewport(
       selected !== undefined
         ? indexOf.get(selected)
         : [...group].flatMap((id) => indexOf.get(id) ?? []);
+    const focused =
+      from === draftBatch && from !== undefined
+        ? from.features.findIndex(
+            (f) =>
+              f.objectid ===
+              (selectedDraft ?? batch?.features[indexOf.get(selected ?? 0) ?? -1]?.objectid),
+          )
+        : -1;
     const index =
-      owner === undefined || from === undefined || from !== batch
-        ? owner
-        : levelOf(from, owner, reference, how);
+      owner === undefined || from === undefined
+        ? undefined
+        : levelOf(from, owner, from === batch ? reference : focused < 0 ? undefined : focused, how);
     const feature = index === undefined ? undefined : from?.features[index];
     if (feature === undefined) return undefined;
     return from === draftBatch ? { draft: feature.objectid } : { feature };
@@ -717,12 +735,11 @@ export function createThreeViewport(
    * File every corner of the shown buildings by plan cell, and every facade: the plan line of
    * each wall triangle, told from roofs and grounds by its level normal, not by its class.
    */
-  const indexCorners = () => {
-    cornerCells = new Map();
-    facadeCells = new Map();
-    if (mesh === undefined || batch === undefined) return;
-    const { positions } = batch;
-    const offset = mesh.position;
+  const snapIndex = (data: MeshBatch | undefined, offset: THREE.Vector3 | undefined) => {
+    const corners = new Map<string, THREE.Vector3[]>();
+    const facades = new Map<string, PlanSegment[]>();
+    if (data === undefined || offset === undefined) return { corners, facades };
+    const { positions } = data;
     const vertex = (i: number) =>
       new THREE.Vector3(
         positions[3 * i] ?? 0,
@@ -732,11 +749,11 @@ export function createThreeViewport(
     for (let i = 0; i < positions.length / 3; i++) {
       const v = vertex(i);
       const key = cellOf(v).join(",");
-      const cell = cornerCells.get(key);
-      if (cell === undefined) cornerCells.set(key, [v]);
+      const cell = corners.get(key);
+      if (cell === undefined) corners.set(key, [v]);
       else cell.push(v);
     }
-    for (const facade of facadesOf(batch, up.toArray(), (i) => plan(vertex(i)))) {
+    for (const facade of facadesOf(data, up.toArray(), (i) => plan(vertex(i)))) {
       const [[x0, y0], [x1, y1]] = facade;
       for (
         let i = Math.floor(Math.min(x0, x1) / SNAP_CELL);
@@ -749,12 +766,13 @@ export function createThreeViewport(
           j++
         ) {
           const key = `${i},${j}`;
-          const cell = facadeCells.get(key);
-          if (cell === undefined) facadeCells.set(key, [facade]);
+          const cell = facades.get(key);
+          if (cell === undefined) facades.set(key, [facade]);
           else cell.push(facade);
         }
       }
     }
+    return { corners, facades };
   };
 
   /** Facades within `radius` (m) of a plan point, roughly: those filed in the cells around. */
@@ -764,7 +782,9 @@ export function createThreeViewport(
     const reach = Math.ceil(radius / SNAP_CELL);
     for (let i = e - reach; i <= e + reach; i++) {
       for (let j = n - reach; j <= n + reach; j++) {
-        for (const facade of facadeCells.get(`${i},${j}`) ?? []) found.add(facade);
+        const key = `${i},${j}`;
+        for (const facade of facadeCells.get(key) ?? []) found.add(facade);
+        for (const facade of draftFacadeCells.get(key) ?? []) found.add(facade);
       }
     }
     return [...found];
@@ -776,8 +796,10 @@ export function createThreeViewport(
     const reach = Math.ceil(radius / SNAP_CELL);
     const found: THREE.Vector3[] = [];
     for (let i = e - reach; i <= e + reach; i++) {
-      for (let j = n - reach; j <= n + reach; j++)
-        found.push(...(cornerCells.get(`${i},${j}`) ?? []));
+      for (let j = n - reach; j <= n + reach; j++) {
+        const key = `${i},${j}`;
+        found.push(...(cornerCells.get(key) ?? []), ...(draftCornerCells.get(key) ?? []));
+      }
     }
     return found;
   };
@@ -1310,7 +1332,7 @@ export function createThreeViewport(
       edges.position.copy(mesh.position);
       scene.add(mesh, edges);
       drawBefore();
-      indexCorners();
+      ({ corners: cornerCells, facades: facadeCells } = snapIndex(batch, mesh?.position));
       for (const featureId of marked.keys()) repaint(featureId);
       repaint(selected);
       group = groupIds(groupObjectids);
@@ -1340,6 +1362,7 @@ export function createThreeViewport(
       selected = featureId;
       repaint(previous);
       repaint(selected);
+      paintDrafts();
     },
 
     selectGroup(objectids) {
@@ -1580,6 +1603,10 @@ export function createThreeViewport(
         scene.add(drafts, draftEdges);
         paintDrafts();
       }
+      ({ corners: draftCornerCells, facades: draftFacadeCells } = snapIndex(
+        draftBatch,
+        drafts?.position,
+      ));
       renderer.shadowMap.needsUpdate = sun.castShadow;
       invalidate();
     },

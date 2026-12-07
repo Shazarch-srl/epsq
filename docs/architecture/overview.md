@@ -39,6 +39,11 @@ states its rule here:
   objectid and class; the roof's surfaces and any surface not standing on the footprint are
   terminated, and the new roof's surfaces are created.
 
+- **Adding building parts** ([ADR-0020](../adr/0020-model-building-parts-with-classified-contacts.md)):
+  the parent and existing parts continue. A first part takes ownership of the copied
+  envelope of a building previously modeled as one volume. A wall keeps its ID on its exposed
+  remainder. The virtual closure has a new ID, and a wall fully replaced by it ends.
+
 ## Package responsibilities
 
 See the repository map in `AGENTS.md`. Packages are pure and run in both browser and server;

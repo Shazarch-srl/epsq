@@ -1,0 +1,102 @@
+/**
+ * The geometry rules on a feature tree, a new one or one read back from the database, and how
+ * a change set's findings are told from defects its features already had (roadmap R5).
+ */
+import type { GeometryTree, NewPolygon } from "@epsq/geometry";
+import type { Finding } from "../rule.ts";
+import { foldedPolygon } from "./folded-polygon.ts";
+import { invalidRing } from "./invalid-ring.ts";
+import { invalidShell } from "./invalid-shell.ts";
+import { nonPlanarPolygon } from "./non-planar-polygon.ts";
+
+/** A finding and what makes it the same defect in another version of the tree. */
+export interface Defect {
+  readonly finding: Finding;
+  /** Rule, val3dity code and the polygon's corners to the millimetre, or the solid's feature. */
+  readonly key: string;
+}
+
+/**
+ * Every geometry rule on `tree`. Children first, so a polygon a solid shares with a boundary
+ * surface is reported once, on the surface.
+ */
+export function geometryDefects(tree: GeometryTree): Defect[] {
+  return defectsIn(tree, new Set());
+}
+
+function defectsIn(feature: GeometryTree, seen: Set<string>): Defect[] {
+  const defects = feature.children.flatMap((c) => defectsIn(c.feature, seen));
+  for (const { geometry } of feature.geometries) {
+    const polygons = geometry.polygons.map((p) => ({ ...p, id: p.objectid }));
+    const byId = new Map(polygons.map((p) => [p.id, p]));
+    const fresh = polygons.filter((p) => !seen.has(p.id));
+    for (const p of fresh) seen.add(p.id);
+    const keyed = (finding: Finding): Defect => {
+      const polygon = byId.get(String(finding.details.polygonId));
+      const where = polygon === undefined ? feature.objectid : corners(polygon);
+      return { finding, key: `${finding.ruleId} ${finding.details.val3dityCode} ${where}` };
+    };
+    const subject = { objectid: feature.objectid, polygons: fresh };
+    const broken = invalidRing.check(subject, invalidRing.defaults);
+    const sound = {
+      ...subject,
+      polygons: fresh.filter((_, i) => !broken.some((f) => f.details.polygonIndex === i)),
+    };
+    defects.push(
+      ...[
+        ...broken,
+        ...nonPlanarPolygon.check(sound, nonPlanarPolygon.defaults),
+        ...foldedPolygon.check(sound, foldedPolygon.defaults),
+      ].map(keyed),
+    );
+    if (geometry.type === "Solid") {
+      const shell = { objectid: feature.objectid, solidId: geometry.objectid, polygons };
+      defects.push(...invalidShell.check(shell, invalidShell.defaults).map(keyed));
+    }
+  }
+  return defects;
+}
+
+/** A polygon's corners to the millimetre, in no order: ids and start points may differ. */
+function corners(polygon: NewPolygon): string {
+  const points = [polygon.exterior, ...(polygon.interiors ?? [])]
+    .flat()
+    .map((p) => p.map((c) => Math.round(c * 1000)).join(","));
+  return [...new Set(points)].sort().join(";");
+}
+
+/**
+ * The findings of `defects`, those that `before` already had marked as such: a note that the
+ * change did not cause them, which never blocks a commit (`isBlocking`).
+ */
+export function markAlreadyThere(defects: readonly Defect[], before: readonly Defect[]): Finding[] {
+  const known = new Set(before.map((d) => d.key));
+  return defects.map(({ finding, key }) =>
+    known.has(key)
+      ? {
+          ...finding,
+          severity: "info",
+          message: `Already in the data before this change: ${finding.message}`,
+          details: { ...finding.details, alreadyThere: true },
+        }
+      : finding,
+  );
+}
+
+/** What the geometry rules find in a feature as it is stored, and how many polygons they read. */
+export interface GeometryCheck {
+  readonly polygons: number;
+  readonly findings: readonly Finding[];
+}
+
+/** The geometry rules on a tree read back from the database: defects already in the data. */
+export function checkGeometry(tree: GeometryTree): GeometryCheck {
+  const ids = new Set<string>();
+  const count = (feature: GeometryTree): void => {
+    for (const { geometry } of feature.geometries)
+      for (const p of geometry.polygons) ids.add(p.objectid);
+    for (const child of feature.children) count(child.feature);
+  };
+  count(tree);
+  return { polygons: ids.size, findings: geometryDefects(tree).map((d) => d.finding) };
+}

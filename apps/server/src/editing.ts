@@ -9,6 +9,7 @@ import {
   type ChangeSet,
   type ChangeSetComparison,
   type ChangeSetStatus,
+  collectBuildingParts,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -27,6 +28,8 @@ import {
   toProvJson,
 } from "@epsq/core";
 import {
+  buildingPartsPlan,
+  buildingPartsSource,
   type ChangeSetSummary,
   classesOf,
   compareChangeSet,
@@ -46,6 +49,7 @@ import {
   propertyNamesOf,
   provChangeSets,
   type Queryable,
+  readGeometryTree,
   replaceFindings,
   type StoredFinding,
   setChangeSetStatus,
@@ -53,6 +57,7 @@ import {
   withChanges,
   writeCommit,
 } from "@epsq/db";
+import type { GeometryTree } from "@epsq/geometry";
 import { type Registry, referencesIn } from "@epsq/schema";
 import {
   type Finding,
@@ -178,6 +183,19 @@ export function createEditing(deps: {
               : parsed.error.message,
           );
         }
+        if (parsed.value.name === "add-building-parts") {
+          const source = await buildingPartsSource(tx, parsed.value.params.baseVersion);
+          if (!source.ok) return invalid(source.problem);
+          const checked = buildingPartsPlan(source.snapshot, parsed.value.params);
+          if (!checked.ok) return invalid(checked.problem);
+          const edits = collectEdits(changeSet.operations);
+          const editedWall = checked.plan.ended.find((id) => edits.has(id));
+          if (editedWall !== undefined) {
+            return invalid(
+              `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
+            );
+          }
+        }
         const next = appendOperation(
           changeSet,
           {
@@ -272,9 +290,10 @@ export function createEditing(deps: {
         await reopen(tx, changeSet);
         const draft: ChangeSet = { ...changeSet, status: "draft" };
         const edits = collectEdits(draft.operations);
-        const objectids = [
+        // Features whose shape the change set replaces: their stored geometry tells the
+        // defects they already had from those the change makes.
+        const reshaped = [
           ...new Set([
-            ...edits.keys(),
             ...collectReshapes(draft.operations).keys(),
             ...collectSplits(draft.operations).keys(),
             ...[...collectMerges(draft.operations).values()].flatMap((m) => [
@@ -283,6 +302,7 @@ export function createEditing(deps: {
             ]),
           ]),
         ];
+        const objectids = [...new Set([...edits.keys(), ...reshaped])];
         const partsOf = await partsAround(tx, objectids, partVia);
         // Features the edits refer to (a group's members) must be current too.
         const referenced = [...edits.values()].flatMap((properties) =>
@@ -304,6 +324,7 @@ export function createEditing(deps: {
           partsOf,
           openDrafts: await openDrafts(tx, id),
           currentSince: await currentSince(tx, objectids),
+          stored: await storedTrees(tx, reshaped),
         });
         const waived = new Set(
           (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),
@@ -322,12 +343,16 @@ export function createEditing(deps: {
         if (!allowed.ok) return commitRefused(allowed.error.code);
         const edits = collectEdits(changeSet.operations);
         const creations = [...collectCreations(changeSet.operations).values()];
-        const reshapes = [...collectReshapes(changeSet.operations).values()];
+        const extensions = collectBuildingParts(changeSet.operations);
+        const reshapes = [...collectReshapes(changeSet.operations)].flatMap(([id, feature]) =>
+          extensions.has(id) ? [] : [feature],
+        );
         const splits = [...collectSplits(changeSet.operations).values()];
         const merges = [...collectMerges(changeSet.operations).values()];
         if (
           edits.size === 0 &&
           creations.length === 0 &&
+          extensions.size === 0 &&
           reshapes.length === 0 &&
           splits.length === 0 &&
           merges.length === 0
@@ -340,6 +365,7 @@ export function createEditing(deps: {
           committer: { id: committer.id, name: committer.name },
           edits,
           creations,
+          buildingParts: [...extensions.values()],
           reshapes,
           splits,
           merges,
@@ -351,7 +377,8 @@ export function createEditing(deps: {
             return {
               ok: false,
               status: 422,
-              error: "An edit no longer fits the schema.",
+              error:
+                e.code === "invalid-creation" ? e.message : "An edit no longer fits the schema.",
               details: e,
             };
           }
@@ -459,6 +486,16 @@ async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
     });
   }
   return drafts;
+}
+
+/** The stored geometry of the current versions of `objectids`; one at a time on `tx`. */
+async function storedTrees(tx: Queryable, objectids: readonly string[]): Promise<GeometryTree[]> {
+  const trees: GeometryTree[] = [];
+  for (const objectid of objectids) {
+    const tree = await readGeometryTree(tx, objectid);
+    if (tree !== undefined) trees.push(tree);
+  }
+  return trees;
 }
 
 /** When each feature's current version was committed. */

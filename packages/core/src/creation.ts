@@ -3,7 +3,7 @@
  * (`NewFeature`, from `@epsq/geometry`), so replay is exact. The registry checks class and
  * property names when committing.
  */
-import type { NewFeature } from "@epsq/geometry";
+import { mainPartId, type NewFeature } from "@epsq/geometry";
 
 export type { NewFeature, NewGeometry, NewPolygon } from "@epsq/geometry";
 
@@ -52,6 +52,29 @@ export interface SplitFeatureParams extends CreateFeatureParams {
  */
 export interface MergeFeaturesParams extends CreateFeatureParams {
   readonly merged: readonly string[];
+}
+
+/** Add parts to the named version of an existing feature, recording the prepared result. */
+export interface AddBuildingPartsParams extends CreateFeatureParams {
+  readonly baseVersion: number;
+  readonly parts: readonly NewFeature[];
+  readonly virtual: boolean;
+}
+
+export const ADD_BUILDING_PARTS = { tool: "epsq building parts", version: "1" } as const;
+
+/** New parts in an extension, including the first part when the old envelope moves into it. */
+export function buildingPartCreations(extension: AddBuildingPartsParams): NewFeature[] {
+  const first = extension.parts[0];
+  const main = first === undefined ? undefined : mainPartId(first.objectid);
+  const added = new Set(extension.parts.map((p) => p.objectid));
+  return extension.feature.children.flatMap(({ feature }) =>
+    added.has(feature.objectid)
+      ? [feature]
+      : feature.objectid === main
+        ? [{ ...feature, children: [] }]
+        : [],
+  );
 }
 
 /** The merge tool (ADR-0018); its inputs are which feature continues and its roof. */
@@ -132,6 +155,29 @@ export function mergeProblem(params: Record<string, unknown>): string | undefine
     new Set(merged).size !== merged.length
   ) {
     return `merged must list 1 to ${MAX_PIECES} other features, each once.`;
+  }
+  return undefined;
+}
+
+/** Why a building-parts operation does not have the expected journal shape. */
+export function buildingPartsProblem(params: Record<string, unknown>): string | undefined {
+  const problem = creationProblem(params);
+  if (problem !== undefined) return problem;
+  const { baseVersion, parts, virtual } = params;
+  if (
+    typeof baseVersion !== "number" ||
+    !Number.isSafeInteger(baseVersion) ||
+    baseVersion < 1 ||
+    typeof virtual !== "boolean" ||
+    !Array.isArray(parts) ||
+    parts.length < 1 ||
+    parts.length > MAX_FEATURES
+  ) {
+    return `A building version, 1 to ${MAX_FEATURES} new parts and the contact type are required.`;
+  }
+  for (const part of parts as unknown[]) {
+    const invalid = creationProblem({ feature: part });
+    if (invalid !== undefined) return invalid;
   }
   return undefined;
 }

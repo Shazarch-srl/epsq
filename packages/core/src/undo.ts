@@ -5,7 +5,7 @@
  */
 
 import type { Operation } from "./change-set.ts";
-import type { CreateFeatureParams } from "./creation.ts";
+import { type CreateFeatureParams, featureObjectids } from "./creation.ts";
 import {
   collectCreations,
   collectEdits,
@@ -87,13 +87,17 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
       const earlier = creations.has(objectid) ? lastCreation(before, objectid) : undefined;
       if (earlier === undefined) return [];
       // Removing a creation dropped its edits too: they come back with it.
-      const restored = [...(edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>())];
+      const restored = featureObjectids(earlier.feature).flatMap((id) =>
+        [...(edits.get(id) ?? new Map<string, readonly PropertyInput[]>())].map(
+          ([property, values]) => ({ id, property, values }),
+        ),
+      );
       return [
         { name: "create-feature", params: earlier },
         ...restored.map(
-          ([property, values]): DomainOperation => ({
+          ({ id, property, values }): DomainOperation => ({
             name: "set-property",
-            params: { objectids: [objectid], property, values },
+            params: { objectids: [id], property, values },
           }),
         ),
       ];
@@ -116,7 +120,9 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
             ? "revert-reshape"
             : name === "split-feature"
               ? "revert-split"
-              : "revert-merge";
+              : name === "merge-features"
+                ? "revert-merge"
+                : "revert-building-parts";
         return [{ name: revert, params: { objectid } }];
       }
       // A split's pieces lose their edits with it (`collectEdits`): they come back too.

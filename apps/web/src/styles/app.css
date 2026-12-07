@@ -1424,14 +1424,21 @@ code {
   cursor: pointer;
 }
 
-.tool-menu-item:hover,
-.tool-menu-item:focus-visible {
+.tool-menu-item:not([aria-disabled="true"]):is(:hover, :focus-visible) {
   background: var(--color-bg);
 }
 
 .tool-menu-item[aria-disabled="true"] {
-  color: var(--color-text-muted);
+  color: var(--color-text-disabled);
   cursor: default;
+}
+
+.tool-menu-item:where([aria-disabled="true"]) > .shortcut {
+  color: inherit;
+}
+
+.tool-menu-item:where([aria-disabled="true"]) > :is(.class-tile, .icon) {
+  opacity: var(--opacity-disabled-icon);
 }
 
 .tool {

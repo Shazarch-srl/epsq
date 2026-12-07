@@ -41,3 +41,13 @@ export interface NewFeature {
     readonly feature: NewFeature;
   }[];
 }
+
+/**
+ * A feature's geometries and those of the features it contains, as geometry checks read them:
+ * a new feature, or a current one read back from the database.
+ */
+export interface GeometryTree {
+  readonly objectid: string;
+  readonly geometries: readonly { readonly geometry: NewGeometry }[];
+  readonly children: readonly { readonly feature: GeometryTree }[];
+}

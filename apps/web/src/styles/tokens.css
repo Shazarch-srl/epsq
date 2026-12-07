@@ -8,6 +8,8 @@
   --color-border: #dfe2dd;
   --color-text: #1d2320;
   --color-text-muted: #5f6964;
+  --color-text-disabled: #707874;
+  --opacity-disabled-icon: 0.45;
 
   /* Meaning only */
   --color-accent: #1f6f5c;
@@ -84,6 +86,7 @@
     --color-border: #2a312d;
     --color-text: #e6ebe8;
     --color-text-muted: #9aa5a0;
+    --color-text-disabled: #7c8681;
     --color-accent: #4fb39a;
     --color-selection: #6aa5e8;
     --color-error: #f0705f;

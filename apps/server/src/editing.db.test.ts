@@ -65,7 +65,13 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       readonly status: string;
       readonly operations: unknown[];
     };
-    readonly findings: { readonly id: string }[];
+    readonly findings: {
+      readonly id: string;
+      readonly ruleId: string;
+      readonly severity: string;
+      readonly blocking: boolean;
+      readonly details: Readonly<Record<string, unknown>>;
+    }[];
     readonly versions: unknown[];
     readonly 0?: unknown;
   }
@@ -217,6 +223,67 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       { ruleId: "completeness.required-property", blocking: true },
       { ruleId: "concurrency.overlapping-draft", blocking: false, objectid: "epsq-test-building" },
     ]);
+  });
+
+  it("tells a geometry defect the data already had from one the change makes", async () => {
+    // The stored roof is warped: one corner 2 m off the plane of the others.
+    const warped = [
+      [0, 0, 10],
+      [10, 0, 10],
+      [10, 10, 12],
+      [0, 10, 10],
+      [0, 0, 10],
+    ];
+    await tx.query(
+      `update citydb.geometry_data
+          set geometry = st_geomfromtext($1, (select srid from citydb.database_srs))
+        where feature_id = (select id from citydb.feature where objectid = 'epsq-test-roof')`,
+      [`POLYGON Z ((${warped.map((p) => p.join(" ")).join(", ")}))`],
+    );
+    const reshape = (exterior: number[][]) => ({
+      name: "reshape-feature",
+      params: {
+        feature: {
+          objectid: "epsq-test-building",
+          className: "bldg:Building",
+          geometries: [],
+          children: [
+            {
+              property: "core:boundary",
+              feature: {
+                objectid: "epsq-test-roof",
+                className: "con:RoofSurface",
+                geometries: [
+                  {
+                    property: "core:lod2MultiSurface",
+                    lod: "2",
+                    geometry: {
+                      type: "MultiSurface",
+                      objectid: "kept-roof",
+                      polygons: [{ objectid: "kept-roof-1", exterior }],
+                    },
+                  },
+                ],
+                children: [],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const id = await draft();
+    const roofFindings = async () =>
+      (await call("POST", `/change-sets/${id}/validate`)).body.findings
+        .filter((f) => f.ruleId === "geometry.non-planar-polygon")
+        .map((f) => [f.severity, f.blocking, f.details.alreadyThere]);
+
+    // Kept as it was: a note that it was already there, which does not block.
+    await call("POST", `/change-sets/${id}/operations`, reshape(warped));
+    expect(await roofFindings()).toEqual([["info", false, true]]);
+    // Warped further by the change: an error that blocks.
+    const worse = warped.map(([x = 0, y = 0, z = 0]) => [x, y, x === 10 && y === 10 ? 13 : z]);
+    await call("POST", `/change-sets/${id}/operations`, reshape(worse));
+    expect(await roofFindings()).toEqual([["error", true, undefined]]);
   });
 
   it("keeps a change set with blocking findings in draft, and refuses to commit it", async () => {

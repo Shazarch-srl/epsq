@@ -49,6 +49,11 @@ const TOPICS = [
     text: "How detailed a geometry is: LoD 0 is a footprint, LoD 1 a block, LoD 2 adds roof shapes, LoD 3 adds openings such as windows and doors.",
   },
   {
+    id: "building-parts",
+    term: "Building parts",
+    text: "For a new LoD 2 building, draw the first footprint with B, set its height and roof, then choose Draw another part. To extend a current building, select it and choose Add part to selected under Buildings in the creation menu, or press J. Draw the new part against a wall of the building or another part. If the volumes meet along an imaginary division, select Contacts are virtual divisions. The shared area then closes both volumes and the exposed facades keep their class.",
+  },
+  {
     id: "closure",
     term: "Closure surface",
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",

@@ -4,6 +4,7 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import {
   attributesOf,
   bboxAround,
+  buildingPartsSource,
   containedSurfaces,
   countByClass,
   countMissing,
@@ -14,13 +15,14 @@ import {
   loadRegistry,
   probeAccess,
   readFeatureExtent,
+  readGeometryTree,
   readMeshes,
   readVersionMesh,
   reprojectPlan,
   selectFeatures,
   transformPoints,
 } from "@epsq/db";
-import { NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
+import { checkGeometry, NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
@@ -113,10 +115,15 @@ const store: ReadStore = {
     return { ...feature, missing: await missingOf(pool, registry, profile, feature.objectid) };
   },
   surfaces: (id) => containedSurfaces(pool, id),
+  buildingParts: (id) => buildingPartsSource(pool, id),
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
   versionMesh: (id) => readVersionMesh(pool, id),
+  checkGeometry: async (objectid) => {
+    const tree = await readGeometryTree(pool, objectid);
+    return tree === undefined ? undefined : checkGeometry(tree);
+  },
   extent: (objectids) => readFeatureExtent(pool, objectids),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),

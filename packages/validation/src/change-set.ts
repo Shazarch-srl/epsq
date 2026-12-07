@@ -1,5 +1,7 @@
 import {
+  buildingPartCreations,
   type ChangeSet,
+  collectBuildingParts,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -8,6 +10,7 @@ import {
   featureObjectids,
   type NewFeature,
 } from "@epsq/core";
+import type { GeometryTree } from "@epsq/geometry";
 import { label, type Registry, referencesIn } from "@epsq/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
 import {
@@ -15,10 +18,7 @@ import {
   type OpenDraft,
   overlappingDraft,
 } from "./concurrency/concurrent-edits.ts";
-import { foldedPolygon } from "./geometry/folded-polygon.ts";
-import { invalidRing } from "./geometry/invalid-ring.ts";
-import { invalidShell } from "./geometry/invalid-shell.ts";
-import { nonPlanarPolygon } from "./geometry/non-planar-polygon.ts";
+import { type Defect, geometryDefects, markAlreadyThere } from "./geometry/tree.ts";
 import { NO_PROFILE, type Profile } from "./profile.ts";
 import { changeSetSource } from "./provenance/change-set-source.ts";
 import type { Finding } from "./rule.ts";
@@ -39,6 +39,11 @@ export interface ValidationContext {
   readonly openDrafts?: readonly OpenDraft[];
   /** Per edited feature, when its current version was committed (ISO 8601). */
   readonly currentSince?: ReadonlyMap<string, string>;
+  /**
+   * The current versions, as stored, of the features the change set reshapes, splits or
+   * merges: a geometry defect they already had is told apart from one the change makes.
+   */
+  readonly stored?: readonly GeometryTree[];
 }
 
 /** A feature contained in another: through which property, and its class. */
@@ -72,8 +77,11 @@ export function validateChangeSet(
     ...collectCreations(changeSet.operations).values(),
     ...splits.flatMap((s) => s.pieces),
   ];
-  const created = new Map(creations.flatMap(classesIn));
-  for (const root of creations) findings.push(...geometryFindings(root, new Set()));
+  const extensions = [...collectBuildingParts(changeSet.operations).values()];
+  const created = new Map(
+    [...creations, ...extensions.flatMap(buildingPartCreations)].flatMap(classesIn),
+  );
+  const defects: Defect[] = creations.flatMap(geometryDefects);
   const merges = [...collectMerges(changeSet.operations).values()];
   const reshapes = [
     ...collectReshapes(changeSet.operations).values(),
@@ -81,9 +89,10 @@ export function validateChangeSet(
     ...merges.map((m) => m.feature),
   ];
   for (const tree of reshapes) {
-    if (classOf.has(tree.objectid)) findings.push(...geometryFindings(tree, new Set()));
+    if (classOf.has(tree.objectid)) defects.push(...geometryDefects(tree));
     else findings.push(notCurrent(tree.objectid));
   }
+  findings.push(...markAlreadyThere(defects, (context.stored ?? []).flatMap(geometryDefects)));
   const ending = merges.flatMap((m) => m.merged);
   for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
   const edits = collectEdits(changeSet.operations);
@@ -108,11 +117,18 @@ export function validateChangeSet(
   }
   if (profile.required.length > 0) {
     const checked = new Map(created);
-    for (const objectid of [...edits.keys(), ...(context.partsOf?.keys() ?? [])]) {
+    for (const objectid of [
+      ...edits.keys(),
+      ...(context.partsOf?.keys() ?? []),
+      ...extensions.map((e) => e.feature.objectid),
+    ]) {
       const className = classOf.get(objectid);
       if (className !== undefined && !checked.has(objectid)) checked.set(objectid, className);
     }
-    const createdParts = new Map(creations.flatMap(containedIn));
+    const createdParts = new Map([
+      ...creations.flatMap(containedIn),
+      ...extensions.flatMap((e) => containedIn(e.feature)),
+    ]);
     // Pieces inherit the attributes of the feature they were cut from, as it is left.
     const inherited = new Map(splits.flatMap((s) => s.pieces.map((p) => [p.objectid, s] as const)));
     const present = (objectid: string): Set<string> => {
@@ -163,33 +179,6 @@ export function validateChangeSet(
   return findings;
 }
 
-/**
- * Geometry rules on a created tree. Children first, so a polygon a solid shares with a
- * boundary surface is reported once, on the surface.
- */
-function geometryFindings(feature: NewFeature, seen: Set<string>): Finding[] {
-  const findings = feature.children.flatMap((c) => geometryFindings(c.feature, seen));
-  for (const { geometry } of feature.geometries) {
-    const polygons = geometry.polygons.map((p) => ({ ...p, id: p.objectid }));
-    const fresh = polygons.filter((p) => !seen.has(p.id));
-    for (const p of fresh) seen.add(p.id);
-    const subject = { objectid: feature.objectid, polygons: fresh };
-    const broken = invalidRing.check(subject, invalidRing.defaults);
-    findings.push(...broken);
-    const sound = {
-      ...subject,
-      polygons: fresh.filter((_, i) => !broken.some((f) => f.details.polygonIndex === i)),
-    };
-    findings.push(...nonPlanarPolygon.check(sound, nonPlanarPolygon.defaults));
-    findings.push(...foldedPolygon.check(sound, foldedPolygon.defaults));
-    if (geometry.type === "Solid") {
-      const shell = { objectid: feature.objectid, solidId: geometry.objectid, polygons };
-      findings.push(...invalidShell.check(shell, invalidShell.defaults));
-    }
-  }
-  return findings;
-}
-
 const notCurrent = (objectid: string): Finding => ({
   ruleId: FEATURE_CURRENT,
   ruleVersion: 1,
@@ -226,9 +215,13 @@ const classesIn = (feature: NewFeature): [string, string][] => [
   ...feature.children.flatMap((c) => classesIn(c.feature)),
 ];
 
-/** Findings that prevent a commit: errors, and findings of the rules the profile makes blocking. */
+/**
+ * Findings that prevent a commit: errors, and findings of the rules the profile makes
+ * blocking, unless the data already had them before the change.
+ */
 export const isBlocking = (finding: Finding, profile: Profile = NO_PROFILE) =>
-  finding.severity === "error" || profile.blocking.includes(finding.ruleId);
+  finding.details.alreadyThere !== true &&
+  (finding.severity === "error" || profile.blocking.includes(finding.ruleId));
 
 const FEATURE_CURRENT = "semantic.feature-current";
 /** These guard invariants (a source per change set, edits on current versions): no reason lifts them. */

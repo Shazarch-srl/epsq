@@ -1,9 +1,12 @@
 import {
+  buildingPartCreations,
+  collectBuildingParts,
   collectCreations,
   type FeatureDetail,
   type FeatureVersionRecord,
   type NewFeature,
 } from "@epsq/core";
+import { BUILDING_PART_CLASS } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
@@ -65,7 +68,7 @@ function Editor() {
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
-  const builder = useBuilder(selectNew);
+  const builder = useBuilder(selectNew, select);
   const corrector = useRoofCorrector();
   const splitter = useSplitter();
   const merger = useMerger();
@@ -88,8 +91,34 @@ function Editor() {
         : collectCreations(openChangeSet.changeSet.operations),
     [openChangeSet, canEdit],
   );
+  const draftParts = useMemo(
+    () =>
+      !canEdit
+        ? new Map<string, NewFeature>()
+        : new Map(
+            [
+              ...[...created.values()].flatMap((f) =>
+                f.children
+                  .filter((c) => c.feature.className === BUILDING_PART_CLASS)
+                  .map((c) => c.feature),
+              ),
+              ...[
+                ...collectBuildingParts(openChangeSet?.changeSet.operations ?? []).values(),
+              ].flatMap((extension) => {
+                const newIds = new Set(buildingPartCreations(extension).map((p) => p.objectid));
+                return extension.feature.children.flatMap(({ feature }) =>
+                  newIds.has(feature.objectid) ? [feature] : [],
+                );
+              }),
+            ].map((part) => [part.objectid, part]),
+          ),
+    [canEdit, created, openChangeSet],
+  );
   // Removed, or committed and so in the model: then it is selected no more.
-  const newFeature = selectedNew === undefined ? undefined : created.get(selectedNew);
+  const newFeature =
+    selectedNew === undefined
+      ? undefined
+      : (created.get(selectedNew) ?? draftParts.get(selectedNew));
   const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
   const [viewStatus, setViewStatus] = useState<ViewStatus>({});
   /** An action waiting for a change set to be started in the inspector column. */
@@ -303,7 +332,7 @@ function Editor() {
               <ChangeSetPanel
                 onSelectObject={(id) => void selectCurrent(id)}
                 onSelectNew={(id) => {
-                  const made = created.get(id);
+                  const made = created.get(id) ?? draftParts.get(id);
                   if (made !== undefined) showNew(made);
                 }}
                 onCommitted={onCommitted}
@@ -327,7 +356,10 @@ function Editor() {
           feature={feature?.status === "ok" ? feature.data : undefined}
           onSelect={select}
           selectedNew={newFeature?.objectid}
-          onSelectNew={selectNew}
+          onSelectNew={(id) => {
+            if (created.has(id) || draftParts.has(id)) selectNew(id);
+            else void selectCurrent(id);
+          }}
           group={groupIds}
           onToggle={toggle}
           onSelectMany={selectFeatures}
@@ -404,10 +436,11 @@ function Editor() {
             ) : newFeature !== undefined ? (
               <NewFeatureInspector
                 key={newFeature.objectid}
+                contained={draftParts.has(newFeature.objectid)}
                 feature={newFeature}
                 onShow={() => setDraft({ feature: newFeature })}
                 onReshape={(generator) =>
-                  void builder.reshape(newFeature.objectid, newFeature.className, generator)
+                  builder.reshape(newFeature.objectid, newFeature.className, generator)
                 }
               />
             ) : (

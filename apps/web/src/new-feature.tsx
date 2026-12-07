@@ -7,6 +7,8 @@
  */
 
 import {
+  ADD_BUILDING_PARTS,
+  collectBuildingParts,
   collectCreations,
   collectMerges,
   collectReshapes,
@@ -15,15 +17,22 @@ import {
 } from "@epsq/core";
 import {
   areaProperty,
+  assembleBuilding,
+  BUILDING_PART_CLASS,
+  type BuildingPartsSource,
   buildArea,
   buildBuilding,
+  buildBuildingPart,
   buildMeshBatch,
   buildObject,
   buildTree,
+  extendBuilding,
   type Footprint,
   type FootprintProblem,
   isRectangle,
   type MeshBatch,
+  type Polygon,
+  snapBuildingPartCorner,
   squareUp,
   toFootprint,
   treeAttributes,
@@ -32,10 +41,10 @@ import {
 } from "@epsq/geometry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
-import { send, useResource } from "./api.ts";
+import { type Resource, send, useResource } from "./api.ts";
 import { type Command, shortcutLabel } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
-import { CityGmlName } from "./help.tsx";
+import { CityGmlName, Term } from "./help.tsx";
 import { MAKERS, type Maker, makerOf, presetsOf } from "./makers.ts";
 import { PointPanel } from "./new-object.tsx";
 import {
@@ -44,6 +53,7 @@ import {
   isPointKind,
   objectShapeOf,
   type RoofType,
+  readBuildingAssemblyInputs,
   readToolInputs,
   roofOf,
   type Shape,
@@ -59,6 +69,18 @@ interface Corner {
 }
 
 type Stage = "idle" | "drawing" | "shaping";
+
+interface AssemblyTarget {
+  readonly id: number;
+  readonly objectid: string;
+}
+
+interface Assembly {
+  readonly root: string;
+  readonly target?: AssemblyTarget;
+  readonly parts: readonly NewFeature[];
+  readonly virtual: boolean;
+}
 
 export interface Builder {
   readonly stage: Stage;
@@ -82,6 +104,13 @@ export interface Builder {
   /** Two corners give a side, and the next click or a typed depth the rectangle on it. */
   readonly rectangle: boolean;
   start(maker: Maker): void;
+  startExtension(target: AssemblyTarget): void;
+  readonly assembly: Assembly | undefined;
+  readonly assemblySource: Resource<BuildingPartsSource> | undefined;
+  readonly assembled: ReturnType<typeof assembleBuilding> | undefined;
+  readonly stagedPreview: NewFeature | undefined;
+  stagePart(): void;
+  setVirtual(virtual: boolean): void;
   /** Open the tool that made a feature of the change set on its inputs; false if it cannot. */
   reshape(objectid: string, className: string, generator: Generator | undefined): Promise<boolean>;
   addCorner(ecef: Vec3): void;
@@ -119,6 +148,7 @@ function build(
   corners: readonly Corner[],
   footprint: Footprint | undefined,
   shape: Shape,
+  part: boolean,
 ): Builder["built"] {
   const base = num(shape.base);
   if (!Number.isFinite(base))
@@ -142,14 +172,20 @@ function build(
     });
     return made.ok ? made : { ok: false, problems: [made.problem] };
   }
-  const made = buildBuilding({
+  const input = {
     objectid,
     footprint,
     baseHeight: base,
     eavesHeight: num(shape.eaves),
-    lod: shape.lod,
     roof: roofOf(shape),
-  });
+  };
+  if (
+    !Number.isFinite(input.eavesHeight) ||
+    (input.roof.type !== "flat" && !Number.isFinite(input.roof.ridgeHeight))
+  ) {
+    return { ok: false, problems: ["Enter the roof heights in metres."] };
+  }
+  const made = part ? buildBuildingPart(input) : buildBuilding({ ...input, lod: shape.lod });
   return made.ok ? made : { ok: false, problems: made.problems.map((p) => p.message) };
 }
 
@@ -160,9 +196,24 @@ const startShape = (maker: Maker): Shape => ({ ...DEFAULT_SHAPE, ...presetsOf(ma
  * State and actions of the flow, shared by the 3D view and the inspector column. `onAdded`
  * hears of each feature added to the change set, by objectid.
  */
-export function useBuilder(onAdded: (objectid: string) => void): Builder {
+export function useBuilder(
+  onAdded: (objectid: string) => void,
+  onExtended: (id: number) => void,
+): Builder {
   const editing = useEditing();
   const track = useTrackActivity();
+  const [assembly, setAssembly] = useState<Assembly>();
+  const target = assembly?.target;
+  const assemblySource = useResource<BuildingPartsSource>(
+    target === undefined ? null : `/features/${target.id}/building-parts`,
+    "Reading the building’s parts",
+  );
+  const snapshot =
+    assemblySource?.status === "ok" &&
+    assemblySource.data.ok &&
+    assemblySource.data.snapshot.version === target?.id
+      ? assemblySource.data.snapshot
+      : undefined;
   const [stage, setStage] = useState<Stage>("idle");
   const [maker, setMaker] = useState<Maker>(MAKERS[0] as Maker);
   const [corners, setCornersState] = useState<Corner[]>([]);
@@ -194,19 +245,52 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
   };
   const point = isPointKind(maker.kind);
 
+  const partMode = assembly !== undefined;
+  const neighbours = useMemo(
+    () => [...(snapshot?.members.map((m) => m.feature) ?? []), ...(assembly?.parts ?? [])],
+    [assembly?.parts, snapshot],
+  );
   const checked = useMemo(
     () =>
       point || corners.length < 3
         ? undefined
-        : toFootprint(corners.map((c): Vec2 => [c.crs[0], c.crs[1]])),
-    [point, corners],
+        : toFootprint(
+            corners.map(
+              ({ crs: [x, y] }): Vec2 =>
+                partMode ? snapBuildingPartCorner([x, y], neighbours) : [x, y],
+            ),
+          ),
+    [point, corners, partMode, neighbours],
   );
   const footprint = checked?.ok ? checked.footprint : undefined;
 
-  const built = useMemo(
-    () => (stage === "shaping" ? build(maker, objectid, corners, footprint, shape) : undefined),
-    [stage, maker, objectid, corners, footprint, shape],
+  const drawn = useMemo(
+    () =>
+      stage === "shaping" ? build(maker, objectid, corners, footprint, shape, partMode) : undefined,
+    [stage, maker, objectid, corners, footprint, shape, partMode],
   );
+  const assemble = useCallback(
+    (parts: readonly NewFeature[]) => {
+      if (assembly === undefined) return undefined;
+      if (assembly.target === undefined)
+        return assembleBuilding(assembly.root, [], parts, assembly.virtual);
+      return snapshot === undefined ? undefined : extendBuilding(snapshot, parts, assembly.virtual);
+    },
+    [assembly, snapshot],
+  );
+  const assembled = useMemo(
+    () =>
+      assembly === undefined || !drawn?.ok
+        ? undefined
+        : assemble([...assembly.parts, drawn.feature]),
+    [assembly, assemble, drawn],
+  );
+  const stagedPreview = useMemo(() => {
+    if (assembly === undefined || assembly.parts.length === 0 || assembled?.ok) return undefined;
+    const staged = assemble(assembly.parts);
+    return staged?.ok ? staged.feature : assembly.parts[0];
+  }, [assembly, assemble, assembled]);
+  const built: Builder["built"] = assembled?.ok ? assembled : drawn;
 
   const finishWith = useCallback((list: readonly Corner[]) => {
     const result = toFootprint(list.map((c): Vec2 => [c.crs[0], c.crs[1]]));
@@ -227,6 +311,15 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
   }, []);
 
   const newObjectid = () => setObjectid(`epsq-${crypto.randomUUID()}`);
+  const drawPart = () => {
+    resetDrawing();
+    setReplacing(false);
+    setCorners([]);
+    setProblems([]);
+    newObjectid();
+    setShapeState((s) => ({ ...s, lod: 2 }));
+    setStage("drawing");
+  };
 
   return {
     stage,
@@ -240,7 +333,49 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
     built,
     placed,
     rectangle,
+    assembly,
+    assemblySource,
+    assembled,
+    stagedPreview,
+    startExtension(selected) {
+      const building = MAKERS.find((m) => m.kind === "building");
+      if (building === undefined) return;
+      const previous = collectBuildingParts(editing.open?.changeSet.operations ?? []).get(
+        selected.objectid,
+      );
+      setMaker(building);
+      setShapeState(startShape(building));
+      rectangleRef.current = false;
+      setRectangleState(false);
+      setAssembly({
+        root: selected.objectid,
+        target: selected,
+        parts: previous?.parts ?? [],
+        virtual: previous?.virtual ?? false,
+      });
+      drawPart();
+    },
+    stagePart() {
+      if (drawn?.ok !== true || shape.lod !== 2 || editing.busy) return;
+      if (assembly === undefined) {
+        setAssembly({
+          root: objectid,
+          parts: [
+            { ...drawn.feature, objectid: `${objectid}-first`, className: BUILDING_PART_CLASS },
+          ],
+          virtual: false,
+        });
+      } else {
+        if (!assembled?.ok) return;
+        setAssembly({ ...assembly, parts: [...assembly.parts, drawn.feature] });
+      }
+      drawPart();
+    },
+    setVirtual(virtual) {
+      setAssembly((current) => (current === undefined ? current : { ...current, virtual }));
+    },
     start(next) {
+      setAssembly(undefined);
       resetDrawing();
       setMaker(next);
       newObjectid();
@@ -254,7 +389,8 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       setStage("drawing");
     },
     async reshape(target, className, generator) {
-      const read = readToolInputs(generator);
+      const restored = readBuildingAssemblyInputs(generator);
+      const read = restored?.read ?? readToolInputs(generator);
       const tool = read && makerOf(read.kind, className);
       if (read === undefined || tool === undefined) return false;
       const height = Number(read.shape.base);
@@ -262,8 +398,17 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       const signal = resetDrawing();
       const ecef = await track("Opening the draft geometry", () => transform(crs, "ecef", signal));
       if (signal.aborted || ecef === undefined) return false;
+      setAssembly(
+        restored === undefined
+          ? undefined
+          : {
+              root: target,
+              parts: restored.parts,
+              virtual: restored.virtual,
+            },
+      );
       setMaker(tool);
-      setObjectid(target);
+      setObjectid(restored?.lastPartId ?? target);
       setReplacing(true);
       setCorners(crs.map((c, i) => ({ crs: c, ecef: ecef[i] ?? [0, 0, 0] })));
       setShapeState(read.shape);
@@ -337,6 +482,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       });
     },
     cancel() {
+      setAssembly(undefined);
       drawingRun.current?.abort();
       setStage("idle");
       setCorners([]);
@@ -368,6 +514,45 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       setShapeState((s) => ({ ...s, ...patch }));
     },
     async add() {
+      if (!editing.canEdit || editing.busy) return false;
+      if (assembly !== undefined) {
+        if (assembled?.ok !== true || drawn?.ok !== true || footprint === undefined) return false;
+        const parts = [...assembly.parts, drawn.feature];
+        const generator = { ...ADD_BUILDING_PARTS, inputs: { virtual: assembly.virtual } };
+        if (assembly.target === undefined) {
+          const made = toolInputs("building", footprint.points, shape);
+          if (
+            !(await editing.createFeature(assembled.feature, {
+              ...generator,
+              inputs: {
+                ...made.inputs,
+                virtual: assembly.virtual,
+                lastPartId: drawn.feature.objectid,
+                precedingParts: assembly.parts,
+              },
+            }))
+          )
+            return false;
+          onAdded(assembly.root);
+        } else {
+          if (
+            snapshot === undefined ||
+            !(await editing.addBuildingParts({
+              feature: assembled.feature,
+              baseVersion: snapshot.version,
+              parts,
+              virtual: assembly.virtual,
+              generator,
+            }))
+          )
+            return false;
+          onExtended(snapshot.version);
+        }
+        setAssembly(undefined);
+        setObjectid(assembly.root);
+        setStage("idle");
+        return true;
+      }
       const points = point
         ? corners.slice(0, 1).map((c): Vec2 => [c.crs[0], c.crs[1]])
         : footprint?.points;
@@ -448,10 +633,29 @@ export function useDrafts(previews: readonly NewFeature[]) {
     const end = begin(previews.length > 0 ? "Preparing the preview" : "Loading draft geometry");
     const timer = setTimeout(async () => {
       try {
-        const surfaces = trees.flatMap((tree, feature) =>
-          drawnSurfaces(tree).map((s) => ({ ...s, feature })),
+        const features: MeshBatch["features"][number][] = [];
+        const register = (tree: NewFeature, parent?: number) => {
+          const index = features.length;
+          features.push({
+            id: -(index + 1),
+            objectid: tree.objectid,
+            className: tree.className,
+            ...(parent === undefined ? {} : { parent }),
+          });
+          return index;
+        };
+        const surfaces = trees.flatMap((tree) => {
+          const root = register(tree);
+          const parts = tree.children.filter((c) => c.feature.className === BUILDING_PART_CLASS);
+          if (parts.length === 0) return drawnSurfaces(tree).map((s) => ({ ...s, feature: root }));
+          return parts.flatMap(({ feature: part }) => {
+            const feature = register(part, root);
+            return drawnSurfaces(part).map((s) => ({ ...s, feature }));
+          });
+        });
+        const points = surfaces.flatMap(({ polygon }) =>
+          [polygon.exterior, ...(polygon.interiors ?? [])].flat(),
         );
-        const points = surfaces.flatMap((s) => s.polygon.exterior);
         const ecef = points.length === 0 ? [] : await transform(points, "ecef", controller.signal);
         if (controller.signal.aborted) return;
         if (ecef === undefined || ecef.length !== points.length) {
@@ -461,12 +665,11 @@ export function useDrafts(previews: readonly NewFeature[]) {
         let next = 0;
         const placed = surfaces.map((s) => ({
           ...s,
-          polygon: { exterior: s.polygon.exterior.map(() => ecef[next++] as Vec3) },
-        }));
-        const features = trees.map((t, i) => ({
-          id: -(i + 1),
-          objectid: t.objectid,
-          className: t.className,
+          polygon: {
+            exterior: s.polygon.exterior.map(() => ecef[next++] as Vec3),
+            interiors:
+              s.polygon.interiors?.map((ring) => ring.map(() => ecef[next++] as Vec3)) ?? [],
+          },
         }));
         setBatch(buildMeshBatch(ecef[0] ?? [0, 0, 0], features, placed));
         setFailed(undefined);
@@ -486,15 +689,25 @@ export function useDrafts(previews: readonly NewFeature[]) {
   const drawn = useMemo(() => {
     const objectids = new Set<string>();
     for (const featureIndex of new Set(batch?.featureIndex)) {
-      const feature = batch?.features[featureIndex];
-      if (feature !== undefined) objectids.add(feature.objectid);
+      let feature = batch?.features[featureIndex];
+      while (feature !== undefined && !objectids.has(feature.objectid)) {
+        objectids.add(feature.objectid);
+        feature = feature.parent === undefined ? undefined : batch?.features[feature.parent];
+      }
     }
     return objectids;
   }, [batch]);
   const visible = useMemo(() => {
     const shown = new Set<string>();
     if (batch === undefined || trees.length === 0) return { batch: undefined, shown };
-    const wanted = new Set(trees.map((tree) => tree.objectid));
+    const wanted = new Set(
+      trees.flatMap((tree) => [
+        tree.objectid,
+        ...tree.children.flatMap((c) =>
+          c.feature.className === BUILDING_PART_CLASS ? [c.feature.objectid] : [],
+        ),
+      ]),
+    );
     const visibleFeatures = batch.features.map((feature) => wanted.has(feature.objectid));
     for (const objectid of drawn) {
       if (wanted.has(objectid)) shown.add(objectid);
@@ -521,15 +734,13 @@ export function planCenter(tree: NewFeature): readonly [number, number] | undefi
 }
 
 /** The polygons to draw for a tree: its parts' surfaces, or its own geometry when it has none. */
-function drawnSurfaces(
-  tree: NewFeature,
-): { className: string; polygon: { exterior: readonly Vec3[] } }[] {
+function drawnSurfaces(tree: NewFeature): { className: string; polygon: Polygon }[] {
   const parts = tree.children.flatMap((c) => drawnSurfaces(c.feature));
   if (parts.length > 0) return parts;
   return tree.geometries.flatMap((g) =>
     g.geometry.polygons.map((p) => ({
       className: tree.className,
-      polygon: { exterior: p.exterior },
+      polygon: p,
     })),
   );
 }
@@ -620,7 +831,8 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
 
 function NewBuildingPanel(props: { readonly builder: Builder }) {
   const { builder } = props;
-  const { stage, shape, footprint } = builder;
+  const { stage, shape, footprint, assembly, assemblySource, assembled } = builder;
+  const editing = useEditing();
   const rectangle = footprint !== undefined && isRectangle(footprint.points);
   const squarable =
     !rectangle && squareUp(builder.corners.map((c): Vec2 => [c.crs[0], c.crs[1]])) !== undefined;
@@ -637,10 +849,32 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
     <section className="new-building" aria-labelledby="new-building-title">
       <ToolHeader
         id="new-building-title"
-        className={builder.maker.className}
+        className={assembly === undefined ? builder.maker.className : BUILDING_PART_CLASS}
         replacing={builder.replacing}
-        step={stage === "drawing" ? "Step 1 of 2 · Footprint" : "Step 2 of 2 · Height and roof"}
+        {...(assembly?.target === undefined ? {} : { verb: "Add" })}
+        step={stage === "drawing" ? "Footprint" : "Height and roof"}
       />
+      {assembly !== undefined && (
+        <p className="muted">
+          {assembly.parts.length > 0 && (
+            <>
+              {assembly.parts.length} {assembly.parts.length === 1 ? "part ready" : "parts ready"} ·{" "}
+            </>
+          )}
+          <Term topic="building-parts">Building parts help</Term>
+        </p>
+      )}
+      {assembly?.target !== undefined && assemblySource?.status === "error" && (
+        <>
+          <ToolProblems problems={[assemblySource.message]} />
+          <button type="button" className="link-button" onClick={assemblySource.retry}>
+            Retry loading the building
+          </button>
+        </>
+      )}
+      {assembly?.target !== undefined &&
+        assemblySource?.status === "ok" &&
+        !assemblySource.data.ok && <ToolProblems problems={[assemblySource.data.problem]} />}
       {stage === "drawing" ? (
         <OutlineStep builder={builder} outline="footprint" />
       ) : (
@@ -667,20 +901,24 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               to allow a hip roof.
             </p>
           )}
-          <fieldset className="value-fields">
-            <legend>Level of detail</legend>
-            {([2, 1] as const).map((lod) => (
-              <label key={lod} className="checkbox">
-                <input
-                  type="radio"
-                  name="lod"
-                  checked={shape.lod === lod}
-                  onChange={() => builder.setShape({ lod, ...(lod === 1 ? { roof: "flat" } : {}) })}
-                />
-                {lod === 2 ? "LoD 2 · walls and roof surfaces" : "LoD 1 · a block"}
-              </label>
-            ))}
-          </fieldset>
+          {assembly === undefined && (
+            <fieldset className="value-fields">
+              <legend>Level of detail</legend>
+              {([2, 1] as const).map((lod) => (
+                <label key={lod} className="checkbox">
+                  <input
+                    type="radio"
+                    name="lod"
+                    checked={shape.lod === lod}
+                    onChange={() =>
+                      builder.setShape({ lod, ...(lod === 1 ? { roof: "flat" } : {}) })
+                    }
+                  />
+                  {lod === 2 ? "LoD 2 · walls and roof surfaces" : "LoD 1 · a block"}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <fieldset className="value-fields">
             <legend>Roof</legend>
             {ROOFS.map((roof) => {
@@ -726,12 +964,46 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               onChange={(ridgeAcross) => builder.setShape({ ridgeAcross })}
             />
           )}
-          <ToolProblems problems={builder.built?.ok === false ? builder.built.problems : []} />
+          {assembly !== undefined && (
+            <label
+              className="checkbox"
+              title="Use when the volumes meet across an imaginary boundary. Only their common surface is closed virtually."
+            >
+              <input
+                type="checkbox"
+                checked={assembly.virtual}
+                onChange={(event) => builder.setVirtual(event.target.checked)}
+              />
+              Contacts are virtual divisions
+            </label>
+          )}
+          <ToolProblems
+            problems={[
+              ...(builder.built?.ok === false ? builder.built.problems : []),
+              ...(footprint === undefined && assembly !== undefined
+                ? ["The snapped footprint is invalid. Redraw it with more space between corners."]
+                : []),
+              ...(assembled?.ok === false ? [assembled.problem] : []),
+            ]}
+          />
           <ToolActions
             replacing={builder.replacing}
-            ready={builder.built?.ok === true}
+            ready={assembly === undefined ? builder.built?.ok === true : assembled?.ok === true}
             onCancel={builder.cancel}
           >
+            {shape.lod === 2 && (assembly !== undefined || !builder.replacing) && (
+              <button
+                type="button"
+                className="button"
+                disabled={
+                  editing.busy ||
+                  (assembly === undefined ? builder.built?.ok !== true : assembled?.ok !== true)
+                }
+                onClick={builder.stagePart}
+              >
+                Draw another part
+              </button>
+            )}
             <button type="button" className="button" onClick={builder.redraw}>
               Redraw footprint
             </button>

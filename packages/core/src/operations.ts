@@ -5,8 +5,12 @@
 import type { NamedPropertyInput, PropertyInput } from "@epsq/schema";
 import type { Operation } from "./change-set.ts";
 import {
+  type AddBuildingPartsParams,
+  buildingPartCreations,
+  buildingPartsProblem,
   type CreateFeatureParams,
   creationProblem,
+  featureObjectids,
   type MergeFeaturesParams,
   mergeProblem,
   type NewFeature,
@@ -41,18 +45,21 @@ export type DomainOperation =
   | { readonly name: "split-feature"; readonly params: SplitFeatureParams }
   | { readonly name: "revert-split"; readonly params: RevertCreationParams }
   | { readonly name: "merge-features"; readonly params: MergeFeaturesParams }
-  | { readonly name: "revert-merge"; readonly params: RevertCreationParams };
+  | { readonly name: "revert-merge"; readonly params: RevertCreationParams }
+  | { readonly name: "add-building-parts"; readonly params: AddBuildingPartsParams }
+  | { readonly name: "revert-building-parts"; readonly params: RevertCreationParams };
 
 /** The operations that give a current feature a new tree (ADR-0017, ADR-0018). */
 export type TreeOperation = Extract<
   DomainOperation,
-  { readonly name: "reshape-feature" | "split-feature" | "merge-features" }
+  { readonly name: "reshape-feature" | "split-feature" | "merge-features" | "add-building-parts" }
 >;
 
 const REVERTS: Readonly<Record<string, TreeOperation["name"]>> = {
   "revert-reshape": "reshape-feature",
   "revert-split": "split-feature",
   "revert-merge": "merge-features",
+  "revert-building-parts": "add-building-parts",
 };
 
 export type OperationError =
@@ -80,18 +87,26 @@ export function parseOperation(
     name === "split-feature" ||
     name === "revert-split" ||
     name === "merge-features" ||
-    name === "revert-merge"
+    name === "revert-merge" ||
+    name === "add-building-parts" ||
+    name === "revert-building-parts"
   ) {
     if (!isRecord(params)) return invalid("Parameters must be an object.");
     if (
       name === "revert-creation" ||
       name === "revert-reshape" ||
       name === "revert-split" ||
-      name === "revert-merge"
+      name === "revert-merge" ||
+      name === "revert-building-parts"
     ) {
       const { objectid } = params;
       if (typeof objectid !== "string" || objectid === "") return invalid("objectid is required.");
       return ok({ name, params: { objectid } });
+    }
+    if (name === "add-building-parts") {
+      const problem = buildingPartsProblem(params);
+      if (problem !== undefined) return invalid(problem);
+      return ok({ name, params: params as unknown as AddBuildingPartsParams });
     }
     if (name === "merge-features") {
       const problem = mergeProblem(params);
@@ -148,12 +163,27 @@ export function collectEdits(
   const edits = new Map<string, Map<string, readonly PropertyInput[]>>();
   // The pieces of each pending split: when the split goes, so do their edits.
   const trees = new Map<string, TreeOperation>();
+  const creations = new Map<string, NewFeature>();
   for (const operation of operations) {
     const parsed = parseOperation(operation.name, operation.params);
     if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
     const parsedOperation = parsed.value;
-    if (parsedOperation.name === "revert-creation") {
-      edits.delete(parsedOperation.params.objectid);
+    if (parsedOperation.name === "create-feature" || parsedOperation.name === "revert-creation") {
+      const next =
+        parsedOperation.name === "create-feature" ? parsedOperation.params.feature : undefined;
+      const root =
+        parsedOperation.name === "create-feature"
+          ? parsedOperation.params.feature.objectid
+          : parsedOperation.params.objectid;
+      const previous = creations.get(root);
+      if (previous !== undefined) {
+        const kept = new Set(next === undefined ? [] : featureObjectids(next));
+        for (const id of featureObjectids(previous)) if (!kept.has(id)) edits.delete(id);
+      }
+      if (next === undefined) {
+        edits.delete(root);
+        creations.delete(root);
+      } else creations.set(root, next);
       continue;
     }
     const objectid = treeTarget(parsedOperation);
@@ -222,7 +252,20 @@ export function collectReshapes(
 ): Map<string, NewFeature> {
   return new Map(
     [...collectTrees(operations)].flatMap(([id, op]) =>
-      op.name === "reshape-feature" ? [[id, op.params.feature] as const] : [],
+      op.name === "reshape-feature" || op.name === "add-building-parts"
+        ? [[id, op.params.feature] as const]
+        : [],
+    ),
+  );
+}
+
+/** The existing buildings a change set makes larger. */
+export function collectBuildingParts(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, AddBuildingPartsParams> {
+  return new Map(
+    [...collectTrees(operations)].flatMap(([id, op]) =>
+      op.name === "add-building-parts" ? [[id, op.params] as const] : [],
     ),
   );
 }
@@ -254,7 +297,8 @@ export function treeTarget(operation: DomainOperation): string | undefined {
   if (
     operation.name === "reshape-feature" ||
     operation.name === "split-feature" ||
-    operation.name === "merge-features"
+    operation.name === "merge-features" ||
+    operation.name === "add-building-parts"
   ) {
     return operation.params.feature.objectid;
   }
@@ -273,7 +317,11 @@ function applyTree(trees: Map<string, TreeOperation>, operation: DomainOperation
 
 /** The objectids of the pieces a split creates; none for anything else. */
 export const piecesOf = (operation: TreeOperation | undefined): string[] =>
-  operation?.name === "split-feature" ? operation.params.pieces.map((p) => p.objectid) : [];
+  operation?.name === "split-feature"
+    ? operation.params.pieces.map((p) => p.objectid)
+    : operation?.name === "add-building-parts"
+      ? buildingPartCreations(operation.params).flatMap(featureObjectids)
+      : [];
 
 function inputProblem(value: unknown, depth: number): string | undefined {
   if (depth > MAX_DEPTH) return "Values are nested too deeply.";

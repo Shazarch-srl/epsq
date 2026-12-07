@@ -11,6 +11,9 @@ export {
   reject,
 } from "./change-set.ts";
 export {
+  ADD_BUILDING_PARTS,
+  type AddBuildingPartsParams,
+  buildingPartCreations,
   type CreateFeatureParams,
   FOOTPRINT_IMPORT,
   featureObjectids,
@@ -63,6 +66,7 @@ export {
   type NewGroup,
 } from "./group.ts";
 export {
+  collectBuildingParts,
   collectCreations,
   collectEdits,
   collectMerges,

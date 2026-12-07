@@ -174,9 +174,14 @@ function ToolSlot(props: { readonly tool: Tool; readonly more: readonly Tool[] }
                   className="tool-menu-item"
                   aria-disabled={tool.unavailable !== undefined || undefined}
                   title={tool.unavailable}
+                  onMouseDown={(event) => {
+                    // Keep focus inside the menu when the clicked item cannot act.
+                    if (tool.unavailable !== undefined) event.preventDefault();
+                  }}
                   onClick={() => {
+                    if (tool.unavailable !== undefined) return;
                     setOpen(false);
-                    if (tool.unavailable === undefined) tool.run();
+                    tool.run();
                   }}
                 >
                   {tool.className === undefined ? (

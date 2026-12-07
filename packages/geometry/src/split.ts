@@ -13,16 +13,16 @@ import {
   type BuildingProblem,
   buildShell,
   CLASS_OF,
+  CLOSURE_CLASS,
   lod2Tree,
   type Roof,
   shellPolygon,
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from "./footprint.ts";
-import type { ExistingSurface, PartShape } from "./roof-correction.ts";
+import { type ExistingSurface, type PartShape, sharedBoundaryProblem } from "./roof-correction.ts";
 
-/** Where two parts of one building meet nothing real closes them (as Berlin's data does). */
-export const CLOSURE_CLASS = "core:ClosureSurface";
+export { CLOSURE_CLASS } from "./building.ts";
 
 /**
  * Properties a split leaves with the continuing piece only (ADR-0018, option ii): an outside
@@ -159,6 +159,7 @@ export function splitPart(
 ):
   | { readonly ok: true; readonly continuing: NewFeature; readonly created: NewFeature }
   | { readonly ok: false; readonly problems: (CutProblem | BuildingProblem)[] } {
+  if (input.part.sharedBoundary) return { ok: false, problems: [sharedBoundaryProblem] };
   const cut = cutFootprint(input.part.footprint, input.cut);
   if (!cut.ok) return cut;
   const other = input.continuing === "left" ? "right" : "left";

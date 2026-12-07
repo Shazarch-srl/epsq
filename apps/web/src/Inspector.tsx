@@ -16,7 +16,12 @@ import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@epsq/schema"
 import { type ReactNode, useEffect, useState } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { type Resource, type Sent, send, useResource } from "./api.ts";
-import type { ClassPropertyView, RequirementCount, StoredFinding } from "./api-types.ts";
+import type {
+  ClassPropertyView,
+  GeometryCheck,
+  RequirementCount,
+  StoredFinding,
+} from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
@@ -26,7 +31,13 @@ import { Icon } from "./icons.tsx";
 import { Chip, IconButton, Section, Sheet, SheetRow } from "./inspector-parts.tsx";
 import { PropertyEditor } from "./PropertyEditor.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
-import { type Generator, generatorOf, readToolInputs, shapeRows } from "./tool-inputs.ts";
+import {
+  type Generator,
+  generatorOf,
+  readBuildingAssemblyInputs,
+  readToolInputs,
+  shapeRows,
+} from "./tool-inputs.ts";
 import { Versions } from "./Versions.tsx";
 import { planArea } from "./viewport/sketch.ts";
 
@@ -110,6 +121,7 @@ export function Inspector(props: {
         onSelect={props.onSelect}
         onSelectMany={props.onSelectMany}
         onNeedChangeSet={props.onNeedChangeSet}
+        onLocate={props.onShowCurrent}
       />
 
       <Section
@@ -335,18 +347,22 @@ function CopyButton(props: { readonly text: string; readonly what: string }) {
  */
 export function NewFeatureInspector(props: {
   readonly feature: NewFeature;
+  readonly contained?: boolean;
   /** Point the 3D view at it. */
   readonly onShow: () => void;
   /** Open the tool that made it on the inputs it was made with. */
-  readonly onReshape: (generator: Generator) => void;
+  readonly onReshape: (generator: Generator) => Promise<boolean>;
 }) {
   const editing = useEditing();
+  const [openingShape, setOpeningShape] = useState(false);
+  const [shapeProblem, setShapeProblem] = useState(false);
   const { objectid, className } = props.feature;
   const generator =
     editing.open === undefined
       ? undefined
       : generatorOf(editing.open.changeSet.operations, objectid);
   const made = readToolInputs(generator);
+  const assembly = readBuildingAssemblyInputs(generator);
   // Nothing of it is in the database yet: every value it has is an edit of the change set.
   const detail: FeatureDetail = {
     id: 0,
@@ -381,21 +397,42 @@ export function NewFeatureInspector(props: {
         title="Shape"
         explain="What the tool was given. Reshape opens the tool again on these values."
         aside={
-          made !== undefined && generator !== undefined && editing.canEdit ? (
+          (made !== undefined || assembly !== undefined) &&
+          generator !== undefined &&
+          editing.canEdit ? (
             <button
               type="button"
               className="button small"
-              disabled={editing.busy}
-              onClick={() => props.onReshape(generator)}
+              disabled={editing.busy || openingShape}
+              onClick={() => {
+                setShapeProblem(false);
+                setOpeningShape(true);
+                void props.onReshape(generator).then((opened) => {
+                  setOpeningShape(false);
+                  setShapeProblem(!opened);
+                });
+              }}
             >
-              Reshape
+              {assembly === undefined ? "Reshape" : "Continue editing parts"}
             </button>
           ) : undefined
         }
       >
+        {shapeProblem && (
+          <p className="bar-problem" role="alert">
+            Could not open the draft geometry. Try again.
+          </p>
+        )}
         {props.feature.geometries.length === 0 && props.feature.children.length === 0 ? (
           // A group (ADR-0019): what it is lies in its attributes and members.
           <p className="muted">It has no shape of its own.</p>
+        ) : assembly !== undefined ? (
+          <p className="muted">
+            {props.feature.children.length} parts. Continue editing to adjust the last part or draw
+            another.
+          </p>
+        ) : props.contained ? (
+          <p className="muted">This part is drawn with its building.</p>
         ) : made === undefined ? (
           <p className="muted">
             Made by {generator?.tool ?? "an import"}, in a shape the editor's tools cannot reopen:
@@ -414,7 +451,7 @@ export function NewFeatureInspector(props: {
             )}
           </Sheet>
         )}
-        {editing.canEdit && (
+        {editing.canEdit && !props.contained && (
           <button
             type="button"
             className="link-button danger-link"
@@ -790,6 +827,8 @@ function Properties(props: {
   readonly onSelect: (id: number) => void;
   readonly onSelectMany?: (members: readonly Member[]) => void;
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
+  /** Select a current feature by objectid; given, a stored shape can be checked. */
+  readonly onLocate?: (objectid: string) => void;
 }) {
   const { detail } = props;
   const editing = useEditing();
@@ -1063,6 +1102,13 @@ function Properties(props: {
                 value={extent(detail.envelope)}
               />
             </Sheet>
+          )}
+          {props.onLocate !== undefined && detail.provenance.terminationDate === undefined && (
+            <ShapeCheck
+              key={detail.objectid}
+              objectid={detail.objectid}
+              onLocate={props.onLocate}
+            />
           )}
         </Section>
       )}
@@ -1557,6 +1603,80 @@ function FeatureFindings(props: { readonly objectid: string }) {
         ))}
       </ul>
     </Section>
+  );
+}
+
+/**
+ * The geometry checks a change set gets, run on request on the shape as stored (roadmap R5):
+ * defects already in the data, each one selecting the surface it is on.
+ */
+function ShapeCheck(props: {
+  readonly objectid: string;
+  readonly onLocate: (objectid: string) => void;
+}) {
+  const [asked, setAsked] = useState(0);
+  const checked = useResource<GeometryCheck>(
+    asked === 0 ? null : `/geometry-check?objectid=${encodeURIComponent(props.objectid)}`,
+    "Checking the geometry",
+    asked,
+  );
+  const again = () => setAsked((n) => n + 1);
+  if (checked === undefined || checked.status === "loading") {
+    return (
+      <div className="shape-check">
+        <button
+          type="button"
+          className="link-button"
+          disabled={checked !== undefined}
+          onClick={again}
+        >
+          {checked === undefined ? "Check the geometry" : "Checking the geometry…"}
+        </button>
+        <p className="muted">
+          The checks a change set's shapes get, on the shape as it is stored: what is wrong with it
+          already.
+        </p>
+      </div>
+    );
+  }
+  if (checked.status === "error") {
+    return <ErrorState what="the geometry check" message={checked.message} retry={checked.retry} />;
+  }
+  const { polygons, findings } = checked.data;
+  const count = `${polygons} polygon${polygons === 1 ? "" : "s"}`;
+  return (
+    <div className="shape-check" role="status">
+      <p>
+        {findings.length === 0
+          ? `No defects in its ${count}.`
+          : `${findings.length} defect${findings.length === 1 ? "" : "s"} already in the data, in its ${count}:`}{" "}
+        <button type="button" className="link-button" onClick={again}>
+          Check again
+        </button>
+      </p>
+      {findings.length > 0 && (
+        <ul className="finding-list">
+          {findings.map((f) => (
+            <li
+              key={JSON.stringify([f.objectid, f.details])}
+              className={`finding severity-${f.severity}`}
+            >
+              <span className="finding-severity">In the data</span>
+              <span className="finding-message">{f.message}</span>
+              {f.objectid !== undefined && f.objectid !== props.objectid && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => f.objectid && props.onLocate(f.objectid)}
+                >
+                  Select {f.objectid}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

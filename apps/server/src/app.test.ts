@@ -72,6 +72,7 @@ const store: ReadStore = {
   },
   getFeature: async (id) => (id === 7 ? thing : undefined),
   surfaces: async (id) => (id === 7 ? [wall] : undefined),
+  buildingParts: async () => ({ ok: false, problem: "Choose a building." }),
   selectFeatures: async (query) => {
     calls.push(query);
     return { total: 1, objectids: ["T7"] };
@@ -94,6 +95,8 @@ const store: ReadStore = {
     id === 6
       ? buildMeshBatch([0, 0, 0], [{ id: 6, objectid: "T7", className: "x:Building" }], [])
       : undefined,
+  checkGeometry: async (objectid) =>
+    objectid === "T7" ? { polygons: 12, findings: [] } : undefined,
   extent: async (objectids) => {
     calls.push(objectids);
     return objectids.includes("T7")
@@ -339,6 +342,13 @@ describe("GET /meshes", () => {
     for (const version of ["5", "0", "x", "1.5"]) {
       expect((await app.request(`/meshes?version=${version}`)).status).toBe(404);
     }
+  });
+
+  it("checks a current feature's stored geometry by objectid", async () => {
+    const response = await app.request("/geometry-check?objectid=T7");
+    expect(await response.json()).toEqual({ polygons: 12, findings: [] });
+    expect((await app.request("/geometry-check?objectid=gone")).status).toBe(404);
+    expect((await app.request("/geometry-check")).status).toBe(400);
   });
 
   it("rejects a point without a sensible radius", async () => {

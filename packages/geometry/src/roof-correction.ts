@@ -9,9 +9,11 @@
  * §8.2.1.19 ClosureSurface.
  */
 import {
+  BUILDING_PART_CONTACT_PREFIX,
   type BuildingProblem,
   buildShell,
   CLASS_OF,
+  CLOSURE_CLASS,
   lod2Tree,
   type Roof,
   shellPolygon,
@@ -46,6 +48,8 @@ export interface PartShape {
   /** Per footprint edge (from corner i to i + 1), the surface standing on it, if any. */
   readonly onEdge: readonly (ExistingSurface | undefined)[];
   readonly ground: ExistingSurface;
+  /** The parts tool wrote a paired virtual contact. */
+  readonly sharedBoundary?: true;
   /** Corners dropped because they were closer than 1 cm to the one before (`joinCloseCorners`). */
   readonly joined: number;
 }
@@ -134,10 +138,22 @@ export function readPart(
       ridgeHeight: Math.max(...tops),
       onEdge,
       ground,
+      ...(surfaces.some(
+        (s) => s.className === CLOSURE_CLASS && s.objectid.startsWith(BUILDING_PART_CONTACT_PREFIX),
+      )
+        ? { sharedBoundary: true as const }
+        : {}),
       joined: corners.joined,
     },
   };
 }
+
+/** The part tools cannot update the shared division from only one shell. */
+export const sharedBoundaryProblem: BuildingProblem = {
+  code: "shared-boundary",
+  message:
+    "This part shares a virtual division. Edit the contact on both parts to change the shape.",
+};
 
 /** Whether a ring has a corner at the base on `a` and another on `b`. */
 function standsOn(ring: readonly Vec3[], a: Vec2, b: Vec2, base: number): boolean {
@@ -171,6 +187,7 @@ export function correctRoof(
   | { readonly ok: true; readonly feature: NewFeature }
   | { readonly ok: false; readonly problems: BuildingProblem[] } {
   const { part, newId } = input;
+  if (part.sharedBoundary) return { ok: false, problems: [sharedBoundaryProblem] };
   const shell = buildShell({
     footprint: part.footprint,
     baseHeight: part.baseHeight,

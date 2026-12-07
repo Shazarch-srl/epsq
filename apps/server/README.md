@@ -20,6 +20,7 @@ Reading:
 | `GET /meshes?version=`                         | the shape of one feature version, terminated ones included (404: none)   |
 | `GET /tiles/*`                                 | context tileset from `EPSQ_TILES_DIR`, if set                            |
 | `GET /history?objectid=`                       | every version of a feature, with its change set, proposers and changes   |
+| `GET /geometry-check?objectid=`                | geometry defects of a current feature as stored, and polygons read       |
 | `GET /me`                                      | the identified person, or `null`                                         |
 | `GET /sources`                                 | every source                                                             |
 | `GET /change-sets?status=`                     | change sets, newest first                                                |
@@ -36,6 +37,11 @@ completeness counts it: on the feature, and on its parts when it has any. `GET /
 of a current version adds `missing`, what the profile still asks of it, with the parts that
 lack a property on a feature with parts. `POST /completeness` with `objectids` counts a
 selection, and also the parts in it that a property is asked of because their container lacks it.
+
+`GET /features/:id/building-parts` reads the LoD 2 shells of a current building for the
+parts tool. The `add-building-parts` operation records the observed row ID, new parts
+and the contact choice. The server verifies the prepared geometry at append and commit
+([ADR-0020](../../docs/adr/0020-model-building-parts-with-classified-contacts.md)).
 
 Editing (an identified person is required, ADR-0011; otherwise 401):
 
