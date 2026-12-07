@@ -3,7 +3,14 @@
  * recorded as the model's work with the person's instruction, and only the person commits it.
  * Rolled back afterwards. Run with `pnpm test:db`.
  */
-import { countByClass, getFeature, listFeatures, loadRegistry, selectFeatures } from "@epsq/db";
+import {
+  containedSurfaces,
+  countByClass,
+  getFeature,
+  listFeatures,
+  loadRegistry,
+  selectFeatures,
+} from "@epsq/db";
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -148,5 +155,169 @@ describe.skipIf(!configured)("MCP propose", () => {
       "prov:label": "Cleo Planner",
     });
     expect(Object.values(prov.value.wasGeneratedBy).length).toBeGreaterThan(0);
+  });
+
+  it("splits a part, corrects a roof and merges the pieces back, as the model proposes", async () => {
+    const registry = await loadRegistry(tx);
+    let ids = 0;
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-4000-8004-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 8, 9, ids)),
+    });
+    const store = {
+      registry,
+      profile: NO_PROFILE,
+      getFeature: (id) => getFeature(tx, registry, id),
+      surfaces: (id) => containedSurfaces(tx, id),
+    } as Partial<ReadStore> as ReadStore;
+    let suffix = 0;
+    const app = createApp({
+      version: "test",
+      store,
+      editing,
+      identify: () => "Cleo Planner",
+      newId: () => `mcp-reshape-${++suffix}`,
+    });
+    const propose = async (args: object) => {
+      const response = await app.request("/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "propose",
+            arguments: {
+              model: { provider: "test", id: "test-model-1" },
+              instruction: "Split the strip where the roof changes, then join it again.",
+              intent: "Reshape the strip",
+              source: { kind: "survey", title: "Roof survey" },
+              ...args,
+            },
+          },
+        }),
+      });
+      const { result } = (await response.json()) as {
+        result: {
+          isError?: boolean;
+          content: { text: string }[];
+          structuredContent: { changeSet: { id: string; status: string }; created: string[] };
+        };
+      };
+      if (result.isError) throw new Error(result.content[0]?.text);
+      return result.structuredContent;
+    };
+
+    // A cut across the strip's longest edge, through the middle of its ground.
+    const strip = "DEBE3Dd5w5qbmEbx";
+    const tall = "DEBE3DljvSo0HgCW";
+    const current = await tx.query<{ id: string }>(
+      `select id::text from citydb.feature where objectid = $1 and termination_date is null`,
+      [strip],
+    );
+    const surfaces = await containedSurfaces(tx, Number(current.rows[0]?.id));
+    const ground = surfaces?.find((s) => s.className === "con:GroundSurface")?.rings[0] ?? [];
+    const plan = ground.slice(0, -1).map(([x = 0, y = 0]) => [x, y] as const);
+    const [cx, cy] = plan
+      .reduce(([sx, sy], [x, y]) => [sx + x, sy + y], [0, 0])
+      .map((v) => v / plan.length) as [number, number];
+    const edges = plan.map((p, i) => {
+      const q = plan[(i + 1) % plan.length] ?? p;
+      return [q[0] - p[0], q[1] - p[1]] as const;
+    });
+    const [dx, dy] = edges.reduce((a, b) =>
+      Math.hypot(b[0], b[1]) > Math.hypot(a[0], a[1]) ? b : a,
+    );
+    const scale = 100 / Math.hypot(dx, dy);
+    const cut = [
+      [cx - dy * scale, cy + dx * scale],
+      [cx + dy * scale, cy - dx * scale],
+    ];
+    const flat = { roof: "flat", eavesHeight: 5.88 };
+    const first = await propose({
+      splits: [{ objectid: strip, cut, left: flat, right: { ...flat, eavesHeight: 7 } }],
+      roofs: [{ objectid: tall, roof: "gable", eavesHeight: 20, ridgeHeight: 26 }],
+    });
+    expect(first.changeSet.status).toBe("validated");
+    const [piece] = first.created;
+    expect(piece).toMatch(/^epsq-mcp-reshape-/);
+    expect((await editing.commit("Cleo Planner", first.changeSet.id)).ok).toBe(true);
+
+    // The two pieces share the cut: merged again, the strip continues and the piece ends.
+    const second = await propose({
+      merges: [{ objectids: [strip, piece], continuing: strip, ...flat }],
+    });
+    expect(second.changeSet.status).toBe("validated");
+    expect((await editing.commit("Cleo Planner", second.changeSet.id)).ok).toBe(true);
+    const ended = await tx.query(
+      `select 1 from citydb.feature where objectid = $1 and termination_date is null`,
+      [piece],
+    );
+    expect(ended.rows).toEqual([]);
+    const lineage = await tx.query<{ objectid: string; derived_from: string }>(
+      `select objectid, derived_from from groma.feature_lineage
+        where change_set_id = any($1) order by change_set_id = $2`,
+      [[first.changeSet.id, second.changeSet.id], second.changeSet.id],
+    );
+    expect(lineage.rows).toEqual([
+      { objectid: piece, derived_from: strip },
+      { objectid: strip, derived_from: piece },
+    ]);
+  }, 60_000);
+
+  it("refuses to reshape what is not a current feature, before writing anything", async () => {
+    const registry = await loadRegistry(tx);
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => "00000000-0000-4000-8005-000000000001",
+      now: () => new Date(Date.UTC(2026, 11, 8, 10)),
+    });
+    const store = {
+      registry,
+      profile: NO_PROFILE,
+      getFeature: (id) => getFeature(tx, registry, id),
+      surfaces: (id) => containedSurfaces(tx, id),
+    } as Partial<ReadStore> as ReadStore;
+    const app = createApp({
+      version: "test",
+      store,
+      editing,
+      identify: () => "Cleo Planner",
+      newId: () => "mcp-none",
+    });
+    const response = await app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "propose",
+          arguments: {
+            model: { provider: "test", id: "test-model-1" },
+            instruction: "Fix the roof of the shed.",
+            intent: "Roof",
+            source: { kind: "survey", title: "Roof survey" },
+            roofs: [{ objectid: "no-such-feature", roof: "flat", eavesHeight: 3 }],
+          },
+        },
+      }),
+    });
+    const { result } = (await response.json()) as {
+      result: { isError?: boolean; content: { text: string }[] };
+    };
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe("roofs[0]: There is no current feature no-such-feature.");
+    const drafts = await tx.query(
+      `select 1 from groma.change_set where intent = 'Roof' and status = 'draft'`,
+    );
+    expect(drafts.rows).toEqual([]);
   });
 });

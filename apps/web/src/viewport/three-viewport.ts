@@ -540,10 +540,15 @@ export function createThreeViewport(
     const hit = hits[0];
     const from = hit?.object === drafts ? draftBatch : batch;
     const owner = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
+    // Clicks pick at the level of what is selected, one feature or a group of them.
+    const reference =
+      selected !== undefined
+        ? indexOf.get(selected)
+        : [...group].flatMap((id) => indexOf.get(id) ?? []);
     const index =
       owner === undefined || from === undefined || from !== batch
         ? owner
-        : levelOf(from, owner, selected === undefined ? undefined : indexOf.get(selected), how);
+        : levelOf(from, owner, reference, how);
     const feature = index === undefined ? undefined : from?.features[index];
     if (feature === undefined) return undefined;
     return from === draftBatch ? { draft: feature.objectid } : { feature };

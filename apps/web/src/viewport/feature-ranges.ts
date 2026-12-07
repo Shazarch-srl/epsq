@@ -97,15 +97,21 @@ export function visibleIndices(
  *   click), else the selection again;
  * - beside the selection, inside the feature that contains it, the feature at its level;
  * - anywhere else, the top-level feature.
+ * With a group selected, a click on one of its members picks that member (Shift toggles it)
+ * and one beside them picks at their level.
  */
 export function levelOf(
   batch: Hierarchy,
   owner: number,
-  selected: number | undefined,
+  selected: number | readonly number[] | undefined,
   options: { readonly deep: boolean; readonly further: boolean },
 ): number {
   const chain = chainOf(batch, owner);
   if (options.deep) return owner;
+  if (typeof selected !== "number" && selected !== undefined) {
+    const member = chain.find((i) => selected.includes(i));
+    return member ?? levelOf(batch, owner, selected[0], options);
+  }
   const at = selected === undefined ? -1 : chain.indexOf(selected);
   if (at >= 0) return chain[options.further ? Math.min(at + 1, chain.length - 1) : at] ?? owner;
   const parent = selected === undefined ? undefined : batch.features[selected]?.parent;

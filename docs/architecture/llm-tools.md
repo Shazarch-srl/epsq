@@ -24,7 +24,10 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.    |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).          |
+|              | A part's or building's `shape`: footprint corners and heights, as the tools read.  |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
+|              | Current features reshaped keeping their objectid, by the editor's own tools:       |
+|              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                  |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 |              | GeoJSON footprints (`geojson`, `height`) become LoD 1 buildings; footprint-import. |
 
@@ -46,7 +49,8 @@ prepares opens with one click for review. Up to 8 tool rounds per instruction.
 - Every operation from an LLM records an `agent` of kind `llm` (provider, model id) and the
   user's instruction and name in the operation parameters (`instruction`, `requestedBy`).
 - Geometry from an LLM is limited to parametric operations (e.g. "footprint + height + roof
-  type"), whose output the kernel guarantees valid. No raw coordinates beyond footprints.
+  type", "a cut across this part"), whose output the kernel guarantees valid. No raw
+  coordinates beyond footprints and cut lines.
 - Commit is never a tool.
 
 ## Examples
@@ -56,3 +60,5 @@ prepares opens with one click for review. Up to 8 tool rounds per instruction.
 - "Import this Blender package as building installations on building X" → `map_import`.
 - "Import these cadastre footprints, heights from `hoehe`" → `map_import` with `geojson`.
 - "Why is this wall flagged?" → `explain`.
+- "Split DEBE3Dd5w5qbmEbx where the roof steps up, 15 m from the street" → `explain` for its
+  shape, then `propose` with `splits`.

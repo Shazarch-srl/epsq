@@ -107,6 +107,15 @@ describe("levelOf", () => {
     expect(click(4, 3)).toBe(4);
   });
 
+  it("with a group, picks the member clicked, or beside them at their level", () => {
+    const inGroup = (owner: number, group: number[]) =>
+      levelOf(nested, owner, group, { deep: false, further: true });
+    expect(inGroup(3, [1, 2])).toBe(2);
+    expect(inGroup(1, [1, 2])).toBe(1);
+    expect(inGroup(3, [1, 5])).toBe(2);
+    expect(inGroup(1, [3, 4])).toBe(0);
+  });
+
   it("goes straight to the surface with ⌘ or Ctrl", () => {
     expect(click(4, undefined, true)).toBe(4);
   });

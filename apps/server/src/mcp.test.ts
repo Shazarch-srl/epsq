@@ -28,6 +28,7 @@ const store = {
       features: ["T1", "T2"].map((objectid, i) => ({ id: i + 1, objectid, className: "x:Thing" })),
     };
   },
+  surfaces: async () => undefined,
 } as Partial<ReadStore> as ReadStore;
 
 /** The parts of JSON-RPC answers these tests read. */
@@ -196,6 +197,8 @@ describe("MCP endpoint", () => {
         { name: "x:boundary", feature: "W1", class: "x:Wall" },
       ],
     });
+    // Nothing the tools can read as a part: no shape.
+    expect(answer.body.result.structuredContent).not.toHaveProperty("shape");
   });
 
   it("proposes nothing for a request that identifies no person", async () => {

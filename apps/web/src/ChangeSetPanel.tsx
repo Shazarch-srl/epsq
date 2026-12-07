@@ -199,7 +199,7 @@ function Changes(props: {
             >
               {feature.objectid}
             </button>{" "}
-            → merged with {merged.join(", ")}, which end
+            → merged with {merged.join(", ")}, which {merged.length === 1 ? "ends" : "end"}
           </span>
           {editing.canEdit && (
             <button
@@ -337,7 +337,9 @@ export function committing(operations: Parameters<typeof collectEdits>[0]): stri
     ].filter((id) => !createdIds.has(id) && !ended.has(id)),
   ).size;
   return [
-    edited > 0 ? `${plural(edited, "feature")} as new versions` : undefined,
+    edited > 0
+      ? `${plural(edited, "feature")} as ${edited === 1 ? "a new version" : "new versions"}`
+      : undefined,
     creations.length > 0 ? plural(creations.length, "new feature") : undefined,
     ended.size > 0 ? `the end of ${plural(ended.size, "merged feature")}` : undefined,
   ]

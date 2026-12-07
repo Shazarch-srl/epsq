@@ -12,7 +12,7 @@ import {
   parseOperation,
   type SourceKind,
 } from "@epsq/core";
-import { buildBuilding, type NewFeature, type Roof, toFootprint, type Vec2 } from "@epsq/geometry";
+import { buildBuilding, type NewFeature, toFootprint, type Vec2 } from "@epsq/geometry";
 import { label, propertyViews } from "@epsq/schema";
 import type { Context, Hono } from "hono";
 import type { ReadStore } from "./app.ts";
@@ -31,6 +31,15 @@ import {
   proposeMapping,
   readImportPackage,
 } from "./imports.ts";
+import {
+  type Proposed,
+  parseRoof,
+  proposedMerge,
+  proposedRoof,
+  proposedSplit,
+  type ReshapeDeps,
+  shapeOf,
+} from "./reshaping.ts";
 
 /** Protocol revisions this endpoint speaks, newest first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -244,7 +253,10 @@ export function toolsFor(deps: McpDeps): Tool[] {
     name: "explain",
     title: "Explain a feature or a class",
     description:
-      "With objectid: the feature's current properties and its history (each version's change " +
+      "With objectid: the feature's current properties, its shape when it is a part or a " +
+      "building (footprint corners in the database CRS, the ground elevation and the eaves and " +
+      "ridge heights above it), and its " +
+      "history (each version's change " +
       "set intent, who committed it and from which sources). With name: what a class is, its " +
       "superclass and the properties it may have. Read-only.",
     inputSchema: {
@@ -263,6 +275,8 @@ export function toolsFor(deps: McpDeps): Tool[] {
         if (!history.ok) return fail(`There is no feature ${args.objectid}.`);
         const current = history.value.find((v) => v.terminationDate === undefined);
         const detail = current === undefined ? undefined : await store.getFeature(current.id);
+        // A part's or building's footprint, so a model can place a cut or tell what touches.
+        const shape = current === undefined ? undefined : shapeOf(await store.surfaces(current.id));
         return ok({
           objectid: args.objectid,
           ...(detail === undefined
@@ -271,6 +285,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
                 class: detail.className,
                 label: label(detail.className),
                 properties: detail.properties.map(compact),
+                ...(shape === undefined ? {} : { shape }),
               }),
           history: history.value.map((v) => ({
             from: v.creationDate,
@@ -311,8 +326,11 @@ export function toolsFor(deps: McpDeps): Tool[] {
     title: "Propose a change set",
     description:
       "Write a draft change set for the person you work for: property edits as domain " +
-      "operations (set-property, revert-property) and new buildings from a footprint, heights " +
-      "and a roof type. It is validated and its findings returned. It is never committed: the " +
+      "operations (set-property, revert-property), new buildings from a footprint, heights " +
+      "and a roof type, and current parts or buildings reshaped keeping their objectid: a " +
+      "roof corrected, one split in two along a cut, or two or more merged into one. Read " +
+      "a feature's footprint with explain first. It is validated and its findings returned. " +
+      "It is never committed: the " +
       "person reviews and commits it in the EPSq editor. Give the exact model id you are, " +
       "the person's request word for word, and the source of the information.",
     inputSchema: {
@@ -384,6 +402,71 @@ export function toolsFor(deps: McpDeps): Tool[] {
             },
           },
         },
+        roofs: {
+          type: "array",
+          description: "Correct a current part's or building's roof; walls and ground keep theirs.",
+          items: {
+            type: "object",
+            required: ["objectid", "roof", "eavesHeight"],
+            properties: {
+              objectid: { type: "string" },
+              roof: { enum: ["flat", "shed", "gable", "hip"] },
+              eavesHeight: { type: "number", description: "Wall height above the ground." },
+              ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
+            },
+          },
+        },
+        splits: {
+          type: "array",
+          description:
+            "Split a current part, or a building without parts, in two along a straight cut " +
+            "crossing its footprint twice. The larger piece keeps the objectid unless " +
+            "continuing says otherwise; the other is new, with the same attributes except " +
+            "external references.",
+          items: {
+            type: "object",
+            required: ["objectid", "cut", "left", "right"],
+            properties: {
+              objectid: { type: "string" },
+              cut: {
+                type: "array",
+                description: "Two points [x, y] in the database CRS, outside the footprint.",
+                items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
+                minItems: 2,
+                maxItems: 2,
+              },
+              left: ROOF_SCHEMA("The piece left of the cut, walking from its first point."),
+              right: ROOF_SCHEMA("The piece right of the cut."),
+              continuing: { enum: ["left", "right"] },
+            },
+          },
+        },
+        merges: {
+          type: "array",
+          description:
+            "Merge current parts of one building, or buildings without parts, whose footprints " +
+            "share a stretch of wall, into one with a new roof. The largest keeps its objectid " +
+            "unless continuing names another; the others end.",
+          items: {
+            type: "object",
+            required: ["objectids", "roof", "eavesHeight"],
+            properties: {
+              objectids: { type: "array", items: { type: "string" }, minItems: 2 },
+              continuing: { type: "string" },
+              roof: { enum: ["flat", "shed", "gable", "hip"] },
+              eavesHeight: { type: "number", description: "Wall height above the ground." },
+              ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
+            },
+          },
+        },
       },
     },
     readOnly: false,
@@ -428,7 +511,33 @@ export function toolsFor(deps: McpDeps): Tool[] {
           },
         });
       }
-      if (operations.length === 0) return fail("Give at least one operation or building.");
+      const reshapeDeps: ReshapeDeps = {
+        current: async (objectid) => {
+          const history = await editing.history(objectid);
+          const id = history.ok
+            ? history.value.find((v) => v.terminationDate === undefined)?.id
+            : undefined;
+          const feature = id === undefined ? undefined : await store.getFeature(id);
+          return id === undefined || feature === undefined
+            ? undefined
+            : { id, className: feature.className };
+        },
+        surfaces: (id) => store.surfaces(id),
+        newId: deps.newId,
+      };
+      const reshapes: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
+        ["roofs", (v) => proposedRoof(reshapeDeps, v)],
+        ["splits", (v) => proposedSplit(reshapeDeps, v)],
+        ["merges", (v) => proposedMerge(reshapeDeps, v)],
+      ];
+      for (const [key, propose] of reshapes) {
+        for (const [i, value] of list(args[key]).entries()) {
+          const proposed = await propose(isRecord(value) ? value : {});
+          if (!proposed.ok) return fail(`${key}[${i}]: ${proposed.error}`);
+          operations.push(proposed.operation);
+        }
+      }
+      if (operations.length === 0) return fail("Give at least one operation, building or reshape.");
       const source = isRecord(args.source) ? args.source : {};
       let sourceId = text(source.id);
       if (sourceId === "") {
@@ -467,7 +576,9 @@ export function toolsFor(deps: McpDeps): Tool[] {
         created: operations.flatMap((o) =>
           o.name === "create-feature"
             ? [(o.params as { feature: NewFeature }).feature.objectid]
-            : [],
+            : o.name === "split-feature"
+              ? (o.params as { pieces: NewFeature[] }).pieces.map((p) => p.objectid)
+              : [],
         ),
       });
     },
@@ -657,26 +768,15 @@ function proposedBuilding(
   const footprint = toFootprint(points as Vec2[]);
   if (!footprint.ok)
     return { ok: false, error: footprint.problems.map((p) => p.message).join(" ") };
-  const type = b.roof;
-  if (type !== "flat" && type !== "shed" && type !== "gable" && type !== "hip") {
-    return { ok: false, error: "roof is flat, shed, gable or hip." };
-  }
-  const base = Number(b.baseHeight);
-  const eaves = Number(b.eavesHeight);
-  const ridgeHeight = Number(b.ridgeHeight);
-  const roof: Roof =
-    type === "flat"
-      ? { type }
-      : type === "gable" && b.ridgeAcross === true
-        ? { type, ridgeHeight, ridgeAcross: true }
-        : { type, ridgeHeight };
+  const roof = parseRoof(b);
+  if (!roof.ok) return roof;
   const built = buildBuilding({
     objectid: text(b.objectid) || fallbackId,
     footprint: footprint.footprint,
-    baseHeight: base,
-    eavesHeight: eaves,
+    baseHeight: Number(b.baseHeight),
+    eavesHeight: roof.eavesHeight,
     lod: b.lod === 1 ? 1 : 2,
-    roof,
+    roof: roof.roof,
   });
   return built.ok
     ? { ok: true, feature: built.feature }
@@ -717,6 +817,19 @@ function sameOrigin(c: Context): boolean {
     return false;
   }
 }
+
+/** A roof as `propose` takes it, for a piece of a split. */
+const ROOF_SCHEMA = (description: string) => ({
+  type: "object",
+  description,
+  required: ["roof", "eavesHeight"],
+  properties: {
+    roof: { enum: ["flat", "shed", "gable", "hip"] },
+    eavesHeight: { type: "number", description: "Wall height above the ground." },
+    ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+    ridgeAcross: { type: "boolean", description: "Gable only: the ridge runs across." },
+  },
+});
 
 const SOURCE_KINDS: SourceKind[] = ["dataset", "survey", "import", "derived", "manual", "llm"];
 const ok = (value: object): ToolOutcome => ({ ok: true, value });

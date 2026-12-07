@@ -93,3 +93,6 @@ Options for **attributes** of the pieces:
   parent, checked at commit). Footprints must share a stretch of wall without overlapping or
   enclosing a gap; walls on the others' edges are new, of the class they had. Buildings without
   parts are merged by the same tool (case 4).
+- Over MCP (2026-12-08), `propose` takes `splits` (a cut, a roof per side, optionally which
+  side continues) and `merges` (objectids, the roof, optionally which continues), built by
+  the same kernel from the features' surfaces; the defaults are the tools' own.

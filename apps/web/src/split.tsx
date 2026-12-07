@@ -249,7 +249,13 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
       : ["left", "right"];
   return (
     <section className="new-building" aria-labelledby="split-title">
-      <ToolHeader id="split-title" className={target.className} replacing step="Split in two" />
+      <ToolHeader
+        id="split-title"
+        className={target.className}
+        replacing
+        verb="Split"
+        step="In two, along a cut"
+      />
       <p className="muted">
         The piece that keeps the object ID continues the {what}: its ground and the walls and{" "}
         <Term topic="closure">closures</Term> on its stretch of footprint keep theirs. The other

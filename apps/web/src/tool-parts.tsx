@@ -16,6 +16,8 @@ export function ToolHeader(props: {
   readonly id: string;
   readonly className: string;
   readonly replacing: boolean;
+  /** What the tool does, when it is more than making or reshaping: "Split", "Merge into one". */
+  readonly verb?: string;
   readonly step: string;
 }) {
   return (
@@ -23,7 +25,8 @@ export function ToolHeader(props: {
       <ClassTile className={props.className} size="md" />
       <div>
         <h3 id={props.id} className="feature-title">
-          {props.replacing ? "Reshape" : "New"} {classLabel(props.className).toLowerCase()}
+          {props.verb ?? (props.replacing ? "Reshape" : "New")}{" "}
+          {classLabel(props.className).toLowerCase()}
         </h3>
         <p className="muted">
           {props.step} <CityGmlName name={props.className} />

@@ -171,7 +171,13 @@ export function MergePanel(props: { readonly merger: Merger }) {
   const what = classLabel(first.className).toLowerCase();
   return (
     <section className="new-building" aria-labelledby="merge-title">
-      <ToolHeader id="merge-title" className={first.className} replacing step="Merge into one" />
+      <ToolHeader
+        id="merge-title"
+        className={first.className}
+        replacing
+        verb="Merge into one"
+        step="The others end in it"
+      />
       <p className="muted">
         The one that keeps the object ID continues, over all the footprints: its ground and the
         walls and <Term topic="closure">closures</Term> on its own footprint keep theirs; the walls

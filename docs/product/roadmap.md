@@ -259,8 +259,9 @@ takes a roof per piece and records one `split-feature`; the same tool splits a b
 without parts into two buildings (case 2). Second case (2026-12-07): the merge tool (M, with
 two or more parts, or buildings without parts, selected) joins footprints that share a stretch
 of wall, proposes the largest to keep the objectid, takes the roof over the whole and records
-one `merge-features`; the others end in it (cases 3 and 4). Open: splits and merges proposed
-over MCP.
+one `merge-features`; the others end in it (cases 3 and 4). Over MCP, `propose` takes roof
+corrections, splits and merges through the same kernel, and `explain` gives a part's footprint
+to place a cut on (llm-tools.md).
 The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).
