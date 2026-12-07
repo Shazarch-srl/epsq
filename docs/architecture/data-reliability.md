@@ -29,6 +29,7 @@ For any feature, property value or geometry:
 | `epsq.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]    |
 | `epsq.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom] |
 | `epsq.finding`               | validation results and their lifecycle                           |
+| `epsq.terrain`               | DTM reference layers beside the model, retired not deleted       |
 
 The migration lives in `packages/db/migrations/0001_ledger.sql`. Invariants enforced by the
 database itself:
@@ -38,6 +39,8 @@ database itself:
 - committed and rejected change sets are frozen; status transitions are whitelisted;
 - a committed change set has a committer and a commit time;
 - a waived finding has a reason and a person who waived it.
+- a terrain layer is added by a person, retired once, and never deleted (ADR-0021,
+  `0006_terrain.sql`).
 
 Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pnpm check`.
 

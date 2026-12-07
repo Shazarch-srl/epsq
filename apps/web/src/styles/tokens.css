@@ -24,6 +24,7 @@
   /* 3D view: neutral sky, ground and buildings; colour stays for selection and severity */
   --color-viewport-background: #e3e9ec;
   --color-viewport-ground: #d5dad6;
+  --color-viewport-terrain: #b8bfa8;
   --color-viewport-surface: #f2f0eb;
   --color-viewport-roof: #b9aca2;
   --color-viewport-edge: #46504b;
@@ -96,6 +97,7 @@
     --color-before: #ffd0e8;
     --color-viewport-background: #1a2023;
     --color-viewport-ground: #22292b;
+    --color-viewport-terrain: #3d4538;
     --color-viewport-surface: #7a7975;
     --color-viewport-roof: #574f4a;
     --color-viewport-edge: #0d1112;

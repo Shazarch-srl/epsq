@@ -32,13 +32,19 @@ describe("analyseShell", () => {
     expect(analyseShell(nudged, 0.0001).holeEdges).toBeGreaterThan(0);
   });
 
-  it("counts the edges around a missing face", () => {
-    expect(analyseShell(box.slice(1)).holeEdges).toBe(4);
+  it("counts and locates the edges around a missing face", () => {
+    const open = analyseShell(box.slice(1));
+    expect(open.holeEdges).toBe(4);
+    // The missing face is the first: its corners are where the gap is.
+    const gap = open.edgesAt.holes.flat().map((point) => point.join(","));
+    expect(new Set(gap)).toEqual(new Set(box[0]?.exterior.map((point) => point.join(","))));
   });
 
   it("counts edges shared by more than two faces", () => {
     const fin: Polygon = { exterior: [p(0, 0, 4), p(2, 0, 4), p(2, -1, 5), p(0, -1, 5)] };
-    expect(analyseShell([...box, fin]).nonManifoldEdges).toBe(1);
+    const finned = analyseShell([...box, fin]);
+    expect(finned.nonManifoldEdges).toBe(1);
+    expect(finned.edgesAt.nonManifold).toEqual([[p(0, 0, 4), p(2, 0, 4)]]);
   });
 
   it("counts separate pieces", () => {

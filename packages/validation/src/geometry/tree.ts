@@ -2,18 +2,23 @@
  * The geometry rules on a feature tree, a new one or one read back from the database, and how
  * a change set's findings are told from defects its features already had (roadmap R5).
  */
-import type { GeometryTree, NewPolygon } from "@epsq/geometry";
+import { analyseShell, type GeometryTree, type NewPolygon, type Vec3 } from "@epsq/geometry";
 import type { Finding } from "../rule.ts";
 import { foldedPolygon } from "./folded-polygon.ts";
 import { invalidRing } from "./invalid-ring.ts";
 import { invalidShell } from "./invalid-shell.ts";
 import { nonPlanarPolygon } from "./non-planar-polygon.ts";
 
+/** Lines that show where a defect is, in the tree's CRS: rings closed, edges as two points. */
+export type DefectLines = readonly (readonly Vec3[])[];
+
 /** A finding and what makes it the same defect in another version of the tree. */
 export interface Defect {
   readonly finding: Finding;
   /** Rule, val3dity code and the polygon's corners to the millimetre, or the solid's feature. */
   readonly key: string;
+  /** The polygon's rings, the shell's open or overused edges, or the faces flipped. */
+  readonly at: DefectLines;
 }
 
 /**
@@ -34,7 +39,18 @@ function defectsIn(feature: GeometryTree, seen: Set<string>): Defect[] {
     const keyed = (finding: Finding): Defect => {
       const polygon = byId.get(String(finding.details.polygonId));
       const where = polygon === undefined ? feature.objectid : corners(polygon);
-      return { finding, key: `${finding.ruleId} ${finding.details.val3dityCode} ${where}` };
+      const key = `${finding.ruleId} ${finding.details.val3dityCode} ${where}`;
+      return { finding, key, at: polygon === undefined ? shellLines(finding) : rings(polygon) };
+    };
+    const shellLines = (finding: Finding): DefectLines => {
+      const { val3dityCode, polygonIndexes } = finding.details;
+      if (Array.isArray(polygonIndexes)) {
+        return polygonIndexes.flatMap((i) => (polygons[i] === undefined ? [] : rings(polygons[i])));
+      }
+      if (val3dityCode !== 302 && val3dityCode !== 303) return [];
+      // The rule counts these edges; the view needs where they are.
+      const { edgesAt } = analyseShell(polygons, invalidShell.defaults.snapToleranceMeters);
+      return val3dityCode === 302 ? edgesAt.holes : edgesAt.nonManifold;
     };
     const subject = { objectid: feature.objectid, polygons: fresh };
     const broken = invalidRing.check(subject, invalidRing.defaults);
@@ -55,6 +71,16 @@ function defectsIn(feature: GeometryTree, seen: Set<string>): Defect[] {
     }
   }
   return defects;
+}
+
+/** A polygon's rings, each closed. */
+function rings(polygon: NewPolygon): DefectLines {
+  return [polygon.exterior, ...(polygon.interiors ?? [])].map((ring) => {
+    const [first, last] = [ring[0], ring.at(-1)];
+    const closed =
+      first === undefined || (last !== undefined && first.every((c, i) => c === last[i]));
+    return closed ? ring : [...ring, first];
+  });
 }
 
 /** A polygon's corners to the millimetre, in no order: ids and start points may differ. */
@@ -83,10 +109,13 @@ export function markAlreadyThere(defects: readonly Defect[], before: readonly De
   );
 }
 
+/** A defect found in what is stored, with where it is. */
+export type LocatedFinding = Finding & { readonly at: DefectLines };
+
 /** What the geometry rules find in a feature as it is stored, and how many polygons they read. */
 export interface GeometryCheck {
   readonly polygons: number;
-  readonly findings: readonly Finding[];
+  readonly findings: readonly LocatedFinding[];
 }
 
 /** The geometry rules on a tree read back from the database: defects already in the data. */
@@ -98,5 +127,8 @@ export function checkGeometry(tree: GeometryTree): GeometryCheck {
     for (const child of feature.children) count(child.feature);
   };
   count(tree);
-  return { polygons: ids.size, findings: geometryDefects(tree).map((d) => d.finding) };
+  return {
+    polygons: ids.size,
+    findings: geometryDefects(tree).map(({ finding, at }) => ({ ...finding, at })),
+  };
 }

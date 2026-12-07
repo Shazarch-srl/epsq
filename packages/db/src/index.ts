@@ -12,6 +12,7 @@ export { compareChangeSet } from "./compare.ts";
 export {
   type AttributeInUse,
   attributesOf,
+  type CodeListCount,
   type ContainedRow,
   type ContainedSurface,
   CURRENT,
@@ -19,6 +20,7 @@ export {
   containedSurfaces,
   countByClass,
   countMissing,
+  countOutsideLists,
   findFeatures,
   getFeature,
   listFeatures,
@@ -63,4 +65,14 @@ export { loadRegistry, readMetadata } from "./metadata.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
+export {
+  addTerrain,
+  knownSrid,
+  listTerrains,
+  type NewTerrain,
+  retireTerrain,
+  type TerrainLayer,
+  terrainMesh,
+  toEcef,
+} from "./terrain.ts";
 export { versioningHistory } from "./versioning.ts";

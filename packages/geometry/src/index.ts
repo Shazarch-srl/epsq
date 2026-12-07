@@ -57,6 +57,7 @@ export {
   decodeMeshBatch,
   encodeMeshBatch,
   type MeshBatch,
+  surfaceMeshBatch,
 } from "./mesh-batch.ts";
 export {
   type MeshBuilding,
@@ -98,7 +99,7 @@ export {
   type RoofCorrection,
   readPart,
 } from "./roof-correction.ts";
-export { analyseShell, type ShellAnalysis } from "./shell.ts";
+export { analyseShell, type Segment, type ShellAnalysis } from "./shell.ts";
 export {
   CLOSURE_CLASS,
   type CutFootprint,
@@ -109,4 +110,15 @@ export {
   type PieceRoof,
   splitPart,
 } from "./split.ts";
+export {
+  checkedGrid,
+  type GridResult,
+  gridHeights,
+  MAX_CELLS,
+  readAsciiGrid,
+  readXyz,
+  type TerrainGrid,
+  terrainSurface,
+} from "./terrain.ts";
+export { readGeoTiff } from "./terrain-geotiff.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

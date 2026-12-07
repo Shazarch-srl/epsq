@@ -18,6 +18,7 @@ import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { type Resource, type Sent, send, useResource } from "./api.ts";
 import type {
   ClassPropertyView,
+  DefectLines,
   GeometryCheck,
   RequirementCount,
   StoredFinding,
@@ -55,6 +56,8 @@ export function Inspector(props: {
   readonly onSelectMany: (members: readonly Member[]) => void;
   /** Show the current version of a feature, by objectid. */
   readonly onShowCurrent: (objectid: string) => void;
+  /** Show where a defect in a stored shape is in the 3D view; empty clears it. */
+  readonly onShowDefect: (at: DefectLines) => void;
   /** No change set is open: ask for one in place, then go on with `then`. */
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
   /** Point the 3D view at the selection. */
@@ -122,6 +125,7 @@ export function Inspector(props: {
         onSelectMany={props.onSelectMany}
         onNeedChangeSet={props.onNeedChangeSet}
         onLocate={props.onShowCurrent}
+        onShowDefect={props.onShowDefect}
       />
 
       <Section
@@ -265,7 +269,7 @@ function AboutClass(props: {
 }) {
   const face = faceOf(props.className);
   const module = moduleFace(props.className);
-  const kinds = useKinds(props.className);
+  const { kinds, ade } = useKinds(props.className);
   return (
     <Section id="about" icon="info" title={`About ${face.label.toLowerCase()}`} open={false}>
       {face.summary !== undefined && <p className="about-summary">{face.summary}</p>}
@@ -273,11 +277,18 @@ function AboutClass(props: {
         <blockquote className="definition">
           <p>{props.description}</p>
           <footer>
-            Definition in CityGML 3.0 · <code>{props.className}</code>
+            Definition in {ade ?? "CityGML 3.0"} · <code>{props.className}</code>
           </footer>
         </blockquote>
       )}
       <Sheet>
+        {ade !== undefined && (
+          <SheetRow
+            term="Extension"
+            hint="An Application Domain Extension (ADE) registered in this database adds this class to CityGML"
+            value={ade}
+          />
+        )}
         <SheetRow
           term="Module"
           value={
@@ -315,12 +326,13 @@ function AboutClass(props: {
 interface ClassInfo {
   readonly name: string;
   readonly superclass?: string;
+  readonly ade?: string;
 }
 
-/** The classes a class inherits from, nearest first, as the registry says. */
-function useKinds(className: string): readonly string[] {
+/** The classes a class inherits from, nearest first, and the ADE defining it, if any. */
+function useKinds(className: string): { kinds: readonly string[]; ade?: string | undefined } {
   const classes = useResource<ClassInfo[]>("/registry/classes", "Loading class definitions");
-  if (classes?.status !== "ok") return [];
+  if (classes?.status !== "ok") return { kinds: [] };
   const byName = new Map(classes.data.map((c) => [c.name, c]));
   const chain: string[] = [];
   for (let c = byName.get(className)?.superclass; c !== undefined; ) {
@@ -328,7 +340,7 @@ function useKinds(className: string): readonly string[] {
     c = byName.get(c)?.superclass;
   }
   // The roots every feature shares say nothing about this one.
-  return chain.slice(0, -3);
+  return { kinds: chain.slice(0, -3), ade: byName.get(className)?.ade };
 }
 
 function CopyButton(props: { readonly text: string; readonly what: string }) {
@@ -827,8 +839,9 @@ function Properties(props: {
   readonly onSelect: (id: number) => void;
   readonly onSelectMany?: (members: readonly Member[]) => void;
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
-  /** Select a current feature by objectid; given, a stored shape can be checked. */
+  /** Select a current feature by objectid; given with `onShowDefect`, a stored shape can be checked. */
   readonly onLocate?: (objectid: string) => void;
+  readonly onShowDefect?: (at: DefectLines) => void;
 }) {
   const { detail } = props;
   const editing = useEditing();
@@ -1103,13 +1116,16 @@ function Properties(props: {
               />
             </Sheet>
           )}
-          {props.onLocate !== undefined && detail.provenance.terminationDate === undefined && (
-            <ShapeCheck
-              key={detail.objectid}
-              objectid={detail.objectid}
-              onLocate={props.onLocate}
-            />
-          )}
+          {props.onLocate !== undefined &&
+            props.onShowDefect !== undefined &&
+            detail.provenance.terminationDate === undefined && (
+              <ShapeCheck
+                key={detail.objectid}
+                objectid={detail.objectid}
+                onLocate={props.onLocate}
+                onShowDefect={props.onShowDefect}
+              />
+            )}
         </Section>
       )}
     </>
@@ -1482,13 +1498,22 @@ function PropertyContent(props: {
         <span className="value">
           {value}
           {unit !== undefined && <span title={unit.value}> {unitSymbol(unit.value)}</span>}
-          {isCode(props.property, registry) && (
+          {codeStatus(props.property, registry) === "unknown" && (
             <span
               className="muted"
               title="Its meaning is unknown: the data names no code list for it, and the project's profile names none for this property"
             >
               {" "}
               · <Term topic="codelist">code list</Term> unknown
+            </span>
+          )}
+          {codeStatus(props.property, registry) === "outside" && (
+            <span
+              className="code-outside"
+              title="The code list it is checked against, its own or the one the profile binds to this property, has no such code: pick one from the list"
+            >
+              {" "}
+              · not in its <Term topic="codelist">code list</Term>
             </span>
           )}
         </span>
@@ -1531,6 +1556,23 @@ function isCode(property: PropertyValue, registry: FormRegistry | undefined): bo
   }
   const type = property.type === undefined ? undefined : registry?.types.get(property.type);
   return type?.qualifiers.some((q) => q.namesCodelist === true) ?? false;
+}
+
+/**
+ * A code without a meaning: no list to read it from (unknown), or not in the list it is
+ * checked against (outside), as validation's `semantic.codelist-value` judges it (R5).
+ */
+function codeStatus(
+  property: PropertyValue,
+  registry: FormRegistry | undefined,
+): "unknown" | "outside" | undefined {
+  if (!isCode(property, registry)) return undefined;
+  const url =
+    property.qualifiers.find((q) => q.name === "codeSpace")?.value ??
+    registry?.defaultCodeLists[property.name];
+  const list = url === undefined ? undefined : registry?.codelists.get(url);
+  if (list === undefined) return "unknown";
+  return list.entries.some((e) => e.code === property.value) ? undefined : "outside";
 }
 
 type Origin =
@@ -1608,19 +1650,28 @@ function FeatureFindings(props: { readonly objectid: string }) {
 
 /**
  * The geometry checks a change set gets, run on request on the shape as stored (roadmap R5):
- * defects already in the data, each one selecting the surface it is on.
+ * defects already in the data, each one outlined in the 3D view and its surface selectable.
  */
 function ShapeCheck(props: {
   readonly objectid: string;
   readonly onLocate: (objectid: string) => void;
+  readonly onShowDefect: (at: DefectLines) => void;
 }) {
+  const { onShowDefect } = props;
   const [asked, setAsked] = useState(0);
+  const [shown, setShown] = useState<number>();
   const checked = useResource<GeometryCheck>(
     asked === 0 ? null : `/geometry-check?objectid=${encodeURIComponent(props.objectid)}`,
     "Checking the geometry",
     asked,
   );
-  const again = () => setAsked((n) => n + 1);
+  // The outline belongs to this check: it goes with it, and with each new run.
+  useEffect(() => () => onShowDefect([]), [onShowDefect]);
+  const again = () => {
+    setAsked((n) => n + 1);
+    setShown(undefined);
+    onShowDefect([]);
+  };
   if (checked === undefined || checked.status === "loading") {
     return (
       <div className="shape-check">
@@ -1644,6 +1695,11 @@ function ShapeCheck(props: {
   }
   const { polygons, findings } = checked.data;
   const count = `${polygons} polygon${polygons === 1 ? "" : "s"}`;
+  const show = (index: number, at: DefectLines) => {
+    const hide = shown === index;
+    setShown(hide ? undefined : index);
+    onShowDefect(hide ? [] : at);
+  };
   return (
     <div className="shape-check" role="status">
       <p>
@@ -1656,13 +1712,24 @@ function ShapeCheck(props: {
       </p>
       {findings.length > 0 && (
         <ul className="finding-list">
-          {findings.map((f) => (
+          {findings.map((f, index) => (
             <li
               key={JSON.stringify([f.objectid, f.details])}
               className={`finding severity-${f.severity}`}
             >
               <span className="finding-severity">In the data</span>
               <span className="finding-message">{f.message}</span>
+              {f.at.length > 0 && (
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-pressed={shown === index}
+                  title="Outline it in the 3D view, seen through what is in front, and point the camera at it"
+                  onClick={() => show(index, f.at)}
+                >
+                  {shown === index ? "Hide in the view" : "Show in the view"}
+                </button>
+              )}
               {f.objectid !== undefined && f.objectid !== props.objectid && (
                 <button
                   type="button"

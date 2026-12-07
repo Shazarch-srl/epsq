@@ -50,13 +50,18 @@ interface SummaryRow {
 
 /** Number of current top-level features per class. */
 export async function countByClass(db: Queryable): Promise<ClassCount[]> {
-  const { rows } = await db.query<{ class_name: string; count: number }>(
-    `select ${CLASS_NAME} as class_name, count(*)::int as count
+  const { rows } = await db.query<{ class_name: string; count: number; ade: string | null }>(
+    `select ${CLASS_NAME} as class_name, count(*)::int as count, a.name as ade
        from ${FROM}
+       left join citydb.ade a on a.id = o.ade_id
       where ${CURRENT} and o.is_toplevel = 1
-      group by 1 order by 1`,
+      group by 1, 3 order by 1`,
   );
-  return rows.map((r) => ({ className: r.class_name, count: r.count }));
+  return rows.map((r) => ({
+    className: r.class_name,
+    count: r.count,
+    ...(r.ade === null ? {} : { ade: r.ade }),
+  }));
 }
 
 /**
@@ -256,6 +261,8 @@ export interface SelectionQuery {
     readonly property: string;
     /** Keep features with a value equal to this, compared as text; omitted: without the property. */
     readonly value?: string;
+    /** Keep features with a code not in this list (its URL) or in its own code space's. */
+    readonly outside?: string;
   };
   /** Most objectids returned; `total` still counts every match. */
   readonly limit: number;
@@ -275,14 +282,12 @@ export async function selectFeatures(
   if (where !== undefined && where.value === undefined) {
     const classes = subclassesOf(registry, query.className);
     const params: unknown[] = [];
-    const lacking = await incomplete(
-      db,
-      registry,
-      classes,
-      where.property,
-      (v) => `$${params.push(v)}`,
-    );
-    const matching = `from ${FROM} where ${CURRENT} and (${lacking})`;
+    const param = (v: unknown) => `$${params.push(v)}`;
+    const matching =
+      where.outside === undefined
+        ? `from ${FROM} where ${CURRENT} and (${await incomplete(db, registry, classes, where.property, param)})`
+        : `from ${FROM} where ${CURRENT} and ${CLASS_NAME} = any(${param(classes)})
+             and f.id in ${outsideList(where.property, where.outside, param)}`;
     const [page, count] = await Promise.all([
       db.query<{ objectid: string }>(
         `select f.objectid ${matching} order by f.objectid limit ${query.limit}`,
@@ -388,6 +393,21 @@ const through = (via: string, param: (value: unknown) => string) =>
     .split(" ")
     .map((v) => named("x", v, param))
     .join(" or ");
+
+/**
+ * SQL: ids of the features with a top-level code of `property` that is not in the list it is
+ * checked against: its code space when that is a registered list, else `list`, the one the
+ * profile binds. The same judgement as validation's `semantic.codelist-value`; a code space
+ * no list is registered under is not judged.
+ */
+const outsideList = (property: string, list: string, param: (value: unknown) => string) =>
+  `(select p.feature_id from citydb.property p
+      cross join lateral (select coalesce(p.val_codespace, ${param(list)}) as url) l
+     where p.parent_id is null and ${named("p", property, param)} and p.val_string is not null
+       and exists (select from citydb.codelist c where c.url = l.url)
+       and not exists (select from citydb.codelist c
+                         join citydb.codelist_entry e on e.codelist_id = c.id
+                        where c.url = l.url and e.code = p.val_string))`;
 
 /** A property row's value as text: codes, numbers, URIs and dates (as YYYY-MM-DD). */
 const TEXT = (p: string) =>
@@ -818,6 +838,50 @@ export async function countMissing(
         })),
       );
     }
+  }
+  return counts;
+}
+
+/** How many current features of a class have a property bound to a code list, and with a code outside it. */
+export interface CodeListCount {
+  readonly className: string;
+  readonly property: string;
+  /** The list the profile binds to the property, by URL. */
+  readonly list: string;
+  readonly features: number;
+  readonly outside: number;
+}
+
+/**
+ * For each property the profile binds to a code list, per class of the features that have
+ * it: how many there are and how many hold a code outside its list (`outsideList`). Codes as
+ * stored, before any change set: what a change to the value would be told.
+ */
+export async function countOutsideLists(
+  db: Queryable,
+  codeLists: Readonly<Record<string, string>>,
+): Promise<CodeListCount[]> {
+  const counts: CodeListCount[] = [];
+  for (const [property, list] of Object.entries(codeLists)) {
+    const params: unknown[] = [];
+    const param = (v: unknown) => `$${params.push(v)}`;
+    const { rows } = await db.query<{ class_name: string; features: number; outside: number }>(
+      `select ${CLASS_NAME} as class_name, count(*)::int as features,
+              count(*) filter (where f.id in ${outsideList(property, list, param)})::int as outside
+         from ${FROM}
+        where ${CURRENT} and f.id in ${havingProperty(property, param)}
+        group by 1 order by 1`,
+      params,
+    );
+    counts.push(
+      ...rows.map((r) => ({
+        className: r.class_name,
+        property,
+        list,
+        features: r.features,
+        outside: r.outside,
+      })),
+    );
   }
   return counts;
 }

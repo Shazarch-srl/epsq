@@ -5,23 +5,43 @@
  * tile in the dev database; skipped without it. Run with `pnpm test:db`.
  */
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { ROOF_CORRECTION } from "@epsq/core";
-import { containedSurfaces, findFeatures, groundIn, loadRegistry, reprojectPlan } from "@epsq/db";
-import { buildBuilding, correctRoof, readPart, toFootprint, type Vec2 } from "@epsq/geometry";
-import { type Profile, parseProfile } from "@epsq/validation";
+import {
+  addTerrain,
+  containedSurfaces,
+  findFeatures,
+  groundIn,
+  knownSrid,
+  loadRegistry,
+  readGeometryTree,
+  reprojectPlan,
+} from "@epsq/db";
+import {
+  buildBuilding,
+  correctRoof,
+  readGeoTiff,
+  readPart,
+  toFootprint,
+  type Vec2,
+} from "@epsq/geometry";
+import { checkGeometry, type GeometryCheck, type Profile, parseProfile } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
 import { openDraft, parseDraft } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import { missingOf } from "./missing.ts";
+import type { TerrainStore } from "./terrains.ts";
 import { savepointTransact } from "./transaction.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const CASE = new URL("../../../cases/berlin-mitte/", import.meta.url);
 const PART = "DEBE3DHRvSUoxIfN";
 const COURT = "DEBE01YYK000019h";
+/** The court's part whose solid the tile leaves with a gap (the tutorial's step 1). */
+const GAPPED = "DEBE3DhP1MBX8AsD";
 
 /**
  * The annex as the survey's tape gives it (survey-2026/README.md) and the editor draws it: a
@@ -85,7 +105,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
   it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
-    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do");
+    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do to do");
 
     const registry = await loadRegistry(tx);
     let ids = 0;
@@ -104,11 +124,21 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       reproject: (points, srid) => reprojectPlan(tx, points, srid),
       groundIn: (box) => groundIn(tx, box),
       findFeatures: (query, page) => findFeatures(tx, registry, query, page),
+      checkGeometry: async (objectid) => {
+        const tree = await readGeometryTree(tx, objectid);
+        return tree === undefined ? undefined : checkGeometry(tree);
+      },
     } as Partial<ReadStore> as ReadStore;
+    const terrains = {
+      databaseSrid: 25833,
+      knownSrid: (srid) => knownSrid(tx, srid),
+      add: (terrain) => addTerrain(tx, terrain),
+    } as Partial<TerrainStore> as TerrainStore;
     const app = createApp({
       version: "test",
       store,
       editing,
+      terrains,
       identify: () => "Tina Trainee",
       newId: () => "case-annex",
     });
@@ -130,6 +160,19 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       where: [{ property: "bldg:function", op: "=", value: "31001_3015" }],
     });
     expect(byFunction.features.map((f) => f.objectid)).toContain(COURT);
+
+    // Its shape as the tile has it: five folded surfaces and a gap in one part's solid, none
+    // on the part the survey corrects (roadmap R5, the tutorial's step 1).
+    const checked = async (objectid: string) =>
+      (await (await app.request(`/geometry-check?objectid=${objectid}`)).json()) as GeometryCheck;
+    const shape = await checked(COURT);
+    expect(shape.polygons).toBe(110);
+    expect(shape.findings.map((f) => f.details.val3dityCode).sort()).toEqual([
+      204, 204, 204, 204, 204, 302,
+    ]);
+    const gap = shape.findings.find((f) => f.details.val3dityCode === 302);
+    expect([gap?.objectid, gap?.at.length]).toEqual([GAPPED, 3]);
+    expect((await checked(PART)).findings).toEqual([]);
 
     // A colleague's draft from an older register, open before the trainee commits (load.sh).
     const colleague = parseDraft(JSON.parse(await readFile(new URL("draft.json", CASE), "utf8")));
@@ -199,6 +242,8 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     ]);
     expect(await missingOf(tx, registry, profile, COURT)).toEqual([]);
     expect((await post(`/change-sets/${corrections}/commit`)).changeSet.status).toBe("committed");
+    // The new gable is checked as stored too: still no defects on the part.
+    expect((await checked(PART)).findings).toEqual([]);
     // The new version keeps the old one's row order: the inspector reads a height's parts in it.
     const heights = await tx.query<{ current: boolean; parts: string }>(
       `select f.termination_date is null as current, string_agg(c.name, ' ' order by c.id) as parts
@@ -277,6 +322,41 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
     expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
 
-    expect(await steps()).toBe("done done done done done done done done done");
+    // The ground under the model: the trainee drops the case's DGM1 cut on the 3D view; the
+    // editor reads it and sends its heights, the file's name and checksum.
+    const tif = await readFile(new URL("dgm1/dgm1_392_5819.tif", CASE));
+    const dgm1 = await readGeoTiff(new Uint8Array(tif));
+    if (!dgm1.ok) throw new Error(dgm1.problem);
+    const { grid } = dgm1;
+    expect([grid.srid, grid.verticalSrid, grid.columns, grid.rows]).toEqual([
+      25833, 7837, 1110, 1080,
+    ]);
+    const bytes = new DataView(new ArrayBuffer(grid.heights.length * 4));
+    for (let i = 0; i < grid.heights.length; i++) {
+      bytes.setFloat32(i * 4, grid.heights[i] as number, true);
+    }
+    const form = new FormData();
+    form.set("heights", new Blob([bytes.buffer]), "heights.f32");
+    form.set(
+      "layer",
+      JSON.stringify({
+        name: "dgm1_392_5819",
+        srid: grid.srid,
+        verticalSrid: grid.verticalSrid,
+        west: grid.west,
+        north: grid.north,
+        cellWidth: grid.cellWidth,
+        cellHeight: grid.cellHeight,
+        columns: grid.columns,
+        rows: grid.rows,
+        file: {
+          name: "dgm1_392_5819.tif",
+          sha256: createHash("sha256").update(tif).digest("hex"),
+        },
+      }),
+    );
+    expect((await app.request("/terrains", { method: "POST", body: form })).status).toBe(200);
+
+    expect(await steps()).toBe("done done done done done done done done done done");
   }, 120_000);
 });

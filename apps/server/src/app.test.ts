@@ -56,7 +56,17 @@ const store: ReadStore = {
     version: 1,
     title: "P",
     required: [{ class: "x:Thing", properties: ["x:size"] }],
+    codeLists: { "x:colour": "https://example.org/colours.xml" },
   },
+  outsideLists: async () => [
+    {
+      className: "x:Thing",
+      property: "x:colour",
+      list: "https://example.org/colours.xml",
+      features: 3,
+      outside: 1,
+    },
+  ],
   completeness: async (objectids?: readonly string[]) => [
     {
       className: "x:Thing",
@@ -267,6 +277,22 @@ describe("GET /features/select", () => {
     expect(calls.at(-1)).toMatchObject({ where: { property: "x:colour", value: "red" } });
     await app.request("/features/select?class=x:Thing&property=x:colour");
     expect(calls.at(-1)).toMatchObject({ where: { property: "x:colour" } });
+  });
+
+  it("selects codes outside the list the profile binds, and only for a bound property", async () => {
+    await app.request("/features/select?class=x:Thing&property=x:colour&outside");
+    expect(calls.at(-1)).toMatchObject({
+      where: { property: "x:colour", outside: "https://example.org/colours.xml" },
+    });
+    expect(
+      (await app.request("/features/select?class=x:Thing&property=x:size&outside")).status,
+    ).toBe(400);
+    expect((await app.request("/features/select?class=x:Thing&outside")).status).toBe(400);
+  });
+
+  it("counts codes outside their lists", async () => {
+    const answer = await app.request("/completeness/code-lists");
+    expect(await answer.json()).toMatchObject([{ property: "x:colour", outside: 1 }]);
   });
 
   it("rejects unknown classes and unqualified properties", async () => {

@@ -11,6 +11,7 @@ import {
 } from "@epsq/core";
 import type {
   AttributeInUse,
+  CodeListCount,
   ContainedSurface,
   FeatureExtent,
   RequirementCount,
@@ -33,6 +34,7 @@ import {
 } from "./footprints.ts";
 import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
+import { routeTerrains, type TerrainStore } from "./terrains.ts";
 import type { Outcome } from "./transaction.ts";
 
 type BBox = readonly [number, number, number, number];
@@ -49,6 +51,8 @@ export interface ReadStore {
    * the features named by `objectids`, when given.
    */
   completeness(objectids?: readonly string[]): Promise<RequirementCount[]>;
+  /** Per property the profile binds to a code list: features with it, and with a code outside. */
+  outsideLists(): Promise<CodeListCount[]>;
   countByClass(): Promise<ClassCount[]>;
   /** Top-level features of a class, or of all, whose name or objectid holds `search`. */
   listFeatures(query: {
@@ -78,7 +82,10 @@ export interface ReadStore {
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
   /** One feature version's mesh, terminated ones included; undefined without geometry. */
   versionMesh(id: number): Promise<MeshBatch | undefined>;
-  /** A current feature's geometry checked as stored; undefined when it is not current. */
+  /**
+   * A current feature's geometry checked as stored, where each defect is given Earth-centred;
+   * undefined when it is not current.
+   */
   checkGeometry(objectid: string): Promise<GeometryCheck | undefined>;
   extent(objectids: readonly string[]): Promise<FeatureExtent | undefined>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
@@ -114,6 +121,8 @@ export function createApp(deps: {
   readonly readOnly?: string;
   /** The onboarding case installed with the database (`EPSQ_CASE`), if any. */
   readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
+  /** Terrain reference layers (ADR-0021). */
+  readonly terrains?: TerrainStore;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -148,6 +157,9 @@ export function createApp(deps: {
 
   if (deps.editing !== undefined) {
     routeEditing(app, deps.editing, deps.identify ?? (() => undefined), deps.readOnly);
+  }
+  if (deps.terrains !== undefined) {
+    routeTerrains(app, deps.terrains, deps.identify ?? (() => undefined), deps.readOnly);
   }
   // Imports and the command bar write: not offered on a read-only database.
   const writable = deps.readOnly === undefined;
@@ -213,6 +225,7 @@ export function createApp(deps: {
         isAbstract: def.isAbstract,
         isTopLevel: def.isTopLevel,
         superclass: def.superclass,
+        ade: def.ade,
       })),
     ),
   );
@@ -241,6 +254,8 @@ export function createApp(deps: {
       ? invalidSelection(c)
       : c.json(await store.completeness(objectids));
   });
+
+  app.get("/completeness/code-lists", async (c) => c.json(await store.outsideLists()));
 
   app.post("/features/extent", async (c) => {
     const objectids = await selectionIds(c);
@@ -302,13 +317,25 @@ export function createApp(deps: {
       return c.json({ error: "Query parameter `property` must be a qualified name." }, 400);
     }
     const value = c.req.query("value");
+    // `outside`: codes outside the list the profile binds to the property.
+    const outside = c.req.query("outside") === undefined ? undefined : (property ?? "");
+    const list = outside === undefined ? undefined : store.profile.codeLists[outside];
+    if (outside !== undefined && list === undefined) {
+      return c.json({ error: "The profile binds no code list to this `property`." }, 400);
+    }
     return c.json(
       await store.selectFeatures({
         className,
         limit: MAX_OBJECTIDS,
         ...(property === undefined
           ? {}
-          : { where: { property, ...(value === undefined ? {} : { value }) } }),
+          : {
+              where: {
+                property,
+                ...(value === undefined ? {} : { value }),
+                ...(list === undefined ? {} : { outside: list }),
+              },
+            }),
       }),
     );
   });

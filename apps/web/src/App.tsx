@@ -11,13 +11,14 @@ import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
 import { useResource } from "./api.ts";
+import type { DefectLines, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
-import { HelpProvider, PanelHelp } from "./help.tsx";
+import { HelpProvider, PanelHelp, Term } from "./help.tsx";
 import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
 import { Section } from "./inspector-parts.tsx";
@@ -28,7 +29,13 @@ import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
+import { ErrorState } from "./states.tsx";
+import { TerrainLayers } from "./Terrain.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
+
+/** No defect shown in the 3D view. */
+const NO_DEFECT: DefectLines = [];
+const NO_TERRAINS: readonly TerrainLayer[] = [];
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
@@ -67,6 +74,8 @@ function Editor() {
   const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
+  /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
+  const [defect, setDefect] = useState<DefectLines>(NO_DEFECT);
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
   const builder = useBuilder(selectNew, select);
   const corrector = useRoofCorrector();
@@ -82,7 +91,19 @@ function Editor() {
     },
     [selectNew],
   );
-  const importer = useImportPicker(showNew);
+  /** Terrain reference layers (ADR-0021), those turned off, and where one being added goes. */
+  const [terrainVersion, setTerrainVersion] = useState(0);
+  const terrains = useResource<TerrainLayer[]>("/terrains", "Loading terrain", terrainVersion);
+  const [hiddenTerrains, setHiddenTerrains] = useState<ReadonlySet<string>>(new Set());
+  const [placement, setPlacement] = useState<DefectLines>(NO_DEFECT);
+  const terrainImport = useMemo(
+    () => ({
+      onPlacement: setPlacement,
+      onAdded: () => setTerrainVersion((n) => n + 1),
+    }),
+    [],
+  );
+  const importer = useImportPicker(showNew, terrainImport);
   const { open: openChangeSet, canEdit } = editing;
   const created = useMemo(
     () =>
@@ -320,10 +341,33 @@ function Editor() {
                   shown={viewStatus.shown}
                 />
                 <Section
+                  id="terrain"
+                  icon="relief"
+                  title="Terrain"
+                  count={terrains?.status === "ok" ? terrains.data.length : undefined}
+                  explain={
+                    <>
+                      Terrain models added from files, shown under the model. They are a reference:
+                      the model does not change. <Term topic="terrain">More</Term>
+                    </>
+                  }
+                >
+                  {terrains?.status === "error" ? (
+                    <ErrorState what="terrain" message={terrains.message} retry={terrains.retry} />
+                  ) : (
+                    <TerrainLayers
+                      layers={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
+                      hidden={hiddenTerrains}
+                      onHidden={setHiddenTerrains}
+                      onRetired={() => setTerrainVersion((n) => n + 1)}
+                    />
+                  )}
+                </Section>
+                <Section
                   id="missing"
                   icon="missing"
-                  title="Missing"
-                  explain="What the project's profile requires and features lack. A count selects those features and frames them in the 3D view."
+                  title="Missing or wrong"
+                  explain="What the project's profile requires and features lack, and codes that are not in the list the profile binds to their property. A count selects those features and frames them in the 3D view."
                 >
                   <Completeness onSelect={selectAndFrame} />
                 </Section>
@@ -364,6 +408,7 @@ function Editor() {
           onToggle={toggle}
           onSelectMany={selectFeatures}
           frameRequest={frameRequest}
+          defect={defect}
           dataVersion={dataVersion}
           builder={builder}
           corrector={corrector}
@@ -373,6 +418,10 @@ function Editor() {
           members={group}
           draft={draft}
           onImport={importer.pick}
+          onDropFile={importer.open}
+          terrains={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
+          hiddenTerrains={hiddenTerrains}
+          placement={placement}
           hiddenClasses={hiddenClasses}
           onStatus={onViewStatus}
           onNeedChangeSet={onNeedChangeSet}
@@ -449,6 +498,7 @@ function Editor() {
                 onSelect={select}
                 onSelectMany={selectMany}
                 onShowCurrent={(id) => void selectCurrent(id)}
+                onShowDefect={setDefect}
                 onNeedChangeSet={onNeedChangeSet}
                 onFrame={requestFrame}
               />

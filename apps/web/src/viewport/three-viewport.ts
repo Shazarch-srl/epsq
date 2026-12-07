@@ -267,7 +267,59 @@ export function createThreeViewport(
     opacity: 0.6,
   });
   const loadingLine = new THREE.LineLoop(new THREE.BufferGeometry(), loadingMaterial);
-  for (const object of [sketchLine, sketchCorners, guideLines, loadingLine]) {
+  // A defect in the stored data, seen through whatever is in front of it.
+  const defectMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
+  const defectCornerMaterial = new THREE.PointsMaterial({
+    // Smaller than a sketch's corners: a defective polygon can be a few pixels across.
+    size: CORNER_PIXELS / 2,
+    sizeAttenuation: false,
+    depthTest: false,
+    transparent: true,
+  });
+  const defectLines = new THREE.LineSegments(new THREE.BufferGeometry(), defectMaterial);
+  const placementMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
+  const placementLines = new THREE.LineSegments(new THREE.BufferGeometry(), placementMaterial);
+  // Terrain layers (ADR-0021): matte, behind the model's faces where they meet, receiving shadows.
+  const terrainMaterial = new THREE.MeshStandardMaterial({
+    roughness: 1,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
+  });
+  const terrainBatches = new Map<string, MeshBatch>();
+  const terrainMeshes = new Map<string, THREE.Mesh>();
+  /** Draw the terrain layers given so far; they wait for the frame the model sets. */
+  const drawTerrain = () => {
+    for (const mesh of terrainMeshes.values()) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    terrainMeshes.clear();
+    if (frameOrigin === undefined) return;
+    for (const [id, batch] of terrainBatches) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(batch.positions, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(batch.normals, 3));
+      geometry.setIndex(new THREE.BufferAttribute(batch.indices, 1));
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, terrainMaterial);
+      mesh.position.copy(local(batch.origin));
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      terrainMeshes.set(id, mesh);
+    }
+    invalidate();
+  };
+  const defectCorners = new THREE.Points(new THREE.BufferGeometry(), defectCornerMaterial);
+  for (const object of [
+    sketchLine,
+    sketchCorners,
+    guideLines,
+    loadingLine,
+    placementLines,
+    defectLines,
+    defectCorners,
+  ]) {
     object.renderOrder = 10;
     object.frustumCulled = false;
     scene.add(object);
@@ -282,6 +334,10 @@ export function createThreeViewport(
     grid.material.color.copy(palette.grid);
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
+    defectMaterial.color.copy(palette.error);
+    placementMaterial.color.copy(palette.draft);
+    terrainMaterial.color.copy(palette.terrain);
+    defectCornerMaterial.color.copy(palette.error);
     beforeMaterial.color.copy(palette.before);
     beforeEdgeMaterial.color.copy(palette.before);
     cornerMaterial.color.copy(palette.draft);
@@ -1299,7 +1355,10 @@ export function createThreeViewport(
   const viewport: Viewport = {
     showFeatures(next) {
       const first = frameOrigin === undefined;
-      if (first) establishFrame(next.origin);
+      if (first) {
+        establishFrame(next.origin);
+        drawTerrain();
+      }
       if (mesh !== undefined) {
         scene.remove(mesh);
         mesh.geometry.dispose();
@@ -1562,6 +1621,42 @@ export function createThreeViewport(
       );
     },
 
+    showDefect(lines) {
+      for (const object of [defectLines, defectCorners]) {
+        object.geometry.dispose();
+        object.geometry = new THREE.BufferGeometry();
+      }
+      if (frameOrigin !== undefined && lines.length > 0) {
+        const segments = lines.flatMap((line) =>
+          line.slice(1).flatMap((to, i) => [local(line[i] as Vec3), local(to)]),
+        );
+        defectLines.geometry.setFromPoints(segments);
+        defectCorners.geometry.setFromPoints(lines.flat().map(local));
+        frameBox(new THREE.Box3().setFromPoints(segments));
+      }
+      invalidate();
+    },
+
+    showTerrain(id, batch) {
+      if (batch === undefined || batch.indices.length === 0) terrainBatches.delete(id);
+      else terrainBatches.set(id, batch);
+      drawTerrain();
+      invalidate();
+    },
+
+    showPlacement(lines) {
+      placementLines.geometry.dispose();
+      placementLines.geometry = new THREE.BufferGeometry();
+      if (frameOrigin !== undefined && lines.length > 0) {
+        const segments = lines.flatMap((line) =>
+          line.slice(1).flatMap((to, i) => [local(line[i] as Vec3), local(to)]),
+        );
+        placementLines.geometry.setFromPoints(segments);
+        frameBox(new THREE.Box3().setFromPoints(segments));
+      }
+      invalidate();
+    },
+
     showSketch(points, closed = false) {
       sketch = points.map(local);
       sketchClosed = closed;
@@ -1738,6 +1833,7 @@ function parse(colors: ViewportColors) {
     grid: new THREE.Color(colors.grid),
     hover: new THREE.Color(colors.hover),
     selection: new THREE.Color(colors.selection),
+    terrain: new THREE.Color(colors.terrain),
     error: new THREE.Color(colors.error),
     warning: new THREE.Color(colors.warning),
     info: new THREE.Color(colors.info),

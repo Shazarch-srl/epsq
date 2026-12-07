@@ -7,9 +7,11 @@ import { type FeatureQuery, MAX_OBJECTIDS } from "@epsq/core";
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { registerCodelist } from "./codelists.ts";
 import {
   attributesOf,
   countMissing,
+  countOutsideLists,
   findFeatures,
   listFeatures,
   partsAround,
@@ -388,5 +390,46 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
       { className: BUILDING, property: "bldg:roofType", features: 1, missing: 1 },
     ]);
     expect(await countMissing(tx, registry, required, [])).toEqual([]);
+  });
+
+  it("counts and selects features with a code outside the list the profile binds", async () => {
+    const registry = await loadRegistry(tx);
+    // Lists only this test registers: the seeded building's function, 9998, is in one of them.
+    const without = "https://example.org/epsq-test/without-9998.xml";
+    const with9998 = "https://example.org/epsq-test/with-9998.xml";
+    for (const [url, code] of [
+      [without, "1000"],
+      [with9998, "9998"],
+    ] as const) {
+      await registerCodelist(tx, { url, type: "bldg:BuildingFunctionValue", entries: [{ code }] });
+    }
+    const counted = async (list: string) =>
+      (await countOutsideLists(tx, { "bldg:function": list })).find(
+        (c) => c.className === BUILDING,
+      );
+    const outside = await counted(without);
+    expect(outside).toMatchObject({ property: "bldg:function", list: without });
+    expect(outside?.outside).toBeGreaterThanOrEqual(1);
+    const selected = await selectFeatures(tx, registry, {
+      className: BUILDING,
+      limit: 10_000,
+      where: { property: "bldg:function", outside: without },
+    });
+    expect(selected.objectids).toContain("epsq-test-building");
+    expect(selected.total).toBe(outside?.outside);
+
+    const inside = await selectFeatures(tx, registry, {
+      className: BUILDING,
+      limit: 10_000,
+      where: { property: "bldg:function", outside: with9998 },
+    });
+    expect(inside.objectids).not.toContain("epsq-test-building");
+    // A code space of its own that is a registered list is what the code is judged by.
+    await tx.query(
+      `update citydb.property set val_codespace = $1
+        where name = 'function' and feature_id = (select building from seed_ids)`,
+      [with9998],
+    );
+    expect((await counted(without))?.outside).toBe((outside?.outside ?? 0) - 1);
   });
 });

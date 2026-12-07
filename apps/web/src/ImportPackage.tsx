@@ -8,10 +8,11 @@ import { collectCreations, type NewFeature } from "@epsq/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import { errorText } from "./api.ts";
-import type { ChangeSetView } from "./api-types.ts";
+import type { ChangeSetView, DefectLines, TerrainLayer } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { FootprintPanel } from "./ImportFootprints.tsx";
+import { TERRAIN_ACCEPT, TERRAIN_FILE, TerrainPanel } from "./Terrain.tsx";
 
 interface Proposal {
   readonly node: number;
@@ -53,10 +54,18 @@ interface Choice {
 /**
  * "Import…": `pick` opens the file picker, `input` is its hidden field, and `panel` is the
  * mapping panel once a file is picked (shown inline, guidelines rule 5): a package from
- * Blender (.zip) or building footprints (GeoJSON).
+ * Blender (.zip), building footprints (GeoJSON) or a terrain model (ADR-0021). `open` takes a
+ * file dropped on the 3D view the same way.
  */
-export function useImportPicker(onShow: (feature: NewFeature) => void): {
+export function useImportPicker(
+  onShow: (feature: NewFeature) => void,
+  terrain: {
+    readonly onPlacement: (lines: DefectLines) => void;
+    readonly onAdded: (layer: TerrainLayer) => void;
+  },
+): {
   readonly pick: () => void;
+  readonly open: (file: File) => void;
   readonly input: ReactNode;
   readonly panel: ReactNode;
 } {
@@ -64,11 +73,12 @@ export function useImportPicker(onShow: (feature: NewFeature) => void): {
   const [file, setFile] = useState<File>();
   return {
     pick: () => input.current?.click(),
+    open: setFile,
     input: (
       <input
         ref={input}
         type="file"
-        accept=".zip,application/zip,.geojson,.json,application/geo+json"
+        accept={`.zip,application/zip,.geojson,.json,application/geo+json,${TERRAIN_ACCEPT}`}
         hidden
         onChange={(e) => {
           setFile(e.target.files?.[0]);
@@ -83,6 +93,14 @@ export function useImportPicker(onShow: (feature: NewFeature) => void): {
           file={file}
           onClose={() => setFile(undefined)}
           onShow={onShow}
+        />
+      ) : TERRAIN_FILE.test(file.name) ? (
+        <TerrainPanel
+          key={`${file.name}-${file.lastModified}`}
+          file={file}
+          onClose={() => setFile(undefined)}
+          onPlacement={terrain.onPlacement}
+          onAdded={terrain.onAdded}
         />
       ) : (
         <FootprintPanel

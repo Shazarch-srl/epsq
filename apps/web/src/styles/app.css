@@ -156,6 +156,11 @@ body {
   fill: var(--color-surface);
 }
 
+/* A stored code its list does not have (roadmap R5). */
+.code-outside {
+  color: var(--color-warning);
+}
+
 .muted {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
@@ -449,6 +454,31 @@ body {
 .tree-class .tree-row {
   flex: 1;
   min-width: 0;
+}
+
+/* Terrain layers (ADR-0021): a row like a class's, its details unfolding under the name. */
+.terrain-layers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.terrain-layers .tree-class {
+  align-items: flex-start;
+}
+
+.terrain-layer {
+  flex: 1;
+  min-width: 0;
+}
+
+.terrain-layer summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.terrain-layer summary::-webkit-details-marker {
+  display: none;
 }
 
 .layer-button {

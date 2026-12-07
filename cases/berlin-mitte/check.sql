@@ -98,6 +98,12 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
               where cs.status = 'rejected' and op.name = 'set-property'
                 and op.params -> 'objectids' ? 'DEBE01YYK000019h'
                 and op.params ->> 'property' = 'bldg:storeysAboveGround')
-     and exists (select 1 from value where objectid = 'DEBE01YYK000019h' and name = 'storeysAboveGround' and v = '5'))
+     and exists (select 1 from value where objectid = 'DEBE01YYK000019h' and name = 'storeysAboveGround' and v = '5')),
+    -- The ground under the model (ADR-0021): a terrain layer from the case's DGM1 cut, its
+    -- source the file itself (dgm1/README.md gives the checksum), heights in DHHN2016.
+    (10, 'Berlin''s DGM1 is under the model as a terrain layer, heights in DHHN2016',
+     exists (select 1 from epsq.terrain t join epsq.source s on s.id = t.source_id
+              where t.retired_at is null and t.vertical_srid = 7837
+                and s.checksum = 'sha256:d97d4d26ee21b41fe9071ea11505f0cbcbbc43ff51c8dc9011f06e4bcf3dc875'))
   ) as steps (n, step, done)
  order by n;

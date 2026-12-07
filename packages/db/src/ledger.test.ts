@@ -141,3 +141,26 @@ describe("finding lifecycle", () => {
     await rejects(`delete from epsq.finding`, /never deleted/);
   });
 });
+
+describe("terrain layers (ADR-0021)", () => {
+  const TERRAIN = "00000000-0000-0000-0000-0000000000d1";
+  // A 2 × 2 grid: four 32-bit heights.
+  const add = (id: string, agent: string) => `
+    insert into epsq.terrain (id, name, source_id, srid, west, north, cell_width, cell_height,
+                              column_count, row_count, heights, min_height, max_height, added_by)
+    values ('${id}', 'DGM1', '${SOURCE}', 25833, 0, 2, 1, 1, 2, 2,
+            decode(repeat('0000803f', 4), 'hex'), 1, 1, '${agent}')`;
+
+  it("is added by a person, with as many heights as cells", async () => {
+    await rejects(add(TERRAIN, LLM), /added by a person/);
+    await rejects(add(TERRAIN, PERSON).replace("2, 2,\n", "3, 2,\n"), /terrain_heights_fill_grid/);
+    await accepts(add(TERRAIN, PERSON));
+  });
+
+  it("is retired once, never changed otherwise nor deleted", async () => {
+    await rejects(`update epsq.terrain set name = 'x'`, /only be retired/);
+    await rejects(`delete from epsq.terrain`, /retired, not deleted/);
+    await accepts(`update epsq.terrain set retired_by = '${PERSON}', retired_at = now()`);
+    await rejects(`update epsq.terrain set retired_at = now()`, /only be retired/);
+  });
+});

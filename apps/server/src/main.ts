@@ -2,16 +2,20 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import {
+  addTerrain,
   attributesOf,
   bboxAround,
   buildingPartsSource,
   containedSurfaces,
   countByClass,
   countMissing,
+  countOutsideLists,
   findFeatures,
   getFeature,
   groundIn,
+  knownSrid,
   listFeatures,
+  listTerrains,
   loadRegistry,
   probeAccess,
   readFeatureExtent,
@@ -19,9 +23,13 @@ import {
   readMeshes,
   readVersionMesh,
   reprojectPlan,
+  retireTerrain,
   selectFeatures,
+  terrainMesh,
+  toEcef,
   transformPoints,
 } from "@epsq/db";
+import type { Vec3 } from "@epsq/geometry";
 import { checkGeometry, NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
@@ -35,6 +43,7 @@ import {
 import { parseCase, toSteps } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import { missingOf } from "./missing.ts";
+import type { TerrainStore } from "./terrains.ts";
 import { poolTransact } from "./transaction.ts";
 
 // Connection settings come from the standard PG* environment variables (see compose files).
@@ -105,6 +114,7 @@ const store: ReadStore = {
   srid,
   profile,
   completeness: (objectids) => countMissing(pool, registry, profile.required, objectids),
+  outsideLists: () => countOutsideLists(pool, profile.codeLists),
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
   selectFeatures: (query) => selectFeatures(pool, registry, query),
@@ -122,7 +132,20 @@ const store: ReadStore = {
   versionMesh: (id) => readVersionMesh(pool, id),
   checkGeometry: async (objectid) => {
     const tree = await readGeometryTree(pool, objectid);
-    return tree === undefined ? undefined : checkGeometry(tree);
+    if (tree === undefined) return undefined;
+    const checked = checkGeometry(tree);
+    // The rules read the database CRS; the view draws where each defect is Earth-centred.
+    const ecef = await transformPoints(
+      pool,
+      checked.findings.flatMap((f) => f.at.flat()),
+      "to-ecef",
+    );
+    let next = 0;
+    const findings = checked.findings.map((f) => ({
+      ...f,
+      at: f.at.map((line) => line.map(() => ecef[next++] as Vec3)), // One back per point sent.
+    }));
+    return { ...checked, findings };
   },
   extent: (objectids) => readFeatureExtent(pool, objectids),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
@@ -131,6 +154,24 @@ const store: ReadStore = {
   groundIn: (box) => groundIn(pool, box),
 };
 const tilesDir = process.env.EPSQ_TILES_DIR || undefined;
+
+// Terrain reference layers (ADR-0021); a layer and its source are stored together.
+const terrains: TerrainStore = {
+  list: () => listTerrains(pool),
+  add: async (terrain) => {
+    const added = await poolTransact(pool)(async (tx) => ({
+      ok: true,
+      value: await addTerrain(tx, terrain),
+    }));
+    if (!added.ok) throw new Error(added.error);
+    return added.value;
+  },
+  retire: (id, person) => retireTerrain(pool, id, person),
+  mesh: (id, side) => terrainMesh(pool, id, side),
+  knownSrid: (srid) => knownSrid(pool, srid),
+  toEcef: (points, srid) => toEcef(pool, points, srid),
+  databaseSrid: srid,
+};
 
 const editing = createEditing({
   registry,
@@ -190,6 +231,7 @@ serve(
       version: "0.0.0",
       store,
       editing,
+      terrains,
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(installedCase === undefined ? {} : { installedCase }),

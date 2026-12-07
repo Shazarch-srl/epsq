@@ -16,6 +16,7 @@ import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { send } from "../api.ts";
+import type { DefectLines, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
@@ -94,6 +95,8 @@ export function ViewportPanel(props: {
   readonly onSelectMany: (features: readonly PickedFeature[], add: boolean) => void;
   /** A new value points the view at the selection. */
   readonly frameRequest: number;
+  /** Where a defect in the stored data is, Earth-centred lines; empty for none (R5). */
+  readonly defect: DefectLines;
   /** A new value reloads the shown area: a commit replaces feature versions. */
   readonly dataVersion: number;
   readonly builder: Builder;
@@ -107,6 +110,13 @@ export function ViewportPanel(props: {
   readonly draft: { readonly feature: NewFeature } | undefined;
   /** Pick an import package. */
   readonly onImport: () => void;
+  /** A file dropped on the 3D view, to import as the Import… button would. */
+  readonly onDropFile: (file: File) => void;
+  /** Terrain reference layers (ADR-0021), and those turned off. */
+  readonly terrains: readonly TerrainLayer[];
+  readonly hiddenTerrains: ReadonlySet<string>;
+  /** Where something being imported would go, Earth-centred lines; empty for none. */
+  readonly placement: DefectLines;
   /** Classes whose layer is off. */
   readonly hiddenClasses: ReadonlySet<string>;
   /** No change set is open: ask for one in place, then go on with `then`. */
@@ -731,6 +741,52 @@ export function ViewportPanel(props: {
   useEffect(() => {
     if (props.frameRequest > 0) frameSelection();
   }, [props.frameRequest]);
+  useEffect(() => {
+    viewportRef.current?.showDefect(props.defect);
+  }, [props.defect]);
+  useEffect(() => {
+    viewportRef.current?.showPlacement(props.placement);
+  }, [props.placement]);
+  // Terrain layers (ADR-0021): each shown one's mesh, loaded once and kept while hidden.
+  const terrainMeshes = useRef(new Map<string, MeshBatch>());
+  const [terrainProblem, setTerrainProblem] = useState<{ name: string; message: string }>();
+  const [terrainAttempt, setTerrainAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a retry loads them again.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport === undefined) return;
+    const shown = props.terrains.filter((t) => !props.hiddenTerrains.has(t.id));
+    for (const id of terrainMeshes.current.keys()) {
+      if (!shown.some((t) => t.id === id)) viewport.showTerrain(id, undefined);
+    }
+    setTerrainProblem(undefined);
+    const controller = new AbortController();
+    for (const layer of shown) {
+      const cached = terrainMeshes.current.get(layer.id);
+      if (cached !== undefined) {
+        viewport.showTerrain(layer.id, cached);
+        continue;
+      }
+      const end = begin(`Loading the terrain “${layer.name}”`);
+      fetch(`/api/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
+          const batch = decodeMeshBatch(await response.arrayBuffer());
+          if (controller.signal.aborted) return;
+          terrainMeshes.current.set(layer.id, batch);
+          viewport.showTerrain(layer.id, batch);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setTerrainProblem({
+            name: layer.name,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        })
+        .finally(end);
+    }
+    return () => controller.abort();
+  }, [props.terrains, props.hiddenTerrains, begin, terrainAttempt]);
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
@@ -1044,7 +1100,21 @@ export function ViewportPanel(props: {
   ]);
 
   return (
-    <div className="viewport-stage">
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping a file is a shortcut for the Import… button, which the keyboard reaches.
+    <div
+      className="viewport-stage"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(e) => {
+        const file = e.dataTransfer.files[0];
+        if (file === undefined) return;
+        e.preventDefault();
+        props.onDropFile(file);
+      }}
+    >
       <canvas
         ref={canvasRef}
         className="viewport-canvas"
@@ -1103,6 +1173,15 @@ export function ViewportPanel(props: {
               {frameProblem.message}
             </p>
           ))}
+        {terrainProblem !== undefined && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what={`the terrain “${terrainProblem.name}”`}
+              message={terrainProblem.message}
+              retry={() => setTerrainAttempt((n) => n + 1)}
+            />
+          </div>
+        )}
         {earlier !== undefined && "failed" in earlier && (
           <div className="viewport-overlay viewport-status-action">
             <ErrorState
@@ -1334,6 +1413,9 @@ function ViewportStatus(props: { readonly load: Load }) {
   );
 }
 
+/** Points along a terrain layer's longer side the view asks for (ADR-0021). */
+const TERRAIN_SIDE = 400;
+
 /** Viewport colours come from design tokens, like every other colour in the UI. */
 function tokenColors(): ViewportColors {
   const style = getComputedStyle(document.documentElement);
@@ -1341,6 +1423,7 @@ function tokenColors(): ViewportColors {
   return {
     background: token("--color-viewport-background"),
     ground: token("--color-viewport-ground"),
+    terrain: token("--color-viewport-terrain"),
     surface: token("--color-viewport-surface"),
     roof: token("--color-viewport-roof"),
     edge: token("--color-viewport-edge"),

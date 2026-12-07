@@ -1,5 +1,6 @@
 /** Shapes of API answers the editor reads, as apps/server sends them. */
 import type { ChangeSet } from "@epsq/core";
+import type { Vec3 } from "@epsq/geometry";
 import type { PropertyView } from "@epsq/schema";
 
 /** A property of a class, marked when the project's profile requires it. */
@@ -24,11 +25,16 @@ export interface StoredFinding {
 /** A current feature's shape checked as stored, as `GET /geometry-check` sends it (R5). */
 export interface GeometryCheck {
   readonly polygons: number;
-  readonly findings: readonly Pick<
+  readonly findings: readonly (Pick<
     StoredFinding,
     "ruleId" | "severity" | "objectid" | "message" | "details"
-  >[];
+  > & {
+    readonly at: DefectLines;
+  })[];
 }
+
+/** Where a defect is, Earth-centred lines: a polygon's rings or a shell's edges. */
+export type DefectLines = readonly (readonly Vec3[])[];
 
 /** The onboarding case installed with the database, as `GET /case` sends it (roadmap R2). */
 export interface InstalledCase {
@@ -58,6 +64,15 @@ export interface RequirementCount {
   readonly missing: number;
 }
 
+/** Features with a property the profile binds to a code list, and with a code outside it. */
+export interface CodeListCount {
+  readonly className: string;
+  readonly property: string;
+  readonly list: string;
+  readonly features: number;
+  readonly outside: number;
+}
+
 export interface ChangeSetView {
   readonly changeSet: ChangeSet;
   readonly findings: readonly StoredFinding[];
@@ -76,4 +91,27 @@ export interface FeatureVersion {
   readonly objectid: string;
   readonly previousId: number;
   readonly newId: number;
+}
+
+/** A terrain reference layer (ADR-0021), as `GET /terrains` sends it. */
+export interface TerrainLayer {
+  readonly id: string;
+  readonly name: string;
+  readonly source: {
+    readonly title: string;
+    readonly capturedAt?: string;
+    readonly checksum?: string;
+  };
+  readonly srid: number;
+  readonly verticalSrid?: number;
+  readonly west: number;
+  readonly north: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly minHeight: number;
+  readonly maxHeight: number;
+  readonly addedBy: string;
+  readonly addedAt: string;
 }

@@ -5,6 +5,8 @@ export interface ViewportColors {
   /** Sky; the horizon fades into it. */
   readonly background: string;
   readonly ground: string;
+  /** Terrain reference layers (ADR-0021), shaded under the model. */
+  readonly terrain: string;
   /** Walls and other faces that do not point up. */
   readonly surface: string;
   /** Faces that point up, whatever their class. */
@@ -132,6 +134,18 @@ export interface Viewport {
   addGuide(distance: number): boolean;
   /** Look straight down, north up, keeping the distance: the plan view for drawing. */
   topView(): void;
+  /**
+   * Outline where a defect in the stored data is (roadmap R5), Earth-centred lines over
+   * everything, and point the camera at it; empty clears it.
+   */
+  showDefect(lines: readonly (readonly Vec3[])[]): void;
+  /** Draw a terrain layer by its id, under the model and never picked; undefined removes it. */
+  showTerrain(id: string, batch: MeshBatch | undefined): void;
+  /**
+   * Outline, in the draft colour and seen through everything, where something not stored yet
+   * would go (a terrain tile being imported), and point the camera at it; empty clears it.
+   */
+  showPlacement(lines: readonly (readonly Vec3[])[]): void;
   /** Draw Earth-centred corners as an open sketch or a finished outline. Empty hides it. */
   showSketch(points: readonly Vec3[], closed?: boolean): void;
   /** Features not in the database yet, drawn apart; undefined hides them. */

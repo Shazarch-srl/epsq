@@ -146,8 +146,9 @@ export function ModelTree(props: {
       </p>
     );
   }
-  // Classes by module, so the tree shows how the model is organised (CityGML 3.0 modules).
-  const modules = Map.groupBy(counts.data, (c) => faceOf(c.className).module);
+  // Classes by module, so the tree shows how the model is organised (CityGML 3.0 modules); an
+  // ADE's classes under the ADE's name.
+  const modules = Map.groupBy(counts.data, (c) => c.ade ?? faceOf(c.className).module);
   return (
     <>
       {search}

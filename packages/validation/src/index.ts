@@ -23,8 +23,10 @@ export { nonPlanarPolygon, type PolygonSubject } from "./geometry/non-planar-pol
 export {
   checkGeometry,
   type Defect,
+  type DefectLines,
   type GeometryCheck,
   geometryDefects,
+  type LocatedFinding,
   markAlreadyThere,
 } from "./geometry/tree.ts";
 export { NO_PROFILE, type Profile, parseProfile, type Requirement } from "./profile.ts";

@@ -21,6 +21,8 @@ export const NAME_PROPERTY = "core:name";
 export interface ClassCount {
   readonly className: string;
   readonly count: number;
+  /** The ADE that defines the class, when one does (3DCityDB's ADE table). */
+  readonly ade?: string;
 }
 
 /** What 3DCityDB records about a feature version's origin and lifespan. */

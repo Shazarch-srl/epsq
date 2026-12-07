@@ -56,12 +56,12 @@ anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test chang
 
 ## How the standard can change, and what we do
 
-| Change                                         | Effect in EPSq                                                         |
-| ---------------------------------------------- | ---------------------------------------------------------------------- |
-| 3DCityDB minor release adds/adjusts metadata   | Regenerate fixture, review diff, no code change expected               |
-| ADE registered in the database                 | New classes/properties appear in forms and `find` automatically        |
-| New codelist values                            | Appear in pickers automatically                                        |
-| New CityGML major version (new 3DCityDB major) | New ADR; registry format may change; geometry tools reviewed per class |
+| Change                                         | Effect in EPSq                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 3DCityDB minor release adds/adjusts metadata   | Regenerate fixture, review diff, no code change expected                                                                                                                 |
+| ADE registered in the database                 | New classes/properties appear in forms, layers and `find` automatically (`ade.db.test.ts`); properties added to existing classes through `ADEOf…` hooks are not yet read |
+| New codelist values                            | Appear in pickers automatically                                                                                                                                          |
+| New CityGML major version (new 3DCityDB major) | New ADR; registry format may change; geometry tools reviewed per class                                                                                                   |
 
 ## Code spaces
 

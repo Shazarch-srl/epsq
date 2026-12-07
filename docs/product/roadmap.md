@@ -126,18 +126,19 @@ an onboarding case on a populated model lets a newcomer see that value in the fi
 Each priority ends with a proof that is checked, not hoped. Earlier milestones' open items are
 folded in where they belong.
 
-| #   | Capability                                        | Proof                                                                                                                                                                                                                                                                                      |
-| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| R1  | Open, read and query an existing 3DCityDB v5      | Connected to an institution's database with its own roles, a technician finds a building by area, class, attribute or identifier, explores its parts and surfaces and moves to a neighbourhood selection, with no intermediate files. Reading alone justifies installing EPSq.             |
-| R2  | Onboarding on a real, reproducible case           | A small populated database, a later survey and a guided assignment, growing with the release from the first search to correction, approval and checking from another client. An outside technician completes it alone; the same case feeds the tutorial, contributors and the paper.       |
-| R3  | Create and correct with precise drawing tools     | Rotatable rectangles, guides, snaps to vertices and lines: draw a footprint aligned with the street front, and correct the roof of a building part keeping its identity, linked surfaces and adjacent parts. Split and merge are ordered by how often they are needed.                     |
-| R4  | Compare, review and trace every change            | Before approval and in the history: previous geometry or value, proposal, source, author and reason side by side; with two drafts on one height, the approver also sees the current version. Months later a colleague can tell which survey decided. Same path for Blender and LLM drafts. |
-| R5  | Validate geometry, semantics and completeness     | Findings tell problems a change introduced from defects already there and from unmet local requirements, locate them on the feature, say how to fix them and run again. Compared with val3dity; a local code list; at least one real ADE to test how the UI follows the metadata.          |
-| R6  | DTM, imagery and GIS layers as working references | Heights read from the DTM and buildings checked against the ground; orthophotos and GIS layers over the model with source, date and CRS (vertical too). One can tell whether an offset comes from the building, the terrain or the reference. Relief editing waits for a real case.        |
-| R7  | Reuse by other tools and data exchange            | After an edit a second client reads the updated feature from the same database; CityGML export and re-import, including a modified part showing the right geometry in each past version; CityJSON as first users need it. Applied to every editing function as it lands.                   |
-| R8  | Windows and openings (LoD 3)                      | Pick the wall, place and size the opening with guides and snaps, check it against the facade, correct it later. Window, wall and their geometries stay consistent in the database and the export, also after moving the opening.                                                           |
-| R9  | Textures and photos aligned to facades            | Place a photo on a surface by matching points, adjust it and keep its source; it matches the modelled windows and still looks right after an edit and an export. Reuses R3's guides, snaps and surface selection.                                                                          |
-| R10 | LLM tools for search and verifiable proposals     | Natural-language queries and bulk proposals to review, e.g. buildings without a function, with values proposed only where a source supports them; the selection matches a reference query and every feature and source can be checked before approval.                                     |
+| #   | Capability                                        | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Open, read and query an existing 3DCityDB v5      | Connected to an institution's database with its own roles, a technician finds a building by area, class, attribute or identifier, explores its parts and surfaces and moves to a neighbourhood selection, with no intermediate files. Reading alone justifies installing EPSq.                                                                                                                                                                      |
+| R2  | Onboarding on a real, reproducible case           | A small populated database, a later survey and a guided assignment, growing with the release from the first search to correction, approval and checking from another client. An outside technician completes it alone; the same case feeds the tutorial, contributors and the paper.                                                                                                                                                                |
+| R3  | Create and correct with precise drawing tools     | Rotatable rectangles, guides, snaps to vertices and lines: draw a footprint aligned with the street front, and correct the roof of a building part keeping its identity, linked surfaces and adjacent parts. Split and merge are ordered by how often they are needed.                                                                                                                                                                              |
+| R4  | Compare, review and trace every change            | Before approval and in the history: previous geometry or value, proposal, source, author and reason side by side; with two drafts on one height, the approver also sees the current version. Months later a colleague can tell which survey decided. Same path for Blender and LLM drafts.                                                                                                                                                          |
+| R5  | Validate geometry, semantics and completeness     | Findings tell problems a change introduced from defects already there and from unmet local requirements, locate them on the feature, say how to fix them and run again. A local code list; an ADE registered in the database to test how the UI follows the metadata.                                                                                                                                                                               |
+| R6  | DTM, imagery and GIS layers as working references | A DTM in a common format (GeoTIFF, ASCII Grid, XYZ) imported by dropping the file and shown under the model in a few clicks; heights read from it and buildings checked against the ground; orthophotos and GIS layers over the model with source, date and CRS (vertical too). One can tell whether an offset comes from the building, the terrain or the reference. Relief editing waits for a real case.                                         |
+| R7  | Reuse by other tools and data exchange            | After an edit a second client reads the updated feature from the same database; CityGML export and re-import, including a modified part showing the right geometry in each past version; CityJSON as first users need it. Applied to every editing function as it lands.                                                                                                                                                                            |
+| R8  | Windows and openings (LoD 3)                      | Pick the wall, place and size the opening with guides and snaps, check it against the facade, correct it later. Window, wall and their geometries stay consistent in the database and the export, also after moving the opening.                                                                                                                                                                                                                    |
+| R9  | Textures and photos aligned to facades            | Place a photo on a surface by matching points, adjust it and keep its source; it matches the modelled windows and still looks right after an edit and an export. Reuses R3's guides, snaps and surface selection.                                                                                                                                                                                                                                   |
+| R10 | LLM tools for search and verifiable proposals     | Natural-language queries and bulk proposals to review, e.g. buildings without a function, with values proposed only where a source supports them; the selection matches a reference query and every feature and source can be checked before approval.                                                                                                                                                                                              |
+| R11 | Agreement with external validators and a real ADE | The case tile through val3dity and through EPSq's rules, codes compared and every difference explained (the fold tolerance first). Moved from R5 (2026-12-07): EPSq's rules already use val3dity's codes, so the comparison confirms them rather than adds a capability. A real ADE in the case, its data imported and its hook properties on existing classes, when a user brings one and 3DCityDB's tools support it; moved from R5 (2026-12-07). |
 
 ### R1 — Open, read and query an existing 3DCityDB v5
 
@@ -343,7 +344,7 @@ history says which survey decided.
 
 ### R5 — Validate geometry, semantics and completeness
 
-Status: steps 1–2 built (2026-12-07). Berlin's tile, checked with EPSq's geometry rules,
+Status: steps 1–3 and 5–7 built (2026-12-07); 4 moved to R11. Berlin's tile, checked with EPSq's geometry rules,
 already has about 140 folded polygons (val3dity 204), 70 solids with gaps or other shell
 defects (302, 303, 305), 2 non-planar polygons (203) and 3 invalid rings (104). Until now a
 roof correction, split or merge re-checked every surface it keeps, so such a defect blocked
@@ -357,14 +358,78 @@ a commit that did not cause it.
 2. **Check what is stored**: "Check the geometry" in the inspector runs the same rules on a
    current feature and what it contains (`GET /geometry-check`), lists the defects already in
    the data with what to do, selects the surface each one is on, and runs again on request.
-3. **Locate it in the 3D view**: the defective polygon marked in the view, not only its
-   surface selected.
-4. **Compared with val3dity**: the case tile through val3dity and through EPSq's rules, codes
-   compared and differences explained (the fold tolerance first).
-5. **A local code list**: stored values checked against the lists the profile binds (the
-   AdV lists in the Berlin case), like geometry.
-6. **A real ADE**, to test how the UI follows the metadata.
-7. **The case's step**: in the Berlin case, a defect found by checking a part, and a change
-   over a part with one that says it was already there.
+3. **Locate it in the 3D view**: "Show in the view" outlines the defective polygon, or a
+   shell's open or overused edges, over everything in front of it and points the camera at it.
+4. **Compared with val3dity**: moved to R11 (2026-12-07). EPSq's rules already report
+   val3dity's codes; running val3dity itself on the case tile confirms them and needs its
+   build (CGAL, GEOS, Eigen), which the release does not.
+5. **A local code list**: stored codes checked against the lists the profile binds (the AdV
+   lists in the Berlin case, which every code of the tile is in): "Missing or wrong"
+   counts the features with a code outside its list and selects them, and the inspector says
+   "not in its code list" instead of "code list unknown".
+6. **An ADE, to test how the UI follows the metadata**: an ADE made up for the test (a
+   namespace, a feature type under `con:AbstractConstruction` and a data type of two
+   properties, registered in 3DCityDB's metadata tables as its documentation describes) is
+   offered by the registry, created with a box, edited through its own form, committed, read
+   back, counted as a layer under the ADE's name and found by an ADE property
+   (`apps/server/src/ade.db.test.ts`); the inspector says which ADE defines a class. Built
+   2026-12-07; checked in the editor with the ADE registered in the case stack. Not covered:
+   properties an ADE adds to an existing class through an `ADEOf…` hook (OGC 20-010 §9.3),
+   whose storage 3DCityDB v5's documentation does not describe, and importing ADE data, which
+   citydb-tool 1.4 does not offer. A real ADE moved to R11.
+7. **The case's step**: in the Berlin case, the court checked before it is changed: six
+   defects of the tile (five folded surfaces, a gap in the shell of part `DEBE3DhP1MBX8AsD`),
+   the gap shown in the view, none on the part the survey corrects. A change over a defective
+   part that says it was already there is not part of the case: EPSq's roof, split and merge
+   tools rebuild what they reshape, so the defect goes; the note comes with shapes imported
+   from elsewhere that keep a defective polygon.
 
 Exit: as in the table above.
+
+### R6 — DTM, imagery and GIS layers as working references
+
+Status: step 1 built and step 2 in part (2026-12-07, ADR-0021). A GeoTIFF (strips or tiles,
+uncompressed, LZW or Deflate, Cloud Optimized included; not BigTIFF), an ESRI ASCII Grid or an
+XYZ grid dropped on the 3D view, or opened with **Import…**, is read in the editor
+(`@epsq/geometry`, no new dependency): the panel says the grid, heights, cells without a
+height and corner, takes the CRS and vertical datum from the file or asks (the database's CRS
+as the stated default, the vertical datum "unknown" when left empty), and outlines where the
+tile falls before **Add terrain** stores it in `epsq.terrain` with the file as its source
+(name and SHA-256). The Model panel's **Terrain** section lists the layers with source, CRS,
+vertical datum, grid, heights and who added them; each is shown or hidden in one click and
+retired, not deleted. The view draws a layer from a mesh of at most 400 points a side that the
+server makes and places with PostGIS. Still open in step 2: see-through, and detail that
+follows the distance (a DGM1 tile is drawn at 2.5 m); a `dem:TINRelief` in the database is not
+read yet. Files are read on the editor's main thread: a 1 km DGM1 XYZ tile (about 30 MB of
+text) takes a few seconds.
+
+A terrain model is only useful if getting it in is as simple as opening a file. The person
+has a DTM tile from a mapping agency, in the format it came in; EPSq takes it as it is, says
+what it understood, and shows it.
+
+1. **Import a DTM by dropping the file**: GeoTIFF (Cloud Optimized included), ESRI ASCII
+   Grid (`.asc`) and XYZ grids (`.xyz`, `.txt`, as German states publish DGM1) through
+   **Import…** or by dropping the file on the 3D view. EPSq reads the extent, resolution,
+   horizontal CRS (from the file, or the database's as the stated default) and asks only
+   what it cannot read, the vertical datum first; it shows where the tile falls on the model
+   before anything is stored. Where a DTM lives (3DCityDB's Relief module, which keeps TINs
+   but no rasters in v5, or a reference layer beside the database) is decided in an ADR
+   first. A DTM already in the database as `dem:TINRelief` is read the same way.
+2. **See it under the model**: the DTM drawn as a shaded surface under the buildings, as a
+   layer with its source, capture date and CRS, shown, hidden or made see-through in one
+   click; detail follows the distance, so a city tile stays fluid.
+3. **Heights from the DTM**: the ground height a new building, tree or object stands on is
+   read from the DTM where there is one, and its source recorded with it.
+4. **Buildings against the ground**: a rule reports buildings floating above or sunk below
+   the DTM beyond a tolerance, told from what is already in the data as in R5.
+5. **Orthophotos and GIS layers**: WMS/WMTS imagery and vector layers (GeoJSON, GeoPackage,
+   Shapefile) over the model, each with source, date and CRS.
+6. **Where an offset comes from**: at a point, the heights of the building, the DTM and the
+   reference side by side with their vertical datums, so one can tell which is off.
+7. **The case's step**: Berlin's DGM1 under the court; the annex's ground checked against it.
+   The first half is built (2026-12-07): the case carries the DGM1 cut to the tile's
+   buildings as a 1.8 MB GeoTIFF (`cases/berlin-mitte/dgm1/`, made from the two published
+   2 km sheets of XYZ, 35 MB zipped), the tutorial's step 5 drops it on the view, and
+   `check.sql` step 10 finds it. The annex's ground waits on steps 3 and 4.
+
+Exit: as in the table above, starting from a DTM file as the agency publishes it.

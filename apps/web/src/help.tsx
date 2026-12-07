@@ -69,6 +69,16 @@ const TOPICS = [
     text: "The allowed values of a property, such as building functions. EPSq shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
   },
   {
+    id: "terrain",
+    term: "Terrain layer",
+    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import….",
+  },
+  {
+    id: "crs",
+    term: "CRS",
+    text: "Coordinate reference system: how coordinates map to places on Earth, named by an EPSG code such as 25833 (ETRS89 / UTM zone 33N). A vertical datum says what heights are measured from, such as 7837 (DHHN2016 heights).",
+  },
+  {
     id: "citygml",
     term: "CityGML",
     text: "The OGC standard (version 3.0) for 3D city models that EPSq works with underneath. You do not need to know it; names such as bldg:Building appear only if you ask for them.",
@@ -80,7 +90,7 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing counts what the profile requires and features lack; a count selects them, to fill it in from the inspector.",
+    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing or wrong counts what the profile requires and features lack, and codes that are not in the list it binds; a count selects them, to put it right from the inspector.",
   },
   {
     id: "view",

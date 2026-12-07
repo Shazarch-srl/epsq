@@ -52,6 +52,20 @@ word EPSq uses. You work as "Case trainee".
    **Class** to Building, choose **Add a condition** and make it Function _is_ Gericht (`31001_3015`).
    Two buildings again: both court buildings.
 
+4. Before changing anything, see what is already wrong with its shape. In the inspector,
+   under **Structure and shape**, choose **Check the geometry**. It reads "6 defects already
+   in the data, in its 110 polygons": five roof and wall surfaces folded, and a solid with
+   gaps, the shell of the part **DEBE3DhP1MBX8AsD**. Beside the gap, choose **Show in the
+   view**: the 3D view turns to the three edges that belong to one face only, outlined
+   through the walls in front of them. **Select DEBE3DhP1MBX8AsD** opens that part.
+
+   These defects came with the tile; the survey does not ask you to fix them, and they never
+   block your change sets. The part you will correct, **DEBE3DHRvSUoxIfN**, has none: check
+   it in step 2 if you like. Had you reshaped a part that has them, EPSq's tools would have
+   rebuilt its shape and the defect would be gone; a shape brought in from elsewhere that
+   keeps a defective polygon gets a note, "Already in the data before this change", that
+   does not block the commit, while a defect the change makes does.
+
 The court has no **Roof type** of its own, yet nothing is reported missing. The project's
 profile asks every building for a roof type, and Berlin records it on each building part
 instead: a building with parts is complete when every part has one. Had a part lacked it, the
@@ -82,6 +96,7 @@ The survey says two things about the court that the model does not have yet.
    the neighbouring parts: they stand on the same footprint. The old roof surfaces end, and
    the new ones are new features. That is how EPSq tells the history of a shape apart from
    the history of a feature.
+
 5. Go up to the building: **Part of** at the top of the inspector, or Esc. Under
    **Attributes**, choose **Add an attribute… → Storeys above ground**, enter `5`, and save.
 
@@ -132,6 +147,20 @@ The survey measured a one-storey annex in the court's long courtyard with tape, 
 courtyard's walls: 12.0 m by 6.0 m, its long side parallel to the courtyard's south facade
 and 5.7 m from it, its west end 22.7 m from the courtyard's west wall. You draw it with those
 numbers, the way a surveyor's sketch is turned into a model.
+
+First put the ground under the court. The case comes with Berlin's official terrain model,
+cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
+([where it comes from](../../cases/berlin-mitte/dgm1/README.md)).
+
+1. Drag the file from your file manager onto the 3D view (or choose **Import…** in the tool
+   bar and pick it). The inspector says what EPSq read: 1110 × 1080 cells of 1 m, heights
+   26.78 to 40 m, the CRS (25833) and the vertical datum (7837, DHHN2016) from the file. An
+   outline in the 3D view shows where it falls: around the whole tile.
+2. **Add terrain**. The ground appears under the buildings, and the Model panel lists it under
+   **Terrain**, where the eye hides it and shows it again. It is a reference, like the survey:
+   no change set opens and nothing in the model changes.
+
+Then draw the annex:
 
 1. Find the courtyard: search `Landgericht` again and pick the other building of that name,
    **DEBE01YYK000017e**, and choose **Top view** in the tool bar. Zoom in on its long
@@ -190,8 +219,10 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 
 ## What you have done
 
-You found features by name and by attribute, edited a building part and a building, redrew a
-roof keeping the part's identity, drew a building from tape measurements, recorded where the
+You found features by name and by attribute, checked what was already wrong with a shape
+before touching it, edited a building part and a building, redrew a
+roof keeping the part's identity, put the official terrain under the model, drew a building
+from tape measurements, recorded where the
 changes came from, answered validation, committed, compared a colleague's draft with what
 was committed since and decided with the survey, and read the result in the history and
 from another client. That is the daily work of keeping a city model current. The case grows

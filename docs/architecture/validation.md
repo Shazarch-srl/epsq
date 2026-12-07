@@ -55,8 +55,11 @@ to the millimetre match (for a shell, the feature): ids and a ring's start point
 
 `GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features
 it contains, as stored, and answers the defects and how many polygons were read; nothing is
-written. The inspector offers it as "Check the geometry" under Structure and shape: each
-defect says what to do and selects the surface it is on.
+written. Each defect comes with where it is (`at`, Earth-centred lines, as the 3D view draws):
+the polygon's rings, a shell's open (302) or overused (303) edges, or the faces flipped (307);
+a solid in pieces (305) has none. The inspector offers it as "Check the geometry" under
+Structure and shape: each defect says what to do, outlines itself in the 3D view through
+whatever is in front of it ("Show in the view") and selects the surface it is on.
 
 ## Rules
 
@@ -88,7 +91,12 @@ checked against the registry when the server starts:
   "id": "example-lod2",
   "version": 1,
   "title": "Example LoD 2",
-  "required": [{ "class": "bldg:Building", "properties": ["bldg:function", "bldg:roofType"] }],
+  "required": [
+    {
+      "class": "bldg:Building",
+      "properties": ["bldg:function", "bldg:roofType"]
+    }
+  ],
   "codeLists": {},
   "blocking": []
 }
@@ -107,14 +115,19 @@ checked against the registry when the server starts:
   declares, but not rooms or installations.
 - `codeLists`: the registered code list a property's codes without a code space come from.
   `semantic.codelist-value` checks those codes against it, and the inspector and editor show
-  and offer its entries.
+  and offer its entries. Codes already stored are checked the same way, in the database
+  (`countOutsideLists`, `GET /completeness/code-lists`): a code whose own code space is a
+  registered list is judged by that list, one without by the profile's; a code space no
+  list is registered under is not judged. A change set only checks the values it edits, so a
+  wrong stored code never blocks a change that does not touch it.
 - `blocking`: rules whose warnings block a commit, for stricter projects.
 
 The editor shows the profile's requirements where they apply: missing required properties in
 the inspector (on a building with parts, "Missing on 2 of 5 parts", which selects them; a
 selection of parts counts what their building asks of them), required ones first when adding a property, and a Completeness tab that counts,
 per class and requirement, the current features that lack it, with a bulk edit to fill them
-in. Not yet: requirements per level of detail, value ranges, per-rule tolerances.
+in. The same list, "Missing or wrong" in the Model tab, counts per class the features with a
+code outside its list, and the inspector marks such a code "not in its code list". Not yet: requirements per level of detail, value ranges, per-rule tolerances.
 
 ## Finding lifecycle
 
