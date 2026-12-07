@@ -5,7 +5,7 @@ One `Dockerfile` with three targets (`dev`, `server`, `web`) and two compose sta
 |                 | Development                                      | Production                                        |
 | --------------- | ------------------------------------------------ | ------------------------------------------------- |
 | Compose file    | `compose-dev.yaml` (project `groma-dev`)         | `compose.yaml` (project `groma`)                  |
-| Settings        | `.env.dev` — committed, local-only values        | `.env` — never committed; template `.env.example` |
+| Settings        | `.env.dev` — not committed; `.env.dev.example`   | `.env` — never committed; template `.env.example` |
 | Start / stop    | `pnpm docker:dev` / `pnpm docker:dev:down`       | `pnpm docker:prod` / `pnpm docker:prod:down`      |
 | Code            | bind-mounted, live reload (Vite, `node --watch`) | baked into images                                 |
 | Published ports | db 54320, server 4310, web 4300                  | web only (`GROMA_HTTP_PORT`, default 8080)        |
@@ -130,6 +130,10 @@ clients and can only prepare drafts (ADR-0007, ADR-0014). It is off unless confi
 
 Instructions, the tool results and the model's answers go to that provider: choose one the
 project's data may be sent to.
+
+In development, set them in `.env.dev` (not committed), which `pnpm docker:dev` passes to the
+server, or export them in the shell that starts `pnpm dev:server`. Never put a key in a
+template.
 
 ## Context tiles (optional, development)
 

@@ -2,7 +2,9 @@ import {
   type ChangeSet,
   collectCreations,
   collectEdits,
+  collectMerges,
   collectReshapes,
+  collectSplits,
   featureObjectids,
   type NewFeature,
 } from "@epsq/core";
@@ -52,7 +54,7 @@ export interface ContainedFeature {
  * `classOf` gives the class of each edited feature's current version; missing ones are no
  * longer current and are reported. Features created in the change set have the class they
  * are created with, and their geometry is checked (val3dity-aligned rules), as is the new
- * geometry of reshaped features (ADR-0017). Created and
+ * geometry of reshaped, split and merged features (ADR-0017, ADR-0018). Created and
  * edited features are checked against the profile's requirements as the change set leaves
  * them.
  */
@@ -64,14 +66,26 @@ export function validateChangeSet(
 ): Finding[] {
   const { profile } = context;
   const findings = changeSetSource.check(changeSet, changeSetSource.defaults);
-  const creations = [...collectCreations(changeSet.operations).values()];
+  const splits = [...collectSplits(changeSet.operations).values()];
+  // A split's pieces are created; the piece that continues is the feature reshaped.
+  const creations = [
+    ...collectCreations(changeSet.operations).values(),
+    ...splits.flatMap((s) => s.pieces),
+  ];
   const created = new Map(creations.flatMap(classesIn));
   for (const root of creations) findings.push(...geometryFindings(root, new Set()));
-  const reshapes = [...collectReshapes(changeSet.operations).values()];
+  const merges = [...collectMerges(changeSet.operations).values()];
+  const reshapes = [
+    ...collectReshapes(changeSet.operations).values(),
+    ...splits.map((s) => s.feature),
+    ...merges.map((m) => m.feature),
+  ];
   for (const tree of reshapes) {
     if (classOf.has(tree.objectid)) findings.push(...geometryFindings(tree, new Set()));
     else findings.push(notCurrent(tree.objectid));
   }
+  const ending = merges.flatMap((m) => m.merged);
+  for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
   const edits = collectEdits(changeSet.operations);
   for (const [objectid, properties] of edits) {
     const className = created.get(objectid) ?? classOf.get(objectid);
@@ -95,8 +109,15 @@ export function validateChangeSet(
       if (className !== undefined && !checked.has(objectid)) checked.set(objectid, className);
     }
     const createdParts = new Map(creations.flatMap(containedIn));
-    const present = (objectid: string) => {
-      const names = new Set(context.propertiesOf.get(objectid));
+    // Pieces inherit the attributes of the feature they were cut from, as it is left.
+    const inherited = new Map(splits.flatMap((s) => s.pieces.map((p) => [p.objectid, s] as const)));
+    const present = (objectid: string): Set<string> => {
+      const split = inherited.get(objectid);
+      const names = new Set(
+        split === undefined
+          ? context.propertiesOf.get(objectid)
+          : [...present(split.feature.objectid)].filter((n) => !split.notInherited.includes(n)),
+      );
       for (const [property, values] of edits.get(objectid) ?? []) {
         if (values.length > 0) names.add(property);
         else names.delete(property);
@@ -121,11 +142,12 @@ export function validateChangeSet(
     ...edits.keys(),
     ...created.keys(),
     ...reshapes.flatMap(featureObjectids),
+    ...ending,
   ]);
   findings.push(
     ...overlappingDraft.check({ objectids: touched, others: context.openDrafts ?? [] }, {}),
   );
-  const reshaped = new Set(reshapes.map((r) => r.objectid));
+  const reshaped = new Set([...reshapes.map((r) => r.objectid), ...ending]);
   const since = new Map(
     [...(context.currentSince ?? [])].filter(
       ([id]) => (edits.has(id) || reshaped.has(id)) && !created.has(id),

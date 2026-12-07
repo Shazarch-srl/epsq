@@ -25,8 +25,8 @@ needs a new checksum and its assignment checked again.
 ## The survey
 
 [`survey-2026/`](survey-2026/README.md): observations on the court that the model does not
-have yet, and a new annex's outline. **The survey is constructed for training**; the model is
-real.
+have yet, a part's roof to redraw, and a new annex measured with tape (and GNSS). **The survey
+is constructed for training**; the model is real.
 
 ## Run it
 

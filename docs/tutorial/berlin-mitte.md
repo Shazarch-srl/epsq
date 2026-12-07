@@ -1,10 +1,10 @@
 # Keeping a city model current: the Berlin Mitte case
 
 A guided assignment on a real model. You take a survey of the Littenstraße court in Berlin and
-bring the city model up to date with it: two corrections to existing buildings and a new
-annex. You find features, edit them, deal with what validation says, commit, and check the
-result from outside EPSq. About 30 minutes; no CityGML knowledge is needed beyond knowing
-what a building is.
+bring the city model up to date with it: corrections to existing buildings, a roof redrawn,
+and a new annex drawn from tape measurements. You find features, edit them, draw with
+precise tools, deal with what validation says, commit, and check the result from outside
+EPSq. About 45 minutes; no CityGML knowledge is needed beyond knowing what a building is.
 
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
@@ -61,10 +61,21 @@ The survey says two things about the court that the model does not have yet.
    `Court corrections from the 2026 survey` and press Enter.
 3. Point at **Roof type** and click its pencil. Replace the value with `3100` and choose
    **Save to change set**. The inspector marks the value _draft_ and shows what it was.
-4. Go up to the building: **Part of** at the top of the inspector, or Esc. Under
+4. Now its shape. With the part still selected, choose **Correct the roof of the selection**
+   in the tool bar on the left of the 3D view (or press C). The inspector reads the part:
+   its footprint of 15 corners and its stepped roof. Choose **Gable**, set **Eaves height**
+   to `20.3` and **Ridge height** to `29.2`, as the survey's sheet gives them, and keep the
+   ridge **Along the long side**. The 3D view shows the new roof in place of the old one.
+   **Add to change set**.
+
+   The part keeps its identifier, and so do its ground, its walls and the closures toward
+   the neighbouring parts: they stand on the same footprint. The old roof surfaces end, and
+   the new ones are new features. That is how EPSq tells the history of a shape apart from
+   the history of a feature.
+5. Go up to the building: **Part of** at the top of the inspector, or Esc. Under
    **Attributes**, choose **Add an attribute… → Storeys above ground**, enter `5`, and save.
 
-The top bar now reads "2 changes · 1 problem".
+The top bar now reads "3 changes · 1 problem".
 
 ## 3. Review, source and commit
 
@@ -73,30 +84,46 @@ The top bar now reads "2 changes · 1 problem".
    - **Blocks commit**: the change set has no source. Under **Sources**, choose
      **Record a new source…**, keep the kind `survey`, give the title
      `Survey of the Littenstraße court, 2026`, and **Add source**. The finding goes away.
-2. Choose **Commit…**, read what it will write ("2 features as new versions"), and
+2. Choose **Commit…**, read what it will write (the part and the court as new versions, with
+   the part's surfaces: those that continue, those that end and the new roof), and
    **Commit**.
 
 Nothing was overwritten: each edited feature got a new version and the old one was kept,
 closed. Open the part again and unfold **History**: the current version, committed by you
 from the survey, and the earlier one, imported with the tile.
 
-## 4. Add the annex from its outline
+## 4. Draw the annex from the survey's tape
 
-The survey measured a one-storey annex in the court's long courtyard, as a GeoJSON outline
-in longitude and latitude, like GPS gives it.
+The survey measured a one-storey annex in the court's long courtyard with tape, from the
+courtyard's walls: 12.0 m by 6.0 m, its long side parallel to the courtyard's south facade
+and 5.7 m from it, its west end 22.7 m from the courtyard's west wall. You draw it with those
+numbers, the way a surveyor's sketch is turned into a model.
 
-1. In the tool bar on the left of the 3D view, choose **Import from Blender or GeoJSON…** and
-   pick `cases/berlin-mitte/survey-2026/annex.geojson`.
-2. **Import footprints** shows one footprint, "Court annex (archive)", 72 m². Set **Height of
-   each building** to **From “height” (4.2 m)**. Keep the **Ground height** EPSq suggests from
-   the buildings nearby. Write `Court annex from the 2026 survey` as what the import is for,
-   and **Import 1 building**.
-3. The annex appears in the courtyard, in a new change set of its own whose source is the
-   file, named "Court annex (archive)" as the file names it. Validation warns that it has no
-   function and no roof type. In the inspector, fill in **Function** `31001_3015` and
-   **Roof type** `1000` (flat), as the survey says.
-4. In **Review and commit**, add the survey to the sources too (**Add a recorded source…**):
-   the file has the outline, the survey sheet the rest. No findings remain. **Commit**.
+1. Find the courtyard: search `Landgericht` again and pick the other building of that name,
+   **DEBE01YYK000017e**, and choose **Top view** in the tool bar. Zoom in on its long
+   courtyard, the large one at its southern end.
+2. Choose **New building** in the tool bar (or press B), then put down two guides, lines the
+   corners will snap to:
+   - Point inside the courtyard near its south facade, type `5.7` and press P. A dashed line
+     appears 5.7 m from the facade, on the side of the pointer.
+   - Point inside the courtyard near its west wall, type `22.7` and press P.
+3. Point where the two guides cross: the pointer snaps to the crossing. Click to put down the
+   annex's south-west corner.
+4. Point along the first guide, towards the east, type `12` and press Enter: the second corner
+   goes 12 m along the guide. The bar under the 3D view shows each length as you type it.
+5. Press X for a rectangle, point north into the courtyard, type `6` and press Enter. The
+   rectangle closes the outline: "Footprint 72.0 m² · 4 corners · rectangular".
+6. In the inspector choose **Flat** and set **Height** to `4.2`; keep the **Ground height**
+   EPSq suggests from the buildings nearby. **Add to change set**: EPSq asks for a change set,
+   as for any edit; call it `Court annex from the 2026 survey`.
+7. Validation warns that the annex has no function and no roof type. In the inspector, fill in
+   **Function** `31001_3015` and **Roof type** `1000` (flat), as the survey says.
+8. In **Review and commit**, add the survey as the source (**Add a recorded source…**). No
+   findings remain. **Commit**.
+
+The survey also gives the annex's outline as measured with GNSS, in
+`survey-2026/annex.geojson`; **Import from Blender or GeoJSON…** would bring it in as it is.
+The two agree within 5 cm. The check asks for the drawing, which is what this step teaches.
 
 ## 5. Check from outside EPSq
 
@@ -108,7 +135,8 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case exec db psq
 ```
 
 Two rows: the version from the tile, closed today, with `9999`, and the current one with
-`3100`. Then:
+`3100`. Both have the same identifier, `DEBE3DHRvSUoxIfN`: the new roof did not make it a new
+part. Then:
 
 ```bash
 pnpm case:check
@@ -127,8 +155,8 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 
 ## What you have done
 
-You found features by name and by attribute, edited a building part and a building, recorded
-where the change came from, answered validation, committed, and read the result in the
-history and from another client. That is the daily work of keeping a city model current.
-The case grows with EPSq: later steps will compare versions before approval, draw a
-correction with precise tools, and export the result.
+You found features by name and by attribute, edited a building part and a building, redrew a
+roof keeping the part's identity, drew a building from tape measurements, recorded where the
+changes came from, answered validation, committed, and read the result in the history and
+from another client. That is the daily work of keeping a city model current. The case grows
+with EPSq: later steps will compare versions before approval and export the result.

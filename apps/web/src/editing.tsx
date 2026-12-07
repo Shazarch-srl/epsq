@@ -2,10 +2,12 @@ import {
   type CreateFeatureParams,
   compensation,
   type DomainOperation,
+  type MergeFeaturesParams,
   type NewFeature,
   type PropertyInput,
   parseOperation,
   type Source,
+  type SplitFeatureParams,
 } from "@epsq/core";
 import { type CodelistView, classLabel, label, type TypeView } from "@epsq/schema";
 import {
@@ -75,6 +77,14 @@ export interface Editing {
   ): Promise<boolean>;
   /** Drop a reshape made in this change set. */
   revertReshape(objectid: string): Promise<boolean>;
+  /** Cut a current feature in pieces; `feature` is the one that continues it (ADR-0018). */
+  splitFeature(params: SplitFeatureParams): Promise<boolean>;
+  /** Drop a split made in this change set. */
+  revertSplit(objectid: string): Promise<boolean>;
+  /** Join current features into one; `feature` is the one that continues (ADR-0018). */
+  mergeFeatures(params: MergeFeaturesParams): Promise<boolean>;
+  /** Drop a merge made in this change set. */
+  revertMerge(objectid: string): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
   createSource(source: Omit<Source, "id">): Promise<Source | undefined>;
   validate(): Promise<boolean>;
@@ -235,6 +245,10 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
           generator === undefined ? { feature } : { feature, generator },
         ),
       revertReshape: (objectid) => operation("revert-reshape", { objectid }),
+      splitFeature: (params) => operation("split-feature", params),
+      revertSplit: (objectid) => operation("revert-split", { objectid }),
+      mergeFeatures: (params) => operation("merge-features", params),
+      revertMerge: (objectid) => operation("revert-merge", { objectid }),
       async addSource(sourceId) {
         if ((await act(`/change-sets/${id}/sources`, { sourceId })) === undefined) return false;
         await act(`/change-sets/${id}/validate`);
@@ -312,5 +326,13 @@ function stepName(operation: DomainOperation): string {
       return `${classLabel(operation.params.feature.className)} reshaped`;
     case "revert-reshape":
       return "reshape dropped";
+    case "split-feature":
+      return `${classLabel(operation.params.feature.className)} split`;
+    case "revert-split":
+      return "split dropped";
+    case "merge-features":
+      return `${classLabel(operation.params.feature.className)}s merged`;
+    case "revert-merge":
+      return "merge dropped";
   }
 }

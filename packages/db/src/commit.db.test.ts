@@ -62,6 +62,8 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       edits: e,
       creations: [],
       reshapes: [],
+      splits: [],
+      merges: [],
       now,
     });
   const one = async <T>(sql: string, params: unknown[] = []): Promise<T> => {

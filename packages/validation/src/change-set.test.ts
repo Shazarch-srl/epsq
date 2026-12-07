@@ -41,7 +41,7 @@ const classes = new Map([["b1", "bldg:Building"]]);
 const rules = (cs: ChangeSet, classOf = classes) =>
   validateChangeSet(registry, cs, classOf).map((f) => [f.ruleId, f.objectid, f.details.problem]);
 
-function building(): NewFeature {
+function building(objectid = "new1"): NewFeature {
   const drawn = toFootprint([
     [390000, 5820000],
     [390012, 5820000],
@@ -50,7 +50,7 @@ function building(): NewFeature {
   ]);
   if (!drawn.ok) throw new Error("expected a footprint");
   const built = buildBuilding({
-    objectid: "new1",
+    objectid,
     footprint: drawn.footprint,
     baseHeight: 34,
     eavesHeight: 6,
@@ -132,6 +132,62 @@ describe("validateChangeSet on reshaped geometry", () => {
   it("reports a reshaped feature that is no longer current", () => {
     expect(rules(reshaping(building()), new Map())).toEqual([
       ["semantic.feature-current", "new1", undefined],
+    ]);
+  });
+});
+
+describe("validateChangeSet on a split", () => {
+  const piece = (objectid: string) => building(objectid);
+  const splitting = (pieces: NewFeature[], notInherited: string[] = []) =>
+    changeSet([{ name: "split-feature", params: { feature: building(), pieces, notInherited } }]);
+  const current = new Map([["new1", "bldg:Building"]]);
+  const profile: Profile = {
+    ...NO_PROFILE,
+    id: "municipal",
+    version: 2,
+    title: "Municipal",
+    required: [{ class: "bldg:AbstractBuilding", properties: ["bldg:function"] }],
+  };
+
+  it("checks the continuing feature and each piece's geometry", () => {
+    expect(validateChangeSet(registry, splitting([piece("p1")]), current)).toEqual([]);
+    const p = piece("p1");
+    const [solid] = p.geometries;
+    if (solid === undefined) throw new Error("expected a solid");
+    const polygons = solid.geometry.polygons.slice(1);
+    const gap = { ...p, geometries: [{ ...solid, geometry: { ...solid.geometry, polygons } }] };
+    expect(
+      validateChangeSet(registry, splitting([gap]), current).map((f) => [f.ruleId, f.objectid]),
+    ).toEqual([["geometry.invalid-shell", "p1"]]);
+    expect(validateChangeSet(registry, splitting([piece("p1")]), new Map())).toEqual([
+      expect.objectContaining({ ruleId: "semantic.feature-current", objectid: "new1" }),
+    ]);
+  });
+
+  it("gives the pieces the attributes they inherit, without those the tool keeps back", () => {
+    const has = new Map([["new1", new Set(["bldg:function"])]]);
+    const check = (notInherited: string[]) =>
+      validateChangeSet(registry, splitting([piece("p1")], notInherited), current, {
+        profile,
+        propertiesOf: has,
+      }).map((f) => [f.ruleId, f.objectid]);
+    expect(check([])).toEqual([]);
+    expect(check(["bldg:function"])).toEqual([["completeness.required-property", "p1"]]);
+  });
+});
+
+describe("validateChangeSet on a merge", () => {
+  const merging = (merged: string[]) =>
+    changeSet([{ name: "merge-features", params: { feature: building(), merged } }]);
+
+  it("checks the merged geometry, and that every feature merged is still current", () => {
+    const current = new Map([
+      ["new1", "bldg:BuildingPart"],
+      ["old2", "bldg:BuildingPart"],
+    ]);
+    expect(validateChangeSet(registry, merging(["old2"]), current)).toEqual([]);
+    expect(rules(merging(["gone"]), current)).toEqual([
+      ["semantic.feature-current", "gone", undefined],
     ]);
   });
 });

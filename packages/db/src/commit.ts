@@ -3,7 +3,13 @@
  * as a new version, the edits are applied to the copy, and the old rows are terminated.
  * The only code that writes to `citydb`. Runs inside the caller's transaction.
  */
-import { featureObjectids, type NewFeature, type PropertyInput } from "@epsq/core";
+import {
+  featureObjectids,
+  type MergeFeaturesParams,
+  type NewFeature,
+  type PropertyInput,
+  type SplitFeatureParams,
+} from "@epsq/core";
 import {
   effectiveProperties,
   type InputProblem,
@@ -13,8 +19,10 @@ import {
 } from "@epsq/schema";
 import { type CreationError, insertCreations } from "./create.ts";
 import { idsByName } from "./ids.ts";
+import { endMerged } from "./merge.ts";
 import type { Queryable } from "./queryable.ts";
 import { applyReshapes } from "./reshape.ts";
+import { insertPieces } from "./split.ts";
 
 export interface CommitInput {
   readonly changeSetId: string;
@@ -26,6 +34,10 @@ export interface CommitInput {
   readonly creations: readonly NewFeature[];
   /** New trees of current features (see `collectReshapes`, ADR-0017). */
   readonly reshapes: readonly NewFeature[];
+  /** Current features cut in pieces (see `collectSplits`, ADR-0018). */
+  readonly splits: readonly Pick<SplitFeatureParams, "feature" | "pieces" | "notInherited">[];
+  /** Current features others are merged into (see `collectMerges`, ADR-0018). */
+  readonly merges: readonly Pick<MergeFeaturesParams, "feature" | "merged">[];
   readonly now: Date;
 }
 
@@ -109,8 +121,16 @@ export async function writeCommit(
   registry: Registry,
   input: CommitInput,
 ): Promise<CommitResult> {
-  const created = new Set(input.creations.flatMap(featureObjectids));
-  const recreated = input.reshapes.find((r) => created.has(r.objectid));
+  const created = new Set(
+    [...input.creations, ...input.splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
+  );
+  // What continues a split or a merge is the feature's new tree, applied as a reshape is.
+  const reshapes = [
+    ...input.reshapes,
+    ...input.splits.map((s) => s.feature),
+    ...input.merges.map((m) => m.feature),
+  ];
+  const recreated = reshapes.find((r) => created.has(r.objectid));
   if (recreated !== undefined) {
     const message = "A feature created in this change set is reshaped by creating it again.";
     return fail({ code: "invalid-creation", objectid: recreated.objectid, message });
@@ -118,7 +138,8 @@ export async function writeCommit(
   const objectids = [
     ...new Set([
       ...[...input.edits.keys()].filter((id) => !created.has(id)),
-      ...input.reshapes.map((r) => r.objectid),
+      ...reshapes.map((r) => r.objectid),
+      ...input.merges.flatMap((m) => m.merged),
     ]),
   ];
 
@@ -270,29 +291,46 @@ export async function writeCommit(
   const copyOf = (objectid: string) => {
     const target = targets.find((t) => t.objectid === objectid);
     const copyId = target === undefined ? undefined : newIdOf.get(target.id);
-    if (copyId === undefined) throw new Error(`Reshaped feature ${objectid} was not copied`);
+    if (copyId === undefined) throw new Error(`Feature ${objectid} was not copied`);
     return copyId;
   };
   const reshaped = await applyReshapes(
     tx,
     registry,
-    input.reshapes.map((tree) => ({ tree, copyId: copyOf(tree.objectid) })),
+    reshapes.map((tree) => ({ tree, copyId: copyOf(tree.objectid) })),
     provenance,
   );
   if (!reshaped.ok) return fail(reshaped.error);
+  const ended = await endMerged(
+    tx,
+    input.merges.map((m) => ({
+      objectid: m.feature.objectid,
+      copyId: copyOf(m.feature.objectid),
+      mergedCopyIds: m.merged.map(copyOf),
+    })),
+  );
+  if (!ended.ok) return fail(ended.error);
   await tx.query("update fmap set dropped = true where new_id = any($1::bigint[])", [
-    reshaped.removed,
+    [...reshaped.removed, ...ended.removed],
   ]);
 
-  // 4. Insert created trees and apply their edits; nothing older refers to them.
+  // 4. Insert created trees and split-off pieces, and apply their edits; nothing older refers
+  // to them. Pieces inherit the attributes of the copy they were cut from, edits included.
   const inserted = await insertCreations(tx, registry, input.creations, provenance);
   if (!inserted.ok) return fail(inserted.error);
-  const createdTargets = inserted.created.map((c) => ({
+  const pieces = await insertPieces(
+    tx,
+    registry,
+    input.splits.map((s) => ({ ...s, copyId: copyOf(s.feature.objectid) })),
+    provenance,
+  );
+  if (!pieces.ok) return fail(pieces.error);
+  const createdTargets = [...inserted.created, ...pieces.created].map((c) => ({
     id: c.id,
     objectid: c.objectid,
     class_name: c.className,
   }));
-  const ownIds = new Map(inserted.created.map((c) => [c.id, c.id]));
+  const ownIds = new Map(createdTargets.map((c) => [c.id, c.id]));
   const editedNew = await applyEdits(tx, registry, input.edits, createdTargets, ownIds);
   if (!editedNew.ok) return editedNew;
 
@@ -320,7 +358,26 @@ export async function writeCommit(
      select $1, c.objectid, 'create', null, c.id
        from jsonb_to_recordset($2::jsonb) as c(objectid text, id bigint)
      returning objectid, new_feature_id::int as id`,
-    [input.changeSetId, JSON.stringify([...inserted.created, ...reshaped.created])],
+    [
+      input.changeSetId,
+      JSON.stringify([...inserted.created, ...reshaped.created, ...pieces.created]),
+    ],
+  );
+  await tx.query(
+    `insert into groma.feature_lineage (change_set_id, objectid, derived_from)
+     select $1, l.objectid, l.derived_from
+       from jsonb_to_recordset($2::jsonb) as l(objectid text, derived_from text)`,
+    [
+      input.changeSetId,
+      JSON.stringify([
+        ...input.splits.flatMap((s) =>
+          s.pieces.map((p) => ({ objectid: p.objectid, derived_from: s.feature.objectid })),
+        ),
+        ...input.merges.flatMap((m) =>
+          m.merged.map((id) => ({ objectid: m.feature.objectid, derived_from: id })),
+        ),
+      ]),
+    ],
   );
   const { rows: committed } = await tx.query<{ id: string }>(
     `update groma.change_set set status = 'committed', committed_by = $2, committed_at = $3

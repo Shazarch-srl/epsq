@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import {
   attributesOf,
   bboxAround,
@@ -21,13 +22,22 @@ import { NO_PROFILE, type Profile, parseProfile } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp, type ReadStore } from "./app.ts";
-import { anthropicProvider, type ChatProvider, openAiProvider } from "./assistant.ts";
+import {
+  anthropicProvider,
+  type ChatProvider,
+  openAiProvider,
+  openAiResponsesProvider,
+} from "./assistant.ts";
 import { parseCase, toSteps } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import { missingOf } from "./missing.ts";
 import { poolTransact } from "./transaction.ts";
 
 // Connection settings come from the standard PG* environment variables (see compose files).
+// Node gives each address of a host 250 ms to connect before trying the next; where IPv6 has
+// no route (Docker Desktop), one slow IPv4 connect then fails the whole request (ETIMEDOUT).
+setDefaultAutoSelectFamilyAttemptTimeout(2000);
+
 const pool = new pg.Pool();
 const registry = await loadRegistry(pool);
 console.log(`registry: ${registry.classes.size} classes, ${registry.types.size} data types`);
@@ -145,7 +155,9 @@ if (llm.provider !== undefined && llm.model !== undefined) {
   const base = llm.baseUrl === undefined ? {} : { baseUrl: llm.baseUrl };
   if (llm.provider === "anthropic" && llm.apiKey !== undefined) {
     assistant = anthropicProvider({ apiKey: llm.apiKey, model: llm.model, ...base });
-  } else if (llm.provider !== "anthropic") {
+  } else if (llm.provider === "openai" && llm.apiKey !== undefined) {
+    assistant = openAiResponsesProvider({ apiKey: llm.apiKey, model: llm.model, ...base });
+  } else if (llm.provider !== "anthropic" && llm.provider !== "openai") {
     assistant = openAiProvider({
       provider: llm.provider,
       model: llm.model,

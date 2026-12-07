@@ -166,6 +166,14 @@ describe("buildShell", () => {
     expect(new Set(ridge.map((p) => p[1] - Y))).toEqual(new Set([4]));
   });
 
+  it("turns the ridge across the long side when asked, gables on the long walls", () => {
+    const surfaces = shell({ type: "gable", ridgeHeight: 10, ridgeAcross: true });
+    const ridge = surfaces.flatMap((s) => s.ring).filter((p) => p[2] === Z + 10);
+    expect(new Set(ridge.map((p) => p[0] - X))).toEqual(new Set([6]));
+    expect(shellProblems(surfaces)).toEqual(sound);
+    expect(volume(surfaces)).toBeCloseTo(12 * 8 * 6 + (12 * 8 * 4) / 2, 6);
+  });
+
   it("makes a pyramid of a hip roof over a square", () => {
     const square = footprint([
       [0, 0],

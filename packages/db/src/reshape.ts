@@ -143,7 +143,7 @@ async function deleteGeometries(tx: Queryable, ids: readonly string[]) {
  * Delete uncommitted copies with everything they contain, and the properties pointing at them;
  * the FEATURE ids deleted, the whole subtree's.
  */
-async function removeCopies(tx: Queryable, roots: readonly string[]): Promise<string[]> {
+export async function removeCopies(tx: Queryable, roots: readonly string[]): Promise<string[]> {
   if (roots.length === 0) return [];
   const { rows } = await tx.query<{ id: string }>(
     `with recursive tree (id) as (

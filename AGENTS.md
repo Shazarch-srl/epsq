@@ -44,7 +44,7 @@ pnpm db:migrate                   # apply pending migrations to the dev database
 pnpm dev:web | pnpm dev:server    # run an app on the host instead
 ```
 
-`compose-dev.yaml` + `.env.dev` are for development; `compose.yaml` + `.env` are production.
+`compose-dev.yaml` + `.env.dev` (copied from `.env.dev.example`) are for development; `compose.yaml` + `.env` are production.
 Never point a dev command at `.env`, and never commit `.env`.
 
 ## Non-negotiable invariants

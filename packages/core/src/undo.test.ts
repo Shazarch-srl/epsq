@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainOperation } from "./operations.ts";
-import { collectCreations, collectEdits, collectReshapes } from "./operations.ts";
+import { collectCreations, collectEdits, collectReshapes, collectSplits } from "./operations.ts";
 import { compensation, lastCreation } from "./undo.ts";
 
 const tree = (objectid: string, className = "con:Thing") => ({
@@ -23,6 +23,7 @@ function undone(before: DomainOperation[], operation: DomainOperation) {
     edits: collectEdits(after),
     creations: collectCreations(after),
     reshapes: collectReshapes(after),
+    splits: collectSplits(after),
   };
 }
 
@@ -82,6 +83,56 @@ describe("compensation", () => {
     const reverted: DomainOperation = { name: "revert-reshape", params: { objectid: "p" } };
     expect(undone([first], reverted).reshapes.get("p")?.className).toBe("con:Thing");
     expect(compensation([], reverted)).toEqual([]);
+  });
+
+  it("undoes a split: drops it, or brings back the split or reshape it replaced", () => {
+    const split = (piece: string): DomainOperation => ({
+      name: "split-feature",
+      params: { feature: tree("p"), pieces: [tree(piece)], notInherited: [] },
+    });
+    expect(undone([], split("a")).splits.size).toBe(0);
+    expect(undone([split("a")], split("b")).splits.get("p")?.pieces[0]?.objectid).toBe("a");
+    const reshape: DomainOperation = { name: "reshape-feature", params: { feature: tree("p") } };
+    const afterReshape = undone([reshape], split("a"));
+    expect([afterReshape.reshapes.size, afterReshape.splits.size]).toEqual([1, 0]);
+    const afterSplit = undone([split("a")], reshape);
+    expect([afterSplit.reshapes.size, afterSplit.splits.size]).toEqual([0, 1]);
+  });
+
+  it("brings back a reverted split with its pieces' attributes", () => {
+    const before: DomainOperation[] = [
+      {
+        name: "split-feature",
+        params: { feature: tree("p"), pieces: [tree("a")], notInherited: [] },
+      },
+      set(["a"], "1000"),
+    ];
+    const { edits, splits } = undone(before, { name: "revert-split", params: { objectid: "p" } });
+    expect(splits.has("p")).toBe(true);
+    expect(edits.get("a")?.get("bldg:function")).toEqual(code("1000"));
+    const reshape: DomainOperation = { name: "reshape-feature", params: { feature: tree("p") } };
+    expect(undone(before, reshape).edits.get("a")?.get("bldg:function")).toEqual(code("1000"));
+    expect(
+      compensation(before.map(op), { name: "revert-reshape", params: { objectid: "p" } }),
+    ).toEqual([]);
+  });
+
+  it("undoes a merge, bringing back the split it replaced with its pieces' attributes", () => {
+    const merge: DomainOperation = {
+      name: "merge-features",
+      params: { feature: tree("p"), merged: ["q"] },
+    };
+    expect(compensation([], merge)).toEqual([{ name: "revert-merge", params: { objectid: "p" } }]);
+    const before: DomainOperation[] = [
+      {
+        name: "split-feature",
+        params: { feature: tree("p"), pieces: [tree("a")], notInherited: [] },
+      },
+      set(["a"], "1000"),
+    ];
+    const { splits, edits } = undone(before, merge);
+    expect(splits.has("p")).toBe(true);
+    expect(edits.get("a")?.get("bldg:function")).toEqual(code("1000"));
   });
 
   it("has nothing to undo when the operation changed nothing", () => {

@@ -6,7 +6,9 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { findFeatures, groundIn, loadRegistry, reprojectPlan } from "@epsq/db";
+import { ROOF_CORRECTION } from "@epsq/core";
+import { containedSurfaces, findFeatures, groundIn, loadRegistry, reprojectPlan } from "@epsq/db";
+import { buildBuilding, correctRoof, readPart, toFootprint, type Vec2 } from "@epsq/geometry";
 import { type Profile, parseProfile } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,6 +21,30 @@ const configured = process.env.PGHOST !== undefined;
 const CASE = new URL("../../../cases/berlin-mitte/", import.meta.url);
 const PART = "DEBE3DHRvSUoxIfN";
 const COURT = "DEBE01YYK000019h";
+
+/**
+ * The annex as the survey's tape gives it (survey-2026/README.md) and the editor draws it: a
+ * guide 5.7 m off the courtyard's south facade, one 22.7 m off its west wall, the first corner
+ * where they cross, 12.0 m along the facade and a rectangle 6.0 m deep. Facade and wall are
+ * ring 5 of DEBE01YYK000017e's ground surface, in EPSG:25833.
+ */
+function drawnAnnex(): Vec2[] {
+  const along = (azimuth: number): Vec2 => [
+    Math.sin((azimuth * Math.PI) / 180),
+    Math.cos((azimuth * Math.PI) / 180),
+  ];
+  const facade = { at: [392403.1, 5819857.91] as Vec2, dir: along(64.9) };
+  const wall = { at: [392379.59, 5819866.71] as Vec2, dir: along(155.8) };
+  const north: Vec2 = [-facade.dir[1], facade.dir[0]];
+  const east: Vec2 = [-wall.dir[1], wall.dir[0]];
+  const onGuide: Vec2 = [facade.at[0] + 5.7 * north[0], facade.at[1] + 5.7 * north[1]];
+  const offWall = (p: Vec2) => (p[0] - wall.at[0]) * east[0] + (p[1] - wall.at[1]) * east[1];
+  const s = (22.7 - offWall(onGuide)) / (facade.dir[0] * east[0] + facade.dir[1] * east[1]);
+  const sw: Vec2 = [onGuide[0] + s * facade.dir[0], onGuide[1] + s * facade.dir[1]];
+  const move = (p: Vec2, d: Vec2, by: number): Vec2 => [p[0] + by * d[0], p[1] + by * d[1]];
+  const se = move(sw, facade.dir, 12);
+  return [sw, se, move(se, north, 6), move(sw, north, 6)];
+}
 
 interface Reply {
   readonly id: string;
@@ -55,10 +81,10 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     await pool?.end();
   });
 
-  it("finds, corrects from the survey, adds the annex, and the check says done", async (ctx) => {
+  it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
-    expect(await steps()).toBe("done to do to do to do to do to do");
+    expect(await steps()).toBe("done to do to do to do to do to do to do to do");
 
     const registry = await loadRegistry(tx);
     let ids = 0;
@@ -132,6 +158,30 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
         values: [{ type: "core:Integer", value: 5 }],
       },
     });
+    // The part's roof from the survey with the roof tool (ADR-0017): a gable over its footprint.
+    const { rows: part } = await tx.query<{ id: string }>(
+      "select id::text from citydb.feature where objectid = $1 and termination_date is null",
+      [PART],
+    );
+    const read = readPart((await containedSurfaces(tx, Number(part[0]?.id))) ?? []);
+    if (!read.ok) throw new Error(JSON.stringify(read.problems));
+    let fresh = 0;
+    const gable = correctRoof({
+      objectid: PART,
+      className: "bldg:BuildingPart",
+      part: read.part,
+      eavesHeight: 20.3,
+      roof: { type: "gable", ridgeHeight: 29.2 },
+      newId: () => `case-roof-${++fresh}`,
+    });
+    if (!gable.ok) throw new Error(JSON.stringify(gable.problems));
+    await post(`/change-sets/${corrections}/operations`, {
+      name: "reshape-feature",
+      params: {
+        feature: gable.feature,
+        generator: { ...ROOF_CORRECTION, inputs: { roof: "gable", eaves: 20.3, ridge: 29.2 } },
+      },
+    });
     // The court's roof types are on its parts, as in all of Berlin's data: every part has one,
     // so the court is complete.
     expect((await post(`/change-sets/${corrections}/validate`)).findings).toEqual([]);
@@ -151,38 +201,42 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       { current: true, parts: "value status lowReference highReference" },
     ]);
 
-    // The annex from the survey's outline: its own draft, sourced from the file.
-    const outline = await readFile(new URL("survey-2026/annex.geojson", CASE));
-    const form = (fields: Record<string, string>) => {
-      const body = new FormData();
-      body.set("file", new File([outline], "annex.geojson"));
-      for (const [k, v] of Object.entries(fields)) body.set(k, v);
-      return { method: "POST", body };
-    };
-    const inspected = (await (
-      await app.request("/imports/footprints/inspect", form({}))
-    ).json()) as { crs: string; ground?: number; footprints: { label: string; area: number }[] };
-    expect(inspected.crs).toBe("EPSG:4326");
-    expect(inspected.footprints.map((f) => f.label)).toEqual(["Court annex (archive)"]);
-    expect(inspected.footprints[0]?.area).toBeCloseTo(72.1, 0);
-    expect(inspected.ground).toBeDefined();
-    const imported = await app.request(
-      "/imports/footprints",
-      form({
-        mapping: JSON.stringify({
-          include: [0],
-          height: { property: "height" },
-          ground: inspected.ground,
-        }),
-        intent: "Court annex from the 2026 survey",
-      }),
-    );
-    expect(imported.status).toBe(200);
-    const annex = (await imported.json()) as Reply;
-    const [objectid] = annex.created;
-    const draft = annex.changeSet.id;
+    // The annex drawn from the survey's tape, in a draft of its own.
+    const footprint = toFootprint(drawnAnnex());
+    if (!footprint.ok) throw new Error(JSON.stringify(footprint.problems));
+    const [sw = [0, 0]] = footprint.footprint.points;
+    const baseHeight = Number(await groundIn(tx, [sw[0] - 30, sw[1] - 30, sw[0] + 30, sw[1] + 30]));
+    const objectid = "case-annex";
+    const drawn = buildBuilding({
+      objectid,
+      footprint: footprint.footprint,
+      baseHeight,
+      eavesHeight: 4.2,
+      lod: 2,
+      roof: { type: "flat" },
+    });
+    if (!drawn.ok) throw new Error(JSON.stringify(drawn.problems));
+    const draft = (await post("/change-sets", { intent: "Court annex from the 2026 survey" }))
+      .changeSet.id;
+    await post(`/change-sets/${draft}/operations`, {
+      name: "create-feature",
+      params: {
+        feature: drawn.feature,
+        generator: {
+          tool: "epsq-web building tool",
+          version: "1",
+          inputs: {
+            footprint: footprint.footprint.points,
+            baseHeight,
+            eavesHeight: 4.2,
+            roof: "flat",
+            lod: 2,
+          },
+        },
+      },
+    });
     await post(`/change-sets/${draft}/sources`, { sourceId: survey.id });
-    // The import names the annex from the file; the trainee gives its codes from the survey.
+    // The trainee gives its codes from the survey.
     for (const [property, value] of [
       ["bldg:function", "31001_3015"],
       ["bldg:roofType", "1000"],
@@ -195,6 +249,6 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
     expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
 
-    expect(await steps()).toBe("done done done done done done");
+    expect(await steps()).toBe("done done done done done done done done");
   }, 120_000);
 });

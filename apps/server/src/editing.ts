@@ -10,7 +10,9 @@ import {
   type ChangeSetStatus,
   collectCreations,
   collectEdits,
+  collectMerges,
   collectReshapes,
+  collectSplits,
   commit,
   createChangeSet,
   type FeatureVersionRecord,
@@ -257,7 +259,15 @@ export function createEditing(deps: {
         const draft: ChangeSet = { ...changeSet, status: "draft" };
         const edits = collectEdits(draft.operations);
         const objectids = [
-          ...new Set([...edits.keys(), ...collectReshapes(draft.operations).keys()]),
+          ...new Set([
+            ...edits.keys(),
+            ...collectReshapes(draft.operations).keys(),
+            ...collectSplits(draft.operations).keys(),
+            ...[...collectMerges(draft.operations).values()].flatMap((m) => [
+              m.feature.objectid,
+              ...m.merged,
+            ]),
+          ]),
         ];
         const partsOf = await partsAround(tx, objectids, partVia);
         const around = [
@@ -294,7 +304,15 @@ export function createEditing(deps: {
         const edits = collectEdits(changeSet.operations);
         const creations = [...collectCreations(changeSet.operations).values()];
         const reshapes = [...collectReshapes(changeSet.operations).values()];
-        if (edits.size === 0 && creations.length === 0 && reshapes.length === 0) {
+        const splits = [...collectSplits(changeSet.operations).values()];
+        const merges = [...collectMerges(changeSet.operations).values()];
+        if (
+          edits.size === 0 &&
+          creations.length === 0 &&
+          reshapes.length === 0 &&
+          splits.length === 0 &&
+          merges.length === 0
+        ) {
           return commitRefused("no-operations");
         }
         const written = await writeCommit(tx, registry, {
@@ -304,6 +322,8 @@ export function createEditing(deps: {
           edits,
           creations,
           reshapes,
+          splits,
+          merges,
           now: now(),
         });
         if (!written.ok) {
@@ -404,6 +424,8 @@ async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
     const trees = [
       ...collectCreations(other.operations).values(),
       ...collectReshapes(other.operations).values(),
+      ...[...collectSplits(other.operations).values()].flatMap((s) => [s.feature, ...s.pieces]),
+      ...[...collectMerges(other.operations).values()].map((m) => m.feature),
     ];
     drafts.push({
       id: other.id,
@@ -412,6 +434,7 @@ async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
       objectids: new Set([
         ...collectEdits(other.operations).keys(),
         ...trees.flatMap(featureObjectids),
+        ...[...collectMerges(other.operations).values()].flatMap((m) => m.merged),
       ]),
     });
   }

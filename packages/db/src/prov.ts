@@ -44,7 +44,12 @@ export async function provChangeSets(
       checksum: string | null;
       captured_at: string | null;
     }[];
-    changes: { objectid: string; previous: number | null; next: number | null }[];
+    changes: {
+      objectid: string;
+      previous: number | null;
+      next: number | null;
+      derived_from: string[] | null;
+    }[];
   }>(
     `select c.id::text, c.intent, c.created_at, c.committed_at,
             (select ${agentJson("a")} from groma.agent a where a.id = c.author_id) as author,
@@ -60,7 +65,11 @@ export async function provChangeSets(
                from groma.change_set_source cs join groma.source s on s.id = cs.source_id
               where cs.change_set_id = c.id) as sources,
             (select coalesce(json_agg(json_build_object('objectid', fc.objectid,
-                      'previous', fc.previous_feature_id, 'next', fc.new_feature_id) order by fc.objectid), '[]')
+                      'previous', fc.previous_feature_id, 'next', fc.new_feature_id,
+                      'derived_from', (select json_agg(l.derived_from order by l.derived_from)
+                         from groma.feature_lineage l
+                        where l.change_set_id = c.id and l.objectid = fc.objectid))
+                      order by fc.objectid), '[]')
                from groma.feature_change fc where fc.change_set_id = c.id) as changes
        from groma.change_set c
       where c.status = 'committed'
@@ -91,6 +100,7 @@ export async function provChangeSets(
       objectid: c.objectid,
       ...(c.previous === null ? {} : { previous: Number(c.previous) }),
       ...(c.next === null ? {} : { next: Number(c.next) }),
+      ...(c.derived_from === null ? {} : { derivedFrom: c.derived_from }),
     })),
   }));
 }

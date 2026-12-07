@@ -35,6 +35,31 @@ export interface RevertCreationParams {
  */
 export type ReshapeFeatureParams = CreateFeatureParams;
 
+/**
+ * The `split-feature` operation (ADR-0018): a current feature cut in pieces. `feature` is the
+ * piece that continues it (its new tree, as for a reshape); `pieces` are created next to it,
+ * under the same parent. They inherit its attributes except the properties in `notInherited`,
+ * which the tool names (geometry tools may name CityGML properties; core may not).
+ */
+export interface SplitFeatureParams extends CreateFeatureParams {
+  readonly pieces: readonly NewFeature[];
+  readonly notInherited: readonly string[];
+}
+
+/**
+ * The `merge-features` operation (ADR-0018): current features joined into one. `feature` is
+ * the new tree of the one that continues; the features in `merged` end in it.
+ */
+export interface MergeFeaturesParams extends CreateFeatureParams {
+  readonly merged: readonly string[];
+}
+
+/** The merge tool (ADR-0018); its inputs are which feature continues and its roof. */
+export const MERGE = { tool: "epsq merge", version: "1" } as const;
+
+/** The split tool (ADR-0018); its inputs are the cut, which piece continues and their roofs. */
+export const SPLIT = { tool: "epsq split", version: "1" } as const;
+
 /** The roof tool (ADR-0017, rule B); its inputs are the roof, the eaves and the ridge. */
 export const ROOF_CORRECTION = { tool: "epsq roof correction", version: "1" } as const;
 
@@ -42,6 +67,7 @@ const QUALIFIED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 const MAX_FEATURES = 2_000;
 const MAX_POLYGONS = 20_000;
 const MAX_DEPTH = 3;
+const MAX_PIECES = 10;
 
 /** Every feature objectid in a tree, the root first. */
 export function featureObjectids(feature: NewFeature): string[] {
@@ -66,6 +92,47 @@ export function creationProblem(params: Record<string, unknown>): string | undef
   if (problem !== undefined) return problem;
   const ids = featureObjectids(feature as NewFeature);
   if (new Set(ids).size !== ids.length) return "Feature objectids must be unique.";
+  return undefined;
+}
+
+/** Why `params` is not a well-formed `split-feature`, or undefined when it is. */
+export function splitProblem(params: Record<string, unknown>): string | undefined {
+  const problem = creationProblem(params);
+  if (problem !== undefined) return problem;
+  const { pieces, notInherited } = params;
+  if (!Array.isArray(pieces) || pieces.length === 0 || pieces.length > MAX_PIECES) {
+    return `pieces must list 1 to ${MAX_PIECES} new features.`;
+  }
+  for (const piece of pieces as unknown[]) {
+    const pieceProblem = creationProblem({ feature: piece });
+    if (pieceProblem !== undefined) return pieceProblem;
+  }
+  if (
+    !Array.isArray(notInherited) ||
+    !notInherited.every((n) => typeof n === "string" && QUALIFIED.test(n))
+  ) {
+    return "notInherited must list qualified property names.";
+  }
+  const ids = [params.feature, ...pieces].flatMap((f) => featureObjectids(f as NewFeature));
+  if (new Set(ids).size !== ids.length) return "Feature objectids must be unique.";
+  return undefined;
+}
+
+/** Why `params` is not a well-formed `merge-features`, or undefined when it is. */
+export function mergeProblem(params: Record<string, unknown>): string | undefined {
+  const problem = creationProblem(params);
+  if (problem !== undefined) return problem;
+  const { merged } = params;
+  const own = (params.feature as NewFeature).objectid;
+  if (
+    !Array.isArray(merged) ||
+    merged.length === 0 ||
+    merged.length > MAX_PIECES ||
+    !merged.every((id) => isId(id) && id !== own) ||
+    new Set(merged).size !== merged.length
+  ) {
+    return `merged must list 1 to ${MAX_PIECES} other features, each once.`;
+  }
   return undefined;
 }
 

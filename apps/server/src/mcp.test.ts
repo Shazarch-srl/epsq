@@ -147,10 +147,55 @@ describe("MCP endpoint", () => {
     expect(wrong.body.result.content[0]?.text).toMatch(/qualified name/);
   });
 
+  it("reads empty optional arguments as not given", async () => {
+    const answer = await rpc(readOnly, call("find", { class: "", text: null }));
+    expect(answer.body.result.isError).toBeUndefined();
+    expect(answer.body.result.structuredContent).toMatchObject({ classes: [{ count: 3 }] });
+  });
+
   it("returns tool errors the model can act on", async () => {
     const answer = await rpc(readOnly, call("find", { class: "x:Nothing" }));
     expect(answer.body.result.isError).toBe(true);
     expect(answer.body.result.content[0]?.text).toMatch(/not a registered class/);
+  });
+
+  it("explains a feature with what it contains, by objectid and class", async () => {
+    const surface = (id: number, objectid: string, className: string) => ({
+      id,
+      name: "x:boundary",
+      qualifiers: [],
+      reference: {
+        kind: "feature" as const,
+        relation: "contains" as const,
+        feature: { id, objectid, className },
+      },
+      children: [],
+    });
+    const app = createApp({
+      version: "test",
+      store: {
+        ...store,
+        getFeature: async () => ({
+          id: 7,
+          objectid: "P1",
+          className: "x:Thing",
+          ancestors: [],
+          provenance: {},
+          properties: [surface(8, "R1", "x:Roof"), surface(9, "W1", "x:Wall")],
+        }),
+      } as ReadStore,
+      editing: {
+        history: async () => ({ ok: true, value: [{ id: 7, creationDate: "2026-01-01" }] }),
+      } as Partial<Editing> as Editing,
+    });
+    const answer = await rpc(app, call("explain", { objectid: "P1" }));
+    expect(answer.body.result.structuredContent).toMatchObject({
+      class: "x:Thing",
+      properties: [
+        { name: "x:boundary", feature: "R1", class: "x:Roof" },
+        { name: "x:boundary", feature: "W1", class: "x:Wall" },
+      ],
+    });
   });
 
   it("proposes nothing for a request that identifies no person", async () => {

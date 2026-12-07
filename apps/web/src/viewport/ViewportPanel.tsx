@@ -1,17 +1,26 @@
-import { collectReshapes, type FeatureDetail, type NewFeature } from "@epsq/core";
+import {
+  collectMerges,
+  collectReshapes,
+  collectSplits,
+  type FeatureDetail,
+  type NewFeature,
+} from "@epsq/core";
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "../api.ts";
+import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import { useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
+import type { Merger } from "../merge.tsx";
 import { type Builder, planCenter, rectangleToggle, useDrafts } from "../new-feature.tsx";
-import type { RoofCorrector } from "../roof-correction.tsx";
+import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
+import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
@@ -66,6 +75,10 @@ export function ViewportPanel(props: {
   readonly dataVersion: number;
   readonly builder: Builder;
   readonly corrector: RoofCorrector;
+  readonly splitter: Splitter;
+  readonly merger: Merger;
+  /** The features selected together, with their row ids when the 3D view gave them. */
+  readonly members: readonly Member[];
   /** A feature created in the open change set to show; a new object shows it again. */
   readonly draft: { readonly feature: NewFeature } | undefined;
   /** Pick an import package. */
@@ -99,6 +112,8 @@ export function ViewportPanel(props: {
   onStatus.current = props.onStatus;
   const builder = useRef(props.builder);
   builder.current = props.builder;
+  const splitter = useRef(props.splitter);
+  splitter.current = props.splitter;
   const [load, setLoad] = useState<Load>({ status: "idle" });
   const drafts = useRef<MeshBatch>(undefined);
   const [heading, setHeading] = useState(0);
@@ -199,7 +214,10 @@ export function ViewportPanel(props: {
         pointer.next = point;
         void pointer.follow();
       },
-      onDrawPoint: (point) => builder.current.addCorner(point),
+      onDrawPoint: (point) =>
+        splitter.current.drawing
+          ? splitter.current.addPoint(point)
+          : builder.current.addCorner(point),
     });
     viewportRef.current = viewport;
 
@@ -260,20 +278,28 @@ export function ViewportPanel(props: {
 
   const { stage, corners, built } = props.builder;
   const drawing = stage === "drawing";
+  const { drawing: cutting, cut } = props.splitter;
   useEffect(() => {
-    viewportRef.current?.setTool(drawing ? "draw" : "select");
-  }, [drawing]);
+    viewportRef.current?.setTool(drawing || cutting ? "draw" : "select");
+  }, [drawing, cutting]);
   useEffect(() => {
-    viewportRef.current?.showSketch(drawing ? corners.map((c) => c.ecef) : []);
-  }, [drawing, corners]);
+    viewportRef.current?.showSketch(
+      drawing ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
+    );
+  }, [drawing, corners, cutting, cut]);
   const { rectangle } = props.builder;
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
   }, [rectangle]);
   const { corrector } = props;
-  const draftBatch = useDrafts(
-    stage === "shaping" && built?.ok === true ? built.feature : corrector.preview,
+  const shaped = stage === "shaping" && built?.ok === true ? built.feature : corrector.preview;
+  const { previews: pieces } = props.splitter;
+  const { previews: joined, targets: joining } = props.merger;
+  const previews = useMemo(
+    () => [...pieces, ...joined, ...(shaped === undefined ? [] : [shaped])],
+    [shaped, pieces, joined],
   );
+  const draftBatch = useDrafts(previews);
   drafts.current = draftBatch;
   useEffect(() => {
     viewportRef.current?.showDrafts(draftBatch);
@@ -310,9 +336,18 @@ export function ViewportPanel(props: {
     () =>
       new Set([
         ...(reshaped === undefined ? [] : collectReshapes(reshaped).keys()),
+        ...(reshaped === undefined ? [] : collectSplits(reshaped).keys()),
+        ...(reshaped === undefined
+          ? []
+          : [...collectMerges(reshaped).values()].flatMap((m) => [
+              m.feature.objectid,
+              ...m.merged,
+            ])),
+        ...(joined.length === 0 ? [] : joining.map((t) => t.objectid)),
         ...(corrector.preview === undefined ? [] : [corrector.preview.objectid]),
+        ...pieces.slice(0, 1).map((p) => p.objectid),
       ]),
-    [reshaped, corrector.preview],
+    [reshaped, corrector.preview, pieces, joined, joining],
   );
   useEffect(() => {
     viewportRef.current?.hideReplaced(replaced);
@@ -491,21 +526,53 @@ export function ViewportPanel(props: {
     else props.onNeedChangeSet(`A new ${makerLabel(maker)}`, start);
   };
 
-  const correctable =
-    creating("a roof correction") ??
+  /** Why a tool that works on the selected building or part cannot start. */
+  const onSelected = (what: string) =>
+    creating(what) ??
     (corrector.target !== undefined
       ? "A roof correction is under way"
-      : feature === undefined || feature.id !== selectedId || group.size > 0
-        ? "Select one building or building part first"
-        : feature.provenance.terminationDate !== undefined
-          ? "This is an earlier version"
-          : undefined);
-  const correctRoof = () => {
+      : props.splitter.target !== undefined
+        ? "A split is under way"
+        : props.merger.targets.length > 0
+          ? "A merge is under way"
+          : feature === undefined || feature.id !== selectedId || group.size > 0
+            ? "Select one building or building part first"
+            : feature.provenance.terminationDate !== undefined
+              ? "This is an earlier version"
+              : undefined);
+  const startOnSelected = (purpose: string, tool: { start: (target: RoofTarget) => void }) => {
     if (feature === undefined) return;
     const target = { id: feature.id, objectid: feature.objectid, className: feature.className };
-    const start = () => corrector.start(target);
+    const start = () => {
+      tool.start(target);
+      canvasRef.current?.focus();
+    };
     if (editing.canEdit) start();
-    else props.onNeedChangeSet("A roof correction", start);
+    else props.onNeedChangeSet(purpose, start);
+  };
+  const members = props.members;
+  const mergeable =
+    creating("a merge") ??
+    (corrector.target !== undefined
+      ? "A roof correction is under way"
+      : props.splitter.target !== undefined
+        ? "A split is under way"
+        : props.merger.targets.length > 0
+          ? "A merge is under way"
+          : members.length < 2
+            ? "Select two or more parts, or buildings, that touch (Shift+click)"
+            : members.some((m) => m.className !== members[0]?.className)
+              ? "Select features of one class"
+              : members.some((m) => m.id === undefined)
+                ? "Select them in the 3D view"
+                : undefined);
+  const startMerge = () => {
+    const targets = members.flatMap((m) =>
+      m.id === undefined ? [] : [{ id: m.id, objectid: m.objectid, className: m.className }],
+    );
+    const start = () => props.merger.start(targets);
+    if (editing.canEdit) start();
+    else props.onNeedChangeSet("A merge", start);
   };
   const pointerTool = (next: PointerMode) => () => {
     if (drawing) props.builder.cancel();
@@ -550,8 +617,24 @@ export function ViewportPanel(props: {
         icon: "roof",
         key: "c",
         pressed: corrector.target !== undefined,
-        unavailable: correctable,
-        run: correctRoof,
+        unavailable: onSelected("a roof correction"),
+        run: () => startOnSelected("A roof correction", corrector),
+      },
+      {
+        name: "Split the selection in two",
+        icon: "split",
+        key: "s",
+        pressed: props.splitter.target !== undefined,
+        unavailable: onSelected("a split"),
+        run: () => startOnSelected("A split", props.splitter),
+      },
+      {
+        name: "Merge the selected parts or buildings into one",
+        icon: "merge",
+        key: "m",
+        pressed: props.merger.targets.length > 0,
+        unavailable: mergeable,
+        run: startMerge,
       },
       {
         name: "Import from Blender or GeoJSON…",
@@ -617,18 +700,22 @@ export function ViewportPanel(props: {
         ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
         : corrector.target !== undefined
           ? { name: "Cancel the roof correction", key: "Escape", run: corrector.cancel }
-          : container !== undefined
-            ? {
-                name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
-                key: "Escape",
-                run: () => props.onSelect(container.id),
-              }
-            : {
-                name: "Clear the selection",
-                key: "Escape",
-                unavailable: nothingSelected,
-                run: () => props.onSelect(undefined),
-              };
+          : props.splitter.target !== undefined
+            ? { name: "Cancel the split", key: "Escape", run: props.splitter.cancel }
+            : props.merger.targets.length > 0
+              ? { name: "Cancel the merge", key: "Escape", run: props.merger.cancel }
+              : container !== undefined
+                ? {
+                    name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+                    key: "Escape",
+                    run: () => props.onSelect(container.id),
+                  }
+                : {
+                    name: "Clear the selection",
+                    key: "Escape",
+                    unavailable: nothingSelected,
+                    run: () => props.onSelect(undefined),
+                  };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
   const guideCommand: Command = {
     name:
@@ -661,13 +748,15 @@ export function ViewportPanel(props: {
         className="viewport-canvas"
         tabIndex={0}
         aria-label={
-          drawing && isPointKind(props.builder.maker.kind)
-            ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
-            : drawing
-              ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
-              : mode === "select"
-                ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
-                : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
+          cutting
+            ? "3D view, drawing a cut. Click outside the footprint on one side, then outside it on the other; points snap to corners and facades. Escape cancels."
+            : drawing && isPointKind(props.builder.maker.kind)
+              ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
+              : drawing
+                ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
+                : mode === "select"
+                  ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
+                  : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />

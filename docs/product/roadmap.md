@@ -244,12 +244,23 @@ tutorial alone, and `pnpm case:check` reads "done" for every step.
 
 ### R3 — Create and correct with precise drawing tools
 
-Status: steps 1–4 built (2026-12-06); the rectangle and guides tried in the 3D view, and the
-roof of `DEBE3DHRvSUoxIfN` corrected in the editor up to the change set (validated, not
-committed). Step 4 follows ADR-0017: the roof tool (C, or the tool bar) reads the part's
-surfaces (`GET /features/:id/surfaces`), keeps the footprint and, by rule B, the ground, walls
+Status: steps 1–4 built (2026-12-06) and the exit met (2026-12-07): `check.sql` steps 7 and 8
+say the annex is drawn with the building tool as a 12.0 × 6.0 m rectangle along the courtyard
+facade, and the part's roof is a gable reshaped under its objectid. The case's database test
+does both through the API; in the editor, two guides at typed distances and a typed rectangle
+drew the annex within 4 mm of the survey's tape.
+Step 4 follows ADR-0017: the roof tool (C, or the tool bar) reads the part's surfaces (`GET /features/:id/surfaces`), keeps the footprint and, by rule B, the ground, walls
 and closures with their objectids, and records a `reshape-feature`; gable roofs now fit any
-footprint whose ridge line crosses the outline twice. Open: the exit's two `check.sql` steps.
+footprint whose ridge line crosses the outline twice, the ridge along the long side or, chosen
+in the tool (and `ridgeAcross` over MCP), across it.
+Step 5, first case (2026-12-07): the split tool (S, or the tool bar) cuts the selected part
+along a line drawn across its footprint, proposes the larger piece to keep the objectid,
+takes a roof per piece and records one `split-feature`; the same tool splits a building
+without parts into two buildings (case 2). Second case (2026-12-07): the merge tool (M, with
+two or more parts, or buildings without parts, selected) joins footprints that share a stretch
+of wall, proposes the largest to keep the objectid, takes the roof over the whole and records
+one `merge-features`; the others end in it (cases 3 and 4). Open: splits and merges proposed
+over MCP.
 The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).
@@ -268,7 +279,9 @@ are classified and valid from the start (ADR-0006).
    where a surface still corresponds, so do its surfaces; parts it touches stay adjacent.
    Settled by ADR-0017: the tool declares which surfaces continue; the roof tool keeps what
    stands on the footprint (rule B), and a later face-by-face roof tool can keep a face.
-5. **Split and merge**, ordered by how often maintenance needs them.
+5. **Split and merge**, ordered by how often maintenance needs them. Settled by ADR-0018: the
+   person picks which piece continues (the larger by default); the others inherit the
+   attributes but not the external references. Splitting and merging are built.
 
 Exit: in the Berlin case, the annex drawn as a rectangle along the courtyard facade with
 typed lengths, and the roof of DEBE3DHRvSUoxIfN corrected keeping its objectid, both in

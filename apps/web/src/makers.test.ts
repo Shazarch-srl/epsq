@@ -6,7 +6,7 @@ import { DEFAULT_SHAPE } from "./tool-inputs.ts";
  * Keys the 3D view and the panels already use (ViewportPanel, ModelTree, layout), and the
  * rectangle and guides while drawing (new-feature, ViewportPanel).
  */
-const TAKEN = ["h", "v", "i", "f", "a", "t", "n", "x", "p", "c", "?", "/", "[", "]"];
+const TAKEN = ["h", "v", "i", "f", "a", "t", "n", "x", "p", "c", "s", "m", "?", "/", "[", "]"];
 
 describe("MAKERS", () => {
   it("gives every tool its own key, clear of the other tools' keys", () => {

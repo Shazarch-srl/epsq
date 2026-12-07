@@ -32,6 +32,12 @@ export {
 } from "./footprint.ts";
 export { type GlbObject, readGlb, type Triangle, zUp } from "./glb.ts";
 export {
+  type MergeProblem,
+  mergeFootprints,
+  mergeParts,
+  type PartMerge,
+} from "./merge.ts";
+export {
   type BatchSurface,
   buildMeshBatch,
   decodeMeshBatch,
@@ -77,4 +83,14 @@ export {
   readPart,
 } from "./roof-correction.ts";
 export { analyseShell, type ShellAnalysis } from "./shell.ts";
+export {
+  CLOSURE_CLASS,
+  type CutFootprint,
+  type CutProblem,
+  cutFootprint,
+  KEPT_BY_CONTINUING,
+  type PartSplit,
+  type PieceRoof,
+  splitPart,
+} from "./split.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

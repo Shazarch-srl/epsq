@@ -73,4 +73,28 @@ describe("toProvJson", () => {
     ]);
     expect(doc.entity["epsq:source/s1"]).toMatchObject({ "epsq:checksum": "sha256:ab" });
   });
+
+  it("derives a piece split off a feature from that feature's replaced version", () => {
+    const split = toProvJson([
+      {
+        ...changeSet,
+        changes: [
+          { objectid: "P1", previous: 10, next: 20 },
+          { objectid: "P2", next: 21, derivedFrom: ["P1"] },
+        ],
+      },
+    ]);
+    expect(Object.values(split.wasDerivedFrom)).toEqual([
+      expect.objectContaining({
+        "prov:generatedEntity": "citydb:20",
+        "prov:type": "prov:Revision",
+      }),
+      {
+        "prov:generatedEntity": "citydb:21",
+        "prov:usedEntity": "citydb:10",
+        "prov:activity": "epsq:change-set/cs1",
+      },
+    ]);
+    expect(split.entity["citydb:10"]).toMatchObject({ "epsq:objectid": "P1" });
+  });
 });

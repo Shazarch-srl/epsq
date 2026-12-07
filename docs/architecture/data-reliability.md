@@ -19,15 +19,16 @@ For any feature, property value or geometry:
 
 ## Model (W3C PROV terms in brackets)
 
-| Table                         | Role                                                            |
-| ----------------------------- | --------------------------------------------------------------- |
-| `groma.agent` [Agent]         | person, software, or llm (provider + model id required for llm) |
-| `groma.source` [Entity]       | an input: dataset, survey, import package, derived product, …   |
-| `groma.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected      |
-| `groma.operation`             | append-only journal of domain operations in a change set        |
-| `groma.change_set_source`     | which sources a change set used [used]                          |
-| `groma.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]   |
-| `groma.finding`               | validation results and their lifecycle                          |
+| Table                         | Role                                                             |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `groma.agent` [Agent]         | person, software, or llm (provider + model id required for llm)  |
+| `groma.source` [Entity]       | an input: dataset, survey, import package, derived product, …    |
+| `groma.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected       |
+| `groma.operation`             | append-only journal of domain operations in a change set         |
+| `groma.change_set_source`     | which sources a change set used [used]                           |
+| `groma.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]    |
+| `groma.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom] |
+| `groma.finding`               | validation results and their lifecycle                           |
 
 The migration lives in `packages/db/migrations/0001_ledger.sql`. Invariants enforced by the
 database itself:
@@ -56,6 +57,14 @@ Features a change set creates (ADR-0012) get the same columns and a `create` row
 `groma.feature_change`; they have no previous row.
 A reshape (ADR-0017) records `modify` for the feature and what continues, `terminate` (no new
 row) for contained features its tool left out, and `create` for new ones.
+A split (ADR-0018) records the continuing feature as a reshape and its pieces as `create`, each
+with a `groma.feature_lineage` row naming the feature it was cut from (migration
+`0004_feature_lineage.sql`). Pieces are inserted under the same parent by the same property,
+and inherit its attributes as the change set leaves them, except geometry, appearances,
+addresses, feature references and the properties the tool keeps back (`core:externalReference`).
+A merge (ADR-0018) records the continuing feature as a reshape and the others as `terminate`
+(no new row; they must share its class and parent), with a `groma.feature_lineage` row for
+each naming it as merged into the continuing feature.
 
 This keeps provenance visible to any 3DCityDB tool, even without EPSq. When EPSq
 terminates the previous row it sets only `termination_date`, so that row keeps its own
@@ -77,6 +86,8 @@ editor's History tab) answers W3C PROV-JSON (PROV-DM; PROV-JSON, W3C Member Subm
   associated with its author, committer and any other agent that appended operations;
 - each FEATURE row it writes is an entity (`citydb:<row id>`) `wasGeneratedBy` it, a
   `prov:Revision` (`wasDerivedFrom`) of the row it replaces, which `wasInvalidatedBy` it;
+  a piece split off a feature `wasDerivedFrom` that feature's replaced row, and a merge's
+  continuing row `wasDerivedFrom` each merged feature's last row (ADR-0018);
 - its sources are entities it `used` (with kind, location and checksum);
 - people are `prov:Person`, software and models `prov:SoftwareAgent` (with provider and model
   id); a model `actedOnBehalfOf` the person whose instruction it followed (ADR-0014).

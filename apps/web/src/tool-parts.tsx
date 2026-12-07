@@ -40,8 +40,10 @@ export function Metres(props: {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly unit?: string;
+  /** Needed when two fields of one panel share a label. */
+  readonly id?: string;
 }) {
-  const id = `metres-${props.label.toLowerCase().replace(/\s+/g, "-")}`;
+  const id = props.id ?? `metres-${props.label.toLowerCase().replace(/\s+/g, "-")}`;
   return (
     <div className="field">
       <label htmlFor={id}>
@@ -109,6 +111,35 @@ export function Choice<T extends string>(props: {
           />
           <Icon name={isIconName(option.icon) ? option.icon : "object"} size={18} />
           {option.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Which way a gable's ridge runs: along the footprint's long side, or across it. */
+export function RidgeChoice(props: {
+  readonly across: boolean;
+  readonly onChange: (across: boolean) => void;
+  /** Needed when one panel has two choices. */
+  readonly name?: string;
+}) {
+  return (
+    <fieldset className="value-fields">
+      <legend>Ridge</legend>
+      {[
+        { across: false, label: "Along the long side", hint: "gables on the short sides" },
+        { across: true, label: "Across", hint: "gables on the long sides" },
+      ].map((option) => (
+        <label key={option.label} className="checkbox">
+          <input
+            type="radio"
+            name={props.name ?? "ridge-direction"}
+            checked={props.across === option.across}
+            onChange={() => props.onChange(option.across)}
+          />
+          {option.label}
+          <span className="muted"> · {option.hint}</span>
         </label>
       ))}
     </fieldset>

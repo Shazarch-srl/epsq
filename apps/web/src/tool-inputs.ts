@@ -10,9 +10,19 @@ import {
   lastCreation,
   type Operation,
 } from "@epsq/core";
-import type { ObjectShape, TreeInput, Vec2 } from "@epsq/geometry";
+import type { ObjectShape, Roof, TreeInput, Vec2 } from "@epsq/geometry";
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
+
+/** The roof the fields describe, for the kernel; a blank field reads as no number. */
+export function roofOf(shape: Pick<Shape, "roof" | "ridge" | "ridgeAcross">): Roof {
+  const ridgeHeight = num(shape.ridge);
+  if (shape.roof === "flat") return { type: "flat" };
+  if (shape.roof === "gable") {
+    return { type: "gable", ridgeHeight, ...(shape.ridgeAcross ? { ridgeAcross: true } : {}) };
+  }
+  return { type: shape.roof, ridgeHeight };
+}
 
 /**
  * What is being made: a building or a flat area from an outline, or a tree or another object
@@ -29,6 +39,8 @@ export interface Shape {
   /** The level of detail of an area, among those its class has. */
   readonly areaLod: 0 | 1 | 2 | 3;
   readonly roof: RoofType;
+  /** A gable's ridge runs across the footprint instead of along it. */
+  readonly ridgeAcross: boolean;
   /** Height of the ground under the feature. */
   readonly base: string;
   readonly eaves: string;
@@ -58,6 +70,7 @@ export const DEFAULT_SHAPE: Shape = {
   lod: 2,
   areaLod: 1,
   roof: "gable",
+  ridgeAcross: false,
   base: "",
   eaves: "6",
   ridge: "9",
@@ -132,6 +145,7 @@ export function toolInputs(kind: Kind, points: readonly Vec2[], shape: Shape): G
               eavesHeight: Number(shape.eaves),
               ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
               roof: shape.roof,
+              ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
               lod: shape.lod,
             };
   return { ...TOOL[kind], inputs };
@@ -188,7 +202,7 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
     }
     return { kind, points, shape: { ...DEFAULT_SHAPE, base: String(height), areaLod: lod } };
   }
-  const { baseHeight, eavesHeight, ridgeHeight, roof, lod } = inputs;
+  const { baseHeight, eavesHeight, ridgeHeight, ridgeAcross, roof, lod } = inputs;
   if (
     typeof baseHeight !== "number" ||
     typeof eavesHeight !== "number" ||
@@ -204,6 +218,7 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
       ...DEFAULT_SHAPE,
       lod,
       roof,
+      ridgeAcross: ridgeAcross === true,
       base: String(baseHeight),
       eaves: String(eavesHeight),
       ...(typeof ridgeHeight === "number" ? { ridge: String(ridgeHeight) } : {}),

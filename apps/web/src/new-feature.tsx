@@ -6,7 +6,13 @@
  * Esc. The tools in `@epsq/geometry` name the classes; this file never does.
  */
 
-import { collectCreations, collectReshapes, type NewFeature } from "@epsq/core";
+import {
+  collectCreations,
+  collectMerges,
+  collectReshapes,
+  collectSplits,
+  type NewFeature,
+} from "@epsq/core";
 import {
   areaProperty,
   buildArea,
@@ -38,11 +44,12 @@ import {
   objectShapeOf,
   type RoofType,
   readToolInputs,
+  roofOf,
   type Shape,
   toolInputs,
   treeOf,
 } from "./tool-inputs.ts";
-import { Metres, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
 
 /** A corner, or the point an object stands at: Earth-centred and in the database CRS. */
 interface Corner {
@@ -91,7 +98,7 @@ export interface Builder {
 const SAME_CORNER = 0.01;
 
 /** Points between the database CRS and Earth-centred coordinates, by the server (PostGIS). */
-async function transform(points: readonly Vec3[], to: "ecef" | "database") {
+export async function transform(points: readonly Vec3[], to: "ecef" | "database") {
   const sent = await send<{ points: Vec3[] }>("POST", "/transform", { to, points });
   return sent.ok ? sent.data.points : undefined;
 }
@@ -134,10 +141,7 @@ function build(
     baseHeight: base,
     eavesHeight: num(shape.eaves),
     lod: shape.lod,
-    roof:
-      shape.roof === "flat"
-        ? { type: "flat" }
-        : { type: shape.roof, ridgeHeight: num(shape.ridge) },
+    roof: roofOf(shape),
   });
   return made.ok ? made : { ok: false, problems: made.problems.map((p) => p.message) };
 }
@@ -197,7 +201,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
     setShapeState((s) => ({
       ...s,
       base: lowest.toFixed(2),
-      roof: rectangle || s.roof === "flat" || s.roof === "shed" ? s.roof : "flat",
+      roof: rectangle || s.roof !== "hip" ? s.roof : "flat",
     }));
     setProblems([]);
     setStage("shaping");
@@ -370,19 +374,24 @@ const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
  * change set and the one being shaped. Their corners go to Earth-centred coordinates on the
  * server, a moment after the last change.
  */
-export function useDrafts(preview: NewFeature | undefined): MeshBatch | undefined {
+export function useDrafts(previews: readonly NewFeature[]): MeshBatch | undefined {
   const { open } = useEditing();
   const live = open?.changeSet.status === "draft" || open?.changeSet.status === "validated";
   const trees = useMemo(() => {
-    // A feature being reshaped is drawn as its preview only.
-    const created = live
-      ? [
-          ...collectCreations(open.changeSet.operations).values(),
-          ...collectReshapes(open.changeSet.operations).values(),
-        ].filter((c) => c.objectid !== preview?.objectid)
-      : [];
-    return preview === undefined ? created : [...created, preview];
-  }, [live, open, preview]);
+    // A feature being reshaped or split is drawn as its preview only.
+    const shown = new Set(previews.map((p) => p.objectid));
+    const operations = live ? open.changeSet.operations : [];
+    const splits = [...collectSplits(operations).values()].filter(
+      (s) => !shown.has(s.feature.objectid),
+    );
+    const created = [
+      ...collectCreations(operations).values(),
+      ...collectReshapes(operations).values(),
+      ...splits.flatMap((s) => [s.feature, ...s.pieces]),
+      ...[...collectMerges(operations).values()].map((m) => m.feature),
+    ].filter((c) => !shown.has(c.objectid));
+    return [...created, ...previews];
+  }, [live, open, previews]);
   const [batch, setBatch] = useState<MeshBatch>();
 
   useEffect(() => {
@@ -449,7 +458,7 @@ export const ROOFS: readonly {
 }[] = [
   { type: "flat", label: "Flat", hint: "One level roof at the given height." },
   { type: "shed", label: "Shed", hint: "One slope, low along the longest wall." },
-  { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge along the long side." },
+  { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge." },
   { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
 ];
 
@@ -626,6 +635,12 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               hint="Above the ground; higher than the eaves."
               value={shape.ridge}
               onChange={(ridge) => builder.setShape({ ridge })}
+            />
+          )}
+          {shape.roof === "gable" && (
+            <RidgeChoice
+              across={shape.ridgeAcross}
+              onChange={(ridgeAcross) => builder.setShape({ ridgeAcross })}
             />
           )}
           <ToolProblems problems={builder.built?.ok === false ? builder.built.problems : []} />

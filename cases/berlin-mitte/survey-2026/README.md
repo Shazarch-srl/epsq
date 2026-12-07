@@ -14,18 +14,30 @@ observations are made up for training and must not be taken as facts about the b
 
 ## Observations
 
-| #   | Feature                                       | The model says         | Observed on site                 |
-| --- | --------------------------------------------- | ---------------------- | -------------------------------- |
-| 1   | Building part `DEBE3DHRvSUoxIfN`              | Roof type 9999 (other) | A gable roof: roof type **3100** |
-| 2   | Building `DEBE01YYK000019h` (Landgericht)     | No number of storeys   | **5** storeys above ground       |
-| 3   | New: an annex in the court's second courtyard | Not in the model       | See below                        |
+| #   | Feature                                       | The model says         | Observed on site                             |
+| --- | --------------------------------------------- | ---------------------- | -------------------------------------------- |
+| 1   | Building part `DEBE3DHRvSUoxIfN`              | Roof type 9999 (other) | A gable roof: roof type **3100** (see below) |
+| 2   | Building `DEBE01YYK000019h` (Landgericht)     | No number of storeys   | **5** storeys above ground                   |
+| 3   | New: an annex in the court's second courtyard | Not in the model       | See below                                    |
+
+### 1. The part's roof
+
+One gable roof over the whole part, its ridge running along the part's length, where the
+model has a stepped roof of several surfaces. Eaves **20.3 m** and ridge **29.2 m** above the
+ground. The walls and the footprint are as the model has them.
 
 ### 3. The courtyard annex
 
 A one-storey annex, used by the court as an archive, stands in the long courtyard south of
-the main wing. Its outline was measured with GNSS: [`annex.geojson`](annex.geojson).
+the main wing. Measured with tape from the courtyard's walls:
 
-- Flat roof (roof type **1000**), **4.2 m** above the courtyard (the file's `height`).
+- A rectangle **12.0 m** long and **6.0 m** deep, its long side parallel to the courtyard's
+  south facade and **5.7 m** from it.
+- Its west end **22.7 m** from the courtyard's west wall.
+- Flat roof (roof type **1000**), **4.2 m** above the courtyard.
 - Function as the court's: **31001_3015**.
+
+Its outline was also measured with GNSS, [`annex.geojson`](annex.geojson) (the file's `height`
+is the roof's); it agrees with the tape within 5 cm.
 
 Codes are the AdV codes the Berlin data uses, without a code space.

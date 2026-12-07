@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   collectCreations,
   collectEdits,
+  collectMerges,
   collectReshapes,
+  collectSplits,
   MAX_OBJECTIDS,
   parseOperation,
 } from "./operations.ts";
@@ -107,6 +109,97 @@ describe("collectReshapes", () => {
   it("refuses a reshape that is not a well-formed tree", () => {
     expect(parseOperation("reshape-feature", { feature: { objectid: "p" } }).ok).toBe(false);
     expect(parseOperation("revert-reshape", {}).ok).toBe(false);
+  });
+});
+
+describe("collectSplits", () => {
+  const tree = (objectid: string) => ({
+    objectid,
+    className: "bldg:BuildingPart",
+    geometries: [],
+    children: [],
+  });
+  const split = (objectid: string, piece: string) => ({
+    name: "split-feature",
+    params: {
+      feature: tree(objectid),
+      pieces: [tree(piece)],
+      notInherited: ["core:externalReference"],
+    },
+  });
+  const set = (objectid: string) => ({
+    name: "set-property",
+    params: { objectids: [objectid], property: "bldg:function", values: [code("1000")] },
+  });
+
+  it("keeps the last split per feature; a reshape of it replaces the split, and back", () => {
+    expect([...collectSplits([split("p", "a"), split("p", "b")]).keys()]).toEqual(["p"]);
+    expect(collectSplits([split("p", "a"), split("p", "b")]).get("p")?.pieces[0]?.objectid).toBe(
+      "b",
+    );
+    const reshape = { name: "reshape-feature", params: { feature: tree("p") } };
+    expect(collectSplits([split("p", "a"), reshape]).size).toBe(0);
+    expect(collectReshapes([split("p", "a"), reshape]).size).toBe(1);
+    expect(collectReshapes([reshape, split("p", "a")]).size).toBe(0);
+    expect(
+      collectSplits([split("p", "a"), { name: "revert-split", params: { objectid: "p" } }]).size,
+    ).toBe(0);
+  });
+
+  it("drops the edits of pieces that go with their split", () => {
+    expect(collectEdits([split("p", "a"), set("a")]).has("a")).toBe(true);
+    expect(collectEdits([split("p", "a"), set("a"), split("p", "b")]).has("a")).toBe(false);
+    const reverted = [
+      split("p", "a"),
+      set("a"),
+      { name: "revert-split", params: { objectid: "p" } },
+    ];
+    expect(collectEdits(reverted).size).toBe(0);
+    expect(collectEdits([split("p", "a"), set("p"), split("p", "b")]).has("p")).toBe(true);
+  });
+
+  it("refuses a split without pieces, with repeated objectids or unqualified names", () => {
+    const params = (patch: object) => ({ ...split("p", "a").params, ...patch });
+    expect(parseOperation("split-feature", params({})).ok).toBe(true);
+    expect(parseOperation("split-feature", params({ pieces: [] })).ok).toBe(false);
+    expect(parseOperation("split-feature", params({ pieces: [tree("p")] })).ok).toBe(false);
+    expect(parseOperation("split-feature", params({ notInherited: ["ref"] })).ok).toBe(false);
+    expect(parseOperation("split-feature", params({ notInherited: undefined })).ok).toBe(false);
+    expect(parseOperation("revert-split", {}).ok).toBe(false);
+  });
+});
+
+describe("collectMerges", () => {
+  const tree = (objectid: string) => ({
+    objectid,
+    className: "bldg:BuildingPart",
+    geometries: [],
+    children: [],
+  });
+  const merge = (objectid: string, merged: string[]) => ({
+    name: "merge-features",
+    params: { feature: tree(objectid), merged },
+  });
+
+  it("keeps the last merge into a feature; any later reshape, split or merge replaces it", () => {
+    expect(collectMerges([merge("p", ["q"])]).get("p")?.merged).toEqual(["q"]);
+    const reshape = { name: "reshape-feature", params: { feature: tree("p") } };
+    expect(collectMerges([merge("p", ["q"]), reshape]).size).toBe(0);
+    expect(collectReshapes([reshape, merge("p", ["q"])]).size).toBe(0);
+    expect(
+      collectMerges([merge("p", ["q"]), { name: "revert-split", params: { objectid: "p" } }]).size,
+    ).toBe(1);
+    expect(
+      collectMerges([merge("p", ["q"]), { name: "revert-merge", params: { objectid: "p" } }]).size,
+    ).toBe(0);
+  });
+
+  it("refuses a merge of nothing, of the feature into itself, or of one feature twice", () => {
+    expect(parseOperation("merge-features", merge("p", ["q"]).params).ok).toBe(true);
+    expect(parseOperation("merge-features", merge("p", []).params).ok).toBe(false);
+    expect(parseOperation("merge-features", merge("p", ["p"]).params).ok).toBe(false);
+    expect(parseOperation("merge-features", merge("p", ["q", "q"]).params).ok).toBe(false);
+    expect(parseOperation("revert-merge", {}).ok).toBe(false);
   });
 });
 

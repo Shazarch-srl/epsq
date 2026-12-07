@@ -14,7 +14,13 @@ import type { Vec3 } from "./planarity.ts";
 /** Roof shapes (AdV roof types 1000 flat, 2100 shed, 3100 gable, 3200 hip). */
 export type Roof =
   | { readonly type: "flat" }
-  | { readonly type: "shed" | "gable" | "hip"; readonly ridgeHeight: number };
+  | { readonly type: "shed" | "hip"; readonly ridgeHeight: number }
+  | {
+      readonly type: "gable";
+      readonly ridgeHeight: number;
+      /** The ridge runs across the footprint, gables on its long sides; along it if absent. */
+      readonly ridgeAcross?: boolean;
+    };
 
 export interface BuildingInput {
   readonly objectid: string;
@@ -132,7 +138,7 @@ export function buildShell(
   }
 
   if (roof.type === "gable") {
-    const surfaces = gable(points, at, eaves, roof.ridgeHeight);
+    const surfaces = gable(points, at, eaves, roof.ridgeHeight, roof.ridgeAcross === true);
     if (surfaces === undefined) {
       const message = "The ridge would cross this outline more than twice: no gable roof here.";
       return { ok: false, problems: [{ code: "ridge-crossing", message }] };
@@ -191,8 +197,8 @@ const wall = (ring: Vec3[]): ShellSurface => ({ kind: "wall", ring });
 
 /**
  * The walls and two roof faces of a gable roof over any footprint: the ridge runs along the
- * long side of the footprint's smallest enclosing rectangle, through its middle, and each
- * side slopes down to `eaves` at its farthest corner. Undefined when the ridge line meets the
+ * long side of the footprint's smallest enclosing rectangle (across it when `across`), through
+ * its middle, and each side slopes down to `eaves` at its farthest corner. Undefined when the ridge line meets the
  * outline other than at two points, which would split a side into several faces.
  */
 function gable(
@@ -200,8 +206,9 @@ function gable(
   at: (p: Vec2, h: number) => Vec3,
   eaves: number,
   ridge: number,
+  turned: boolean,
 ): ShellSurface[] | undefined {
-  const { across, middle, half } = ridgeAxis(points);
+  const { across, middle, half } = ridgeAxis(points, turned);
   const o = points[0] as Vec2;
   const off = (p: Vec2) => (p[0] - o[0]) * across[0] + (p[1] - o[1]) * across[1] - middle;
   const onRidge = (p: Vec2) => Math.abs(off(p)) <= RIDGE_TOLERANCE;
@@ -238,10 +245,14 @@ const RIDGE_TOLERANCE = 1e-6;
 
 /**
  * The ridge line of a gable: along the long side of the smallest rectangle around the
- * footprint that has a side along one of its edges, halfway across it. `middle` and `half`
+ * footprint that has a side along one of its edges (along the short side when `turned`),
+ * halfway across it. `middle` and `half`
  * are measured along `across` from the first corner.
  */
-function ridgeAxis(points: readonly Vec2[]): {
+function ridgeAxis(
+  points: readonly Vec2[],
+  turned: boolean,
+): {
   readonly across: Vec2;
   readonly middle: number;
   readonly half: number;
@@ -258,7 +269,7 @@ function ridgeAxis(points: readonly Vec2[]): {
     const v: Vec2 = [-u[1], u[0]];
     const [eu, ev] = [extent(u), extent(v)];
     const [lu, lv] = [eu.max - eu.min, ev.max - ev.min];
-    return { area: lu * lv, across: lu >= lv ? v : u };
+    return { area: lu * lv, across: lu >= lv !== turned ? v : u };
   });
   const { across } = candidates.reduce((best, c) => (c.area < best.area - 1e-9 ? c : best));
   const { min, max } = extent(across);

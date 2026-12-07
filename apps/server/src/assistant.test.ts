@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { anthropicProvider, type ChatProvider, converse, openAiProvider } from "./assistant.ts";
+import { describe, expect, it, vi } from "vitest";
+import {
+  anthropicProvider,
+  type ChatProvider,
+  converse,
+  openAiProvider,
+  openAiResponsesProvider,
+} from "./assistant.ts";
 import type { Tool } from "./mcp.ts";
 
 /** A fetch that records requests and answers `reply`. */
@@ -126,6 +132,102 @@ describe("openAiProvider", () => {
       },
       { role: "tool", tool_call_id: "c0", content: "{}" },
     ]);
+  });
+});
+
+describe("openAiResponsesProvider", () => {
+  it("speaks the Responses API, storing nothing, and reads tool calls and text", async () => {
+    const { request, requests } = fakeFetch({
+      output: [
+        { type: "reasoning", id: "rs1", summary: [] },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "Looking." }],
+        },
+        { type: "function_call", call_id: "c1", name: "find", arguments: '{"class":"Building"}' },
+      ],
+    });
+    const provider = openAiResponsesProvider({ apiKey: "k", model: "m", fetch: request });
+    const turn = await provider.turn({
+      system: "S",
+      tools: TOOLS,
+      messages: [
+        { role: "user", text: "Hi" },
+        { role: "assistant", text: "Sure.", calls: [{ id: "c0", name: "find", args: {} }] },
+        { role: "tool", results: [{ id: "c0", content: "{}", isError: false }] },
+      ],
+    });
+    expect(turn).toEqual({
+      ok: true,
+      text: "Looking.",
+      calls: [{ id: "c1", name: "find", args: { class: "Building" } }],
+    });
+    const [sent] = requests;
+    expect(sent?.url).toBe("https://api.openai.com/v1/responses");
+    expect(sent?.headers.authorization).toBe("Bearer k");
+    expect(sent?.body).toMatchObject({ model: "m", instructions: "S", store: false });
+    expect(sent?.body.tools).toEqual([
+      {
+        type: "function",
+        name: "find",
+        description: "Find features",
+        parameters: { type: "object" },
+      },
+    ]);
+    expect(sent?.body.input).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: "Sure." },
+      { type: "function_call", call_id: "c0", name: "find", arguments: "{}" },
+      { type: "function_call_output", call_id: "c0", output: "{}" },
+    ]);
+  });
+
+  it("returns the provider's refusal as a value", async () => {
+    const { request } = fakeFetch({ error: { message: "Invalid key" } }, 401);
+    const provider = openAiResponsesProvider({ apiKey: "k", model: "m", fetch: request });
+    expect(await provider.turn({ system: "S", tools: TOOLS, messages: [] })).toEqual({
+      ok: false,
+      error: "The model's provider refused the request: Invalid key",
+    });
+  });
+});
+
+describe("a provider the network fails", () => {
+  /** A fetch whose first `failures` calls throw as a dropped connection does. */
+  function flakyFetch(failures: number) {
+    let calls = 0;
+    const request = (async () => {
+      calls++;
+      if (calls <= failures) throw new TypeError("fetch failed", { cause: new Error("ETIMEDOUT") });
+      return new Response(JSON.stringify({ output: [] }));
+    }) as unknown as typeof fetch;
+    return { request, calls: () => calls };
+  }
+
+  it("tries once more and logs the cause", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { request, calls } = flakyFetch(1);
+    const provider = openAiResponsesProvider({ apiKey: "k", model: "m", fetch: request });
+    expect(await provider.turn({ system: "S", tools: TOOLS, messages: [] })).toEqual({
+      ok: true,
+      calls: [],
+    });
+    expect(calls()).toBe(2);
+    expect(log).toHaveBeenCalledWith("model provider unreachable (try 1): Error: ETIMEDOUT");
+    log.mockRestore();
+  });
+
+  it("gives up after the second failure", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { request, calls } = flakyFetch(5);
+    const provider = openAiResponsesProvider({ apiKey: "k", model: "m", fetch: request });
+    expect(await provider.turn({ system: "S", tools: TOOLS, messages: [] })).toEqual({
+      ok: false,
+      error: "The model's provider cannot be reached.",
+    });
+    expect(calls()).toBe(2);
+    log.mockRestore();
   });
 });
 

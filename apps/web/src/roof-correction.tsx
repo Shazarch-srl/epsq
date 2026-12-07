@@ -16,8 +16,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./new-feature.tsx";
-import type { RoofType } from "./tool-inputs.ts";
-import { Metres, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import { type RoofType, roofOf } from "./tool-inputs.ts";
+import { Metres, RidgeChoice, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
 
 /** The feature whose roof is corrected: its current row, objectid and class. */
 export interface RoofTarget {
@@ -30,6 +30,7 @@ interface RoofShape {
   readonly roof: RoofType;
   readonly eaves: string;
   readonly ridge: string;
+  readonly ridgeAcross: boolean;
 }
 
 export interface RoofCorrector {
@@ -59,7 +60,12 @@ export function useRoofCorrector(): RoofCorrector {
   const editing = useEditing();
   const [target, setTarget] = useState<RoofTarget>();
   const [part, setPart] = useState<RoofCorrector["part"]>();
-  const [shape, setShapeState] = useState<RoofShape>({ roof: "gable", eaves: "", ridge: "" });
+  const [shape, setShapeState] = useState<RoofShape>({
+    roof: "gable",
+    eaves: "",
+    ridge: "",
+    ridgeAcross: false,
+  });
 
   const start = useCallback((next: RoofTarget) => {
     setTarget(next);
@@ -77,6 +83,7 @@ export function useRoofCorrector(): RoofCorrector {
       const { eavesHeight, ridgeHeight } = read.part;
       setPart({ status: "ok", part: read.part });
       setShapeState({
+        ridgeAcross: false,
         roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
         eaves: metres(eavesHeight),
         ridge: metres(ridgeHeight),
@@ -86,13 +93,11 @@ export function useRoofCorrector(): RoofCorrector {
 
   const built = useMemo((): RoofCorrector["built"] => {
     if (target === undefined || part?.status !== "ok") return undefined;
-    const eaves = Number(shape.eaves);
-    const ridge = Number(shape.ridge);
     const result = correctRoof({
       ...target,
       part: part.part,
-      eavesHeight: eaves,
-      roof: shape.roof === "flat" ? { type: "flat" } : { type: shape.roof, ridgeHeight: ridge },
+      eavesHeight: Number(shape.eaves),
+      roof: roofOf(shape),
       newId: () => `epsq-${crypto.randomUUID()}`,
     });
     return result.ok
@@ -120,6 +125,7 @@ export function useRoofCorrector(): RoofCorrector {
         roof: shape.roof,
         eaves: Number(shape.eaves),
         ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
+        ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
       };
       if (await editing.reshapeFeature(built.feature, { ...ROOF_CORRECTION, inputs })) cancel();
     },
@@ -191,6 +197,12 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
               hint="Above the ground; higher than the eaves."
               value={shape.ridge}
               onChange={(ridge) => corrector.setShape({ ridge })}
+            />
+          )}
+          {shape.roof === "gable" && (
+            <RidgeChoice
+              across={shape.ridgeAcross}
+              onChange={(ridgeAcross) => corrector.setShape({ ridgeAcross })}
             />
           )}
           <ToolProblems problems={corrector.built?.ok === false ? corrector.built.problems : []} />

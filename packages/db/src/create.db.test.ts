@@ -120,6 +120,8 @@ describe.skipIf(!configured)("creating features on 3DCityDB", () => {
       edits,
       creations,
       reshapes: [],
+      splits: [],
+      merges: [],
       now,
     });
   const rows = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>

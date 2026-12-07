@@ -104,6 +104,8 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
       edits: new Map(),
       creations: [],
       reshapes: [],
+      splits: [],
+      merges: [],
       now,
       ...input,
     });

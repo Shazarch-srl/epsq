@@ -7,6 +7,7 @@
 import {
   CONDITION_OPS,
   MAX_OBJECTIDS,
+  type PropertyValue,
   parseFeatureQuery,
   parseOperation,
   type SourceKind,
@@ -202,7 +203,11 @@ export function toolsFor(deps: McpDeps): Tool[] {
       additionalProperties: false,
     },
     readOnly: true,
-    async call(args) {
+    async call(given) {
+      // Models often fill optional arguments with "" or null: those are not criteria.
+      const args = Object.fromEntries(
+        Object.entries(given).filter(([, v]) => v !== "" && v !== null),
+      );
       if (Object.keys(args).length === 0) {
         const counts = await store.countByClass();
         return ok({ classes: counts.map((c) => ({ ...c, label: label(c.className) })) });
@@ -371,6 +376,10 @@ export function toolsFor(deps: McpDeps): Tool[] {
               eavesHeight: { type: "number", description: "Wall height above the ground." },
               roof: { enum: ["flat", "shed", "gable", "hip"] },
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
               lod: { enum: [1, 2] },
             },
           },
@@ -654,7 +663,13 @@ function proposedBuilding(
   }
   const base = Number(b.baseHeight);
   const eaves = Number(b.eavesHeight);
-  const roof: Roof = type === "flat" ? { type } : { type, ridgeHeight: Number(b.ridgeHeight) };
+  const ridgeHeight = Number(b.ridgeHeight);
+  const roof: Roof =
+    type === "flat"
+      ? { type }
+      : type === "gable" && b.ridgeAcross === true
+        ? { type, ridgeHeight, ridgeAcross: true }
+        : { type, ridgeHeight };
   const built = buildBuilding({
     objectid: text(b.objectid) || fallbackId,
     footprint: footprint.footprint,
@@ -668,19 +683,26 @@ function proposedBuilding(
     : { ok: false, error: built.problems.map((p) => p.message).join(" ") };
 }
 
-type Compact = { name: string; value?: string | number; definition?: string; children?: Compact[] };
+type Compact = {
+  name: string;
+  value?: string | number;
+  definition?: string;
+  feature?: string;
+  class?: string;
+  children?: Compact[];
+};
 
-/** A property value without ids and schema help, to keep answers small. */
-function compact(p: {
-  readonly name: string;
-  readonly value?: string | number;
-  readonly definition?: string;
-  readonly children: readonly Parameters<typeof compact>[0][];
-}): Compact {
+/**
+ * A property value without ids and schema help, to keep answers small; a contained or related
+ * feature by its objectid and class, so a model can tell a roof from a wall.
+ */
+function compact(p: PropertyValue): Compact {
+  const feature = p.reference?.kind === "feature" ? p.reference.feature : undefined;
   return {
     name: p.name,
     ...(p.value === undefined ? {} : { value: p.value }),
     ...(p.definition === undefined ? {} : { definition: p.definition }),
+    ...(feature === undefined ? {} : { feature: feature.objectid, class: feature.className }),
     ...(p.children.length === 0 ? {} : { children: p.children.map(compact) }),
   };
 }

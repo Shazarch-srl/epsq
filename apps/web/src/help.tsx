@@ -51,7 +51,7 @@ const TOPICS = [
   {
     id: "closure",
     term: "Closure surface",
-    text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls.",
+    text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
     id: "codelist",
@@ -80,7 +80,7 @@ const PLACES = [
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too, and so is a roof correction (C): the footprint stays, the ground and walls keep their identity, the roof is new.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too, and so are a roof correction (C): the footprint stays, the ground and walls keep their identity, the roof is new; and a split (S): a cut drawn across the footprint makes two pieces, the one you choose keeps the object ID and the other is new, with the same attributes except references to other systems; and a merge (M) of parts or buildings selected together whose footprints touch: the one you choose keeps the object ID, the others end in it.",
   },
   {
     id: "changes",

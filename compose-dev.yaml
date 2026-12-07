@@ -60,6 +60,11 @@ services:
       GROMA_DEV_PERSON: ${GROMA_DEV_PERSON}
       # Onboarding case (cases/*), a path inside the container; the case's stack sets it.
       GROMA_CASE: ${GROMA_CASE:-}
+      # Command bar model (optional), from .env.dev (not committed) or the shell.
+      GROMA_LLM_PROVIDER: ${GROMA_LLM_PROVIDER:-}
+      GROMA_LLM_MODEL: ${GROMA_LLM_MODEL:-}
+      GROMA_LLM_API_KEY: ${GROMA_LLM_API_KEY:-}
+      GROMA_LLM_BASE_URL: ${GROMA_LLM_BASE_URL:-}
     ports:
       - "${GROMA_SERVER_PORT}:4310"
     volumes:

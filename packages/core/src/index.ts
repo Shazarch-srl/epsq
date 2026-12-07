@@ -14,12 +14,16 @@ export {
   type CreateFeatureParams,
   FOOTPRINT_IMPORT,
   featureObjectids,
+  MERGE,
+  type MergeFeaturesParams,
   type NewFeature,
   type NewGeometry,
   type NewPolygon,
   type ReshapeFeatureParams,
   type RevertCreationParams,
   ROOF_CORRECTION,
+  SPLIT,
+  type SplitFeatureParams,
 } from "./creation.ts";
 export type {
   ClassCount,
@@ -36,7 +40,10 @@ export { NAME_PROPERTY, valueOrigin } from "./feature.ts";
 export {
   collectCreations,
   collectEdits,
+  collectMerges,
   collectReshapes,
+  collectSplits,
+  collectTrees,
   type DomainOperation,
   MAX_OBJECTIDS,
   type NamedPropertyInput,
@@ -45,6 +52,7 @@ export {
   parseOperation,
   type RevertPropertyParams,
   type SetPropertyParams,
+  type TreeOperation,
 } from "./operations.ts";
 export {
   type ProvAgent,

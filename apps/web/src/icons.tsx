@@ -67,6 +67,7 @@ import {
   mdiRoadVariant,
   mdiRotateRight,
   mdiRulerSquare,
+  mdiScissorsCutting,
   mdiShapeOutline,
   mdiSignDirection,
   mdiSofaOutline,
@@ -83,6 +84,7 @@ import {
   mdiTree,
   mdiTunnelOutline,
   mdiUndoVariant,
+  mdiVectorUnion,
   mdiViewGridOutline,
   mdiWall,
   mdiWaves,
@@ -159,6 +161,10 @@ const PATHS = {
   building: mdiOfficeBuildingOutline,
   "building-part": mdiHomeGroup,
   roof: mdiHomeRoof,
+  /** Cut a feature in pieces along a line. */
+  split: mdiScissorsCutting,
+  /** Join features into one. */
+  merge: mdiVectorUnion,
   wall: mdiWall,
   surface: mdiSquareOutline,
   window: mdiWindowClosedVariant,

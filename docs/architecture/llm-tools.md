@@ -23,6 +23,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 | `find`       | Done: counts per class, or features by class, text, attribute conditions and box.  |
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.    |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.           |
+|              | What a feature contains is listed by objectid and class (a roof, a wall).          |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 |              | GeoJSON footprints (`geojson`, `height`) become LoD 1 buildings; footprint-import. |
@@ -32,8 +33,9 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 ⌘K (Ctrl+K) in the editor finds any command by name (every command the UI offers at that
 moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
 entry, "Ask EPSq", asks the model configured on the server (`GROMA_LLM_*`, see
-deployment.md) through a provider adapter: Anthropic's Messages API, or OpenAI's Chat
-Completions and compatible local servers. It uses `find`, `explain` and `propose`; the server
+deployment.md) through a provider adapter: Anthropic's Messages API, OpenAI's Responses API
+(which its reasoning models need for tools; nothing is stored at OpenAI), or the Chat
+Completions API of compatible local servers. It uses `find`, `explain` and `propose`; the server
 fills in the model id and the person's words itself, so they are recorded exactly. A draft it
 prepares opens with one click for review. Up to 8 tool rounds per instruction.
 

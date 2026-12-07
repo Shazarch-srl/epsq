@@ -18,9 +18,11 @@ import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
 import { Section } from "./inspector-parts.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
 import { ModelTree } from "./ModelTree.tsx";
+import { MergePanel, useMerger } from "./merge.tsx";
 import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
+import { SplitPanel, useSplitter } from "./split.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
@@ -59,6 +61,8 @@ function Editor() {
   const [frameRequest, setFrameRequest] = useState(0);
   const builder = useBuilder(selectNew);
   const corrector = useRoofCorrector();
+  const splitter = useSplitter();
+  const merger = useMerger();
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
   const showNew = useCallback(
@@ -97,6 +101,8 @@ function Editor() {
   const inspectorNeeded =
     builder.stage !== "idle" ||
     corrector.target !== undefined ||
+    splitter.target !== undefined ||
+    merger.targets.length > 0 ||
     importer.panel !== undefined ||
     needing !== undefined;
   const unfold = layout.toggle;
@@ -314,6 +320,9 @@ function Editor() {
           dataVersion={dataVersion}
           builder={builder}
           corrector={corrector}
+          splitter={splitter}
+          merger={merger}
+          members={group}
           draft={draft}
           onImport={importer.pick}
           hiddenClasses={hiddenClasses}
@@ -364,6 +373,10 @@ function Editor() {
               <NewFeaturePanel builder={builder} />
             ) : corrector.target !== undefined ? (
               <RoofCorrectionPanel corrector={corrector} />
+            ) : splitter.target !== undefined ? (
+              <SplitPanel splitter={splitter} />
+            ) : merger.targets.length > 0 ? (
+              <MergePanel merger={merger} />
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}

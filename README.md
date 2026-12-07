@@ -20,6 +20,7 @@ Everything runs in Docker; only Node 22 + corepack are needed on the host for `p
 ```bash
 corepack enable && pnpm install
 pnpm check          # lint, typecheck, tests
+cp .env.dev.example .env.dev   # once; .env.dev is not committed
 pnpm docker:dev     # 3DCityDB v5 + migrations + server + editor, with live reload (.env.dev)
 ```
 

@@ -4,6 +4,7 @@ import {
   DEFAULT_SHAPE,
   generatorOf,
   readToolInputs,
+  roofOf,
   type Shape,
   toolInputs,
 } from "./tool-inputs.ts";
@@ -23,6 +24,15 @@ describe("readToolInputs", () => {
       points: square,
       shape,
     });
+  });
+
+  it("reads back a gable's ridge turned across, and records it for gables only", () => {
+    const gable: Shape = { ...DEFAULT_SHAPE, roof: "gable", ridgeAcross: true, base: "34" };
+    expect(readToolInputs(toolInputs("building", square, gable))?.shape).toEqual(gable);
+    const hip = toolInputs("building", square, { ...gable, roof: "hip" });
+    expect(hip.inputs.ridgeAcross).toBeUndefined();
+    expect(roofOf(gable)).toEqual({ type: "gable", ridgeHeight: 9, ridgeAcross: true });
+    expect(roofOf({ ...gable, ridgeAcross: false })).toEqual({ type: "gable", ridgeHeight: 9 });
   });
 
   it("keeps the default ridge for a flat roof, which records none", () => {

@@ -9,10 +9,12 @@ import type { CreateFeatureParams } from "./creation.ts";
 import {
   collectCreations,
   collectEdits,
-  collectReshapes,
+  collectTrees,
   type DomainOperation,
   type PropertyInput,
   parseOperation,
+  piecesOf,
+  treeTarget,
 } from "./operations.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
@@ -47,7 +49,6 @@ function lastTree(
 export function compensation(before: Journal, operation: DomainOperation): DomainOperation[] {
   const edits = collectEdits(before);
   const creations = collectCreations(before);
-  const reshapes = collectReshapes(before);
   switch (operation.name) {
     case "set-property":
     case "revert-property": {
@@ -97,17 +98,39 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
         ),
       ];
     }
-    case "reshape-feature": {
-      const { objectid } = operation.params.feature;
-      const earlier = reshapes.has(objectid) ? lastReshape(before, objectid) : undefined;
-      return earlier === undefined
-        ? [{ name: "revert-reshape", params: { objectid } }]
-        : [{ name: "reshape-feature", params: earlier }];
-    }
-    case "revert-reshape": {
-      const { objectid } = operation.params;
-      const earlier = reshapes.has(objectid) ? lastReshape(before, objectid) : undefined;
-      return earlier === undefined ? [] : [{ name: "reshape-feature", params: earlier }];
+    default: {
+      // A reshape, split or merge, or a revert of one: the feature's earlier tree comes back.
+      const objectid = treeTarget(operation) as string;
+      const earlier = collectTrees(before).get(objectid);
+      const appended = {
+        name: operation.name,
+        params: operation.params as unknown as Readonly<Record<string, unknown>>,
+      };
+      const later = collectTrees([...before, appended]).get(objectid);
+      // Parsing wraps each operation anew; its parameters are the journal's own.
+      if (later?.params === earlier?.params) return [];
+      if (earlier === undefined) {
+        const name = later?.name ?? operation.name;
+        const revert =
+          name === "reshape-feature"
+            ? "revert-reshape"
+            : name === "split-feature"
+              ? "revert-split"
+              : "revert-merge";
+        return [{ name: revert, params: { objectid } }];
+      }
+      // A split's pieces lose their edits with it (`collectEdits`): they come back too.
+      return [
+        earlier,
+        ...piecesOf(earlier).flatMap((piece) =>
+          [...(edits.get(piece) ?? [])].map(
+            ([property, values]): DomainOperation => ({
+              name: "set-property",
+              params: { objectids: [piece], property, values },
+            }),
+          ),
+        ),
+      ];
     }
   }
 }

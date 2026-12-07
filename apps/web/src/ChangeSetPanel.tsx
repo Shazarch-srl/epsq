@@ -1,7 +1,9 @@
 import {
   collectCreations,
   collectEdits,
+  collectMerges,
   collectReshapes,
+  collectSplits,
   featureObjectids,
   type PropertyInput,
   type Source,
@@ -82,10 +84,20 @@ function Changes(props: {
   if (open === undefined) return null;
   const { operations } = open.changeSet;
   const creations = [...collectCreations(operations).values()];
-  const createdIds = new Set(creations.flatMap(featureObjectids));
+  const splits = [...collectSplits(operations).values()];
+  const createdIds = new Set(
+    [...creations, ...splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
+  );
   const edits = [...collectEdits(operations)].filter(([objectid]) => !createdIds.has(objectid));
   const reshapes = [...collectReshapes(operations).values()];
-  if (edits.length === 0 && creations.length === 0 && reshapes.length === 0) {
+  const merges = [...collectMerges(operations).values()];
+  if (
+    edits.length === 0 &&
+    creations.length === 0 &&
+    reshapes.length === 0 &&
+    splits.length === 0 &&
+    merges.length === 0
+  ) {
     return <p className="empty">Nothing changed yet.</p>;
   }
   const values = (property: string, list: readonly PropertyInput[]) =>
@@ -147,6 +159,54 @@ function Changes(props: {
               className="link-button"
               disabled={editing.busy}
               onClick={() => void editing.revertReshape(feature.objectid)}
+            >
+              Undo
+            </button>
+          )}
+        </li>
+      ))}
+      {splits.map(({ feature, pieces }) => (
+        <li key={`split ${feature.objectid}`} className="change">
+          <span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => props.onSelectObject(feature.objectid)}
+            >
+              {feature.objectid}
+            </button>{" "}
+            → split, with {pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}
+          </span>
+          {editing.canEdit && (
+            <button
+              type="button"
+              className="link-button"
+              disabled={editing.busy}
+              onClick={() => void editing.revertSplit(feature.objectid)}
+            >
+              Undo
+            </button>
+          )}
+        </li>
+      ))}
+      {merges.map(({ feature, merged }) => (
+        <li key={`merge ${feature.objectid}`} className="change">
+          <span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => props.onSelectObject(feature.objectid)}
+            >
+              {feature.objectid}
+            </button>{" "}
+            → merged with {merged.join(", ")}, which end
+          </span>
+          {editing.canEdit && (
+            <button
+              type="button"
+              className="link-button"
+              disabled={editing.busy}
+              onClick={() => void editing.revertMerge(feature.objectid)}
             >
               Undo
             </button>
@@ -262,16 +322,24 @@ function Review(props: { readonly onCommitted: (versions: readonly FeatureVersio
 
 /** What a commit would write, in words: "3 features as new versions and 1 new feature". */
 export function committing(operations: Parameters<typeof collectEdits>[0]): string {
-  const creations = [...collectCreations(operations).values()];
+  const splits = [...collectSplits(operations).values()];
+  const merges = [...collectMerges(operations).values()];
+  const creations = [...collectCreations(operations).values(), ...splits.flatMap((s) => s.pieces)];
   const createdIds = new Set(creations.flatMap(featureObjectids));
+  // A merge's others end in it: no new version of them.
+  const ended = new Set(merges.flatMap((m) => m.merged));
   const edited = new Set(
-    [...collectEdits(operations).keys(), ...collectReshapes(operations).keys()].filter(
-      (id) => !createdIds.has(id),
-    ),
+    [
+      ...collectEdits(operations).keys(),
+      ...collectReshapes(operations).keys(),
+      ...collectSplits(operations).keys(),
+      ...collectMerges(operations).keys(),
+    ].filter((id) => !createdIds.has(id) && !ended.has(id)),
   ).size;
   return [
     edited > 0 ? `${plural(edited, "feature")} as new versions` : undefined,
     creations.length > 0 ? plural(creations.length, "new feature") : undefined,
+    ended.size > 0 ? `the end of ${plural(ended.size, "merged feature")}` : undefined,
   ]
     .filter((part) => part !== undefined)
     .join(" and ");

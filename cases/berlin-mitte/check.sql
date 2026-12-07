@@ -21,6 +21,28 @@ annex as (
      and st_dwithin(st_centroid(st_force2d(f.envelope)),
                     st_setsrid(st_makepoint(392409.37, 5819870.44), st_srid(f.envelope)), 3)
 ),
+-- The annex's footprint, the outline of its ground surface, edge by edge: length and azimuth.
+annex_edge as (
+  select st_length(e) as len, degrees(st_azimuth(st_startpoint(e), st_endpoint(e))) as az
+    from (select st_makeline(st_pointn(r, n), st_pointn(r, n + 1)) as e
+            from (select st_exteriorring((st_dump(st_force2d(g.geometry))).geom) as r
+                    from annex a
+                    join citydb.property p on p.feature_id = a.id and p.val_relation_type = 1
+                    join citydb.feature c on c.id = p.val_feature_id
+                    join citydb.objectclass o on o.id = c.objectclass_id and o.classname = 'GroundSurface'
+                    join citydb.geometry_data g on g.feature_id = c.id) ring,
+                 generate_series(1, st_npoints(r) - 1) n) edges
+),
+-- How each feature's last committed operation made it, by the tool its generator names.
+made as (
+  select distinct on (op.params -> 'feature' ->> 'objectid')
+         op.params -> 'feature' ->> 'objectid' as objectid, op.change_set_id, op.name,
+         op.params -> 'generator' ->> 'tool' as tool
+    from groma.operation op
+    join groma.change_set cs on cs.id = op.change_set_id and cs.status = 'committed'
+   where op.params ? 'feature'
+   order by op.params -> 'feature' ->> 'objectid', cs.committed_at desc, op.seq desc
+),
 -- The current values the steps read: the court's, its part's and the annex's.
 value as (
   select f.objectid, p.name, coalesce(p.val_string, p.val_int::text) as v
@@ -48,6 +70,26 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
               where exists (select 1 from value where objectid = a.objectid and name = 'function' and v = '31001_3015')
                 and exists (select 1 from value where objectid = a.objectid and name = 'roofType' and v = '1000'))),
     (6, 'The versions before the survey are kept, terminated',
-     exists (select 1 from citydb.feature where objectid = 'DEBE3DHRvSUoxIfN' and termination_date is not null))
+     exists (select 1 from citydb.feature where objectid = 'DEBE3DHRvSUoxIfN' and termination_date is not null)),
+    -- Drawn with the building tool: 12.0 × 6.0 m (tape, 0.05 m), square corners, its long side
+    -- along the courtyard's south facade (azimuth 64.9°, ring 5 of DEBE01YYK000017e's ground).
+    (7, 'The annex is drawn as a 12.0 by 6.0 m rectangle along the courtyard facade',
+     exists (select 1 from annex a join made m on m.objectid = a.objectid
+              where m.tool = 'epsq-web building tool')
+     and (select count(*) from annex_edge) = 4
+     and (select count(*) from annex_edge where abs(len - 12.0) <= 0.05) = 2
+     and (select count(*) from annex_edge where abs(len - 6.0) <= 0.05) = 2
+     and (select bool_and(abs(mod((az - 64.9 + 405)::numeric, 90) - 45) <= 0.5) from annex_edge)),
+    -- The roof tool's reshape (ADR-0017) keeps the part's objectid: a new version, a gable.
+    (8, 'The roof of building part DEBE3DHRvSUoxIfN is a gable, keeping its identifier',
+     exists (select 1 from made m
+               join groma.feature_change fc
+                 on fc.change_set_id = m.change_set_id and fc.objectid = m.objectid and fc.kind = 'modify'
+              where m.objectid = 'DEBE3DHRvSUoxIfN' and m.name = 'reshape-feature')
+     and (select count(*) from citydb.feature b
+            join citydb.property p on p.feature_id = b.id and p.val_relation_type = 1
+            join citydb.feature c on c.id = p.val_feature_id
+            join citydb.objectclass o on o.id = c.objectclass_id and o.classname = 'RoofSurface'
+           where b.objectid = 'DEBE3DHRvSUoxIfN' and b.termination_date is null) = 2)
   ) as steps (n, step, done)
  order by n;

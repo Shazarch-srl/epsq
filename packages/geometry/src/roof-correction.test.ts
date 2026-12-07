@@ -100,6 +100,29 @@ describe("correctRoof", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("turns the ridge across the part and keeps the same surfaces", () => {
+    const result = correctRoof({
+      ...PART,
+      part,
+      eavesHeight: 20,
+      roof: { type: "gable", ridgeHeight: 29, ridgeAcross: true },
+      newId: counter(),
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    const polygons = result.feature.geometries[0]?.geometry.polygons ?? [];
+    const analysis = analyseShell(polygons);
+    expect([analysis.holeEdges, analysis.nonManifoldEdges, analysis.components]).toEqual([0, 0, 1]);
+    expect(children(result.feature).filter(([id]) => kept.has(id))).toHaveLength(16);
+    // The ridge runs another way: its two ends are not where the lengthwise ridge's are.
+    const ridgeEnds = (f: NewFeature) =>
+      (f.geometries[0]?.geometry.polygons ?? [])
+        .flatMap((p) => p.exterior)
+        .filter((p) => p[2] === part.baseHeight + 29)
+        .map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`)
+        .sort();
+    expect(new Set(ridgeEnds(result.feature))).not.toEqual(new Set(ridgeEnds(feature)));
+  });
+
   it("keeps one objectid for a wall standing on two edges, one polygon each", () => {
     const at = (x: number, y: number, z: number) => [390000 + x, 5820000 + y, z] as const;
     const wall = (id: string, ...corners: [number, number][]): ExistingSurface => ({

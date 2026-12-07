@@ -123,7 +123,7 @@ export function anthropicProvider(config: {
   };
 }
 
-/** OpenAI's Chat Completions API, or a compatible local server (Ollama, llama.cpp, vLLM). */
+/** The Chat Completions API of a compatible local server (Ollama, llama.cpp, vLLM). */
 export function openAiProvider(config: {
   readonly provider: string;
   readonly apiKey?: string;
@@ -188,17 +188,90 @@ export function openAiProvider(config: {
           typeof fn.name !== "string"
         )
           continue;
-        let args: unknown;
-        try {
-          args = JSON.parse(typeof fn.arguments === "string" ? fn.arguments : "{}");
-        } catch {
-          args = {};
-        }
-        calls.push({ id: c.id, name: fn.name, args: isRecord(args) ? args : {} });
+        calls.push({ id: c.id, name: fn.name, args: parseArgs(fn.arguments) });
       }
       const text =
         typeof message.content === "string" && message.content !== "" ? message.content : undefined;
       return { ok: true, ...(text === undefined ? {} : { text }), calls };
+    },
+  };
+}
+
+/**
+ * OpenAI's Responses API, which its reasoning models need to use function tools. Nothing is
+ * stored at OpenAI (`store: false`): each turn sends the whole conversation again.
+ */
+export function openAiResponsesProvider(config: {
+  readonly apiKey: string;
+  readonly model: string;
+  readonly baseUrl?: string;
+  readonly fetch?: Fetch;
+}): ChatProvider {
+  const request = config.fetch ?? fetch;
+  return {
+    provider: "openai",
+    model: config.model,
+    async turn({ system, messages, tools }) {
+      const body = {
+        model: config.model,
+        instructions: system,
+        store: false,
+        tools: tools.map((t) => ({
+          type: "function",
+          name: t.name,
+          description: t.description,
+          parameters: t.inputSchema,
+        })),
+        input: messages.flatMap((m): object[] =>
+          m.role === "user"
+            ? [{ role: "user", content: m.text }]
+            : m.role === "assistant"
+              ? [
+                  ...(m.text === undefined ? [] : [{ role: "assistant", content: m.text }]),
+                  ...m.calls.map((c) => ({
+                    type: "function_call",
+                    call_id: c.id,
+                    name: c.name,
+                    arguments: JSON.stringify(c.args),
+                  })),
+                ]
+              : m.results.map((r) => ({
+                  type: "function_call_output",
+                  call_id: r.id,
+                  output: r.content,
+                })),
+        ),
+      };
+      const answer = await post(
+        request,
+        `${config.baseUrl ?? "https://api.openai.com/v1"}/responses`,
+        body,
+        { authorization: `Bearer ${config.apiKey}` },
+      );
+      if (!answer.ok) return answer;
+      const output =
+        isRecord(answer.value) && Array.isArray(answer.value.output) ? answer.value.output : [];
+      const calls: Call[] = [];
+      const texts: string[] = [];
+      for (const item of output) {
+        if (!isRecord(item)) continue;
+        if (
+          item.type === "function_call" &&
+          typeof item.call_id === "string" &&
+          typeof item.name === "string"
+        ) {
+          calls.push({ id: item.call_id, name: item.name, args: parseArgs(item.arguments) });
+        }
+        if (item.type === "message" && Array.isArray(item.content)) {
+          for (const part of item.content) {
+            if (isRecord(part) && part.type === "output_text" && typeof part.text === "string") {
+              texts.push(part.text);
+            }
+          }
+        }
+      }
+      const text = texts.join("");
+      return { ok: true, ...(text === "" ? {} : { text }), calls };
     },
   };
 }
@@ -302,12 +375,22 @@ async function post(
   body: unknown,
   headers: Record<string, string>,
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
-  try {
-    const response = await request(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    });
+  // A second try once the network failed: a dropped idle connection or a slow connect.
+  for (let attempt = 1; ; attempt++) {
+    let response: Response;
+    try {
+      response = await request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      // The cause names what failed (ETIMEDOUT, ECONNRESET…); it never holds the key.
+      const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(`model provider unreachable (try ${attempt}): ${String(cause)}`);
+      if (attempt < 2) continue;
+      return { ok: false, error: "The model's provider cannot be reached." };
+    }
     const value: unknown = await response.json().catch(() => undefined);
     if (response.ok) return { ok: true, value };
     const message =
@@ -315,8 +398,16 @@ async function post(
         ? value.error.message
         : `HTTP ${response.status}`;
     return { ok: false, error: `The model's provider refused the request: ${message}` };
+  }
+}
+
+/** A tool call's arguments, sent as a JSON string; anything else reads as none. */
+function parseArgs(json: unknown): Record<string, unknown> {
+  try {
+    const args: unknown = JSON.parse(typeof json === "string" ? json : "{}");
+    return isRecord(args) ? args : {};
   } catch {
-    return { ok: false, error: "The model's provider cannot be reached." };
+    return {};
   }
 }
 
