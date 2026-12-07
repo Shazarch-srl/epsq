@@ -9,7 +9,7 @@
    │  (instant feedback)             ▼
    │                          @epsq/db ──SQL──► PostgreSQL / PostGIS
    │                                              ├─ citydb schema  (3DCityDB v5, untouched)
-   └── 3D Tiles context ◄── citydb-3dtiler /       └─ groma schema   (ledger: agents, sources,
+   └── 3D Tiles context ◄── citydb-3dtiler /       └─ epsq schema    (ledger: agents, sources,
                             pg2b3dm                                   change sets, operations,
                                                                       feature changes, findings)
 ```

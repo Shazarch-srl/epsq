@@ -1,5 +1,5 @@
 /**
- * Provenance vocabulary, aligned with W3C PROV and the `groma` ledger schema.
+ * Provenance vocabulary, aligned with W3C PROV and the `epsq` ledger schema.
  * See docs/architecture/data-reliability.md.
  */
 

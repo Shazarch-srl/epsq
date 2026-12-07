@@ -16,6 +16,7 @@ import {
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { usePendingActivity, useTrackActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS, transform } from "./new-feature.tsx";
@@ -83,6 +84,7 @@ const NO_PREVIEWS: readonly NewFeature[] = [];
 
 export function useSplitter(): Splitter {
   const editing = useEditing();
+  const track = useTrackActivity();
   const [target, setTarget] = useState<RoofTarget>();
   const [part, setPart] = useState<Splitter["part"]>();
   const [cut, setCut] = useState<readonly CutPoint[]>([]);
@@ -94,6 +96,10 @@ export function useSplitter(): Splitter {
     right: { roof: "flat", eaves: "", ridge: "", ridgeAcross: false },
   });
   const [newObjectid, setNewObjectid] = useState("");
+  usePendingActivity(
+    "Loading the building for the split",
+    target !== undefined && part?.status === "loading",
+  );
 
   const start = useCallback((next: RoofTarget, options: ReadOptions = {}) => {
     setTarget(next);
@@ -165,7 +171,7 @@ export function useSplitter(): Splitter {
 
   const addPoint = useCallback(
     (ecef: Vec3) => {
-      void transform([ecef], "database").then((crs) => {
+      void track("Placing a cut point", () => transform([ecef], "database")).then((crs) => {
         const at = crs?.[0];
         const list = cutRef.current;
         if (at === undefined || list.length >= 2) return;
@@ -184,7 +190,7 @@ export function useSplitter(): Splitter {
         }
       });
     },
-    [part],
+    [part, track],
   );
 
   return {

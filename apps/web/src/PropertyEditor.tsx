@@ -323,6 +323,15 @@ function ValueInput(props: {
   );
 }
 
+/** Who publishes a code list, from its URL: lists of one type by two authorities differ by it. */
+function authority(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
 /** Code space: a registered codelist (then codes are picked from it), another URI, or none. */
 function CodeSpaceField(props: {
   readonly registry: FormRegistry;
@@ -350,8 +359,8 @@ function CodeSpaceField(props: {
               {props.defaultCodeList === undefined ? "None" : "None: the project's list"}
             </option>
             {[...props.registry.codelists.values()].map((c) => (
-              <option key={c.url} value={c.url}>
-                {c.types.map(label).join(", ")}
+              <option key={c.url} value={c.url} title={c.url}>
+                {c.types.map(label).join(", ")} · {authority(c.url)}
               </option>
             ))}
             <option value={OTHER}>Another code space…</option>

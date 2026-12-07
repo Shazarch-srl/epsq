@@ -8,18 +8,18 @@ the real viewport lands in `apps/web`.
 
    ```bash
    node spikes/renderer/generate-buildings.ts <3dcitydb-sample.gml> /tmp/buildings.gml 5000
-   docker run --rm --network groma-dev_default -v /tmp:/data:ro 3dcitydb/citydb-tool:1.4.1 \
-     import citygml -H db -d groma -u groma -p groma-dev-only /data/buildings.gml
+   docker run --rm --network epsq-dev_default -v /tmp:/data:ro 3dcitydb/citydb-tool:1.4.1 \
+     import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/buildings.gml
    ```
 
 2. Build the 3D Tiles context with pg2b3dm from a current-only view (`tiles.sql`, its own
    schema; the citydb schema is never altered):
 
    ```bash
-   docker compose -f compose-dev.yaml --env-file .env.dev exec -T db psql -U groma -d groma < spikes/renderer/tiles.sql
-   docker run --rm --platform linux/amd64 --network groma-dev_default -e PGPASSWORD=groma-dev-only \
+   docker compose -f compose-dev.yaml --env-file .env.dev exec -T db psql -U epsq -d epsq < spikes/renderer/tiles.sql
+   docker run --rm --platform linux/amd64 --network epsq-dev_default -e PGPASSWORD=epsq-dev-only \
      -v "$PWD/spikes/renderer/tiles:/app/output" geodan/pg2b3dm:2.28.0 \
-     --connection "Host=db;Username=groma;Database=groma;CommandTimeOut=0" \
+     --connection "Host=db;Username=epsq;Database=epsq;CommandTimeOut=0" \
      -t spike_tiles.surfaces -c geom -a objectid,classname --shaderscolumn shader \
      -q "geom && st_makeenvelope(390990,5819990,392800,5821800,25833)"
    ```

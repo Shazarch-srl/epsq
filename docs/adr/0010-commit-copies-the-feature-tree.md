@@ -45,7 +45,7 @@ Option (a). Committing a change set, in one transaction (`@epsq/db` `writeCommit
 3. sets the new rows' provenance columns from the change set (data-reliability.md);
 4. applies the change set's edits to the new rows only;
 5. sets `termination_date` on the old rows and nothing else;
-6. records one `groma.feature_change` per copied feature (`modify`) and marks the change set
+6. records one `epsq.feature_change` per copied feature (`modify`) and marks the change set
    committed.
 
 Rows written in step 2 belong to the uncommitted version, so step 4 may replace their
@@ -62,9 +62,9 @@ property rows: ADR-0003 forbids changing _committed_ rows, not building a new on
   1.5 s on the dev stack (`apps/server/src/m1-exit.db.test.ts`).
 - Storage grows with the whole tree per edit, not with the edited value. Acceptable until the
   archival strategy (ADR-0003) is decided.
-- References _into_ a copied tree from other features (`relates`, e.g. group members) keep
-  pointing at the terminated row. Read paths that follow such references must resolve them by
-  `objectid` to the current version; ADR-0019 does so for groups.
+- References _into_ a copied tree from other current features (`relates`, e.g. group
+  members) would keep pointing at the terminated row. ADR-0019 settles it: the commit gives
+  those features a new version too, their references moved to the copy.
 - Two commits touching the same feature at once cannot both win: step 1 locks the current
   rows (`for update`) and the second commit then finds them terminated and fails, asking for
   revalidation. Conflicts _before_ commit, between concurrent drafts, are reported by

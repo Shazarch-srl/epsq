@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { GROUP, groupOperations, groupProblem } from "./group.ts";
+import type { PropertyValue } from "./feature.ts";
+import {
+  changedMembers,
+  GROUP,
+  groupOperations,
+  groupProblem,
+  membersOfInputs,
+  membersOfValues,
+  membersOperation,
+  membersProblem,
+  memberValues,
+} from "./group.ts";
 import { parseOperation } from "./operations.ts";
 
 const group = { objectid: "g1", name: " Block 12 ", members: ["B1", "B2"], role: "corner" };
@@ -46,5 +57,62 @@ describe("groupProblem", () => {
     expect(groupProblem({ ...group, name: " " })).toBe("A group needs a name.");
     expect(groupProblem({ ...group, members: [] })).toBe("A group needs at least one member.");
     expect(groupProblem({ ...group, members: ["B1", "B1"] })).toBe("Members repeat a feature.");
+  });
+});
+
+describe("members", () => {
+  const members = [{ objectid: "B1", role: "corner" }, { objectid: "B2" }];
+
+  it("reads back from drafted values what it wrote", () => {
+    expect(membersOfInputs(memberValues(members))).toEqual(members);
+  });
+
+  it("reads stored values by their reference, with the role beside it", () => {
+    const value = (objectid: string, role?: string): PropertyValue => ({
+      id: 1,
+      name: GROUP.member,
+      qualifiers: [],
+      children: [
+        {
+          id: 2,
+          name: GROUP.member,
+          qualifiers: [],
+          children: [],
+          reference: {
+            kind: "feature",
+            relation: "relates",
+            feature: { id: 9, objectid, className: "bldg:Building" },
+          },
+        },
+        ...(role === undefined
+          ? []
+          : [{ id: 3, name: "grp:role", value: role, qualifiers: [], children: [] }]),
+      ],
+    });
+    expect(membersOfValues([value("B1", "corner"), value("B2")])).toEqual(members);
+  });
+
+  it("adds new members at the end with the role, keeps the others and their roles", () => {
+    expect(changedMembers(members, { add: ["B2", "B3", "B3"], role: " school " })).toEqual([
+      ...members,
+      { objectid: "B3", role: "school" },
+    ]);
+  });
+
+  it("takes members out", () => {
+    expect(changedMembers(members, { remove: ["B1", "X"] })).toEqual([{ objectid: "B2" }]);
+  });
+
+  it("refuses a group left with no member", () => {
+    expect(membersProblem(changedMembers(members, { remove: ["B1", "B2"] }))).toMatch(
+      /at least one/,
+    );
+    expect(membersProblem(members)).toBeUndefined();
+  });
+
+  it("replaces the list in one operation the journal accepts", () => {
+    const operation = membersOperation("g1", members);
+    expect(operation.params).toMatchObject({ objectids: ["g1"], property: GROUP.member });
+    expect(parseOperation(operation.name, operation.params).ok).toBe(true);
   });
 });

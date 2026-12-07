@@ -14,7 +14,7 @@ const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/M
 const PORT = 9333;
 const [n = "5000", pages = "three,cesium", extra = ""] = process.argv.slice(2);
 
-const profile = mkdtempSync(join(tmpdir(), "groma-spike-"));
+const profile = mkdtempSync(join(tmpdir(), "epsq-spike-"));
 const chrome = spawn(
   CHROME,
   [

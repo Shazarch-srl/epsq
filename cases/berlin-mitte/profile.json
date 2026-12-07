@@ -1,0 +1,11 @@
+{
+  "id": "berlin-mitte",
+  "version": 1,
+  "title": "Berlin Mitte case",
+  "required": [{ "class": "bldg:Building", "properties": ["bldg:function", "bldg:roofType"] }],
+  "codeLists": {
+    "bldg:function": "https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/BuildingFunctionTypeAdV.xml",
+    "bldg:roofType": "https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/RoofTypeTypeAdV.xml"
+  },
+  "blocking": []
+}

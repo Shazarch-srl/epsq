@@ -24,9 +24,9 @@ const split = new Date("2026-12-07T11:00:00Z");
 const CREATE = "00000000-0000-0000-0000-0000005b1171";
 const SPLIT = "00000000-0000-0000-0000-0000005b1172";
 const PERSON = "00000000-0000-0000-0000-00000000ada0";
-const BUILDING = "groma-test-split";
-const PART = "groma-test-split-part";
-const PIECE = "groma-test-split-piece";
+const BUILDING = "epsq-test-split";
+const PART = "epsq-test-split-part";
+const PIECE = "epsq-test-split-piece";
 
 /** A building with one 20 × 10 m flat-roofed part, 6 m high. */
 function building(): NewFeature {
@@ -82,11 +82,11 @@ describe.skipIf(!configured)("splitting features on 3DCityDB", () => {
     tx = await pool.connect();
     await tx.query("begin");
     await tx.query(
-      "insert into groma.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
+      "insert into epsq.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
       [PERSON],
     );
     await tx.query(
-      `insert into groma.change_set (id, intent, status, author_id)
+      `insert into epsq.change_set (id, intent, status, author_id)
        values ($1, 'Add a building', 'validated', $3), ($2, 'Split its part', 'validated', $3)`,
       [CREATE, SPLIT, PERSON],
     );
@@ -188,7 +188,7 @@ describe.skipIf(!configured)("splitting features on 3DCityDB", () => {
     ]);
 
     const lineage = await rows<{ objectid: string; derived_from: string }>(
-      "select objectid, derived_from from groma.feature_lineage where change_set_id = $1",
+      "select objectid, derived_from from epsq.feature_lineage where change_set_id = $1",
       [SPLIT],
     );
     expect(lineage).toEqual([{ objectid: PIECE, derived_from: PART }]);

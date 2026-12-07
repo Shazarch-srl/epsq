@@ -12,6 +12,7 @@ export function Versions(props: {
   const { dataVersion } = useEditing();
   const versions = useResource<FeatureVersionRecord[]>(
     props.objectid === undefined ? null : `/history?objectid=${encodeURIComponent(props.objectid)}`,
+    "Loading feature history",
     dataVersion,
   );
   if (props.objectid === undefined) {

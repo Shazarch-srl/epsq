@@ -34,8 +34,8 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
     await tx.query(`grant usage on schema citydb to ${name}`);
     await tx.query(`grant select on all tables in schema citydb to ${name}`);
     if (ledger) {
-      await tx.query(`grant usage on schema groma to ${name}`);
-      await tx.query(`grant select on all tables in schema groma to ${name}`);
+      await tx.query(`grant usage on schema epsq to ${name}`);
+      await tx.query(`grant select on all tables in schema epsq to ${name}`);
     }
     await tx.query(`set local role ${name}`);
   };
@@ -49,13 +49,13 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
     const access = await probeAccess(tx);
     expect(access).toMatchObject({ role: "epsq_test_reader", ledger: true, edit: false });
     expect(access.reason).toMatch(/epsq_test_reader may not write citydb\.feature/);
-    expect((await featureHistory(tx, "groma-test-building"))[0]?.id).toBeGreaterThan(0);
+    expect((await featureHistory(tx, "epsq-test-building"))[0]?.id).toBeGreaterThan(0);
   });
 
   it("reads versions without the ledger when the role may not use it", async () => {
     await reader("epsq_test_model_reader", false);
     expect(await probeAccess(tx)).toMatchObject({ ledger: false, edit: false });
-    const versions = await featureHistory(tx, "groma-test-building", false);
+    const versions = await featureHistory(tx, "epsq-test-building", false);
     expect(versions).toHaveLength(1);
     expect(versions[0]?.changeSet).toBeUndefined();
   });
@@ -63,16 +63,16 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
   it("lets a role with the editor grants of deployment.md edit", async () => {
     const role = "epsq_test_editor";
     await tx.query(`create role ${role}`);
-    await tx.query(`grant usage on schema citydb, groma to ${role}`);
-    await tx.query(`grant select on all tables in schema citydb, groma to ${role}`);
+    await tx.query(`grant usage on schema citydb, epsq to ${role}`);
+    await tx.query(`grant select on all tables in schema citydb, epsq to ${role}`);
     await tx.query(
       `grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
          citydb.appear_to_surface_data, citydb.surface_data_mapping to ${role}`,
     );
     await tx.query(`grant update (termination_date) on citydb.feature to ${role}`);
     await tx.query(`grant usage on all sequences in schema citydb to ${role}`);
-    await tx.query(`grant insert on all tables in schema groma to ${role}`);
-    await tx.query(`grant update on groma.change_set, groma.finding to ${role}`);
+    await tx.query(`grant insert on all tables in schema epsq to ${role}`);
+    await tx.query(`grant update on epsq.change_set, epsq.finding to ${role}`);
     await tx.query(`set local role ${role}`);
     expect(await probeAccess(tx)).toEqual({ role, ledger: true, edit: true });
   });

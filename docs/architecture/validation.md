@@ -59,7 +59,7 @@ people early, as waivable warnings:
 ## Completeness profiles
 
 "Complete" depends on the project. A **profile** (ADR-0013) is a versioned JSON file in the
-project, comparable in spirit to buildingSMART IDS for IFC, named by `GROMA_PROFILE` and
+project, comparable in spirit to buildingSMART IDS for IFC, named by `EPSQ_PROFILE` and
 checked against the registry when the server starts:
 
 ```json

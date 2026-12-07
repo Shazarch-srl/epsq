@@ -1,5 +1,5 @@
 /**
- * The onboarding case installed with the database (roadmap R2), when `GROMA_CASE` names its
+ * The onboarding case installed with the database (roadmap R2), when `EPSQ_CASE` names its
  * folder: its `case.json` says what it is, its `check.sql` which steps are done. Other
  * projects set nothing and the editor names no case.
  */

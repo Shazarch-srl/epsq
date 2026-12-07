@@ -31,6 +31,7 @@ import {
   type Vec3,
 } from "@epsq/geometry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { send, useResource } from "./api.ts";
 import { type Command, shortcutLabel } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
@@ -61,6 +62,8 @@ type Stage = "idle" | "drawing" | "shaping";
 
 export interface Builder {
   readonly stage: Stage;
+  /** The feature being made, or the one the tool just added to the change set. */
+  readonly objectid: string;
   /** The tool under way, or the last one used. */
   readonly maker: Maker;
   /** A feature already in the change set is being reshaped: adding replaces it. */
@@ -98,8 +101,12 @@ export interface Builder {
 const SAME_CORNER = 0.01;
 
 /** Points between the database CRS and Earth-centred coordinates, by the server (PostGIS). */
-export async function transform(points: readonly Vec3[], to: "ecef" | "database") {
-  const sent = await send<{ points: Vec3[] }>("POST", "/transform", { to, points });
+export async function transform(
+  points: readonly Vec3[],
+  to: "ecef" | "database",
+  signal?: AbortSignal,
+) {
+  const sent = await send<{ points: Vec3[] }>("POST", "/transform", { to, points }, signal);
   return sent.ok ? sent.data.points : undefined;
 }
 
@@ -155,6 +162,7 @@ const startShape = (maker: Maker): Shape => ({ ...DEFAULT_SHAPE, ...presetsOf(ma
  */
 export function useBuilder(onAdded: (objectid: string) => void): Builder {
   const editing = useEditing();
+  const track = useTrackActivity();
   const [stage, setStage] = useState<Stage>("idle");
   const [maker, setMaker] = useState<Maker>(MAKERS[0] as Maker);
   const [corners, setCornersState] = useState<Corner[]>([]);
@@ -174,6 +182,16 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
   const rectangleRef = useRef(false);
   // Corner work runs in order, so a fast click or key cannot overtake a corner being placed.
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const drawingRun = useRef<AbortController>(undefined);
+  useEffect(() => () => drawingRun.current?.abort(), []);
+
+  const resetDrawing = () => {
+    drawingRun.current?.abort();
+    const next = new AbortController();
+    drawingRun.current = next;
+    queue.current = Promise.resolve();
+    return next.signal;
+  };
   const point = isPointKind(maker.kind);
 
   const checked = useMemo(
@@ -204,6 +222,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       roof: rectangle || s.roof !== "hip" ? s.roof : "flat",
     }));
     setProblems([]);
+    drawingRun.current?.abort();
     setStage("shaping");
   }, []);
 
@@ -211,6 +230,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
 
   return {
     stage,
+    objectid,
     maker,
     replacing,
     corners,
@@ -221,6 +241,7 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
     placed,
     rectangle,
     start(next) {
+      resetDrawing();
       setMaker(next);
       newObjectid();
       setReplacing(false);
@@ -238,8 +259,9 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       if (read === undefined || tool === undefined) return false;
       const height = Number(read.shape.base);
       const crs = read.points.map(([x, y]): Vec3 => [x, y, height]);
-      const ecef = await transform(crs, "ecef");
-      if (ecef === undefined) return false;
+      const signal = resetDrawing();
+      const ecef = await track("Opening the draft geometry", () => transform(crs, "ecef", signal));
+      if (signal.aborted || ecef === undefined) return false;
       setMaker(tool);
       setObjectid(target);
       setReplacing(true);
@@ -250,7 +272,10 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       return true;
     },
     addCorner(ecef) {
+      const signal = drawingRun.current?.signal;
+      if (signal === undefined) return;
       queue.current = queue.current.then(async () => {
+        if (signal.aborted) return;
         const list = cornersRef.current;
         const first = list[0];
         if (
@@ -264,7 +289,11 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
         }
         const last = list.at(-1);
         if (last !== undefined && distance(last.ecef, ecef) < SAME_CORNER) return;
-        const [crs] = (await transform([ecef], "database")) ?? [];
+        const [crs] =
+          (await track(point ? "Placing the feature" : "Placing a corner", () =>
+            transform([ecef], "database", signal),
+          )) ?? [];
+        if (signal.aborted) return;
         if (crs === undefined) {
           setProblems(["Could not place the point: the EPSq server did not answer. Try again."]);
           return;
@@ -279,18 +308,23 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
         // A tree or an object stands where it was clicked; its sizes come next.
         setCorners([{ ecef, crs }]);
         setShapeState((s) => ({ ...s, base: crs[2].toFixed(2) }));
+        drawingRun.current?.abort();
         setStage("shaping");
       });
     },
     undo() {
+      const signal = drawingRun.current?.signal;
       queue.current = queue.current.then(() => {
+        if (signal?.aborted) return;
         setCorners(cornersRef.current.slice(0, -1));
         setProblems([]);
       });
     },
     finish() {
+      const signal = drawingRun.current?.signal;
       // After the corners still being placed, so Enter right after a click counts that click.
       queue.current = queue.current.then(() => {
+        if (signal?.aborted) return;
         if (point) {
           setProblems(["Click the ground where it stands."]);
           return;
@@ -303,11 +337,13 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
       });
     },
     cancel() {
+      drawingRun.current?.abort();
       setStage("idle");
       setCorners([]);
       setProblems([]);
     },
     redraw() {
+      resetDrawing();
       setStage("drawing");
       setCorners([]);
       setProblems([]);
@@ -347,9 +383,10 @@ export function useBuilder(onAdded: (objectid: string) => void): Builder {
         }
       }
       onAdded(objectid);
-      setCorners([]);
       if (point && !replacing) {
         // Keep placing with the same sizes: a row of trees or bollards is many clicks.
+        resetDrawing();
+        setCorners([]);
         newObjectid();
         setPlaced((n) => n + 1);
         setStage("drawing");
@@ -374,7 +411,8 @@ const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
  * change set and the one being shaped. Their corners go to Earth-centred coordinates on the
  * server, a moment after the last change.
  */
-export function useDrafts(previews: readonly NewFeature[]): MeshBatch | undefined {
+export function useDrafts(previews: readonly NewFeature[]) {
+  const begin = useBeginActivity();
   const { open } = useEditing();
   const live = open?.changeSet.status === "draft" || open?.changeSet.status === "validated";
   const trees = useMemo(() => {
@@ -393,39 +431,84 @@ export function useDrafts(previews: readonly NewFeature[]): MeshBatch | undefine
     return [...created, ...previews];
   }, [live, open, previews]);
   const [batch, setBatch] = useState<MeshBatch>();
+  const [failed, setFailed] = useState<typeof trees>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setFailed(undefined);
+    setAttempt((n) => n + 1);
+  };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a retry prepares the same trees.
   useEffect(() => {
     if (trees.length === 0) {
       setBatch(undefined);
       return;
     }
-    let current = true;
+    const controller = new AbortController();
+    const end = begin(previews.length > 0 ? "Preparing the preview" : "Loading draft geometry");
     const timer = setTimeout(async () => {
-      const surfaces = trees.flatMap((tree, feature) =>
-        drawnSurfaces(tree).map((s) => ({ ...s, feature })),
-      );
-      const rings = surfaces.map((s) => s.polygon.exterior);
-      const ecef = await transform(rings.flat(), "ecef");
-      if (!current || ecef === undefined) return;
-      let next = 0;
-      const placed = surfaces.map((s) => ({
-        ...s,
-        polygon: { exterior: s.polygon.exterior.map(() => ecef[next++] as Vec3) },
-      }));
-      const features = trees.map((t, i) => ({
-        id: -(i + 1),
-        objectid: t.objectid,
-        className: t.className,
-      }));
-      setBatch(buildMeshBatch(ecef[0] ?? [0, 0, 0], features, placed));
+      try {
+        const surfaces = trees.flatMap((tree, feature) =>
+          drawnSurfaces(tree).map((s) => ({ ...s, feature })),
+        );
+        const points = surfaces.flatMap((s) => s.polygon.exterior);
+        const ecef = points.length === 0 ? [] : await transform(points, "ecef", controller.signal);
+        if (controller.signal.aborted) return;
+        if (ecef === undefined || ecef.length !== points.length) {
+          setFailed(trees);
+          return;
+        }
+        let next = 0;
+        const placed = surfaces.map((s) => ({
+          ...s,
+          polygon: { exterior: s.polygon.exterior.map(() => ecef[next++] as Vec3) },
+        }));
+        const features = trees.map((t, i) => ({
+          id: -(i + 1),
+          objectid: t.objectid,
+          className: t.className,
+        }));
+        setBatch(buildMeshBatch(ecef[0] ?? [0, 0, 0], features, placed));
+        setFailed(undefined);
+      } catch {
+        if (!controller.signal.aborted) setFailed(trees);
+      } finally {
+        end();
+      }
     }, 120);
     return () => {
-      current = false;
+      controller.abort();
       clearTimeout(timer);
+      end();
     };
-  }, [trees]);
+  }, [trees, begin, previews.length, attempt]);
 
-  return batch;
+  const drawn = useMemo(() => {
+    const objectids = new Set<string>();
+    for (const featureIndex of new Set(batch?.featureIndex)) {
+      const feature = batch?.features[featureIndex];
+      if (feature !== undefined) objectids.add(feature.objectid);
+    }
+    return objectids;
+  }, [batch]);
+  const visible = useMemo(() => {
+    const shown = new Set<string>();
+    if (batch === undefined || trees.length === 0) return { batch: undefined, shown };
+    const wanted = new Set(trees.map((tree) => tree.objectid));
+    const visibleFeatures = batch.features.map((feature) => wanted.has(feature.objectid));
+    for (const objectid of drawn) {
+      if (wanted.has(objectid)) shown.add(objectid);
+    }
+    // Keep the previous meshes during a refresh, except drafts that were just cancelled or removed.
+    const visibleBatch = visibleFeatures.every(Boolean)
+      ? batch
+      : {
+          ...batch,
+          indices: batch.indices.filter((i) => visibleFeatures[batch.featureIndex[i] as number]),
+        };
+    return { batch: visibleBatch, shown };
+  }, [batch, drawn, trees]);
+  return { ...visible, failed: failed === trees, retry };
 }
 
 /** The middle of a created feature's extent on the map, in the database CRS. */
@@ -665,6 +748,7 @@ function NewAreaPanel(props: { readonly builder: Builder }) {
   const { stage, shape, footprint, maker } = builder;
   const properties = useResource<{ readonly name: string }[]>(
     `/registry/classes/${encodeURIComponent(maker.className)}/properties`,
+    "Loading property definitions",
   );
   // The LoDs the class can hold a multi-surface in, as the registry says: spaces such as
   // water have LoD 0, thematic surfaces such as land use LoD 1 to 3 (OGC 20-010 §6.4).

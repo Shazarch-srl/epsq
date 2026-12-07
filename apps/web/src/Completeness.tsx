@@ -1,10 +1,11 @@
 /**
  * What the model still lacks under the project's profile (docs/architecture/validation.md,
  * "Completeness profiles"): per required property and class, how many current features lack
- * it. Each count is a click that selects those features, so the inspector can fill them in.
+ * it. Each count selects and frames those features, so the inspector can fill them in.
  */
 import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
+import { useTrackActivity } from "./activity.tsx";
 import { useResource } from "./api.ts";
 import type { RequirementCount } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
@@ -16,9 +17,14 @@ import type { PickedFeature } from "./viewport/viewport.ts";
 export type Member = Omit<PickedFeature, "id"> & { readonly id?: number };
 
 export function Completeness(props: { readonly onSelect: (members: readonly Member[]) => void }) {
+  const track = useTrackActivity();
   const editing = useEditing();
   const { profile } = editing;
-  const counts = useResource<RequirementCount[]>("/completeness", editing.dataVersion);
+  const counts = useResource<RequirementCount[]>(
+    "/completeness",
+    "Checking model completeness",
+    editing.dataVersion,
+  );
   const [problem, setProblem] = useState<string>();
 
   if (profile === undefined || counts === undefined || counts.status === "loading") {
@@ -31,17 +37,18 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
     return <ErrorState what="the completeness" message={counts.message} retry={counts.retry} />;
   }
   const lacking = counts.data.filter((c) => c.missing > 0);
-  const select = async (c: RequirementCount) => {
-    setProblem(undefined);
-    const query = new URLSearchParams({ class: c.className, property: c.property });
-    const response = await fetch(`/api/features/select?${query}`);
-    if (!response.ok) {
-      setProblem("Could not find those features: the EPSq server did not answer.");
-      return;
-    }
-    const found = (await response.json()) as { objectids: string[] };
-    props.onSelect(found.objectids.map((objectid) => ({ objectid, className: c.className })));
-  };
+  const select = (c: RequirementCount) =>
+    track("Finding features with missing values", async () => {
+      setProblem(undefined);
+      const query = new URLSearchParams({ class: c.className, property: c.property });
+      const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
+      if (response?.ok !== true) {
+        setProblem("Could not find those features: the EPSq server did not answer.");
+        return;
+      }
+      const found = (await response.json()) as { objectids: string[] };
+      props.onSelect(found.objectids.map((objectid) => ({ objectid, className: c.className })));
+    });
   return (
     <div className="completeness">
       {lacking.length === 0 ? (
@@ -56,7 +63,7 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
               <button
                 type="button"
                 className="link-button"
-                title="Select them, to fill it in from the inspector"
+                title="Select and frame these features"
                 onClick={() => void select(c)}
               >
                 {c.missing.toLocaleString()} missing

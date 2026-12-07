@@ -1,7 +1,8 @@
 # ADR-0019: Group features as CityObjectGroups that reference their members by objectid
 
-- Status: Proposed (CityObjectGroup chosen by the maintainer on 2026-12-07 over editor-only
-  saved selections)
+- Status: Accepted (2026-12-07; CityObjectGroup chosen by the maintainer over editor-only
+  saved selections; accepted once members could be changed and the export was checked with
+  citydb-tool 1.4.1)
 - Date: 2026-12-07
 
 ## Context
@@ -26,7 +27,7 @@ objectid").
 
 ## Decision
 
-1. **Groups are `grp:CityObjectGroup` features.** The group tool (G, with two or more features
+1. **Groups are `grp:CityObjectGroup` features.** The group tool (K, with two or more features
    selected) makes one with a name (`core:name`), its members and an optional role shared by
    all. It is an authoring tool in the sense of ADR-0002: it declares the class and its member
    property once (`GROUP` in `@epsq/core`).
@@ -39,20 +40,30 @@ objectid").
    member's current row (the newest, when the same commit has just copied it), with
    `val_relation_type = 0`. A member with no current version fails validation
    (`semantic.feature-current`, not waivable) and the commit.
-4. **Read by objectid.** When a current feature is read, a `relates` reference to a row since
-   terminated stands for the current version with the same objectid; an earlier version of the
-   group is read with the rows it pointed at. A member edited later therefore stays in the
-   group without a new version of the group.
-5. **Members are edited by the group tool**, not in the generic attribute editor: a data type
-   that holds a reference is not offered there.
+4. **Kept on current rows.** A commit that gives a feature a new version also gives one to
+   every current feature with a `relates` reference into its tree (a group to its members,
+   and a group of groups to that group), the reference moved to the copy. Every reference in
+   the current model therefore points at a current row: citydb-tool exports a reference to a
+   terminated row not at all, so a member edited after the group would otherwise drop out of
+   the export (checked on 2026-12-07). A member that ends (merged into another, ADR-0018)
+   stays referenced at its last row. Moving references in place would be an UPDATE of
+   committed rows (ADR-0003); a new version of the group is what changed, and its history
+   says which change set moved it.
+5. **Members are changed by the group tool**, not in the generic attribute editor (a data
+   type that holds a reference is not offered there): a group selected with other features,
+   then K, adds them (with an optional role) or takes them out; the members kept keep their
+   roles, and a group keeps at least one member. The change is one `set-property` of
+   `grp:groupMember` with the whole new list. Over MCP, `propose` takes `groupMembers`.
 
 ## Consequences
 
-- Groups travel with the data, as references other CityGML tools read. Exporting a group whose
-  members were edited after it (a reference to a terminated row) is not yet checked with
-  citydb-tool; the member's objectid is the same, so the `xlink:href` should resolve.
-- A member that ends (merged into another, ADR-0018) stays referenced at its last row until
-  the group is edited.
-- Changing a group's members, `class`, `function` and `usage` in the editor, and a group's
-  parent (`grp:parent`), are not built yet. Over MCP, `propose` takes `groups`.
-- The same rule serves other `relates` references when a tool needs them.
+- Groups travel with the data, as references other CityGML tools read. citydb-tool 1.4.1
+  exports a group as `grp:groupMember/grp:Role` with `grp:role` and an `xlink:href` to each
+  member's `gml:id` (its objectid), also after members were edited, added or taken out.
+- Editing a feature that belongs to groups gives those groups new versions in the same
+  change set: more rows and history entries, in exchange for a model every tool reads alike.
+- A member that ends (merged into another, ADR-0018) stays referenced at its last row, which
+  an export leaves out; taking it out of the group is up to the person.
+- A group's `class`, `function` and `usage` in the editor, and its parent (`grp:parent`), are
+  not built yet.
+- The same rule serves every `relates` reference, not only groups.

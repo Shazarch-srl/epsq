@@ -21,6 +21,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { send, useResource } from "./api.ts";
 import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
@@ -113,10 +114,18 @@ export function useEditing(): Editing {
 }
 
 export function EditingProvider(props: { readonly children: ReactNode }) {
-  const me = useResource<{ person: { name: string } | null; readOnly?: string }>("/me");
-  const types = useResource<TypeView[]>("/registry/types");
-  const codelists = useResource<CodelistView[]>("/registry/codelists");
-  const profile = useResource<Profile>("/profile");
+  const begin = useBeginActivity();
+  const track = useTrackActivity();
+  const me = useResource<{ person: { name: string } | null; readOnly?: string }>(
+    "/me",
+    "Checking editing access",
+  );
+  const types = useResource<TypeView[]>("/registry/types", "Loading property definitions");
+  const codelists = useResource<CodelistView[]>(
+    "/registry/codelists",
+    "Loading property definitions",
+  );
+  const profile = useResource<Profile>("/profile", "Loading the project profile");
   const [openId, setOpenId] = useState<string | undefined>(
     () => localStorage.getItem(OPEN_KEY) ?? undefined,
   );
@@ -143,24 +152,27 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       return;
     }
     let current = true;
+    const end = begin("Opening the change set");
     fetch(`/api/change-sets/${openId}`)
       .then(async (response) => {
         if (!current) return;
         if (response.ok) setOpen((await response.json()) as ChangeSetView);
         else openChangeSet(undefined);
       })
-      .catch(() => current && setProblem("Could not load the open change set."));
+      .catch(() => current && setProblem("Could not load the open change set."))
+      .finally(end);
     return () => {
       current = false;
+      end();
     };
-  }, [openId, openChangeSet, reloads]);
+  }, [begin, openId, openChangeSet, reloads]);
 
   /** Run one write; on success its answer becomes the open change set. */
   const act = useCallback(
-    async <T extends Partial<ChangeSetView>>(path: string, body?: unknown) => {
+    async <T extends Partial<ChangeSetView>>(label: string, path: string, body?: unknown) => {
       setBusy(true);
       setProblem(undefined);
-      const sent = await send<T>("POST", path, body);
+      const sent = await track(label, () => send<T>("POST", path, body));
       setBusy(false);
       if (!sent.ok) {
         setProblem(sent.message);
@@ -170,7 +182,7 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       if (changeSet !== undefined && findings !== undefined) setOpen({ changeSet, findings });
       return sent.data;
     },
-    [],
+    [track],
   );
 
   const id = open?.changeSet.id;
@@ -185,10 +197,13 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
     /** Append operations in order, then validate: validation follows every change. */
     const append = async (operations: readonly DomainOperation[]) => {
       for (const o of operations) {
-        const sent = await act(`/change-sets/${id}/operations`, { name: o.name, params: o.params });
+        const sent = await act("Saving changes", `/change-sets/${id}/operations`, {
+          name: o.name,
+          params: o.params,
+        });
         if (sent === undefined) return false;
       }
-      await act(`/change-sets/${id}/validate`);
+      await act("Validating changes", `/change-sets/${id}/validate`);
       return true;
     };
     const operation = async (name: string, params: unknown) => {
@@ -231,7 +246,9 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       profile: profile?.status === "ok" ? profile.data : undefined,
       dataVersion,
       async create(intent) {
-        const created = await act<ChangeSetView>("/change-sets", { intent });
+        const created = await act<ChangeSetView>("Starting the change set", "/change-sets", {
+          intent,
+        });
         if (created !== undefined) openChangeSet(created.changeSet.id);
         return created !== undefined;
       },
@@ -267,18 +284,24 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
         return true;
       },
       async addSource(sourceId) {
-        if ((await act(`/change-sets/${id}/sources`, { sourceId })) === undefined) return false;
-        await act(`/change-sets/${id}/validate`);
+        if (
+          (await act("Adding the source", `/change-sets/${id}/sources`, { sourceId })) === undefined
+        )
+          return false;
+        await act("Validating changes", `/change-sets/${id}/validate`);
         return true;
       },
       async createSource(source) {
         setBusy(true);
-        const sent = await send<Source>("POST", "/sources", source);
+        const sent = await track("Creating the source", () =>
+          send<Source>("POST", "/sources", source),
+        );
         setBusy(false);
         if (!sent.ok) setProblem(sent.message);
         return sent.ok ? sent.data : undefined;
       },
-      validate: () => act(`/change-sets/${id}/validate`).then((r) => r !== undefined),
+      validate: () =>
+        act("Validating changes", `/change-sets/${id}/validate`).then((r) => r !== undefined),
       undoName: done.at(-1)?.name,
       redoName: undone.at(-1)?.name,
       async undo() {
@@ -295,15 +318,17 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       },
       async commit() {
         const done = await act<ChangeSetView & { versions: FeatureVersion[] }>(
+          "Committing changes",
           `/change-sets/${id}/commit`,
         );
         if (done === undefined) return undefined;
         setDataVersion((v) => v + 1);
         return done.versions;
       },
-      reject: () => act(`/change-sets/${id}/reject`).then((r) => r !== undefined),
+      reject: () =>
+        act("Rejecting the change set", `/change-sets/${id}/reject`).then((r) => r !== undefined),
       async waive(findingId, reason) {
-        const waived = await act(`/findings/${findingId}/waive`, { reason });
+        const waived = await act("Saving the waiver", `/findings/${findingId}/waive`, { reason });
         if (waived === undefined) return false;
         setReloads((n) => n + 1); // the answer is the finding, not the change set
         return true;
@@ -319,6 +344,7 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
     problem,
     dataVersion,
     act,
+    track,
     id,
     openChangeSet,
     done,

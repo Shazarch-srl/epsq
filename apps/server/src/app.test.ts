@@ -90,6 +90,12 @@ const store: ReadStore = {
     calls.push({ bbox, limit });
     return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7", className: "x:Building" }], []);
   },
+  extent: async (objectids) => {
+    calls.push(objectids);
+    return objectids.includes("T7")
+      ? { bbox: [1, 2, 3, 4], corners: [[6_378_137, 1, 2]] }
+      : undefined;
+  },
   bboxAround: async ([x, y], radius) => [x - radius, y - radius, x + radius, y + radius],
   transform: async (points, direction) =>
     points.map(([x, y, z]) => (direction === "to-ecef" ? [x + 1, y, z] : [x - 1, y, z])),
@@ -269,6 +275,29 @@ describe("GET /features/:id", () => {
     expect((await app.request("/features/abc")).status).toBe(400);
   });
 });
+
+describe("POST /features/extent", () => {
+  const post = (body: unknown) =>
+    app.request("/features/extent", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("locates the selected features in the database and scene coordinate systems", async () => {
+    const response = await post({ objectids: ["T7", "T8"] });
+    expect(await response.json()).toEqual({
+      bbox: [1, 2, 3, 4],
+      corners: [[6_378_137, 1, 2]],
+    });
+    expect(calls.at(-1)).toEqual(["T7", "T8"]);
+  });
+
+  it("answers null for selections without an extent and rejects malformed selections", async () => {
+    expect(await (await post({ objectids: [] })).json()).toBeNull();
+    expect((await post({ objectids: [7] })).status).toBe(400);
+  });
+});
 describe("GET /features/:id/surfaces", () => {
   it("returns the surfaces of a current feature, or 404", async () => {
     expect(await (await app.request("/features/7/surfaces")).json()).toEqual([wall]);
@@ -315,12 +344,12 @@ describe("GET /tiles/*", () => {
     const response = await app.request("/tiles/tileset.json");
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({
-      error: "No context tiles are configured (GROMA_TILES_DIR).",
+      error: "No context tiles are configured (EPSQ_TILES_DIR).",
     });
   });
 
   it("serves files from the tiles directory and nothing outside it", async () => {
-    const tilesDir = await mkdtemp(join(tmpdir(), "groma-tiles-"));
+    const tilesDir = await mkdtemp(join(tmpdir(), "epsq-tiles-"));
     await writeFile(join(tilesDir, "tileset.json"), '{"asset":{"version":"1.1"}}');
     const withTiles = createApp({ version: "test", store, tilesDir });
     const response = await withTiles.request("/tiles/tileset.json");

@@ -23,7 +23,7 @@ const corrected = new Date("2026-12-06T11:00:00Z");
 const CREATE = "00000000-0000-0000-0000-0000000c0de1";
 const RESHAPE = "00000000-0000-0000-0000-0000000c0de2";
 const PERSON = "00000000-0000-0000-0000-00000000ada0";
-const ID = "groma-test-reshape";
+const ID = "epsq-test-reshape";
 
 /** A 12 × 8 m flat-roofed building, 6 m high. */
 function flatBuilding(): NewFeature {
@@ -78,11 +78,11 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     tx = await pool.connect();
     await tx.query("begin");
     await tx.query(
-      "insert into groma.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
+      "insert into epsq.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
       [PERSON],
     );
     await tx.query(
-      `insert into groma.change_set (id, intent, status, author_id)
+      `insert into epsq.change_set (id, intent, status, author_id)
        values ($1, 'Add a building', 'validated', $3), ($2, 'Correct its roof', 'validated', $3)`,
       [CREATE, RESHAPE, PERSON],
     );
@@ -143,7 +143,7 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     expect(second.created.map((c) => c.objectid)).toHaveLength(2);
 
     const changes = await rows<{ objectid: string; kind: string }>(
-      "select objectid, kind from groma.feature_change where change_set_id = $1 order by objectid",
+      "select objectid, kind from epsq.feature_change where change_set_id = $1 order by objectid",
       [RESHAPE],
     );
     expect(changes.filter((c) => c.kind === "modify")).toHaveLength(6);

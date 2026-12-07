@@ -15,9 +15,9 @@ script. Until M1 the API was read-only and needed no identity. Options considere
 ## Decision
 
 - The server identifies the person making a request from one header, named by
-  `GROMA_AUTH_HEADER` (e.g. `X-Forwarded-User`). Its value is the person's name; the server
-  finds or creates the matching `groma.agent` of kind `person`.
-- In development only, `GROMA_DEV_PERSON` names a person used when no header is configured.
+  `EPSQ_AUTH_HEADER` (e.g. `X-Forwarded-User`). Its value is the person's name; the server
+  finds or creates the matching `epsq.agent` of kind `person`.
+- In development only, `EPSQ_DEV_PERSON` names a person used when no header is configured.
   The production compose file never sets it.
 - A request with no identified person can read but cannot create, change, validate, commit or
   reject change sets, nor add sources or waive findings (HTTP 401).
@@ -28,6 +28,6 @@ script. Until M1 the API was read-only and needed no identity. Options considere
 
 - Production needs an authenticating proxy in front of the editor that **overwrites** the
   header on every request. If the header can reach the server unfiltered, anyone can claim to
-  be anyone: never expose the web or server container directly when `GROMA_AUTH_HEADER` is set.
+  be anyone: never expose the web or server container directly when `EPSQ_AUTH_HEADER` is set.
 - Identity is a name, not a stable id from the identity provider. Renaming a person in the IdP
   creates a new agent. Acceptable for M1; revisit with multi-user work (M4).

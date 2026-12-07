@@ -10,15 +10,15 @@ const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.re
             c.committed_at,
             (select json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title)
                              order by s.title)
-               from groma.change_set_source cs join groma.source s on s.id = cs.source_id
+               from epsq.change_set_source cs join epsq.source s on s.id = cs.source_id
               where cs.change_set_id = c.id) as sources,
             (select json_agg(json_build_object('name', o.name, 'params', o.params) order by o.seq)
-               from groma.operation o
+               from epsq.operation o
               where o.change_set_id = c.id and o.params->'objectids' ? $1) as operations
        from citydb.feature f
-       left join groma.feature_change fc on fc.new_feature_id = f.id
-       left join groma.change_set c on c.id = fc.change_set_id and c.status = 'committed'
-       left join groma.agent a on a.id = c.committed_by
+       left join epsq.feature_change fc on fc.new_feature_id = f.id
+       left join epsq.change_set c on c.id = fc.change_set_id and c.status = 'committed'
+       left join epsq.agent a on a.id = c.committed_by
       where f.objectid = $1`;
 
 const WITHOUT_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
@@ -31,7 +31,7 @@ const WITHOUT_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f
 export async function featureHistory(
   db: Queryable,
   objectid: string,
-  /** Whether the `groma` ledger can be read; without it, versions carry no change set. */
+  /** Whether the `epsq` ledger can be read; without it, versions carry no change set. */
   ledger = true,
 ): Promise<FeatureVersionRecord[]> {
   const { rows } = await db.query<{

@@ -6,6 +6,7 @@ import {
 } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityProvider, useTrackActivity } from "./activity.tsx";
 import { useResource } from "./api.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
@@ -29,17 +30,20 @@ import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
   return (
-    <CommandsProvider>
-      <HelpProvider>
-        <EditingProvider>
-          <Editor />
-        </EditingProvider>
-      </HelpProvider>
-    </CommandsProvider>
+    <ActivityProvider>
+      <CommandsProvider>
+        <HelpProvider>
+          <EditingProvider>
+            <Editor />
+          </EditingProvider>
+        </HelpProvider>
+      </CommandsProvider>
+    </ActivityProvider>
   );
 }
 
 function Editor() {
+  const track = useTrackActivity();
   const editing = useEditing();
   const { dataVersion } = editing;
   // One selection: a feature of the model by row id, one created in the change set, or a
@@ -60,6 +64,7 @@ function Editor() {
   const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
+  const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
   const builder = useBuilder(selectNew);
   const corrector = useRoofCorrector();
   const splitter = useSplitter();
@@ -113,6 +118,7 @@ function Editor() {
   }, [inspectorNeeded, sizes.rightOpen, unfold]);
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
+    "Loading feature details",
     dataVersion,
   );
   const objectid = feature?.status === "ok" ? feature.data.objectid : undefined;
@@ -120,19 +126,22 @@ function Editor() {
 
   /** Select the current version of a feature: commits give features new row ids. */
   const selectCurrent = useCallback(
-    async (target: string) => {
-      const response = await fetch(`/api/history?objectid=${encodeURIComponent(target)}`);
-      if (!response.ok) return;
-      const versions = (await response.json()) as FeatureVersionRecord[];
-      const current = versions.find((v) => v.terminationDate === undefined);
-      if (current !== undefined) select(current.id);
-    },
-    [select],
+    (target: string, frame = false) =>
+      track("Finding the current version", async () => {
+        const response = await fetch(`/api/history?objectid=${encodeURIComponent(target)}`);
+        if (!response.ok) return;
+        const versions = (await response.json()) as FeatureVersionRecord[];
+        const current = versions.find((v) => v.terminationDate === undefined);
+        if (current === undefined) return;
+        select(current.id);
+        if (frame) requestFrame();
+      }),
+    [requestFrame, select, track],
   );
 
   /** Select these features; one alone is selected as itself, none clears the selection. */
   const selectMany = useCallback(
-    (members: readonly Member[]) => {
+    (members: readonly Member[], frame = false) => {
       const unique = [...new Map(members.map((m) => [m.objectid, m])).values()];
       const [only] = unique;
       if (unique.length > 1) {
@@ -140,11 +149,15 @@ function Editor() {
         setSelectedId(undefined);
         setSelectedNew(undefined);
       } else if (only?.id !== undefined) select(only.id);
-      else if (only !== undefined) void selectCurrent(only.objectid);
-      else select(undefined);
+      else if (only !== undefined) {
+        void selectCurrent(only.objectid, frame);
+        return;
+      } else select(undefined);
+      if (frame && unique.length > 0) requestFrame();
     },
-    [select, selectCurrent],
+    [requestFrame, select, selectCurrent],
   );
+  const selectAndFrame = (members: readonly Member[]) => selectMany(members, true);
   /** What is selected now, as members, so Shift can add to it. */
   const current = (): Member[] =>
     group.length > 0
@@ -281,9 +294,9 @@ function Editor() {
                   id="missing"
                   icon="missing"
                   title="Missing"
-                  explain="What the project's profile requires and features lack. A count selects those features, to fill it in from the inspector."
+                  explain="What the project's profile requires and features lack. A count selects those features and frames them in the 3D view."
                 >
-                  <Completeness onSelect={selectMany} />
+                  <Completeness onSelect={selectAndFrame} />
                 </Section>
               </>
             ) : (
@@ -357,20 +370,17 @@ function Editor() {
           />
         </div>
         {importer.input}
+        {needing !== undefined && editing.open === undefined && (
+          <StartChangeSet
+            purpose={needing.purpose}
+            onStarted={() => {
+              setNeeding(undefined);
+              needing.then();
+            }}
+            onCancel={() => setNeeding(undefined)}
+          />
+        )}
         {sizes.rightOpen &&
-          needing !== undefined &&
-          (editing.open === undefined ? (
-            <StartChangeSet
-              purpose={needing.purpose}
-              onStarted={() => {
-                setNeeding(undefined);
-                needing.then();
-              }}
-              onCancel={() => setNeeding(undefined)}
-            />
-          ) : null)}
-        {sizes.rightOpen &&
-          (needing === undefined || editing.open !== undefined) &&
           (importer.panel ??
             (builder.stage !== "idle" ? (
               <NewFeaturePanel builder={builder} />
@@ -386,7 +396,8 @@ function Editor() {
               <ManyInspector
                 members={group}
                 onSelect={selectMany}
-                onShow={() => setFrameRequest((n) => n + 1)}
+                onSelectMissing={selectAndFrame}
+                onShow={requestFrame}
                 onClear={() => select(undefined)}
                 onNeedChangeSet={onNeedChangeSet}
               />
@@ -406,7 +417,7 @@ function Editor() {
                 onSelectMany={selectMany}
                 onShowCurrent={(id) => void selectCurrent(id)}
                 onNeedChangeSet={onNeedChangeSet}
-                onFrame={() => setFrameRequest((n) => n + 1)}
+                onFrame={requestFrame}
               />
             )))}
       </aside>

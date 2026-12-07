@@ -2,7 +2,7 @@
  * Merged features (ADR-0018) against a real 3DCityDB (the dev stack), in a transaction that is
  * rolled back. Skipped when no database is configured: run with `pnpm test:db`.
  */
-import type { NewFeature } from "@epsq/core";
+import { collectCreations, collectEdits, groupOperations, type NewFeature } from "@epsq/core";
 import { buildBuilding, mergeParts, type PartShape, readPart, toFootprint } from "@epsq/geometry";
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
@@ -18,9 +18,9 @@ const merged = new Date("2026-12-07T11:00:00Z");
 const CREATE = "00000000-0000-0000-0000-00000003e7e1";
 const MERGE = "00000000-0000-0000-0000-00000003e7e2";
 const PERSON = "00000000-0000-0000-0000-00000000ada0";
-const BUILDING = "groma-test-merge";
-const WEST = "groma-test-merge-west";
-const EAST = "groma-test-merge-east";
+const BUILDING = "epsq-test-merge";
+const WEST = "epsq-test-merge-west";
+const EAST = "epsq-test-merge-east";
 
 /** A flat-roofed block, 6 m high, from x0 to x1 (m east of the origin), 8 m deep. */
 function block(objectid: string, x0: number, x1: number, className = "bldg:BuildingPart") {
@@ -69,11 +69,11 @@ describe.skipIf(!configured)("merging features on 3DCityDB", () => {
     tx = await pool.connect();
     await tx.query("begin");
     await tx.query(
-      "insert into groma.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
+      "insert into epsq.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
       [PERSON],
     );
     await tx.query(
-      `insert into groma.change_set (id, intent, status, author_id)
+      `insert into epsq.change_set (id, intent, status, author_id)
        values ($1, 'Add a building', 'validated', $3), ($2, 'Merge its parts', 'validated', $3)`,
       [CREATE, MERGE, PERSON],
     );
@@ -157,7 +157,7 @@ describe.skipIf(!configured)("merging features on 3DCityDB", () => {
     expect(ended[0]?.n).toBe(0);
 
     const lineage = await rows<{ objectid: string; derived_from: string }>(
-      "select objectid, derived_from from groma.feature_lineage where change_set_id = $1",
+      "select objectid, derived_from from epsq.feature_lineage where change_set_id = $1",
       [MERGE],
     );
     expect(lineage).toEqual([{ objectid: WEST, derived_from: EAST }]);
@@ -167,8 +167,39 @@ describe.skipIf(!configured)("merging features on 3DCityDB", () => {
     expect(prov?.changes.find((c) => c.objectid === WEST)?.derivedFrom).toEqual([EAST]);
   });
 
+  it("moves a group to the continuing part and keeps the ended one at its last row", async () => {
+    const group = groupOperations({
+      objectid: "epsq-test-merge-group",
+      name: "Both parts",
+      members: [WEST, EAST],
+    }).map((o) => ({ name: o.name, params: { ...o.params } }));
+    const first = await commit(CREATE, created, {
+      creations: [building(), ...collectCreations(group).values()],
+      edits: collectEdits(group),
+    });
+    if (!first.ok) throw new Error(JSON.stringify(first.error));
+    const feature = merging(await shapeOf(WEST, first.created), await shapeOf(EAST, first.created));
+    const done = await commit(MERGE, merged, { merges: [{ feature, merged: [EAST] }] });
+    if (!done.ok) throw new Error(JSON.stringify(done.error));
+
+    expect(done.versions.map((v) => v.objectid)).toContain("epsq-test-merge-group");
+    const members = await rows<{ objectid: string; current: boolean }>(
+      `select m.objectid, m.termination_date is null as current
+         from citydb.feature g
+         join citydb.property p on p.feature_id = g.id and p.name = 'groupMember'
+         join citydb.property r on r.parent_id = p.id and r.val_relation_type = 0
+         join citydb.feature m on m.id = r.val_feature_id
+        where g.objectid = $1 and g.termination_date is null order by p.id`,
+      ["epsq-test-merge-group"],
+    );
+    expect(members).toEqual([
+      { objectid: WEST, current: true },
+      { objectid: EAST, current: false },
+    ]);
+  });
+
   it("refuses to merge a part with a feature outside its building", async () => {
-    const other = block("groma-test-merge-alone", 10, 20, "bldg:Building");
+    const other = block("epsq-test-merge-alone", 10, 20, "bldg:Building");
     const first = await commit(CREATE, created, {
       creations: [{ ...building(), children: building().children.slice(0, 1) }, other],
     });

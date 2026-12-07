@@ -15,11 +15,11 @@
       "env": {
         "PGHOST": "localhost",
         "PGPORT": "54320",
-        "PGDATABASE": "groma",
+        "PGDATABASE": "epsq",
         "PGUSER": "epsq_reader",
         "PGPASSWORD": "epsq-reader-dev-only",
-        "GROMA_DEV_PERSON": "Local developer",
-        "GROMA_PROFILE": "../../profiles/example-lod2.json"
+        "EPSQ_DEV_PERSON": "Local developer",
+        "EPSQ_PROFILE": "../../profiles/example-lod2.json"
       }
     },
     {

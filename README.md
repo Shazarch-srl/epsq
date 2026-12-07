@@ -1,6 +1,6 @@
 # EPSq
 
-_Effigies parvae simulacraque_ — CityGML editor
+_Effigies Parvae Simulacraque_ — CityGML editor
 
 A native editor for CityGML city models stored in **3DCityDB v5** — class-first modelling,
 continuous validation, and a provenance record for every change.
@@ -30,7 +30,7 @@ Editor on <http://localhost:4300>, API on <http://localhost:4310>, database on
 
 To learn EPSq on a real model, follow the Berlin Mitte case: a square kilometre of Berlin's
 LoD 2 buildings, a survey to bring into it, and a guided assignment, in a stack of its own
-(`pnpm case:up`, `pnpm case:load`). Start at
+(`pnpm case:load`, `pnpm case:up`). Start at
 [docs/tutorial/berlin-mitte.md](docs/tutorial/berlin-mitte.md).
 
 ## Repository

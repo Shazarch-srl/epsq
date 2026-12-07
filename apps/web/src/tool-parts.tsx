@@ -175,9 +175,14 @@ export async function readSurfaces(
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly message: string; readonly joinable: boolean }
 > {
-  const response = await fetch(`/api/features/${id}/surfaces`);
-  if (!response.ok) return { ok: false, message: "Could not read its surfaces.", joinable: false };
-  const read = readPart((await response.json()) as ExistingSurface[], options);
+  const surfaces = await fetch(`/api/features/${id}/surfaces`)
+    .then(async (response) =>
+      response.ok ? ((await response.json()) as ExistingSurface[]) : undefined,
+    )
+    .catch(() => undefined);
+  if (surfaces === undefined)
+    return { ok: false, message: "Could not read its surfaces.", joinable: false };
+  const read = readPart(surfaces, options);
   return read.ok
     ? read
     : {

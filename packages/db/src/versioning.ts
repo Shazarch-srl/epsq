@@ -25,8 +25,8 @@ export async function versioningHistory(
     `select c.id::text, c.intent, c.committed_at,
             (select coalesce(json_agg(json_build_object('previous', fc.previous_feature_id,
                       'next', fc.new_feature_id)), '[]')
-               from groma.feature_change fc where fc.change_set_id = c.id) as changes
-       from groma.change_set c
+               from epsq.feature_change fc where fc.change_set_id = c.id) as changes
+       from epsq.change_set c
       where c.status = 'committed'
       order by c.committed_at`,
   );

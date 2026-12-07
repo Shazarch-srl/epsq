@@ -4,11 +4,11 @@ One `Dockerfile` with three targets (`dev`, `server`, `web`) and two compose sta
 
 |                 | Development                                      | Production                                        |
 | --------------- | ------------------------------------------------ | ------------------------------------------------- |
-| Compose file    | `compose-dev.yaml` (project `groma-dev`)         | `compose.yaml` (project `groma`)                  |
+| Compose file    | `compose-dev.yaml` (project `epsq-dev`)          | `compose.yaml` (project `epsq`)                   |
 | Settings        | `.env.dev` — not committed; `.env.dev.example`   | `.env` — never committed; template `.env.example` |
 | Start / stop    | `pnpm docker:dev` / `pnpm docker:dev:down`       | `pnpm docker:prod` / `pnpm docker:prod:down`      |
 | Code            | bind-mounted, live reload (Vite, `node --watch`) | baked into images                                 |
-| Published ports | db 54320, server 4310, web 4300                  | web only (`GROMA_HTTP_PORT`, default 8080)        |
+| Published ports | db 54320, server 4310, web 4300                  | web only (`EPSQ_HTTP_PORT`, default 8080)         |
 
 The two stacks use different project names, so their containers and volumes never mix.
 
@@ -35,11 +35,11 @@ touching the file did not help). If an API answer contradicts the source, restar
 Load CityGML into the dev database with citydb-tool on the stack's network:
 
 ```bash
-docker run --rm --network groma-dev_default -v /path/to/data:/data:ro \
-  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d groma -u groma -p groma-dev-only /data/file.gml
+docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \
+  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
 ```
 
-citydb-tool stores coordinates in the database SRID (`GROMA_SRID`) without reprojecting them
+citydb-tool stores coordinates in the database SRID (`EPSQ_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
 
 ## The onboarding case
@@ -47,25 +47,27 @@ from the file's CRS in our test, so import data that is already in that CRS.
 `cases/berlin-mitte` (docs/tutorial/berlin-mitte.md) runs the dev compose file under another
 project name, `epsq-case`, with `.env.case`: its own database volume and ports 54330, 4340
 and 4330, so the case and the dev stack run side by side and the case never touches the dev
-database. `pnpm case:up` starts it, `pnpm case:load` downloads Berlin's tile, checks its
-SHA-256 and imports it with citydb-tool on the `epsq-case_default` network, and
+database. `pnpm case:load` starts its database, downloads Berlin's tile and AdV's function
+and roof type code lists, checks their SHA-256, imports the tile with citydb-tool on the
+`epsq-case_default` network and registers the lists; `pnpm case:up` starts the rest, with
+the case's profile (`cases/berlin-mitte/profile.json`), which names those lists; and
 `pnpm case:check` runs `cases/berlin-mitte/check.sql`. `docker compose -p epsq-case -f
 compose-dev.yaml --env-file .env.case down -v` removes it with its database.
 
 ## Who is editing
 
-Writes need an identified person (ADR-0011). In development `GROMA_DEV_PERSON` in `.env.dev`
+Writes need an identified person (ADR-0011). In development `EPSQ_DEV_PERSON` in `.env.dev`
 names one. In production put an authenticating proxy (OIDC, e.g. oauth2-proxy or your SSO) in
-front of the `web` service and set `GROMA_AUTH_HEADER` to the header in which it passes the
+front of the `web` service and set `EPSQ_AUTH_HEADER` to the header in which it passes the
 signed-in name. The proxy must overwrite that header on every request; without
-`GROMA_AUTH_HEADER` the editor is read-only.
+`EPSQ_AUTH_HEADER` the editor is read-only.
 
 ## Connecting to an existing 3DCityDB
 
 EPSq works on a 3DCityDB v5 that already holds an institution's model: point the server's
 `PG*` variables at it (no `db` service needed). At start the server reads what its database
 role may do and logs it (`database role epsq_reader: read-only, because …`); the editor says
-the same in the change-set bar. It edits only when the session is read-write, the `groma`
+the same in the change-set bar. It edits only when the session is read-write, the `epsq`
 ledger is there and the role holds every privilege a commit uses; otherwise it is read-only
 and browsing, search, history and MCP `find`/`explain` still work. Without the ledger,
 versions show without change sets. Privileges are read once: restart after changing grants.
@@ -75,19 +77,19 @@ Create the ledger once with a role that owns or may create schemas
 
 ```sql
 -- Readers: browse, search, history.
-grant usage on schema citydb, groma to epsq_reader;
-grant select on all tables in schema citydb, groma to epsq_reader;
+grant usage on schema citydb, epsq to epsq_reader;
+grant select on all tables in schema citydb, epsq to epsq_reader;
 
 -- Editors: also commit change sets. Committing adds rows and terminates old versions
 -- (ADR-0003); it never deletes or changes anything else in citydb.
-grant usage on schema citydb, groma to epsq_editor;
-grant select on all tables in schema citydb, groma to epsq_editor;
+grant usage on schema citydb, epsq to epsq_editor;
+grant select on all tables in schema citydb, epsq to epsq_editor;
 grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
   citydb.appear_to_surface_data, citydb.surface_data_mapping to epsq_editor;
 grant update (termination_date) on citydb.feature to epsq_editor;
 grant usage on all sequences in schema citydb to epsq_editor;
-grant insert on all tables in schema groma to epsq_editor;
-grant update on groma.change_set, groma.finding to epsq_editor;
+grant insert on all tables in schema epsq to epsq_editor;
+grant update on epsq.change_set, epsq.finding to epsq_editor;
 ```
 
 `packages/db/src/access.db.test.ts` checks that these editor grants are enough and that a
@@ -101,19 +103,22 @@ run the server on the host with the `server-read-only` entry of `.claude/launch.
 ## Completeness profile
 
 What the project requires of its model beyond the schema (ADR-0013) lives in a JSON file in
-`profiles/`. `GROMA_PROFILE` names it as the server sees it: in development
+`profiles/`. `EPSQ_PROFILE` names it as the server sees it: in development
 `/app/profiles/example-lod2.json` by default, in production a file mounted at `/profiles`
-(e.g. `GROMA_PROFILE=/profiles/municipal.json`). The server checks the profile against the
+(e.g. `EPSQ_PROFILE=/profiles/municipal.json`). The server checks the profile against the
 database's registry at start and refuses to start with one that names unknown classes,
-properties or code lists. Restart the server after changing the file.
+properties or code lists. Restart the server after changing the file. A code list the
+profile names that 3DCityDB does not ship is registered first with
+`pnpm --filter @epsq/db register-codelist` (docs/architecture/schema-registry.md, "Code
+spaces").
 
 ## Onboarding case (development)
 
-`GROMA_CASE` names a case folder (`cases/*`, roadmap R2) as the server sees it; only the
+`EPSQ_CASE` names a case folder (`cases/*`, roadmap R2) as the server sees it; only the
 case's own stack sets it (`.env.case`). The server reads the folder's `case.json` (title,
 summary, where its tutorial is) and `check.sql` at start, and `GET /case` answers them with
 which steps the database shows done, running the check read-only. The editor's welcome and
-Getting started name the case and its steps; without `GROMA_CASE` they name none, so people
+Getting started name the case and its steps; without `EPSQ_CASE` they name none, so people
 of other projects are not sent to it.
 
 ## Command bar model (optional)
@@ -121,12 +126,12 @@ of other projects are not sent to it.
 The editor's command bar (⌘K) asks a language model, which works with the same tools as MCP
 clients and can only prepare drafts (ADR-0007, ADR-0014). It is off unless configured:
 
-| Variable             | Meaning                                                                |
-| -------------------- | ---------------------------------------------------------------------- |
-| `GROMA_LLM_PROVIDER` | `anthropic`, `openai`, or a name for an OpenAI-compatible local server |
-| `GROMA_LLM_MODEL`    | The exact model id, recorded with every operation the model prepares   |
-| `GROMA_LLM_API_KEY`  | The provider's key (not needed by most local servers); never logged    |
-| `GROMA_LLM_BASE_URL` | Another endpoint, e.g. `http://ollama:11434/v1` for a local model      |
+| Variable            | Meaning                                                                |
+| ------------------- | ---------------------------------------------------------------------- |
+| `EPSQ_LLM_PROVIDER` | `anthropic`, `openai`, or a name for an OpenAI-compatible local server |
+| `EPSQ_LLM_MODEL`    | The exact model id, recorded with every operation the model prepares   |
+| `EPSQ_LLM_API_KEY`  | The provider's key (not needed by most local servers); never logged    |
+| `EPSQ_LLM_BASE_URL` | Another endpoint, e.g. `http://ollama:11434/v1` for a local model      |
 
 Instructions, the tool results and the model's answers go to that provider: choose one the
 project's data may be sent to.
@@ -139,12 +144,12 @@ template.
 
 The viewport shows editable features as meshes and, around them, a 3D Tiles tileset as
 read-only context (ADR-0009). The server serves a tileset directory under `/tiles` when
-`GROMA_TILES_DIR` names it; without it the viewport shows only the editable area. Tiles are a
+`EPSQ_TILES_DIR` names it; without it the viewport shows only the editable area. Tiles are a
 derived product: generate them with pg2b3dm from a current-only view as in
 `spikes/renderer/README.md`, then start the dev stack with the directory inside the repo mount:
 
 ```bash
-GROMA_TILES_DIR=/app/spikes/renderer/tiles pnpm docker:dev
+EPSQ_TILES_DIR=/app/spikes/renderer/tiles pnpm docker:dev
 ```
 
 Tiles go stale after commits until they are rebuilt (ADR-0003); the viewport hides the
@@ -153,13 +158,41 @@ rebuilds are not set up yet.
 
 ## Notes
 
-- `GROMA_SRID` is fixed when the database volume is first created. Changing it later requires
+- `EPSQ_SRID` is fixed when the database volume is first created. Changing it later requires
   a new volume (or 3DCityDB's SRID change function), not just a new value.
 - Production secrets live only in `.env` on the host. Images never contain `.env` files
   (`.dockerignore`).
 - Backups: dump the `db-data` volume's database with `pg_dump` from the `db` container; the
-  ledger (`groma` schema) and the model (`citydb` schema) must be backed up together.
-- The project was renamed from Groma to Gromatica, then to EPSq (both 2026-12-04). Names that running
-  deployments depend on keep the old spelling so nothing breaks: the `GROMA_*` environment
-  variables, the `groma` ledger schema, the database name and user, and the Docker Compose
-  project and volume names.
+  ledger (`epsq` schema) and the model (`citydb` schema) must be backed up together.
+- The project was renamed from Groma to Gromatica, then to EPSq (both 2026-12-04). On
+  2026-12-07 the remaining names followed: the `EPSQ_*` environment variables, the Compose
+  projects `epsq-dev` and `epsq`, the ledger schema `epsq`, and the database name and user
+  `epsq`. Features committed before carry `groma:change_set:<uuid>` as lineage; committed
+  rows are not rewritten (ADR-0003).
+- Upgrading a stack started before 2026-12-07 (production shown; development uses
+  `.env.dev`, the projects `groma-dev` and `epsq-dev`, and `pnpm docker:dev`):
+  1. In `.env`, rename every `GROMA_` to `EPSQ_`, and set `EPSQ_DB_NAME` and `EPSQ_DB_USER`
+     to `epsq`.
+  2. Stop the old stack and copy its database volume into the new project's. The old volume
+     stays until you remove it.
+
+     ```bash
+     docker compose -p groma down
+     docker volume create epsq_db-data
+     docker run --rm -v groma_db-data:/from -v epsq_db-data:/to --entrypoint sh \
+       3dcitydb/3dcitydb-pg:17-3.4-5.1.4 -c 'cp -a /from/. /to/'
+     ```
+
+  3. Start the database alone and rename the database and its user. A session cannot rename
+     its own user, so a superuser made for the purpose does it and is dropped after; the
+     password stays.
+
+     ```bash
+     docker compose --env-file .env up -d db
+     docker compose --env-file .env exec db psql -U groma -d postgres -c "create role epsq_rename superuser login"
+     docker compose --env-file .env exec db psql -U epsq_rename -d postgres -c "alter database groma rename to epsq" -c "alter role groma rename to epsq"
+     docker compose --env-file .env exec db psql -U epsq -d epsq -c "drop role epsq_rename"
+     ```
+
+  4. Start the stack: `migrate` renames the `groma` ledger schema to `epsq` before any
+     migration, and migration `0005` updates the ledger's guard functions.

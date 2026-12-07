@@ -23,6 +23,7 @@
   --color-viewport-surface: #f2f0eb;
   --color-viewport-roof: #b9aca2;
   --color-viewport-edge: #46504b;
+  --color-viewport-grid: #c1c7c3;
   --color-viewport-hover: #a9c7e8;
 
   /* Faces of CityGML modules (presentation layer, ADR-0016): a mark and its tint */
@@ -92,6 +93,7 @@
     --color-viewport-surface: #7a7975;
     --color-viewport-roof: #574f4a;
     --color-viewport-edge: #0d1112;
+    --color-viewport-grid: #333c3e;
     --color-viewport-hover: #4f7299;
     --color-module-1: #8db4f0;
     --color-module-1-tint: #1d2a3b;

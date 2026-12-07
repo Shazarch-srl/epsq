@@ -18,7 +18,7 @@ in 4 s and browsed with no class-specific code, alongside 5,000 Bavarian LoD2 bu
 resolve codes without a code space is planned for M2 (see `architecture/schema-registry.md`,
 "Code spaces"); codes in a registered code space resolve, as the codelist tests show.
 
-- Local 3DCityDB v5 via Docker; `groma` ledger migration applied.
+- Local 3DCityDB v5 via Docker; `epsq` ledger migration applied.
 - Schema registry loaded from OBJECTCLASS/DATATYPE/codelists; reference fixture committed.
 - Read-only browse: load an area, model tree by class, inspector generated from the registry.
 - Renderer spike → ADR-0009 decided. ADR-0003 verified with citydb-tool and a 3D Tiles tiler.
@@ -74,7 +74,9 @@ corners, squaring a nearly rectangular outline), heights and roof with a live pr
 validate and commit like any other change. Completeness profiles (ADR-0013): required
 properties per class, the code list for codes without a code space, rules that block; shown
 in the inspector, counted for the whole model in a Completeness tab with a bulk edit to fill
-in what is missing; rule messages in plain language.
+in what is missing; rule messages in plain language. Code lists 3DCityDB does not ship are
+registered from their GML dictionaries (`register-codelist`, 2026-12-07), as the Berlin case
+does with AdV's function and roof type lists.
 
 ## M3 — LLM tools and Blender bridge
 
@@ -168,15 +170,17 @@ highest-LoD solids, so "parts over 10,000 m³" no longer needs a stored volume; 
 does not offer it yet.
 
 Groups (2026-12-07, ADR-0019): features selected together become a named CityGML
-CityObjectGroup with the group tool (G) or `propose` `groups`; members are referenced by
-objectid and followed to their current version. Editing a group's members comes later.
+CityObjectGroup with the group tool (K) or `propose` `groups`; members are referenced by
+objectid and kept on their current version: a commit that versions a member versions the
+group too, as citydb-tool exports only references to current rows. Selecting a group with
+other features and pressing K adds them to it or takes them out (`propose` `groupMembers`).
 
 Open — a drawn area to find in (waits for R3's drawing tools); a `citydb` schema with another
 name; model-wide counts read at start take seconds at a million features (completeness about
 5 s, counts per class 0.4 s), not blocking the editor.
 
 1. **Respect the database's permissions.** The server reads what the connecting role may do:
-   with no write privilege on `citydb`, no `groma` ledger, or a read-only transaction (a
+   with no write privilege on `citydb`, no `epsq` ledger, or a read-only transaction (a
    replica), it starts read-only and says why, instead of failing on the first write. The
    ledger is read when it is there (history, change sets); a database without it is still
    browsable. The editor shows read-only state and the reason. Deployment documents the roles
@@ -204,13 +208,15 @@ select the block and read its completeness, with no file prepared beforehand.
 Status: steps 1–3 done (2026-12-06). `cases/berlin-mitte` holds Berlin's LoD 2 tile 392_5819
 (real, open data, pinned by its SHA-256) and a survey of the Littenstraße court constructed
 for training: a part's roof type, the court's storeys, and a new annex as a GeoJSON outline.
-The case runs in its own copy of the dev stack (`pnpm case:up`, `case:load`, `case:check`).
+The case runs in its own copy of the dev stack (`pnpm case:load`, `case:up`, `case:check`).
+Since 2026-12-07 `case:load` also registers AdV's function and roof type code lists, and the
+case's profile names them, so the editor reads `31001_3015` as "Gericht" and checks the codes.
 `docs/tutorial/berlin-mitte.md` guides the assignment: find by name and by attribute, edit a
 part and a building, source the change from the survey, answer validation, import the annex,
 commit, read the history and check with `psql`. `check.sql` says which steps are done;
 `apps/server/src/case-berlin-mitte.db.test.ts` does the assignment through the API on every
 `pnpm test:db`, so the case keeps working as EPSq changes. Where the case's stack runs
-(`GROMA_CASE`), the welcome and Getting started name the case and show its steps as the
+(`EPSQ_CASE`), the welcome and Getting started name the case and show its steps as the
 check reads them; elsewhere they name none.
 
 Done through the editor on a clean case stack, it found:

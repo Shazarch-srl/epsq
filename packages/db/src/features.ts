@@ -193,18 +193,9 @@ export async function getFeature(
   const referencedIds = properties.rows.flatMap((r) =>
     r.val_feature_id === null ? [] : [r.val_feature_id],
   );
-  // A current feature's references to features since replaced (a group's members, edited
-  // after it) mean their current versions: they are followed by objectid (ADR-0019).
-  const referenced = await db.query<SummaryRow & { readonly ref_id: number }>(
-    `select r.id::int as ref_id, ${SUMMARY}
-       from citydb.feature r
-       join ${FROM} on f.id = case when $2 and r.termination_date is not null
-         then coalesce((select c.id from citydb.feature c
-                         where c.objectid = r.objectid and c.termination_date is null
-                         order by c.id desc limit 1), r.id)
-         else r.id end
-      where r.id = any($1::bigint[])`,
-    [referencedIds, feature.termination_date === null],
+  const referenced = await db.query<SummaryRow>(
+    `select ${SUMMARY} from ${FROM} where f.id = any($1::bigint[])`,
+    [referencedIds],
   );
 
   // The features that contain this one (a building and its part, for a wall of the part),
@@ -251,7 +242,7 @@ export async function getFeature(
       registry,
       summary.className,
       properties.rows,
-      new Map(referenced.rows.map((r) => [r.ref_id, toSummary(r)])),
+      new Map(referenced.rows.map((r) => [r.id, toSummary(r)])),
       defaultCodeLists,
     ),
   };

@@ -1,9 +1,9 @@
 # @epsq/db
 
-Database access for 3DCityDB v5 and the `groma` ledger schema.
+Database access for 3DCityDB v5 and the `epsq` ledger schema.
 
 - `migrations/` — forward-only SQL, applied in name order by `migrate.sh`, each once, tracked
-  in `groma.schema_migration`. The `migrate` service runs it in both compose stacks;
+  in `epsq.schema_migration`. The `migrate` service runs it in both compose stacks;
   `pnpm db:migrate` runs it on demand in development.
 - `src/ledger.test.ts` — runs the migrations on PGlite and checks every ledger invariant.
 - `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.

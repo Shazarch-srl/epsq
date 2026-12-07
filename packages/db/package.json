@@ -9,6 +9,7 @@
   },
   "scripts": {
     "fixture": "node scripts/export-metadata.ts",
+    "register-codelist": "node scripts/register-codelist.ts",
     "versioning": "node scripts/versioning.ts"
   },
   "dependencies": {

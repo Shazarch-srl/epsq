@@ -8,6 +8,7 @@ import {
 import { decodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { send } from "../api.ts";
 import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
@@ -30,6 +31,7 @@ import type {
   MarkSeverity,
   PickedFeature,
   PointerMode,
+  ViewAppearance,
   Viewport,
   ViewportColors,
 } from "./viewport.ts";
@@ -43,10 +45,22 @@ const LIMIT = 3000;
 const TILESET = "/api/tiles/tileset.json";
 /** Where the camera last stopped (Earth-centred), so the editor opens where you left it. */
 const VIEW_KEY = "epsq.viewAt";
+const APPEARANCE_KEY = "epsq.viewAppearance";
+const DEFAULT_APPEARANCE: ViewAppearance = { rendering: "shaded", grid: true, edges: true };
 
 type Area =
   | { readonly kind: "bbox"; readonly bbox: readonly [number, number, number, number] }
   | { readonly kind: "near"; readonly point: Vec3; readonly radius?: number };
+
+interface FeatureExtent {
+  readonly bbox: Extract<Area, { kind: "bbox" }>["bbox"];
+  readonly corners: readonly Vec3[];
+}
+
+interface AreaLoad {
+  readonly signal: AbortSignal;
+  readonly onShown: () => void;
+}
 
 type Load =
   | { readonly status: "idle" }
@@ -94,9 +108,11 @@ export function ViewportPanel(props: {
   /** Reports what the view shows and where the pointer is, for the status bar. */
   readonly onStatus: (patch: Partial<ViewStatus>) => void;
 }) {
+  const begin = useBeginActivity();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
   const shown = useRef(new Set<number>());
+  const shownObjectids = useRef(new Set<string>());
   const loadedAt = useRef<Vec3>(undefined);
   /** Half-side of the area last loaded, in metres. */
   const loadedRadius = useRef(RADIUS);
@@ -121,58 +137,84 @@ export function ViewportPanel(props: {
   const splitter = useRef(props.splitter);
   splitter.current = props.splitter;
   const [load, setLoad] = useState<Load>({ status: "idle" });
+  const lastLoaded = useRef<Load>({ status: "idle" });
+  const locating = useRef<{ controller: AbortController; pending: boolean }>(undefined);
   const drafts = useRef<MeshBatch>(undefined);
   const [heading, setHeading] = useState(0);
+  const [appearance, setAppearance] = useState(savedAppearance);
+  const currentAppearance = useRef(appearance);
+  currentAppearance.current = appearance;
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
-  const loadArea = useCallback(async (area: Area): Promise<boolean> => {
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    setLoad({ status: "loading" });
-    viewportRef.current?.showLoading(
-      area.kind === "near" ? { centre: area.point, radius: area.radius ?? RADIUS } : undefined,
-    );
-    const query =
-      area.kind === "bbox"
-        ? `bbox=${area.bbox.join(",")}`
-        : `near=${area.point.join(",")}&radius=${area.radius ?? RADIUS}`;
-    try {
-      const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-      const batch = decodeMeshBatch(await response.arrayBuffer());
-      viewportRef.current?.showFeatures(batch);
-      // Drafts are drawn in the frame the first area sets: draw any that came before it.
-      viewportRef.current?.showDrafts(drafts.current);
-      shown.current = new Set(batch.features.map((f) => f.id));
-      loadedAt.current = area.kind === "near" ? area.point : batch.origin;
-      const [minX, minY, maxX, maxY] = area.kind === "bbox" ? area.bbox : [0, 0, 0, 0];
-      loadedRadius.current =
-        area.kind === "near" ? (area.radius ?? RADIUS) : Math.max(maxX - minX, maxY - minY) / 2;
-      onStatus.current({ shown: { centre: loadedAt.current, radius: loadedRadius.current } });
-      setLoad({
-        status: "ok",
-        count: batch.features.filter((f) => f.parent === undefined).length,
-        partial: batch.features.filter((f) => f.parent === undefined).length >= LIMIT,
-      });
-      return true;
-    } catch (error: unknown) {
-      if (controller.signal.aborted) return false;
-      const message = error instanceof Error ? error.message : String(error);
-      setLoad({ status: "error", message, retry: () => void loadArea(area) });
-      return false;
-    } finally {
-      // A newer load draws its own outline.
-      if (!controller.signal.aborted) viewportRef.current?.showLoading(undefined);
-    }
-  }, []);
+  const loadArea = useCallback(
+    async (area: Area, follow?: AreaLoad): Promise<boolean> => {
+      if (follow?.signal.aborted) return false;
+      abort.current?.abort();
+      const controller = new AbortController();
+      abort.current = controller;
+      const signal =
+        follow === undefined
+          ? controller.signal
+          : AbortSignal.any([controller.signal, follow.signal]);
+      const end = begin("Loading this area");
+      setLoad({ status: "loading" });
+      viewportRef.current?.showLoading(
+        area.kind === "near" ? { centre: area.point, radius: area.radius ?? RADIUS } : undefined,
+      );
+      const query =
+        area.kind === "bbox"
+          ? `bbox=${area.bbox.join(",")}`
+          : `near=${area.point.join(",")}&radius=${area.radius ?? RADIUS}`;
+      try {
+        const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
+          signal,
+        });
+        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
+        const bytes = await response.arrayBuffer();
+        if (signal.aborted) return false;
+        const batch = decodeMeshBatch(bytes);
+        viewportRef.current?.showFeatures(batch);
+        // Drafts are drawn in the frame the first area sets: draw any that came before it.
+        viewportRef.current?.showDrafts(drafts.current);
+        shown.current = new Set(batch.features.map((f) => f.id));
+        shownObjectids.current = new Set(batch.features.map((f) => f.objectid));
+        loadedAt.current = area.kind === "near" ? area.point : batch.origin;
+        const [minX, minY, maxX, maxY] = area.kind === "bbox" ? area.bbox : [0, 0, 0, 0];
+        loadedRadius.current =
+          area.kind === "near" ? (area.radius ?? RADIUS) : Math.max(maxX - minX, maxY - minY) / 2;
+        onStatus.current({ shown: { centre: loadedAt.current, radius: loadedRadius.current } });
+        lastLoaded.current = {
+          status: "ok",
+          count: batch.features.filter((f) => f.parent === undefined).length,
+          partial: batch.features.filter((f) => f.parent === undefined).length >= LIMIT,
+        };
+        setLoad(lastLoaded.current);
+        follow?.onShown();
+        return true;
+      } catch (error: unknown) {
+        if (signal.aborted) return false;
+        const message = error instanceof Error ? error.message : String(error);
+        setLoad({ status: "error", message, retry: () => void loadArea(area, follow) });
+        return false;
+      } finally {
+        end();
+        // A newer load draws its own outline.
+        if (abort.current === controller) {
+          viewportRef.current?.showLoading(undefined);
+          if (signal.aborted) setLoad(lastLoaded.current);
+        }
+      }
+    },
+    [begin],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
+    const initial = new AbortController();
+    let endContext: (() => void) | undefined;
     // The pointer's coordinates come from the server (PostGIS); one request at a time, and
     // only the latest point counts.
     const pointer = {
@@ -199,7 +241,7 @@ export function ViewportPanel(props: {
         void pointer.follow();
       },
     };
-    const viewport = createThreeViewport(canvas, tokenColors(), {
+    const viewport = createThreeViewport(canvas, tokenColors(), currentAppearance.current, {
       onPick: (feature, add) => {
         if (add) {
           if (feature !== undefined) onToggle.current(feature);
@@ -213,6 +255,7 @@ export function ViewportPanel(props: {
       onPickDraft: (objectid) => onSelectNew.current(objectid),
       onMoveEnd: (target, reach) => {
         localStorage.setItem(VIEW_KEY, JSON.stringify(target));
+        if (locating.current?.pending) return;
         const at = loadedAt.current;
         if (at === undefined) return;
         // Load again when the camera moved away, or zoomed out past what is loaded.
@@ -223,6 +266,11 @@ export function ViewportPanel(props: {
         }
       },
       onHeading: setHeading,
+      onContextLoading: (loading) => {
+        if (initial.signal.aborted) return;
+        endContext?.();
+        endContext = loading ? begin("Loading context tiles") : undefined;
+      },
       onPointer: (point) => {
         pointer.next = point;
         void pointer.follow();
@@ -239,39 +287,53 @@ export function ViewportPanel(props: {
     scheme.addEventListener("change", recolor);
 
     // Context tiles are optional: the server answers 404 when none are configured.
-    fetch(TILESET, { method: "HEAD" })
+    fetch(TILESET, { method: "HEAD", signal: initial.signal })
       .then((response) => {
-        if (response.ok) viewport.showContext(TILESET);
+        if (response.ok && !initial.signal.aborted) viewport.showContext(TILESET);
       })
       .catch(() => undefined);
 
     // Open on the city: where the camera last stopped, or around the model's first feature.
     // Also when the address names a feature, which may have ended since: its selection,
     // if it comes, loads its own area over this one.
-    void startingArea().then(async (area) => {
+    const endStartingArea = begin("Finding the opening view");
+    void startingArea(initial.signal).then(async (area) => {
+      endStartingArea();
       // A selection made meanwhile has loaded its own area; this one must not replace it.
-      if (area === undefined || abort.current !== undefined) return;
+      if (area === undefined || initial.signal.aborted || abort.current !== undefined) return;
       if (await loadArea(area)) viewport.frameAll();
     });
 
     return () => {
+      initial.abort();
+      endStartingArea();
+      endContext?.();
       abort.current?.abort();
+      abort.current = undefined;
       scheme.removeEventListener("change", recolor);
       viewport.dispose();
       viewportRef.current = undefined;
     };
-  }, [loadArea]);
+  }, [begin, loadArea]);
 
   useEffect(() => {
+    viewportRef.current?.setAppearance(appearance);
+    try {
+      localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance));
+    } catch {
+      // The settings still work for this session when storage is disabled.
+    }
+  }, [appearance]);
+
+  useEffect(() => {
+    if (load.status === "loading") return;
     onStatus.current({
       area:
-        load.status === "loading"
-          ? "Loading features in this area…"
-          : load.status === "ok"
-            ? load.partial
-              ? `Showing ${load.count.toLocaleString()} features; this area has more, not loaded`
-              : `${load.count.toLocaleString()} feature${load.count === 1 ? "" : "s"} in this area`
-            : undefined,
+        load.status === "ok"
+          ? load.partial
+            ? `Showing ${load.count.toLocaleString()} features; this area has more, not loaded`
+            : `${load.count.toLocaleString()} feature${load.count === 1 ? "" : "s"} in this area`
+          : undefined,
     });
   }, [load]);
 
@@ -288,17 +350,12 @@ export function ViewportPanel(props: {
   }, [marksKey]);
   const severities = [...new Set(marks.values())];
 
-  const { stage, corners, built } = props.builder;
+  const { stage, corners, built, objectid: buildingDraft } = props.builder;
   const drawing = stage === "drawing";
   const { drawing: cutting, cut } = props.splitter;
   useEffect(() => {
     viewportRef.current?.setTool(drawing || cutting ? "draw" : "select");
   }, [drawing, cutting]);
-  useEffect(() => {
-    viewportRef.current?.showSketch(
-      drawing ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
-    );
-  }, [drawing, corners, cutting, cut]);
   const { rectangle } = props.builder;
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
@@ -311,14 +368,39 @@ export function ViewportPanel(props: {
     () => [...pieces, ...joined, ...(shaped === undefined ? [] : [shaped])],
     [shaped, pieces, joined],
   );
-  const draftBatch = useDrafts(previews);
+  const {
+    batch: draftBatch,
+    shown: shownDrafts,
+    failed: draftFailed,
+    retry: retryDrafts,
+  } = useDrafts(previews);
   drafts.current = draftBatch;
   useEffect(() => {
     viewportRef.current?.showDrafts(draftBatch);
   }, [draftBatch]);
+  // The tool may already have added the feature while its first mesh is still arriving.
+  const keepOutline =
+    !cutting &&
+    (stage === "shaping" || (stage === "idle" && props.selectedNew === buildingDraft)) &&
+    !shownDrafts.has(buildingDraft);
+  useEffect(() => {
+    viewportRef.current?.showSketch(
+      drawing || keepOutline ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
+      keepOutline && corners.length >= 3,
+    );
+  }, [drawing, corners, cutting, cut, keepOutline]);
   const { selectedNew, group } = props;
+  const [frameProblem, setFrameProblem] = useState<{
+    readonly group: ReadonlySet<string>;
+    readonly message: string;
+    readonly retry: boolean;
+  }>();
   useEffect(() => {
     viewportRef.current?.selectGroup(group);
+    return () => {
+      locating.current?.controller.abort();
+      locating.current = undefined;
+    };
   }, [group]);
   useEffect(() => {
     viewportRef.current?.setPointerMode(mode);
@@ -347,19 +429,32 @@ export function ViewportPanel(props: {
   const replaced = useMemo(
     () =>
       new Set([
-        ...(reshaped === undefined ? [] : collectReshapes(reshaped).keys()),
-        ...(reshaped === undefined ? [] : collectSplits(reshaped).keys()),
         ...(reshaped === undefined
           ? []
-          : [...collectMerges(reshaped).values()].flatMap((m) => [
-              m.feature.objectid,
-              ...m.merged,
-            ])),
-        ...(joined.length === 0 ? [] : joining.map((t) => t.objectid)),
-        ...(corrector.preview === undefined ? [] : [corrector.preview.objectid]),
-        ...pieces.slice(0, 1).map((p) => p.objectid),
+          : [...collectReshapes(reshaped).keys()].filter((id) => shownDrafts.has(id))),
+        ...(reshaped === undefined
+          ? []
+          : [...collectSplits(reshaped).values()]
+              .filter((split) =>
+                [split.feature, ...split.pieces].every((piece) => shownDrafts.has(piece.objectid)),
+              )
+              .map((split) => split.feature.objectid)),
+        ...(reshaped === undefined
+          ? []
+          : [...collectMerges(reshaped).values()]
+              .filter((merge) => shownDrafts.has(merge.feature.objectid))
+              .flatMap((merge) => [merge.feature.objectid, ...merge.merged])),
+        ...(joined.some((preview) => shownDrafts.has(preview.objectid))
+          ? joining.map((t) => t.objectid)
+          : []),
+        ...(corrector.preview !== undefined && shownDrafts.has(corrector.preview.objectid)
+          ? [corrector.preview.objectid]
+          : []),
+        ...(pieces.every((piece) => shownDrafts.has(piece.objectid))
+          ? pieces.slice(0, 1).map((p) => p.objectid)
+          : []),
       ]),
-    [reshaped, corrector.preview, pieces, joined, joining],
+    [reshaped, corrector.preview, pieces, joined, joining, shownDrafts],
   );
   useEffect(() => {
     viewportRef.current?.hideReplaced(replaced);
@@ -506,7 +601,64 @@ export function ViewportPanel(props: {
   const frameSelection = () => {
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);
     if (selectedNew !== undefined) viewportRef.current?.frameDraft(selectedNew);
-    if (group.size > 0) viewportRef.current?.frameGroup(group);
+    if (group.size === 0) return;
+    const viewport = viewportRef.current;
+    if (viewport === undefined) return;
+    locating.current?.controller.abort();
+    locating.current = undefined;
+    setFrameProblem(undefined);
+    const objectids = [...group];
+    if (objectids.every((id) => shownObjectids.current.has(id)) && viewport.frameGroup(group))
+      return;
+
+    const request = { controller: new AbortController(), pending: true };
+    locating.current = request;
+    const { signal } = request.controller;
+    void (async () => {
+      const end = begin("Locating the selected features");
+      const extent = await send<FeatureExtent | null>(
+        "POST",
+        "/features/extent",
+        { objectids },
+        signal,
+      );
+      end();
+      if (signal.aborted) return;
+      if (!extent.ok) {
+        setFrameProblem({ group, message: extent.message, retry: true });
+        return;
+      }
+      if (extent.data === null) {
+        if (!viewport.frameGroup(group)) {
+          setFrameProblem({
+            group,
+            message: "The selected features have no geometry to frame.",
+            retry: false,
+          });
+        }
+        return;
+      }
+      const {
+        bbox: [minX, minY, maxX, maxY],
+        corners,
+      } = extent.data;
+      const x = (minX + maxX) / 2;
+      const y = (minY + maxY) / 2;
+      await loadArea(
+        {
+          kind: "bbox",
+          bbox: [
+            Math.min(minX, x - RADIUS),
+            Math.min(minY, y - RADIUS),
+            Math.max(maxX, x + RADIUS),
+            Math.max(maxY, y + RADIUS),
+          ],
+        },
+        { signal, onShown: () => viewport.frameExtent(corners) },
+      );
+    })().finally(() => {
+      request.pending = false;
+    });
   };
   const nothingSelected =
     selectedId === undefined && selectedNew === undefined && group.size === 0
@@ -526,7 +678,7 @@ export function ViewportPanel(props: {
     editing.readOnly !== undefined
       ? `Read-only: ${editing.readOnly}`
       : editing.open !== undefined && !editing.canEdit
-        ? `This change set is closed to edits; close it to add ${what}`
+        ? `This change set is ${editing.open.changeSet.status} and can no longer change; close it to add ${what}`
         : stage === "idle"
           ? undefined
           : "A new feature is under way";
@@ -619,6 +771,17 @@ export function ViewportPanel(props: {
     };
   });
   const slot = makers.find((m) => m.className === lastMade.className) ?? makers[0];
+  const appearanceTool: Tool = {
+    name: "View appearance",
+    icon: "view-appearance",
+    key: "d",
+    run: () => setAppearanceOpen(true),
+    panel: {
+      open: appearanceOpen,
+      close: () => setAppearanceOpen(false),
+      content: <AppearanceOptions appearance={appearance} onChange={setAppearance} />,
+    },
+  };
   const tools: Tool[][] = [
     [
       {
@@ -635,6 +798,7 @@ export function ViewportPanel(props: {
         pressed: !drawing && mode === "select",
         run: pointerTool("select"),
       },
+      appearanceTool,
     ],
     [
       ...(slot === undefined ? [] : [{ ...slot, more: makers }]),
@@ -665,7 +829,7 @@ export function ViewportPanel(props: {
       {
         name: "Group the selected features",
         icon: "group",
-        key: "g",
+        key: "k",
         pressed: props.grouper.members.length > 0,
         unavailable: groupable,
         run: startGroup,
@@ -768,11 +932,27 @@ export function ViewportPanel(props: {
     ? [rectangleToggle(props.builder), guideCommand]
     : [];
   usePublishCommands("viewport", [
-    ...tools.flat().map(({ more: _more, ...tool }) => tool),
+    ...tools.flat().map(({ more: _more, panel: _panel, ...tool }) => tool),
     ...makers.filter((m) => m.name !== slot?.name),
     ...rectangleCommand,
     north,
     onEscape,
+    {
+      name: "Use shaded rendering",
+      run: () => setAppearance((current) => ({ ...current, rendering: "shaded" })),
+    },
+    {
+      name: "Use fast rendering",
+      run: () => setAppearance((current) => ({ ...current, rendering: "fast" })),
+    },
+    {
+      name: appearance.grid ? "Hide the ground grid" : "Show the ground grid",
+      run: () => setAppearance((current) => ({ ...current, grid: !current.grid })),
+    },
+    {
+      name: appearance.edges ? "Hide surface edges" : "Show surface edges",
+      run: () => setAppearance((current) => ({ ...current, edges: !current.edges })),
+    },
   ]);
 
   return (
@@ -793,13 +973,6 @@ export function ViewportPanel(props: {
                   : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
-      {load.status === "loading" && (
-        <div
-          className="viewport-loading progress-bar"
-          role="progressbar"
-          aria-label="Loading the features in this area"
-        />
-      )}
       <ViewportStatus load={load} />
       <Welcome />
       <ToolBar groups={tools} />
@@ -817,19 +990,51 @@ export function ViewportPanel(props: {
           guideMissed={guideMissed}
         />
       )}
-      {severities.length > 0 && (
-        <ul className="viewport-overlay viewport-legend" aria-label="Open findings in the 3D view">
-          <li className="muted">Open findings</li>
-          {(["error", "warning", "info"] as const)
-            .filter((s) => severities.includes(s))
-            .map((s) => (
-              <li key={s}>
-                <span className={`swatch mark-${s}`} aria-hidden="true" />
-                {SEVERITY[s]}
-              </li>
-            ))}
-        </ul>
-      )}
+      <div className="viewport-status-stack">
+        <span className="viewport-overlay viewport-keyboard-focus" aria-hidden="true">
+          Keyboard focus
+        </span>
+        <ActivityMonitor />
+        {frameProblem?.group === group &&
+          (frameProblem.retry ? (
+            <div className="viewport-overlay viewport-status-action">
+              <ErrorState
+                what="the selection's extent"
+                message={frameProblem.message}
+                retry={frameSelection}
+              />
+            </div>
+          ) : (
+            <p className="viewport-overlay" role="status">
+              {frameProblem.message}
+            </p>
+          ))}
+        {draftFailed && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what="draft geometry"
+              message="the server could not prepare it."
+              retry={retryDrafts}
+            />
+          </div>
+        )}
+        {severities.length > 0 && (
+          <ul
+            className="viewport-overlay viewport-legend"
+            aria-label="Open findings in the 3D view"
+          >
+            <li className="muted">Open findings</li>
+            {(["error", "warning", "info"] as const)
+              .filter((s) => severities.includes(s))
+              .map((s) => (
+                <li key={s}>
+                  <span className={`swatch mark-${s}`} aria-hidden="true" />
+                  {SEVERITY[s]}
+                </li>
+              ))}
+          </ul>
+        )}
+      </div>
       {shownSomething && (
         <button
           type="button"
@@ -849,6 +1054,48 @@ export function ViewportPanel(props: {
         />
       )}
     </div>
+  );
+}
+
+/** Rendering and reference overlays for the appearance tool. */
+function AppearanceOptions(props: {
+  readonly appearance: ViewAppearance;
+  readonly onChange: (appearance: ViewAppearance) => void;
+}) {
+  const { appearance, onChange } = props;
+  return (
+    <>
+      <fieldset className="view-rendering">
+        <legend>Rendering</legend>
+        {(["shaded", "fast"] as const).map((rendering) => (
+          <label key={rendering} className="view-option">
+            <input
+              type="radio"
+              name="view-rendering"
+              checked={appearance.rendering === rendering}
+              onChange={() => onChange({ ...appearance, rendering })}
+            />
+            {rendering === "shaded" ? "Shaded" : "Fast"}
+          </label>
+        ))}
+      </fieldset>
+      <label className="view-option">
+        <input
+          type="checkbox"
+          checked={appearance.grid}
+          onChange={(event) => onChange({ ...appearance, grid: event.target.checked })}
+        />
+        Ground grid
+      </label>
+      <label className="view-option">
+        <input
+          type="checkbox"
+          checked={appearance.edges}
+          onChange={(event) => onChange({ ...appearance, edges: event.target.checked })}
+        />
+        Surface edges
+      </label>
+    </>
   );
 }
 
@@ -927,8 +1174,8 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         <dd>Move across the ground</dd>
         <dt>Scroll or pinch</dt>
         <dd>Zoom towards the pointer</dd>
-        <dt>A blue frame</dt>
-        <dd>The view has the keyboard: arrows move it, letters choose tools</dd>
+        <dt>Keyboard focus</dt>
+        <dd>The arrow keys move the view when this label is shown</dd>
         <dt>Click · double-click</dt>
         <dd>Select a feature · and fly to it</dd>
         <dt>Shift+click, Shift+box</dt>
@@ -966,7 +1213,7 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
   );
 }
 
-/** A failed area load, with its cause and a retry; loading and counts are in the status bar. */
+/** A failed area load, with its cause and a retry. */
 function ViewportStatus(props: { readonly load: Load }) {
   const { load } = props;
   if (load.status !== "error") return null;
@@ -987,6 +1234,7 @@ function tokenColors(): ViewportColors {
     surface: token("--color-viewport-surface"),
     roof: token("--color-viewport-roof"),
     edge: token("--color-viewport-edge"),
+    grid: token("--color-viewport-grid"),
     hover: token("--color-viewport-hover"),
     selection: token("--color-selection"),
     error: token("--color-error"),
@@ -997,12 +1245,16 @@ function tokenColors(): ViewportColors {
 }
 
 /** The area to open on: the saved camera target, else the box around the first feature. */
-async function startingArea(): Promise<Area | undefined> {
+async function startingArea(signal: AbortSignal): Promise<Area | undefined> {
   const saved = savedViewAt();
   if (saved !== undefined) return { kind: "near", point: saved };
   const json = async <T,>(path: string): Promise<T | undefined> => {
-    const response = await fetch(`/api${path}`).catch(() => undefined);
-    return response?.ok ? ((await response.json()) as T) : undefined;
+    try {
+      const response = await fetch(`/api${path}`, { signal });
+      return response.ok ? ((await response.json()) as T) : undefined;
+    } catch {
+      return undefined;
+    }
   };
   const counts = await json<{ className: string }[]>("/features/counts");
   const className = counts?.[0]?.className;
@@ -1026,6 +1278,21 @@ function savedViewAt(): Vec3 | undefined {
       : undefined;
   } catch {
     return undefined;
+  }
+}
+
+function savedAppearance(): ViewAppearance {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(APPEARANCE_KEY) ?? "null",
+    ) as Partial<ViewAppearance> | null;
+    return {
+      rendering: saved?.rendering === "fast" ? "fast" : DEFAULT_APPEARANCE.rendering,
+      grid: typeof saved?.grid === "boolean" ? saved.grid : DEFAULT_APPEARANCE.grid,
+      edges: typeof saved?.edges === "boolean" ? saved.edges : DEFAULT_APPEARANCE.edges,
+    };
+  } catch {
+    return DEFAULT_APPEARANCE;
   }
 }
 

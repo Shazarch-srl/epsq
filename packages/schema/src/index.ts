@@ -8,6 +8,7 @@ export {
   type NamespaceRow,
   type ObjectClassRow,
 } from "./citydb-metadata.ts";
+export { type DictionaryEntry, type DictionaryParse, parseDictionary } from "./dictionary.ts";
 export { label, unitSymbol } from "./labels.ts";
 export {
   type ClassFace,

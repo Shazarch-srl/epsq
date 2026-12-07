@@ -6,10 +6,15 @@
  */
 import {
   CONDITION_OPS,
+  changedMembers,
+  GROUP,
   groupOperations,
   groupProblem,
   MAX_OBJECTIDS,
   MEASURES,
+  membersOfValues,
+  membersOperation,
+  membersProblem,
   type PropertyValue,
   parseFeatureQuery,
   parseOperation,
@@ -482,6 +487,22 @@ export function toolsFor(deps: McpDeps): Tool[] {
             },
           },
         },
+        groupMembers: {
+          type: "array",
+          description:
+            "Change the members of a current group (CityObjectGroup): add current features, " +
+            "take members out. The members kept keep their roles; a group keeps at least one.",
+          items: {
+            type: "object",
+            required: ["group"],
+            properties: {
+              group: { type: "string", description: "The group's objectid." },
+              add: { type: "array", items: { type: "string" } },
+              remove: { type: "array", items: { type: "string" } },
+              role: { type: "string", description: "What every added member is in the group." },
+            },
+          },
+        },
         merges: {
           type: "array",
           description:
@@ -575,6 +596,26 @@ export function toolsFor(deps: McpDeps): Tool[] {
         surfaces: (id) => store.surfaces(id),
         newId: deps.newId,
       };
+      for (const [i, g] of list(args.groupMembers).entries()) {
+        const value = isRecord(g) ? g : {};
+        const objectid = text(value.group);
+        const found = await reshapeDeps.current(objectid);
+        const feature = found === undefined ? undefined : await store.getFeature(found.id);
+        if (feature === undefined || feature.className !== GROUP.className) {
+          return fail(`groupMembers[${i}]: ${objectid} is not a current group.`);
+        }
+        const members = changedMembers(
+          membersOfValues(feature.properties.filter((p) => p.name === GROUP.member)),
+          {
+            add: list(value.add).map(text),
+            remove: list(value.remove).map(text),
+            role: text(value.role),
+          },
+        );
+        const problem = membersProblem(members);
+        if (problem !== undefined) return fail(`groupMembers[${i}]: ${problem}`);
+        operations.push(membersOperation(objectid, members));
+      }
       const reshapes: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
         ["roofs", (v) => proposedRoof(reshapeDeps, v)],
         ["splits", (v) => proposedSplit(reshapeDeps, v)],

@@ -7,10 +7,10 @@ with building as (
 ),
 committed as (
   select fc.objectid, fc.kind, s.kind as source_kind
-    from groma.feature_change fc
-    join groma.change_set cs on cs.id = fc.change_set_id and cs.status = 'committed'
-    join groma.change_set_source css on css.change_set_id = cs.id
-    join groma.source s on s.id = css.source_id
+    from epsq.feature_change fc
+    join epsq.change_set cs on cs.id = fc.change_set_id and cs.status = 'committed'
+    join epsq.change_set_source css on css.change_set_id = cs.id
+    join epsq.source s on s.id = css.source_id
 ),
 -- The annex: a building created by a committed change set, in the second courtyard.
 annex as (
@@ -38,8 +38,8 @@ made as (
   select distinct on (op.params -> 'feature' ->> 'objectid')
          op.params -> 'feature' ->> 'objectid' as objectid, op.change_set_id, op.name,
          op.params -> 'generator' ->> 'tool' as tool
-    from groma.operation op
-    join groma.change_set cs on cs.id = op.change_set_id and cs.status = 'committed'
+    from epsq.operation op
+    join epsq.change_set cs on cs.id = op.change_set_id and cs.status = 'committed'
    where op.params ? 'feature'
    order by op.params -> 'feature' ->> 'objectid', cs.committed_at desc, op.seq desc
 ),
@@ -83,7 +83,7 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
     -- The roof tool's reshape (ADR-0017) keeps the part's objectid: a new version, a gable.
     (8, 'The roof of building part DEBE3DHRvSUoxIfN is a gable, keeping its identifier',
      exists (select 1 from made m
-               join groma.feature_change fc
+               join epsq.feature_change fc
                  on fc.change_set_id = m.change_set_id and fc.objectid = m.objectid and fc.kind = 'modify'
               where m.objectid = 'DEBE3DHRvSUoxIfN' and m.name = 'reshape-feature')
      and (select count(*) from citydb.feature b

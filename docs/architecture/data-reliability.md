@@ -8,27 +8,27 @@ history, errors nobody remembers accepting. EPSq treats this as a core feature.
 For any feature, property value or geometry:
 
 1. **What was it before?** → previous FEATURE versions (terminated rows, ADR-0003).
-2. **Who changed it, and when?** → `groma.change_set` author and committer, `groma.agent`.
+2. **Who changed it, and when?** → `epsq.change_set` author and committer, `epsq.agent`.
 3. **Why?** → change-set `intent`; per-row `reason_for_update`.
-4. **Based on what?** → `groma.source` linked to the change set (dataset, survey, import,
+4. **Based on what?** → `epsq.source` linked to the change set (dataset, survey, import,
    derived, manual, llm) with URI, licence, CRS, capture date, accuracy, checksum.
-5. **How?** → the ordered `groma.operation` journal with parameters, replayable.
+5. **How?** → the ordered `epsq.operation` journal with parameters, replayable.
 6. **Was an LLM involved?** → agents of kind `llm` with provider, model id and instruction.
-7. **What is known to be wrong or incomplete?** → `groma.finding`, with open / resolved /
+7. **What is known to be wrong or incomplete?** → `epsq.finding`, with open / resolved /
    waived status, waiver reason and who waived it.
 
 ## Model (W3C PROV terms in brackets)
 
-| Table                         | Role                                                             |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `groma.agent` [Agent]         | person, software, or llm (provider + model id required for llm)  |
-| `groma.source` [Entity]       | an input: dataset, survey, import package, derived product, …    |
-| `groma.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected       |
-| `groma.operation`             | append-only journal of domain operations in a change set         |
-| `groma.change_set_source`     | which sources a change set used [used]                           |
-| `groma.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]    |
-| `groma.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom] |
-| `groma.finding`               | validation results and their lifecycle                           |
+| Table                        | Role                                                             |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `epsq.agent` [Agent]         | person, software, or llm (provider + model id required for llm)  |
+| `epsq.source` [Entity]       | an input: dataset, survey, import package, derived product, …    |
+| `epsq.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected       |
+| `epsq.operation`             | append-only journal of domain operations in a change set         |
+| `epsq.change_set_source`     | which sources a change set used [used]                           |
+| `epsq.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]    |
+| `epsq.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom] |
+| `epsq.finding`               | validation results and their lifecycle                           |
 
 The migration lives in `packages/db/migrations/0001_ledger.sql`. Invariants enforced by the
 database itself:
@@ -45,25 +45,25 @@ Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pn
 
 For each new FEATURE row:
 
-| Column                               | Value                                                           |
-| ------------------------------------ | --------------------------------------------------------------- |
-| `lineage`                            | `groma:change_set:<uuid>` (machine-readable link to the ledger) |
-| `reason_for_update`                  | the change-set intent                                           |
-| `updating_person`                    | the committer's name                                            |
-| `last_modification_date`             | commit time                                                     |
-| `creation_date` / `termination_date` | database time of the version (previous row terminated)          |
+| Column                               | Value                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `lineage`                            | `epsq:change_set:<uuid>` (machine-readable link to the ledger; `groma:` before 2026-12-07) |
+| `reason_for_update`                  | the change-set intent                                                                      |
+| `updating_person`                    | the committer's name                                                                       |
+| `last_modification_date`             | commit time                                                                                |
+| `creation_date` / `termination_date` | database time of the version (previous row terminated)                                     |
 
 Features a change set creates (ADR-0012) get the same columns and a `create` row in
-`groma.feature_change`; they have no previous row.
+`epsq.feature_change`; they have no previous row.
 A reshape (ADR-0017) records `modify` for the feature and what continues, `terminate` (no new
 row) for contained features its tool left out, and `create` for new ones.
 A split (ADR-0018) records the continuing feature as a reshape and its pieces as `create`, each
-with a `groma.feature_lineage` row naming the feature it was cut from (migration
+with a `epsq.feature_lineage` row naming the feature it was cut from (migration
 `0004_feature_lineage.sql`). Pieces are inserted under the same parent by the same property,
 and inherit its attributes as the change set leaves them, except geometry, appearances,
 addresses, feature references and the properties the tool keeps back (`core:externalReference`).
 A merge (ADR-0018) records the continuing feature as a reshape and the others as `terminate`
-(no new row; they must share its class and parent), with a `groma.feature_lineage` row for
+(no new row; they must share its class and parent), with a `epsq.feature_lineage` row for
 each naming it as merged into the continuing feature.
 
 This keeps provenance visible to any 3DCityDB tool, even without EPSq. When EPSq

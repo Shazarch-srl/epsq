@@ -29,6 +29,7 @@ import type {
   PickedFeature,
   PointerMode,
   Tool,
+  ViewAppearance,
   Viewport,
   ViewportCallbacks,
   ViewportColors,
@@ -66,7 +67,8 @@ const ROOF_COSINE = 0.35;
 const GROUND_SIZE = 100_000;
 const GRID_SIZE = 4000;
 const GRID_STEP = 50;
-const GRID_OPACITY = 0.14;
+const SHADOW_MAP_SIZE = 2048;
+const SUN_DISTANCE = 2000;
 /** Pitch of the camera when it frames something: high enough to see roofs and walls. */
 const FRAME_PITCH = Math.atan2(0.6, 0.8);
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
@@ -101,20 +103,24 @@ interface Flight {
 export function createThreeViewport(
   canvas: HTMLCanvasElement,
   colors: ViewportColors,
+  initialAppearance: ViewAppearance,
   callbacks: ViewportCallbacks,
 ): Viewport {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 60_000);
   const raycaster = new THREE.Raycaster();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let palette = parse(colors);
+  let appearance = initialAppearance;
 
   // Offset pushes faces back so edges drawn on them do not flicker.
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 0.8,
     metalness: 0,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -123,11 +129,7 @@ export function createThreeViewport(
   const edgeMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: EDGE_OPACITY });
   // The ground is a backdrop: drawn first, never hiding a building that sits below it.
   const groundMaterial = new THREE.MeshBasicMaterial({ depthWrite: false });
-  const gridMaterial = new THREE.LineBasicMaterial({
-    transparent: true,
-    opacity: GRID_OPACITY,
-    depthWrite: false,
-  });
+  const groundShadows = new THREE.ShadowMaterial({ opacity: 0.44, depthWrite: false });
   // Drafts: the draft colour, the selected one the selection colour. The sketch is one colour,
   // always on top so it is never lost behind walls.
   const draftMaterial = new THREE.MeshStandardMaterial({
@@ -155,6 +157,14 @@ export function createThreeViewport(
   });
   const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.6);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  sun.shadow.camera.far = 2 * SUN_DISTANCE;
+  sun.shadow.radius = 4;
+  sun.shadow.intensity = 0.82;
+  sun.shadow.bias = -0.00004;
+  sun.shadow.normalBias = 0.08;
+  const sunOffset = new THREE.Vector3();
+  let shadowReach = 0;
   scene.fog = new THREE.Fog(0xffffff, 1, 2);
 
   const ground = new THREE.Group();
@@ -163,10 +173,13 @@ export function createThreeViewport(
     groundMaterial,
   );
   groundPlane.renderOrder = -2;
-  const grid = new THREE.GridHelper(GRID_SIZE, GRID_SIZE / GRID_STEP);
-  grid.material = gridMaterial;
+  const shadowPlane = new THREE.Mesh(groundPlane.geometry, groundShadows);
+  shadowPlane.receiveShadow = true;
+  shadowPlane.renderOrder = -2;
+  shadowPlane.position.y = -0.02;
+  const grid = makeGrid();
   grid.renderOrder = -1;
-  ground.add(groundPlane, grid);
+  ground.add(groundPlane, shadowPlane, grid);
   ground.visible = false;
 
   let frameOrigin: Vec3 | undefined;
@@ -203,6 +216,7 @@ export function createThreeViewport(
   let replaced: ReadonlySet<string> = new Set();
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
+  let sketchClosed = false;
   let rectangle = false;
   /** Guides made while drawing; they go when the drawing ends. */
   let guides: Guide[] = [];
@@ -246,7 +260,7 @@ export function createThreeViewport(
     scene.background = palette.background;
     scene.fog?.color.copy(palette.background);
     groundMaterial.color.copy(palette.ground);
-    gridMaterial.color.copy(palette.edge);
+    grid.material.color.copy(palette.grid);
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
     cornerMaterial.color.copy(palette.draft);
@@ -256,6 +270,25 @@ export function createThreeViewport(
     sky.groundColor.copy(palette.ground);
   };
   applyPalette();
+
+  const applyAppearance = () => {
+    const shaded = appearance.rendering === "shaded";
+    if (sun.castShadow !== shaded) {
+      sun.castShadow = shaded;
+      renderer.shadowMap.needsUpdate = shaded;
+      if (!shaded) {
+        sun.shadow.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    sun.intensity = shaded ? 2.1 : 1.7;
+    sky.intensity = shaded ? 1.45 : 1.6;
+    shadowPlane.visible = shaded;
+    grid.visible = appearance.grid;
+    edgeMaterial.visible = appearance.edges;
+    edgeMaterial.opacity = shaded ? 0.27 : EDGE_OPACITY;
+  };
+  applyAppearance();
 
   let pending = 0;
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -284,8 +317,31 @@ export function createThreeViewport(
       camera.updateMatrixWorld();
       tiles.update();
     }
+    fitShadows();
     renderer.render(scene, camera);
     placeLabels();
+  }
+
+  /** Keep shadow detail near the view and reuse the map through small camera movements. */
+  function fitShadows() {
+    if (!sun.castShadow || controls === undefined) return;
+    const distance = camera.position.distanceTo(controls.target);
+    const reach = THREE.MathUtils.clamp(distance * Math.max(1, camera.aspect), 80, 1600);
+    if (
+      reach >= shadowReach * 0.8 &&
+      reach <= shadowReach * 1.25 &&
+      sun.target.position.distanceTo(controls.target) <= shadowReach * 0.25
+    ) {
+      return;
+    }
+    shadowReach = reach;
+    sun.target.position.copy(controls.target);
+    sun.position.copy(controls.target).add(sunOffset);
+    const shadowCamera = sun.shadow.camera;
+    shadowCamera.left = shadowCamera.bottom = -reach;
+    shadowCamera.right = shadowCamera.top = reach;
+    shadowCamera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate = true;
   }
 
   const resize = () => {
@@ -353,18 +409,19 @@ export function createThreeViewport(
     });
 
     // A late-morning sun from the south-west: south and west walls lit, the rest in soft shade.
-    sun.position
+    sunOffset
       .copy(up)
       .multiplyScalar(0.8)
       .addScaledVector(north, -0.5)
       .addScaledVector(east, -0.35)
-      .multiplyScalar(1000);
+      .setLength(SUN_DISTANCE);
+    sun.position.copy(sunOffset);
     sky.position.copy(up);
-    // GridHelper and the plane lie in their own XZ plane: x east, y up, z south.
+    // The grid and plane lie in their own XZ plane: x east, y up, z south.
     ground.quaternion.setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(east, up, north.clone().negate()),
     );
-    scene.add(sun, sky, ground);
+    scene.add(sun, sun.target, sky, ground);
     if (tilesetUrl !== undefined) attachTiles(tilesetUrl);
   };
 
@@ -381,6 +438,7 @@ export function createThreeViewport(
     );
     edges.geometry.dispose();
     edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
+    renderer.shadowMap.needsUpdate = sun.castShadow;
     invalidate();
   }
 
@@ -432,7 +490,14 @@ export function createThreeViewport(
     tiles.addEventListener("tile-visibility-change", filter);
     tiles.addEventListener("needs-update", invalidate);
     tiles.addEventListener("needs-render", invalidate);
+    tiles.addEventListener("load-root-tileset", () => callbacks.onContextLoading?.(false));
+    tiles.addEventListener("load-error", ({ tile }) => {
+      if (tile === null) callbacks.onContextLoading?.(false);
+    });
+    tiles.addEventListener("tiles-load-start", () => callbacks.onContextLoading?.(true));
+    tiles.addEventListener("tiles-load-end", () => callbacks.onContextLoading?.(false));
     scene.add(tiles.group);
+    callbacks.onContextLoading?.(true);
     invalidate();
   };
 
@@ -777,7 +842,7 @@ export function createThreeViewport(
 
   /** The corners shown while drawing: those put down, then the pointer's or its rectangle. */
   const shownCorners = (): { points: THREE.Vector3[]; closed: boolean } => {
-    if (tool !== "draw" || cursor === undefined) return { points: sketch, closed: false };
+    if (tool !== "draw" || cursor === undefined) return { points: sketch, closed: sketchClosed };
     const rest = rectangleAt(cursor);
     if (rest !== undefined) return { points: [...sketch, ...rest], closed: true };
     return { points: onRectangleSide() ? sketch : [...sketch, cursor], closed: false };
@@ -787,10 +852,11 @@ export function createThreeViewport(
   const placeLabels = () => {
     const { points, closed } = shownCorners();
     const wanted: { text: string; at: THREE.Vector3; kind: string }[] = [];
+    // The edge to the pointer, if it would cross the outline, says so before the click.
+    const crossing =
+      tool === "draw" && cursor !== undefined && crossesOutline(sketch.map(plan), plan(cursor));
+    sketchMaterial.color.copy(crossing ? palette.error : palette.draft);
     if (tool === "draw") {
-      // The edge to the pointer, if it would cross the outline, says so before the click.
-      const crossing = cursor !== undefined && crossesOutline(sketch.map(plan), plan(cursor));
-      sketchMaterial.color.copy(crossing ? palette.error : palette.draft);
       points.slice(1).forEach((p, i) => {
         const q = points[i];
         if (q === undefined) return;
@@ -1060,12 +1126,14 @@ export function createThreeViewport(
     invalidate();
   };
 
-  /** Horizontal direction from the target back to the camera; south before the first frame. */
+  /** Horizontal direction from the target back to the camera; oblique at the first frame. */
   const backwards = () => {
     const offset =
       controls === undefined ? undefined : camera.position.clone().sub(controls.target);
     const flat = offset?.addScaledVector(up, -offset.dot(up));
-    return flat !== undefined && flat.lengthSq() > 1e-6 ? flat.normalize() : north.clone().negate();
+    return flat !== undefined && flat.lengthSq() > 1e-6
+      ? flat.normalize()
+      : north.clone().negate().addScaledVector(east, 0.6).normalize();
   };
 
   /** Look at `center` from `distance` metres, keeping the heading the person chose. */
@@ -1080,6 +1148,22 @@ export function createThreeViewport(
       camera.position.copy(center).add(offset);
       controls.update();
     }
+  };
+
+  /** Fit the extent on both axes, including when the side panels leave a narrow scene. */
+  const frameBox = (box: THREE.Box3): boolean => {
+    if (controls === undefined || box.isEmpty()) return false;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const halfVertical = THREE.MathUtils.degToRad(camera.fov) / 2;
+    const halfFov = Math.atan(Math.tan(halfVertical) * Math.min(camera.aspect, 1));
+    const distance = Math.max((1.1 * sphere.radius) / Math.sin(halfFov), MIN_FRAME_DISTANCE);
+    controls.maxDistance = Math.max(MAX_DISTANCE, distance);
+    if (distance + sphere.radius > camera.far) {
+      camera.far = distance + 2 * sphere.radius;
+      camera.updateProjectionMatrix();
+    }
+    frameAt(sphere.center, distance, true);
+    return true;
   };
 
   /** Fly to the vertices `range` of `positions`, drawn at `offset`. */
@@ -1147,6 +1231,8 @@ export function createThreeViewport(
       );
       geometry.computeBoundingSphere();
       mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.position.copy(local(next.origin));
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
@@ -1166,6 +1252,7 @@ export function createThreeViewport(
         // Until something is framed, show the whole first area rather than the frame origin.
         if (first) frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
       }
+      renderer.shadowMap.needsUpdate = sun.castShadow;
       invalidate();
     },
 
@@ -1204,9 +1291,11 @@ export function createThreeViewport(
         }
       }
       box3.translate(mesh.position);
-      const size = box3.getSize(new THREE.Vector3()).length();
-      frameAt(box3.getCenter(new THREE.Vector3()), Math.max(size * 1.5, MIN_FRAME_DISTANCE), true);
-      return true;
+      return frameBox(box3);
+    },
+
+    frameExtent(corners) {
+      return frameBox(new THREE.Box3().setFromPoints(corners.map(local)));
     },
 
     shownFeatures() {
@@ -1362,8 +1451,9 @@ export function createThreeViewport(
       );
     },
 
-    showSketch(points) {
+    showSketch(points, closed = false) {
       sketch = points.map(local);
+      sketchClosed = closed;
       drawSketch();
     },
 
@@ -1390,6 +1480,8 @@ export function createThreeViewport(
         geometry.setIndex(new THREE.BufferAttribute(next.indices, 1));
         geometry.computeBoundingSphere();
         drafts = new THREE.Mesh(geometry, draftMaterial);
+        drafts.castShadow = true;
+        drafts.receiveShadow = true;
         draftBatch = next;
         drafts.position.copy(local(next.origin));
         draftEdges = new THREE.LineSegments(
@@ -1400,6 +1492,13 @@ export function createThreeViewport(
         scene.add(drafts, draftEdges);
         paintDrafts();
       }
+      renderer.shadowMap.needsUpdate = sun.castShadow;
+      invalidate();
+    },
+
+    setAppearance(next) {
+      appearance = next;
+      applyAppearance();
       invalidate();
     },
 
@@ -1413,6 +1512,7 @@ export function createThreeViewport(
         if (attribute instanceof THREE.BufferAttribute) {
           (attribute.array as Float32Array).set(baseColors);
           for (const featureId of marked.keys()) repaint(featureId);
+          for (const featureId of group) repaint(featureId);
           repaint(selected);
           repaint(hovered);
           // Every colour changed: upload all of them, not just the ranges repaint marked.
@@ -1453,11 +1553,13 @@ export function createThreeViewport(
       loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();
+      grid.material.dispose();
+      sun.dispose();
       for (const m of [
         material,
         edgeMaterial,
         groundMaterial,
-        gridMaterial,
+        groundShadows,
         draftMaterial,
         sketchMaterial,
         cornerMaterial,
@@ -1470,6 +1572,23 @@ export function createThreeViewport(
     },
   };
   return viewport;
+}
+
+/** Subdivide long grid lines so they clip cleanly when the camera is inside the grid. */
+function makeGrid() {
+  const half = GRID_SIZE / 2;
+  const span = 200;
+  const vertices: number[] = [];
+  for (let line = -half; line <= half; line += GRID_STEP) {
+    for (let start = -half; start < half; start += span) {
+      const end = Math.min(start + span, half);
+      vertices.push(start, 0, line, end, 0, line, line, 0, start, line, 0, end);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  const material = new THREE.LineBasicMaterial({ depthWrite: false, transparent: true });
+  return new THREE.LineSegments(geometry, material);
 }
 
 /** Marks by FEATURE id for the features of a batch. */
@@ -1499,6 +1618,7 @@ function parse(colors: ViewportColors) {
     surface: new THREE.Color(colors.surface),
     roof: new THREE.Color(colors.roof),
     edge: new THREE.Color(colors.edge),
+    grid: new THREE.Color(colors.grid),
     hover: new THREE.Color(colors.hover),
     selection: new THREE.Color(colors.selection),
     error: new THREE.Color(colors.error),

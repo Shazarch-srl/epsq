@@ -14,6 +14,7 @@ import {
 } from "@epsq/core";
 import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@epsq/schema";
 import { type ReactNode, useEffect, useState } from "react";
+import { useBeginActivity, useTrackActivity } from "./activity.tsx";
 import { type Resource, type Sent, send, useResource } from "./api.ts";
 import type { ClassPropertyView, RequirementCount, StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
@@ -306,7 +307,7 @@ interface ClassInfo {
 
 /** The classes a class inherits from, nearest first, as the registry says. */
 function useKinds(className: string): readonly string[] {
-  const classes = useResource<ClassInfo[]>("/registry/classes");
+  const classes = useResource<ClassInfo[]>("/registry/classes", "Loading class definitions");
   if (classes?.status !== "ok") return [];
   const byName = new Map(classes.data.map((c) => [c.name, c]));
   const chain: string[] = [];
@@ -437,6 +438,7 @@ export function ManyInspector(props: {
   readonly members: readonly Member[];
   /** Narrow the selection to some of its members, or to one. */
   readonly onSelect: (members: readonly Member[]) => void;
+  readonly onSelectMissing: (members: readonly Member[]) => void;
   readonly onShow: () => void;
   readonly onClear: () => void;
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
@@ -499,7 +501,7 @@ export function ManyInspector(props: {
         }
       />
 
-      <SelectionCompleteness members={members} onSelect={props.onSelect} />
+      <SelectionCompleteness members={members} onSelect={props.onSelectMissing} />
 
       <Section
         id="many-attributes"
@@ -628,6 +630,8 @@ function SelectionCompleteness(props: {
   readonly members: readonly Member[];
   readonly onSelect: (members: readonly Member[]) => void;
 }) {
+  const begin = useBeginActivity();
+  const track = useTrackActivity();
   const { profile, dataVersion } = useEditing();
   const [counts, setCounts] = useState<Sent<RequirementCount[]>>();
   const [problem, setProblem] = useState<string>();
@@ -638,30 +642,33 @@ function SelectionCompleteness(props: {
   useEffect(() => {
     if (!required || tooMany) return;
     let current = true;
+    const end = begin("Checking selection completeness");
     setCounts(undefined);
-    void send<RequirementCount[]>("POST", "/completeness", { objectids: key.split(" ") }).then(
-      (sent) => {
+    void send<RequirementCount[]>("POST", "/completeness", { objectids: key.split(" ") })
+      .then((sent) => {
         if (current) setCounts(sent);
-      },
-    );
+      })
+      .finally(end);
     return () => {
       current = false;
+      end();
     };
-  }, [key, required, tooMany, dataVersion]);
+  }, [begin, key, required, tooMany, dataVersion]);
   if (!required || tooMany) return null;
 
   const lacking = counts?.ok === true ? counts.data.filter((c) => c.missing > 0) : [];
-  const narrow = async (c: RequirementCount) => {
-    setProblem(undefined);
-    const query = new URLSearchParams({ class: c.className, property: c.property });
-    const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
-    if (response?.ok !== true) {
-      setProblem("Could not find those features: the EPSq server did not answer.");
-      return;
-    }
-    const found = new Set(((await response.json()) as { objectids: string[] }).objectids);
-    props.onSelect(props.members.filter((m) => found.has(m.objectid)));
-  };
+  const narrow = (c: RequirementCount) =>
+    track("Finding features with missing values", async () => {
+      setProblem(undefined);
+      const query = new URLSearchParams({ class: c.className, property: c.property });
+      const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
+      if (response?.ok !== true) {
+        setProblem("Could not find those features: the EPSq server did not answer.");
+        return;
+      }
+      const found = new Set(((await response.json()) as { objectids: string[] }).objectids);
+      props.onSelect(props.members.filter((m) => found.has(m.objectid)));
+    });
   return (
     <Section
       id="many-completeness"
@@ -694,7 +701,7 @@ function SelectionCompleteness(props: {
               <button
                 type="button"
                 className="link-button"
-                title="Select only these, to fill it in"
+                title="Select and frame these features"
                 onClick={() => void narrow(c)}
               >
                 {c.missing.toLocaleString()} of {c.features.toLocaleString()} missing
@@ -716,24 +723,32 @@ function SelectionCompleteness(props: {
 function useClassViews(
   classNames: readonly string[],
 ): ReadonlyMap<string, readonly ClassPropertyView[]> | undefined {
+  const begin = useBeginActivity();
   const key = classNames.join(" ");
   const [views, setViews] = useState<ReadonlyMap<string, readonly ClassPropertyView[]>>();
   useEffect(() => {
     let current = true;
     setViews(undefined);
     const names = key.split(" ").filter((n) => n !== "");
+    const end = begin("Loading property definitions");
     void Promise.all(
       names.map(async (name) => {
         const response = await fetch(
           `/api/registry/classes/${encodeURIComponent(name)}/properties`,
-        );
-        return [name, response.ok ? ((await response.json()) as ClassPropertyView[]) : []] as const;
+        ).catch(() => undefined);
+        const properties = response?.ok
+          ? ((await response.json().catch(() => [])) as ClassPropertyView[])
+          : [];
+        return [name, properties] as const;
       }),
-    ).then((loaded) => current && setViews(new Map(loaded)));
+    )
+      .then((loaded) => current && setViews(new Map(loaded)))
+      .finally(end);
     return () => {
       current = false;
+      end();
     };
-  }, [key]);
+  }, [begin, key]);
   return views;
 }
 
@@ -781,12 +796,14 @@ function Properties(props: {
   const optionLabel = useOptionLabel();
   const views = useResource<ClassPropertyView[]>(
     `/registry/classes/${encodeURIComponent(detail.className)}/properties`,
+    "Loading property definitions",
   );
   const [editingName, setEditingName] = useState<string>();
   const [adding, setAdding] = useState<string>();
   const findings = useOpenFindings().get(detail.objectid) ?? [];
   const history = useResource<FeatureVersionRecord[]>(
     detail.id === 0 ? null : `/history?objectid=${encodeURIComponent(detail.objectid)}`,
+    "Loading feature history",
     editing.dataVersion,
   );
   const originOf = (name: string): Origin =>
@@ -1422,7 +1439,7 @@ function PropertyContent(props: {
           {isCode(props.property, registry) && (
             <span
               className="muted"
-              title="No registered code list defines this code, so its meaning cannot be shown"
+              title="Its meaning is unknown: the data names no code list for it, and the project's profile names none for this property"
             >
               {" "}
               · <Term topic="codelist">code list</Term> unknown

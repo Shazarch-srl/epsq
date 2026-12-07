@@ -9,7 +9,13 @@ import {
   parseFeatureQuery,
   type SourceKind,
 } from "@epsq/core";
-import type { AttributeInUse, ContainedSurface, RequirementCount, SelectionQuery } from "@epsq/db";
+import type {
+  AttributeInUse,
+  ContainedSurface,
+  FeatureExtent,
+  RequirementCount,
+  SelectionQuery,
+} from "@epsq/db";
 import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
 import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
 import type { Profile } from "@epsq/validation";
@@ -68,6 +74,7 @@ export interface ReadStore {
   selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
+  extent(objectids: readonly string[]): Promise<FeatureExtent | undefined>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
   /** Points between the database CRS and EPSG:4978. */
@@ -99,7 +106,7 @@ export function createApp(deps: {
   readonly assistant?: ChatProvider;
   /** Why the database may not be written (`probeAccess`); absent when it may. */
   readonly readOnly?: string;
-  /** The onboarding case installed with the database (`GROMA_CASE`), if any. */
+  /** The onboarding case installed with the database (`EPSQ_CASE`), if any. */
   readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
 }) {
   const app = new Hono();
@@ -126,7 +133,7 @@ export function createApp(deps: {
       {
         error:
           tilesDir === undefined
-            ? "No context tiles are configured (GROMA_TILES_DIR)."
+            ? "No context tiles are configured (EPSQ_TILES_DIR)."
             : "Tile not found.",
       },
       404,
@@ -223,19 +230,17 @@ export function createApp(deps: {
   app.get("/completeness", async (c) => c.json(await store.completeness()));
   // The completeness of a selection: its objectids do not fit a URL.
   app.post("/completeness", async (c) => {
-    const body: unknown = await c.req.json().catch(() => undefined);
-    const objectids = (body as { objectids?: unknown } | undefined)?.objectids;
-    if (
-      !Array.isArray(objectids) ||
-      objectids.length > MAX_OBJECTIDS ||
-      !objectids.every((id) => typeof id === "string")
-    ) {
-      return c.json(
-        { error: `Body must be { objectids: string[] } with at most ${MAX_OBJECTIDS} items.` },
-        400,
-      );
-    }
-    return c.json(await store.completeness(objectids));
+    const objectids = await selectionIds(c);
+    return objectids === undefined
+      ? invalidSelection(c)
+      : c.json(await store.completeness(objectids));
+  });
+
+  app.post("/features/extent", async (c) => {
+    const objectids = await selectionIds(c);
+    return objectids === undefined
+      ? invalidSelection(c)
+      : c.json((await store.extent(objectids)) ?? null);
   });
 
   app.get("/features/counts", async (c) => c.json(await store.countByClass()));
@@ -368,6 +373,23 @@ export function createApp(deps: {
 }
 
 const STATUSES: readonly ChangeSetStatus[] = ["draft", "validated", "committed", "rejected"];
+
+/** The bounded list of objectids accepted by reads that work on a selection. */
+async function selectionIds(c: Context): Promise<string[] | undefined> {
+  const body: unknown = await c.req.json().catch(() => undefined);
+  const objectids = (body as { objectids?: unknown } | undefined)?.objectids;
+  return Array.isArray(objectids) &&
+    objectids.length <= MAX_OBJECTIDS &&
+    objectids.every((id) => typeof id === "string")
+    ? objectids
+    : undefined;
+}
+
+const invalidSelection = (c: Context) =>
+  c.json(
+    { error: `Body must be { objectids: string[] } with at most ${MAX_OBJECTIDS} items.` },
+    400,
+  );
 const SOURCE_KINDS: readonly SourceKind[] = [
   "dataset",
   "survey",

@@ -32,7 +32,7 @@ looked like before, who changed it, or why.
 - Third-party tools that ignore `termination_date` see old versions. The verification below
   found one such tool (pg2b3dm); it is used only through a current-only view or filter.
 - Termination metadata overwrites the terminated row's own provenance columns. The
-  history of who changed what, and why, therefore lives in the `groma` ledger (ADR-0004),
+  history of who changed what, and why, therefore lives in the `epsq` ledger (ADR-0004),
   not in FEATURE columns.
 
 ## Verification (M0, 2026-12-03)

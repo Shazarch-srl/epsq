@@ -7,6 +7,7 @@ import type { ClassCount, ConditionOp } from "@epsq/core";
 import type { Vec3 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useEffect, useId, useState } from "react";
+import { useBeginActivity } from "./activity.tsx";
 import { send, useResource } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import {
@@ -33,6 +34,7 @@ export function FindFilters(props: {
     `/features/attributes${
       filters.className === undefined ? "" : `?class=${encodeURIComponent(filters.className)}`
     }`,
+    "Loading searchable attributes",
   );
   const known = attributes?.status === "ok" ? attributes.data.attributes : [];
   const sample = attributes?.status === "ok" ? attributes.data.sample : undefined;
@@ -233,24 +235,29 @@ function Condition(props: {
 export function useViewBox(
   shown: { readonly centre: Vec3; readonly radius: number } | undefined,
 ): readonly [number, number, number, number] | undefined {
+  const begin = useBeginActivity();
   const [box, setBox] = useState<readonly [number, number, number, number]>();
   const key = shown === undefined ? undefined : `${shown.centre.join(",")}:${shown.radius}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `shown`.
   useEffect(() => {
     if (shown === undefined) return;
     let current = true;
+    const end = begin("Preparing the search area");
     void send<{ points: Vec3[] }>("POST", "/transform", {
       to: "database",
       points: [shown.centre],
-    }).then((sent) => {
-      const at = sent.ok ? sent.data.points[0] : undefined;
-      if (!current || at === undefined) return;
-      const [x, y] = at;
-      setBox([x - shown.radius, y - shown.radius, x + shown.radius, y + shown.radius]);
-    });
+    })
+      .then((sent) => {
+        const at = sent.ok ? sent.data.points[0] : undefined;
+        if (!current || at === undefined) return;
+        const [x, y] = at;
+        setBox([x - shown.radius, y - shown.radius, x + shown.radius, y + shown.radius]);
+      })
+      .finally(end);
     return () => {
       current = false;
+      end();
     };
-  }, [key]);
+  }, [begin, key]);
   return box;
 }

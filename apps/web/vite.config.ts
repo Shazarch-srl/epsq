@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // In Docker the API runs in the `server` container; on the host it runs on localhost.
-const apiUrl = process.env.GROMA_API_URL ?? "http://localhost:4310";
+const apiUrl = process.env.EPSQ_API_URL ?? "http://localhost:4310";
 
 export default defineConfig({
   plugins: [react()],

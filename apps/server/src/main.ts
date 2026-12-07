@@ -13,6 +13,7 @@ import {
   listFeatures,
   loadRegistry,
   probeAccess,
+  readFeatureExtent,
   readMeshes,
   reprojectPlan,
   selectFeatures,
@@ -44,7 +45,7 @@ console.log(`registry: ${registry.classes.size} classes, ${registry.types.size} 
 
 // The project's completeness profile (ADR-0013): a JSON file, checked against the registry.
 // A profile that does not fit the database stops the server rather than check the wrong things.
-const profilePath = process.env.GROMA_PROFILE || undefined;
+const profilePath = process.env.EPSQ_PROFILE || undefined;
 let profile: Profile = NO_PROFILE;
 if (profilePath !== undefined) {
   const parsed = parseProfile(JSON.parse(await readFile(profilePath, "utf8")), registry);
@@ -57,7 +58,7 @@ if (profilePath !== undefined) {
 console.log(`profile: ${profile.title} (${profile.id}@${profile.version})`);
 
 // The onboarding case installed with this database (roadmap R2), named only by its stack.
-const caseDir = process.env.GROMA_CASE || undefined;
+const caseDir = process.env.EPSQ_CASE || undefined;
 let installedCase: Parameters<typeof createApp>[0]["installedCase"];
 if (caseDir !== undefined) {
   const parsed = parseCase(JSON.parse(await readFile(`${caseDir}/case.json`, "utf8")));
@@ -114,12 +115,13 @@ const store: ReadStore = {
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),
+  extent: (objectids) => readFeatureExtent(pool, objectids),
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
   reproject: (points, srid) => reprojectPlan(pool, points, srid),
   groundIn: (box) => groundIn(pool, box),
 };
-const tilesDir = process.env.GROMA_TILES_DIR || undefined;
+const tilesDir = process.env.EPSQ_TILES_DIR || undefined;
 
 const editing = createEditing({
   registry,
@@ -131,8 +133,8 @@ const editing = createEditing({
 });
 
 // ADR-0011: a trusted proxy header in production; a fixed person only in development.
-const authHeader = process.env.GROMA_AUTH_HEADER || undefined;
-const devPerson = process.env.GROMA_DEV_PERSON || undefined;
+const authHeader = process.env.EPSQ_AUTH_HEADER || undefined;
+const devPerson = process.env.EPSQ_DEV_PERSON || undefined;
 const identify = (headers: Headers) =>
   authHeader === undefined ? devPerson : headers.get(authHeader)?.trim() || undefined;
 console.log(
@@ -145,10 +147,10 @@ console.log(
 
 // The command bar's model (ADR-0014), off unless configured. The key is never logged.
 const llm = {
-  provider: process.env.GROMA_LLM_PROVIDER || undefined,
-  model: process.env.GROMA_LLM_MODEL || undefined,
-  apiKey: process.env.GROMA_LLM_API_KEY || undefined,
-  baseUrl: process.env.GROMA_LLM_BASE_URL || undefined,
+  provider: process.env.EPSQ_LLM_PROVIDER || undefined,
+  model: process.env.EPSQ_LLM_MODEL || undefined,
+  apiKey: process.env.EPSQ_LLM_API_KEY || undefined,
+  baseUrl: process.env.EPSQ_LLM_BASE_URL || undefined,
 };
 let assistant: ChatProvider | undefined;
 if (llm.provider !== undefined && llm.model !== undefined) {

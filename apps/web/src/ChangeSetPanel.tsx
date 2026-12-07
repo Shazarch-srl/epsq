@@ -5,6 +5,7 @@ import {
   collectReshapes,
   collectSplits,
   featureObjectids,
+  NAME_PROPERTY,
   type PropertyInput,
   type Source,
   type SourceKind,
@@ -15,7 +16,7 @@ import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
-import { CityGmlName, Term } from "./help.tsx";
+import { CityGmlName, Term, useHelp } from "./help.tsx";
 import { InputValue } from "./Inspector.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -88,7 +89,10 @@ function Changes(props: {
   const createdIds = new Set(
     [...creations, ...splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
   );
-  const edits = [...collectEdits(operations)].filter(([objectid]) => !createdIds.has(objectid));
+  const allEdits = collectEdits(operations);
+  const edits = [...allEdits].filter(([objectid]) => !createdIds.has(objectid));
+  // A new feature reads by the name it was given, when it has one.
+  const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.[0]?.value;
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
   if (
@@ -222,6 +226,7 @@ function Changes(props: {
               onClick={() => props.onSelectNew(feature.objectid)}
             >
               New {classLabel(feature.className).toLowerCase()}
+              {nameOf(feature.objectid) !== undefined && ` “${nameOf(feature.objectid)}”`}
             </button>{" "}
             <CityGmlName name={feature.className} />
           </span>
@@ -360,6 +365,14 @@ function Findings(props: { readonly onSelectObject: (objectid: string) => void }
       </p>
     );
   }
+  // A rejected change set will never be committed: what blocked it no longer matters.
+  if (open.changeSet.status === "rejected") {
+    return (
+      <p className="empty">
+        Rejected: nothing in it is committed, so its findings no longer apply.
+      </p>
+    );
+  }
   if (open.findings.length === 0) {
     return (
       <p className="empty">
@@ -384,6 +397,7 @@ function Finding(props: {
 }) {
   const { finding } = props;
   const editing = useEditing();
+  const help = useHelp();
   const [waiving, setWaiving] = useState(false);
   const [reason, setReason] = useState("");
   const canWaive = finding.status === "open" && finding.waivable && editing.canEdit;
@@ -414,7 +428,7 @@ function Finding(props: {
           Add a source…
         </button>
       )}
-      <code className="muted">{finding.ruleId}</code>
+      {help.showNames && <code className="muted">{finding.ruleId}</code>}
       {finding.status === "waived" && (
         <span className="muted">Accepted: {finding.waiverReason}</span>
       )}
@@ -463,7 +477,7 @@ const KINDS: readonly SourceKind[] = ["survey", "dataset", "import", "derived", 
 /** Evidence for the open change set: pick a recorded source or record a new one. */
 function Sources() {
   const editing = useEditing();
-  const sources = useResource<Source[]>("/sources", editing.dataVersion);
+  const sources = useResource<Source[]>("/sources", "Loading sources", editing.dataVersion);
   const [created, setCreated] = useState<Source[]>([]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ kind: "survey" as SourceKind, title: "", uri: "" });
@@ -487,7 +501,11 @@ function Sources() {
   return (
     <div className="sources">
       {linked.length === 0 ? (
-        <p className="empty">No sources yet. A change set needs at least one to be committed.</p>
+        <p className="empty">
+          {editing.canEdit
+            ? "No sources yet. A change set needs at least one to be committed."
+            : "No sources."}
+        </p>
       ) : (
         <ul className="source-list">
           {linked.map((s) => (

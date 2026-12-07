@@ -6,7 +6,7 @@ import {
   collectSplits,
   featureObjectids,
 } from "@epsq/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
@@ -61,20 +61,31 @@ export function ChangeSetBar(props: {
   );
 }
 
+/** The change sets that can still be worked on: validated ones first, then drafts. */
+function useResumable(): ChangeSetSummary[] {
+  const { dataVersion } = useEditing();
+  const drafts = useResource<ChangeSetSummary[]>(
+    "/change-sets?status=draft",
+    "Loading change sets",
+    dataVersion,
+  );
+  const validated = useResource<ChangeSetSummary[]>(
+    "/change-sets?status=validated",
+    "Loading change sets",
+    dataVersion,
+  );
+  return [
+    ...(validated?.status === "ok" ? validated.data : []),
+    ...(drafts?.status === "ok" ? drafts.data : []),
+  ];
+}
+
 function NoChangeSet() {
   const editing = useEditing();
   const [starting, setStarting] = useState(false);
   const [intent, setIntent] = useState("");
   usePublishCommands("change-set", [{ name: "New change set…", run: () => setStarting(true) }]);
-  const drafts = useResource<ChangeSetSummary[]>("/change-sets?status=draft", editing.dataVersion);
-  const validated = useResource<ChangeSetSummary[]>(
-    "/change-sets?status=validated",
-    editing.dataVersion,
-  );
-  const resumable = [
-    ...(validated?.status === "ok" ? validated.data : []),
-    ...(drafts?.status === "ok" ? drafts.data : []),
-  ];
+  const resumable = useResumable();
 
   if (starting) {
     return (
@@ -188,8 +199,11 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
   if (view === undefined) return null;
   const { changeSet, findings } = view;
   const changes = changeCount(changeSet.operations);
-  const problems = findings.filter((f) => f.status === "open" && f.blocking).length;
-  const notes = findings.filter((f) => f.status === "open").length - problems;
+  // A committed or rejected change set's findings are history, not problems (findings.tsx).
+  const live = changeSet.status === "draft" || changeSet.status === "validated";
+  const unresolved = live ? findings.filter((f) => f.status === "open") : [];
+  const problems = unresolved.filter((f) => f.blocking).length;
+  const notes = unresolved.length - problems;
 
   return (
     <>
@@ -244,7 +258,9 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
 
 /**
  * Asked where a change set is needed (a creation tool, an edit) instead of a disabled control:
- * say what the change is for, and the action goes on (docs/ux/revision-plan.md, "No dead ends").
+ * say what the change is for, or go on with one already started, and the action goes on
+ * (docs/ux/revision-plan.md, "No dead ends"). A dialog over the screen, since nothing else can
+ * happen until it is answered.
  */
 export function StartChangeSet(props: {
   /** What needs it, as a sentence start: "A new building". */
@@ -253,18 +269,29 @@ export function StartChangeSet(props: {
   readonly onCancel: () => void;
 }) {
   const editing = useEditing();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const [intent, setIntent] = useState("");
+  const resumable = useResumable();
+  useEffect(() => {
+    if (dialog.current?.open === false) dialog.current.showModal();
+    // showModal focuses the first control, the help link; the question is what is asked.
+    field.current?.focus();
+  }, []);
   return (
-    <section className="new-building" aria-labelledby="start-change-set-title">
-      <header>
-        <h3 id="start-change-set-title" className="feature-title">
-          Start a change set
-        </h3>
-        <p className="muted">
-          {props.purpose} goes into a <Term topic="change-set">change set</Term>: it keeps what you
-          change, why and from which sources, until you commit it.
-        </p>
+    <dialog
+      ref={dialog}
+      className="help-dialog start-change-set"
+      aria-labelledby="start-change-set-title"
+      onClose={props.onCancel}
+    >
+      <header className="help-header">
+        <h2 id="start-change-set-title">Start a change set</h2>
       </header>
+      <p className="muted">
+        {props.purpose} goes into a <Term topic="change-set">change set</Term>: it keeps what you
+        change, why and from which sources, until you commit it.
+      </p>
       <form
         className="fields"
         onSubmit={async (event) => {
@@ -275,30 +302,47 @@ export function StartChangeSet(props: {
         <div className="field">
           <label htmlFor="start-intent">What is this change for?</label>
           <input
+            ref={field}
             id="start-intent"
             className="input"
             value={intent}
             onChange={(e) => setIntent(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.preventDefault();
-              props.onCancel();
-            }}
             placeholder="e.g. New buildings from the 2026 survey"
             required
-            // biome-ignore lint/a11y/noAutofocus: the field is the only thing the person asked for.
-            autoFocus
           />
         </div>
+        {resumable.length > 0 && (
+          <div className="field">
+            <label htmlFor="start-resume">Or go on with one already started</label>
+            <select
+              id="start-resume"
+              className="input"
+              value=""
+              onChange={(e) => {
+                editing.openChangeSet(e.target.value);
+                props.onStarted();
+              }}
+            >
+              <option value="" disabled>
+                Choose… ({resumable.length})
+              </option>
+              {resumable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.intent} · {c.status} · {c.authorName}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="editor-actions">
           <button type="submit" className="button primary" disabled={editing.busy}>
             Start and go on
           </button>
-          <button type="button" className="link-button" onClick={props.onCancel}>
+          <button type="button" className="link-button" onClick={() => dialog.current?.close()}>
             Cancel
           </button>
         </div>
       </form>
-    </section>
+    </dialog>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
+import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./new-feature.tsx";
@@ -67,6 +68,10 @@ export function useRoofCorrector(): RoofCorrector {
   const editing = useEditing();
   const [target, setTarget] = useState<RoofTarget>();
   const [part, setPart] = useState<RoofCorrector["part"]>();
+  usePendingActivity(
+    "Loading the building for roof correction",
+    target !== undefined && part?.status === "loading",
+  );
   const [shape, setShapeState] = useState<RoofShape>({
     roof: "gable",
     eaves: "",

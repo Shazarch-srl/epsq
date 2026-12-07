@@ -155,6 +155,15 @@ export async function removeCopies(tx: Queryable, roots: readonly string[]): Pro
     [roots],
   );
   const ids = rows.map((r) => r.id);
+  // A copy that relates to a removed one (a group to a merged member) keeps the original row,
+  // which the commit terminates: the reference stays, at the member's last version.
+  await tx.query(
+    `update citydb.property p set val_feature_id = m.old_id
+       from pg_temp.fmap m
+      where m.new_id = p.val_feature_id and p.val_relation_type = 0
+        and p.val_feature_id = any($1::bigint[])`,
+    [ids],
+  );
   const { rows: geometries } = await tx.query<{ id: string }>(
     "select id::text from citydb.geometry_data where feature_id = any($1::bigint[])",
     [ids],

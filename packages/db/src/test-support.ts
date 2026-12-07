@@ -14,8 +14,8 @@ export async function migrated(): Promise<PGlite> {
 }
 
 /**
- * Inserts `groma-test-building` (function 9998, a nested height, an appearance) containing
- * `groma-test-roof` (a textured geometry). Use inside a transaction that is rolled back.
+ * Inserts `epsq-test-building` (function 9998, a nested height, an appearance) containing
+ * `epsq-test-roof` (a textured geometry). Use inside a transaction that is rolled back.
  */
 export async function seedBuilding(tx: Queryable): Promise<void> {
   await tx.query(`
@@ -33,16 +33,16 @@ export async function seedBuilding(tx: Queryable): Promise<void> {
         where n.alias = a and o.classname = c';
 
     insert into citydb.feature (id, objectclass_id, objectid, reason_for_update, creation_date)
-      select building, pg_temp.oc('bldg', 'Building'), 'groma-test-building', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids
+      select building, pg_temp.oc('bldg', 'Building'), 'epsq-test-building', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids
       union all
-      select roof, pg_temp.oc('con', 'RoofSurface'), 'groma-test-roof', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids;
+      select roof, pg_temp.oc('con', 'RoofSurface'), 'epsq-test-roof', 'seeded', timestamptz '2026-01-01T00:00:00Z' from seed_ids;
     insert into citydb.geometry_data (id, geometry, geometry_properties, feature_id)
       select geometry, st_geomfromtext('POLYGON Z ((0 0 10, 10 0 10, 10 10 12, 0 0 10))',
              (select srid from citydb.database_srs)), '{"type": 5}', roof from seed_ids;
     insert into citydb.appearance (id, objectid, theme, is_global, feature_id)
-      select appearance, 'groma-test-appearance', 'rgbTexture', 0, building from seed_ids;
+      select appearance, 'epsq-test-appearance', 'rgbTexture', 0, building from seed_ids;
     insert into citydb.surface_data (id, objectid, objectclass_id)
-      select surface_data, 'groma-test-texture', pg_temp.oc('app', 'ParameterizedTexture') from seed_ids;
+      select surface_data, 'epsq-test-texture', pg_temp.oc('app', 'ParameterizedTexture') from seed_ids;
     insert into citydb.appear_to_surface_data (id, appearance_id, surface_data_id)
       select nextval('citydb.appear_to_surface_data_seq'), appearance, surface_data from seed_ids;
     insert into citydb.surface_data_mapping (surface_data_id, geometry_data_id, texture_mapping)

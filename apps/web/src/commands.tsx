@@ -30,6 +30,9 @@ export function CommandsProvider(props: { readonly children: ReactNode }) {
     publish: (source, commands) => {
       if (commands === undefined) sources.current.delete(source);
       else sources.current.set(source, commands);
+      // A key two commands share runs only the first: a programmer error, loud in the console.
+      const clashes = sharedKeys([...sources.current.values()].flat());
+      if (clashes.length > 0) console.error(`Shortcut keys used twice: ${clashes.join(", ")}`);
     },
     all: () => [...sources.current.values()].flat(),
   });
@@ -72,6 +75,14 @@ export function useAllCommands(): () => readonly Command[] {
 export function commandFor(commands: readonly Command[], pressed: string): Command | undefined {
   const key = pressed.length === 1 ? pressed.toLowerCase() : pressed;
   return commands.find((c) => c.key === key || c.also?.includes(key));
+}
+
+/** The keys that more than one command claims. */
+export function sharedKeys(commands: readonly Command[]): string[] {
+  const keys = commands
+    .flatMap((c) => [c.key, ...(c.also ?? [])])
+    .filter((k): k is string => k !== undefined);
+  return [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
 }
 
 /** The commands whose name holds every word of `query`, in their order. */

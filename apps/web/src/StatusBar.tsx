@@ -2,7 +2,7 @@ import type { Vec3 } from "@epsq/geometry";
 
 /** What the 3D view reports for the status bar. */
 export interface ViewStatus {
-  /** How much of the area around the camera is shown, or that it is loading. */
+  /** How much of the area around the camera is shown. */
   readonly area?: string | undefined;
   /** The area loaded and shown: its Earth-centred centre and half-side in metres. */
   readonly shown?: { readonly centre: Vec3; readonly radius: number } | undefined;

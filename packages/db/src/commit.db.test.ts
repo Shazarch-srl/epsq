@@ -35,11 +35,11 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
     tx = await pool.connect();
     await tx.query("begin");
     await tx.query(
-      "insert into groma.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
+      "insert into epsq.agent (id, kind, name) values ($1, 'person', 'Ada Surveyor')",
       [PERSON],
     );
     await tx.query(
-      `insert into groma.change_set (id, intent, status, author_id)
+      `insert into epsq.change_set (id, intent, status, author_id)
        values ($1, 'Correct the function of the test building', 'validated', $2)`,
       [CHANGE_SET, PERSON],
     );
@@ -51,7 +51,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   });
 
   const edits = (values: readonly PropertyInput[], property = "bldg:function") =>
-    new Map([["groma-test-building", new Map([[property, values]])]]);
+    new Map([["epsq-test-building", new Map([[property, values]])]]);
   const commit = (
     e = edits([{ type: "core:Code", value: "1000", qualifiers: { codeSpace: FUNCTION_LIST } }]),
   ) =>
@@ -86,24 +86,24 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.versions.map((v) => v.objectid).sort()).toEqual([
-      "groma-test-building",
-      "groma-test-roof",
+      "epsq-test-building",
+      "epsq-test-roof",
     ]);
 
     const versions = await tx.query<{ objectid: string; current: boolean; reason: string }>(
       `select objectid, termination_date is null as current, reason_for_update as reason
-         from citydb.feature where objectid like 'groma-test-%' order by objectid, id`,
+         from citydb.feature where objectid like 'epsq-test-%' order by objectid, id`,
     );
     expect(versions.rows).toEqual([
-      { objectid: "groma-test-building", current: false, reason: "seeded" },
+      { objectid: "epsq-test-building", current: false, reason: "seeded" },
       {
-        objectid: "groma-test-building",
+        objectid: "epsq-test-building",
         current: true,
         reason: "Correct the function of the test building",
       },
-      { objectid: "groma-test-roof", current: false, reason: "seeded" },
+      { objectid: "epsq-test-roof", current: false, reason: "seeded" },
       {
-        objectid: "groma-test-roof",
+        objectid: "epsq-test-roof",
         current: true,
         reason: "Correct the function of the test building",
       },
@@ -113,7 +113,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   it("fills the new rows' provenance from the change set", async () => {
     const result = await commit();
     if (!result.ok) throw new Error(JSON.stringify(result.error));
-    const building = result.versions.find((v) => v.objectid === "groma-test-building");
+    const building = result.versions.find((v) => v.objectid === "epsq-test-building");
     const row = await one<Record<string, unknown>>(
       `select updating_person, lineage, creation_date = $2 as created_now,
               last_modification_date = $2 as modified_now
@@ -122,7 +122,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
     );
     expect(row).toEqual({
       updating_person: "Ada Surveyor",
-      lineage: `groma:change_set:${CHANGE_SET}`,
+      lineage: `epsq:change_set:${CHANGE_SET}`,
       created_now: true,
       modified_now: true,
     });
@@ -138,7 +138,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
           [featureId],
         )
       ).rows.map((r) => r.name);
-    const building = result.versions.find((v) => v.objectid === "groma-test-building");
+    const building = result.versions.find((v) => v.objectid === "epsq-test-building");
     const original = (await order(building?.previousId)).filter((n) => n !== "function");
     expect((await order(building?.newId)).filter((n) => n !== "function")).toEqual(original);
     expect(original.slice(-3)).toEqual(["height", "value", "status"]);
@@ -163,7 +163,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
                   where g.feature_id = $2) as texture_mapped_on_new_geometry,
          (select count(*) from citydb.property where feature_id = $1 and parent_id is not null) = 2
            as nested_properties_copied`,
-      [id("groma-test-building"), id("groma-test-roof")],
+      [id("epsq-test-building"), id("epsq-test-roof")],
     );
     expect(refs).toEqual({
       contains_new_roof: true,
@@ -177,7 +177,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   it("applies edits to the new version only and reads back through the registry", async () => {
     const result = await commit();
     if (!result.ok) throw new Error(JSON.stringify(result.error));
-    const building = result.versions.find((v) => v.objectid === "groma-test-building");
+    const building = result.versions.find((v) => v.objectid === "epsq-test-building");
     if (building === undefined) throw new Error("no building version");
     const fn = (id: number) =>
       getFeature(tx, registry, id).then((f) =>
@@ -193,7 +193,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
     const result = await commit(
       new Map([
         [
-          "groma-test-building",
+          "epsq-test-building",
           new Map<string, readonly PropertyInput[]>([
             [
               "con:height",
@@ -217,7 +217,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       ]),
     );
     if (!result.ok) throw new Error(JSON.stringify(result.error));
-    const building = result.versions.find((v) => v.objectid === "groma-test-building");
+    const building = result.versions.find((v) => v.objectid === "epsq-test-building");
     const detail = await getFeature(tx, registry, building?.newId ?? 0);
     expect(detail?.properties.find((p) => p.name === "bldg:function")).toBeUndefined();
     const height = detail?.properties.filter((p) => p.name === "con:height");
@@ -230,8 +230,8 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   it("records each version in the ledger and commits the change set", async () => {
     await commit();
     const ledger = await one<{ changes: number; status: string }>(
-      `select (select count(*)::int from groma.feature_change where change_set_id = $1) as changes,
-              (select status from groma.change_set where id = $1) as status`,
+      `select (select count(*)::int from epsq.feature_change where change_set_id = $1) as changes,
+              (select status from epsq.change_set where id = $1) as status`,
       [CHANGE_SET],
     );
     expect(ledger).toEqual({ changes: 2, status: "committed" });
@@ -240,10 +240,10 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   it("gives the Versioning export the versions of top-level features and each commit", async () => {
     await commit();
     const { rows, commits } = await versioningHistory(tx);
-    const versions = rows.filter((r) => r.objectid.startsWith("groma-test-"));
+    const versions = rows.filter((r) => r.objectid.startsWith("epsq-test-"));
     expect(versions).toHaveLength(2);
     expect(versions.find((r) => r.terminationDate === undefined)).toMatchObject({
-      objectid: "groma-test-building",
+      objectid: "epsq-test-building",
       creationDate: now.toISOString(),
     });
     const committed = commits.find((c) => c.id === CHANGE_SET);
@@ -258,28 +258,25 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
 
   it("tells the history of a feature, current version first, with its change set", async () => {
     const { rows } = await tx.query<{ id: string }>(
-      "insert into groma.source (kind, title) values ('survey', 'Roof survey') returning id::text",
+      "insert into epsq.source (kind, title) values ('survey', 'Roof survey') returning id::text",
     );
-    await tx.query("update groma.change_set set status = 'draft' where id = $1", [CHANGE_SET]);
-    await tx.query("insert into groma.change_set_source values ($1, $2)", [
-      CHANGE_SET,
-      rows[0]?.id,
-    ]);
+    await tx.query("update epsq.change_set set status = 'draft' where id = $1", [CHANGE_SET]);
+    await tx.query("insert into epsq.change_set_source values ($1, $2)", [CHANGE_SET, rows[0]?.id]);
     // A set then a revert leaves only bldg:function edited on this feature.
     const operation = (seq: number, name: string, params: object) =>
       tx.query(
-        "insert into groma.operation (change_set_id, seq, name, params, agent_id) values ($1, $2, $3, $4, $5)",
+        "insert into epsq.operation (change_set_id, seq, name, params, agent_id) values ($1, $2, $3, $4, $5)",
         [CHANGE_SET, seq, name, params, PERSON],
       );
-    const objectids = ["groma-test-building"];
+    const objectids = ["epsq-test-building"];
     const code = [{ type: "core:Code", value: "1000" }];
     await operation(1, "set-property", { objectids, property: "bldg:function", values: code });
     await operation(2, "set-property", { objectids, property: "bldg:usage", values: code });
     await operation(3, "revert-property", { objectids, property: "bldg:usage" });
-    await tx.query("update groma.change_set set status = 'validated' where id = $1", [CHANGE_SET]);
+    await tx.query("update epsq.change_set set status = 'validated' where id = $1", [CHANGE_SET]);
     await commit();
 
-    const history = await featureHistory(tx, "groma-test-building");
+    const history = await featureHistory(tx, "epsq-test-building");
     expect(history).toHaveLength(2);
     expect(history[0]).toMatchObject({
       reasonForUpdate: "Correct the function of the test building",
@@ -300,16 +297,16 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   });
 
   it("knows the class of current versions only", async () => {
-    expect(await classesOf(tx, ["groma-test-building", "groma-test-nobody"])).toEqual(
-      new Map([["groma-test-building", "bldg:Building"]]),
+    expect(await classesOf(tx, ["epsq-test-building", "epsq-test-nobody"])).toEqual(
+      new Map([["epsq-test-building", "bldg:Building"]]),
     );
   });
 
   it("refuses features that are not current", async () => {
-    const result = await commit(new Map([["groma-test-nobody", new Map()]]));
+    const result = await commit(new Map([["epsq-test-nobody", new Map()]]));
     expect(result).toEqual({
       ok: false,
-      error: { code: "not-current", objectids: ["groma-test-nobody"] },
+      error: { code: "not-current", objectids: ["epsq-test-nobody"] },
     });
   });
 
@@ -322,7 +319,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
   });
 
   it("refuses a change set that is not validated", async () => {
-    await tx.query("update groma.change_set set status = 'draft' where id = $1", [CHANGE_SET]);
+    await tx.query("update epsq.change_set set status = 'draft' where id = $1", [CHANGE_SET]);
     expect(await commit()).toEqual({ ok: false, error: { code: "not-validated" } });
   });
 });

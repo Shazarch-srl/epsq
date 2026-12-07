@@ -131,7 +131,7 @@ export function createEditing(deps: {
   readonly newId: () => string;
   readonly now: () => Date;
   /**
-   * Whether the `groma` ledger can be read (default true). A 3DCityDB without it is browsed
+   * Whether the `epsq` ledger can be read (default true). A 3DCityDB without it is browsed
    * read-only: no change sets or sources, and versions without a change set.
    */
   readonly ledger?: boolean;
@@ -239,7 +239,7 @@ export function createEditing(deps: {
         if (!next.ok) return frozen(changeSet);
         if (next.value === changeSet) return ok({});
         await reopen(tx, changeSet);
-        const exists = await tx.query("select 1 from groma.source where id = $1", [sourceId]);
+        const exists = await tx.query("select 1 from epsq.source where id = $1", [sourceId]);
         if (exists.rows.length === 0) return invalid("Unknown source.");
         await linkSource(tx, id, sourceId);
         return ok({});
@@ -378,7 +378,7 @@ export function createEditing(deps: {
         if (reason.trim() === "") return invalid("Say why this finding is accepted.");
         if (!UUID.test(findingId)) return notFound;
         const found = await tx.query<{ rule_id: string }>(
-          "select rule_id from groma.finding where id = $1",
+          "select rule_id from epsq.finding where id = $1",
           [findingId],
         );
         const ruleId = found.rows[0]?.rule_id;

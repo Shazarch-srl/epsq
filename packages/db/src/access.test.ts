@@ -45,7 +45,7 @@ describe("decideAccess", () => {
 
   it("reads the ledger only when the role may", () => {
     expect(
-      decideAccess({ ...writable, ledgerReadable: false, missing: ["groma.agent INSERT"] }),
+      decideAccess({ ...writable, ledgerReadable: false, missing: ["epsq.agent INSERT"] }),
     ).toMatchObject({ ledger: false, edit: false });
   });
 });

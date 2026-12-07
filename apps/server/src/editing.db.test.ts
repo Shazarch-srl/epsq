@@ -80,7 +80,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
   const setFunction = (code: string, codeSpace = FUNCTION_LIST) => ({
     name: "set-property",
     params: {
-      objectids: ["groma-test-building"],
+      objectids: ["epsq-test-building"],
       property: "bldg:function",
       values: [{ type: "core:Code", value: code, qualifiers: { codeSpace } }],
     },
@@ -107,7 +107,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     expect(committed.body.changeSet).toMatchObject({ status: "committed" });
     expect(committed.body.versions).toHaveLength(2);
 
-    const history = await call("GET", "/history?objectid=groma-test-building");
+    const history = await call("GET", "/history?objectid=epsq-test-building");
     expect(history.body[0]).toMatchObject({
       reasonForUpdate: "Fix the test building",
       updatingPerson: "Ada Surveyor",
@@ -141,7 +141,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     // The first draft is still open and edits the same building: both people are told.
     expect(strict.body.findings).toMatchObject([
       { ruleId: "completeness.required-property", blocking: true },
-      { ruleId: "concurrency.overlapping-draft", blocking: false, objectid: "groma-test-building" },
+      { ruleId: "concurrency.overlapping-draft", blocking: false, objectid: "epsq-test-building" },
     ]);
   });
 
@@ -150,7 +150,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     const validated = await call("POST", `/change-sets/${id}/validate`);
     expect(validated.body.changeSet.status).toBe("draft");
     expect(validated.body.findings).toMatchObject([
-      { ruleId: "semantic.codelist-value", objectid: "groma-test-building", status: "open" },
+      { ruleId: "semantic.codelist-value", objectid: "epsq-test-building", status: "open" },
     ]);
     const refused = await call("POST", `/change-sets/${id}/commit`);
     expect(refused).toMatchObject({
@@ -231,7 +231,7 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     const id = await draft();
     await call("POST", `/change-sets/${id}/operations`, {
       name: "revert-property",
-      params: { objectids: ["groma-test-building"], property: "bldg:function" },
+      params: { objectids: ["epsq-test-building"], property: "bldg:function" },
     });
     await call("POST", `/change-sets/${id}/validate`);
     expect(await call("POST", `/change-sets/${id}/commit`)).toMatchObject({

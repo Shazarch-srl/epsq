@@ -10,7 +10,7 @@
     "check": "biome check . && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p spikes/renderer/tsconfig.json && vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "test": "vitest run",
-    "test:db": "PGHOST=localhost PGPORT=54320 PGUSER=groma PGPASSWORD=groma-dev-only PGDATABASE=groma vitest run .db.test",
+    "test:db": "PGHOST=localhost PGPORT=54320 PGUSER=epsq PGPASSWORD=epsq-dev-only PGDATABASE=epsq vitest run .db.test",
     "format": "biome check --write .",
     "dev:web": "pnpm --filter @epsq/web dev",
     "dev:server": "pnpm --filter @epsq/server dev",

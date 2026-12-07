@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useBeginActivity } from "./activity.tsx";
 
 /** State of one request, so every view can render loading, error and success explicitly. */
 export type Resource<T> =
@@ -11,7 +12,12 @@ export type Resource<T> =
  * A new `version` fetches again, e.g. after a commit changed the data; the data already shown
  * stays until the new answer arrives, so views do not collapse into a loading state.
  */
-export function useResource<T>(path: string | null, version = 0): Resource<T> | undefined {
+export function useResource<T>(
+  path: string | null,
+  activity: string,
+  version = 0,
+): Resource<T> | undefined {
+  const begin = useBeginActivity();
   const [state, setState] = useState<Resource<T>>();
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -24,9 +30,9 @@ export function useResource<T>(path: string | null, version = 0): Resource<T> | 
       return;
     }
     const controller = new AbortController();
-    setState((shown) =>
-      shown?.status === "ok" && shownPath.current === path ? shown : { status: "loading" },
-    );
+    const end = begin(activity);
+    const refresh = shownPath.current === path;
+    setState((shown) => (shown?.status === "ok" && refresh ? shown : { status: "loading" }));
     shownPath.current = path;
     fetch(`/api${path}`, { signal: controller.signal })
       .then(async (response) => {
@@ -37,15 +43,19 @@ export function useResource<T>(path: string | null, version = 0): Resource<T> | 
             errorText(body) ?? `the EPSq server is not answering (HTTP ${response.status}).`,
           );
         }
-        setState({ status: "ok", data: body as T });
+        if (!controller.signal.aborted) setState({ status: "ok", data: body as T });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const message = error instanceof Error ? error.message : String(error);
         setState({ status: "error", message, retry });
-      });
-    return () => controller.abort();
-  }, [path, attempt, retry, version]);
+      })
+      .finally(end);
+    return () => {
+      controller.abort();
+      end();
+    };
+  }, [path, activity, attempt, begin, retry, version]);
 
   return state;
 }

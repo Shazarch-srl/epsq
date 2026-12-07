@@ -22,6 +22,24 @@ The file is downloaded, not committed: `load.sh` fetches it once and refuses a f
 another checksum, so everyone works on the same model. If Berlin replaces the tile, the case
 needs a new checksum and its assignment checked again.
 
+## The code lists
+
+Functions and roof types carry AdV codes (`31001_3015`, `1000`) with no code space: the file
+names the AdV CityGML profile in its schema locations, not the code list of each value
+(docs/architecture/schema-registry.md, "Code spaces"). EPSq does not guess a list, so the
+case supplies them: `load.sh` registers AdV's code lists in the case's 3DCityDB, and the
+case's profile, [`profile.json`](profile.json), names them for `bldg:function` and
+`bldg:roofType` (`codeLists`, ADR-0013). The editor then shows "Gericht" beside `31001_3015`
+and checks every code against its list.
+
+| List               | URL (the code list's identifier)                                                           | SHA-256                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Building functions | `https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/BuildingFunctionTypeAdV.xml` | `0acfebac564b31ce212496e07779ae5044bba74f54e548de0e7183bb3d476e58` |
+| Roof types         | `https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/RoofTypeTypeAdV.xml`         | `8b2e2c9eba33f383b9fcd4b6a3f28c8804347c58547b4c2349eeacf394970254` |
+
+Both are GML dictionaries of the AdV CityGML profile, published by the GDI-DE repository.
+`load.sh` downloads them like the tile and refuses another version.
+
 ## The survey
 
 [`survey-2026/`](survey-2026/README.md): observations on the court that the model does not
@@ -34,10 +52,14 @@ The case runs in its own copy of the development stack (project `epsq-case`, por
 4340 and 4330), so it never touches the development database.
 
 ```bash
-pnpm case:up      # in its own terminal: the database, server and editor
-pnpm case:load    # once: download the tile and import it
+pnpm case:load    # once: the database, the tile and the AdV code lists
+pnpm case:up      # in its own terminal: the server and editor
 pnpm case:check   # at any time: which steps of the assignment are done
 ```
+
+The server checks the case's profile at start and refuses to start before the code lists it
+names are registered: load first, or `case:load` restarts the server once it has registered
+them.
 
 The editor is at <http://localhost:4330>, where you work as "Case trainee". To start
 again from the beginning, remove the stack and its database, then load again:
@@ -48,9 +70,12 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 
 ## Files
 
-- `load.sh` — downloads, checks and imports the tile with citydb-tool 1.4.1.
+- `load.sh` — downloads and checks the tile and the code lists, imports the tile with
+  citydb-tool 1.4.1 and registers the lists (`register-codelist` in `@epsq/db`).
+- `profile.json` — the case's completeness profile: the AdV code lists for functions and
+  roof types; `.env.case` sets `EPSQ_PROFILE` to it.
 - `case.json` — the case's title, summary and tutorial, which the editor shows in its
-  welcome and Getting started when the server runs with `GROMA_CASE` naming this folder, as
+  welcome and Getting started when the server runs with `EPSQ_CASE` naming this folder, as
   the case's stack does.
 - `check.sql` — what each step of the assignment leaves in the database, as done or to do;
   `check.sh` runs it, and the editor shows its result beside the case. The server's `case-berlin-mitte.db.test.ts` does the assignment through

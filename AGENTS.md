@@ -21,7 +21,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/geometry`    | Constrained geometry kernel (planar polygons, solids, roofs, openings) | —                                  |
 | `packages/core`        | Domain: features, operations, change sets, provenance                  | schema, geometry                   |
 | `packages/validation`  | Rules (geometry, semantic, completeness, provenance) and profiles      | schema, geometry, core             |
-| `packages/db`          | 3DCityDB v5 access + `groma` ledger migrations                         | schema, geometry, core             |
+| `packages/db`          | 3DCityDB v5 access + `epsq` ledger migrations                          | schema, geometry, core             |
 | `apps/server`          | HTTP API and MCP server (LLM tools)                                    | all packages                       |
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
@@ -79,6 +79,9 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
   shortcut; classes manageable as layers; attributes grouped as a schema; help one click away
   from where the person is; advanced options nested. Minimalism and clarity decide ties.
   Use design tokens; never raw colours or spacing.
+- Every user-visible load or wait uses the shared activity monitor in the viewport. Keep
+  the last usable content or the current sketch visible until its replacement is ready,
+  and handle success, failure and cancellation. See the States section of the UX guidelines.
 
 ## Documentation is part of the change
 
@@ -102,4 +105,5 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - [ ] Docs, glossary and ADRs updated where affected.
 - [ ] UI changes: checked against `docs/ux/guidelines.md` (states, keyboard and shortcuts,
       labels, icons, help, a11y), in light and dark themes.
+- [ ] New or changed waits: checked with a slow response and with failure or cancellation.
 - [ ] PR description says what changed, why, how it was verified, and follow-ups.

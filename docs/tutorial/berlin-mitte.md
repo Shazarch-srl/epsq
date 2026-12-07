@@ -14,7 +14,15 @@ made up for training; the model is real.
 
 ## Before you start
 
-You need Docker and the repository (`corepack enable && pnpm install`). In one terminal:
+You need Docker and the repository (`corepack enable && pnpm install`). First load the case:
+
+```bash
+pnpm case:load
+```
+
+It starts the case's database, downloads Berlin's tile (3.9 MB) once and imports it, and
+registers the AdV code lists that say what the tile's codes mean. Then, in a terminal of its
+own:
 
 ```bash
 pnpm case:up
@@ -23,12 +31,11 @@ pnpm case:up
 When it says `epsq server listening`, in another terminal:
 
 ```bash
-pnpm case:load
 pnpm case:check
 ```
 
-`case:load` downloads the tile (3.9 MB) once and imports it; `case:check` lists the steps of
-this assignment, all but the first "to do". Run it again whenever you like. Open the editor
+`case:check` lists the steps of this assignment, all but the first "to do". Run it again
+whenever you like. Open the editor
 at <http://localhost:4330>. Its welcome names the case and the same steps, marked as you
 finish them; **Help**, top right, shows them again under Getting started and explains every
 word EPSq uses. You work as "Case trainee".
@@ -38,10 +45,10 @@ word EPSq uses. You work as "Case trainee".
 1. In the **Model** panel, type `Landgericht` in **Find by name or identifier**. Two
    buildings carry that name; each result shows its class and identifier.
 2. Pick **Building · DEBE01YYK000019h**. The 3D view frames it and the **Inspector** on the
-   right shows what the model says about it: a name, a function (`31001_3015`, AdV's code
-   for a court) and **5 building parts**. No number of storeys.
+   right shows what the model says about it: a name, a function (**Gericht**, a court, with
+   its AdV code `31001_3015`) and **5 building parts**. No number of storeys.
 3. Now find it by what it is rather than by name: clear the search, open **Filters**, set
-   **Class** to Building, choose **Add a condition** and make it Function _is_ `31001_3015`.
+   **Class** to Building, choose **Add a condition** and make it Function _is_ Gericht (`31001_3015`).
    Two buildings again: both court buildings.
 
 The court has no **Roof type** of its own, yet nothing is reported missing. The project's
@@ -54,8 +61,8 @@ court's inspector would read "Missing on 1 of 5 parts", and a click would select
 The survey says two things about the court that the model does not have yet.
 
 1. In the inspector, under **Structure and shape**, choose **List all 5** and open the
-   building part **DEBE3DHRvSUoxIfN**. Its roof type is `9999`, "other". The survey found a
-   gable roof: `3100`.
+   building part **DEBE3DHRvSUoxIfN**. Its roof type is **Sonstiges** (`9999`), "other".
+   The survey found a gable roof, **Satteldach** (`3100`).
 2. Choose **Start editing** beside **Attributes**. EPSq asks you to **Start a change set**:
    every edit goes into one, with what it is for and its sources, until you commit it. Write
    `Court corrections from the 2026 survey` and press Enter.
@@ -117,7 +124,8 @@ numbers, the way a surveyor's sketch is turned into a model.
    EPSq suggests from the buildings nearby. **Add to change set**: EPSq asks for a change set,
    as for any edit; call it `Court annex from the 2026 survey`.
 7. Validation warns that the annex has no function and no roof type. In the inspector, fill in
-   **Function** `31001_3015` and **Roof type** `1000` (flat), as the survey says.
+   **Function** Gericht (`31001_3015`) and **Roof type** Flachdach (`1000`, flat), as the survey
+   says.
 8. In **Review and commit**, add the survey as the source (**Add a recorded source…**). No
    findings remain. **Commit**.
 
@@ -131,7 +139,7 @@ EPSq writes to the 3DCityDB as it is, so any other client sees the result. With 
 case's database:
 
 ```bash
-docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case exec db psql -U groma -d groma -c "select f.id, f.termination_date, p.val_string as roof_type from citydb.feature f join citydb.property p on p.feature_id = f.id and p.name = 'roofType' where f.objectid = 'DEBE3DHRvSUoxIfN' order by f.id"
+docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case exec db psql -U epsq -d epsq -c "select f.id, f.termination_date, p.val_string as roof_type from citydb.feature f join citydb.property p on p.feature_id = f.id and p.name = 'roofType' where f.objectid = 'DEBE3DHRvSUoxIfN' order by f.id"
 ```
 
 Two rows: the version from the tile, closed today, with `9999`, and the current one with

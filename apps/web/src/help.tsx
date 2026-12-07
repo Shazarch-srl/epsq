@@ -56,7 +56,7 @@ const TOPICS = [
   {
     id: "group",
     term: "Group",
-    text: "Features gathered by a criterion of yours: a block, a campus, the result of a search. A group is a feature of its own, with a name; its members keep their object IDs and are referenced, not copied, so a member edited later stays in the group. Select several features (Shift+click) and press G.",
+    text: "Features gathered by a criterion of yours: a block, a campus, the result of a search. A group is a feature of its own, with a name; its members keep their object IDs and are referenced, not copied, so a member edited later stays in the group. Select several features (Shift+click) and press K. To change a group, select it with the features to add or take out, and press K.",
   },
   {
     id: "codelist",
@@ -80,7 +80,7 @@ const PLACES = [
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. The tool bar on the left holds the tools; the corner mark of the make-a-feature tool lists all it can make; ? lists every key. A blue frame round the view means it has the keyboard: the arrows move it and letters choose tools; click elsewhere and it lets go.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft shadows on the editable model, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
   },
   {
     id: "inspector",
@@ -194,7 +194,7 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
         <h2 id="help-title">Help</h2>
         <label
           className="checkbox muted"
-          title="Show CityGML names beside plain labels, e.g. bldg:roofType"
+          title="Show CityGML names beside plain labels, e.g. bldg:roofType, and the rule behind each finding"
         >
           <input
             type="checkbox"
@@ -261,7 +261,8 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
             checked={help.showNames}
             onChange={(e) => help.setShowNames(e.target.checked)}
           />
-          Show CityGML names next to labels, e.g. <code>bldg:roofType</code> beside “Roof type”
+          Show CityGML names next to labels, e.g. <code>bldg:roofType</code> beside “Roof type”, and
+          the rule behind each finding
         </label>
       </section>
     </dialog>
@@ -341,7 +342,7 @@ function GettingStarted() {
  * steps the database shows done, read again each time it appears.
  */
 function CaseAssignment() {
-  const installed = useResource<InstalledCase | null>("/case");
+  const installed = useResource<InstalledCase | null>("/case", "Loading the tutorial");
   const titleId = useId();
   if (installed?.status !== "ok" || installed.data === null) return null;
   const { title, summary, tutorial, steps } = installed.data;
@@ -421,7 +422,7 @@ export function Welcome() {
     <section className="viewport-overlay welcome" aria-labelledby="welcome-title">
       <h2 id="welcome-title">Welcome to EPSq</h2>
       <p className="muted">
-        <i lang="la">Effigies parvae simulacraque</i>
+        <i lang="la">Effigies Parvae Simulacraque</i>
       </p>
       <p>
         EPSq edits the 3D city model in this database. Every change is kept as a new{" "}

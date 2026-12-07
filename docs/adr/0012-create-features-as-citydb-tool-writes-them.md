@@ -61,7 +61,7 @@ M2 lets people create buildings (roadmap). Until now EPSq only modified features
   surface's polygon uses the same objectid and the same coordinates, as citydb-tool stores it.
 - Committing (extends ADR-0010, same transaction): created trees are inserted **after**
   existing features are copied, with the change set's provenance columns, `creation_date` =
-  commit time, and one `groma.feature_change` row of kind `create` per feature. Attribute
+  commit time, and one `epsq.feature_change` row of kind `create` per feature. Attribute
   edits (`set-property`) on a created feature in the same change set are applied to its
   new rows. An objectid that is already current fails the commit (`objectid-taken`).
 - Geometry validity (planarity, closed shell, orientation) is checked by validation rules

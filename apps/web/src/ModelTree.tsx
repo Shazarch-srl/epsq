@@ -1,6 +1,7 @@
 import { type ClassCount, type FeatureQuery, type FeatureSummary, MAX_OBJECTIDS } from "@epsq/core";
 import { classLabel, faceOf } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
+import { usePendingActivity } from "./activity.tsx";
 import { send, useResource } from "./api.ts";
 import type { StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
@@ -41,7 +42,11 @@ export function ModelTree(props: {
   /** The area the 3D view shows, for finding only there. */
   readonly shown: ViewStatus["shown"];
 }) {
-  const counts = useResource<ClassCount[]>("/features/counts", props.version);
+  const counts = useResource<ClassCount[]>(
+    "/features/counts",
+    "Loading model layers",
+    props.version,
+  );
   const { hidden, onHidden } = props;
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -209,6 +214,7 @@ function ClassNode(props: {
   const findings = useOpenFindings();
   const features = useResource<FeatureSummary[]>(
     open ? `/features?class=${encodeURIComponent(className)}&limit=${shown}` : null,
+    "Loading layer features",
     props.version,
   );
   const list = useRef<HTMLDivElement>(null);
@@ -344,6 +350,7 @@ function FindResults(props: {
   const [found, setFound] = useState<Found>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  usePendingActivity("Searching for features", found.status === "loading" || busy);
   const [problem, setProblem] = useState<string>();
   const findings = useOpenFindings();
 

@@ -1,5 +1,5 @@
 /**
- * Reads and writes of the `groma` ledger (ADR-0004). State transitions are decided by
+ * Reads and writes of the `epsq` ledger (ADR-0004). State transitions are decided by
  * `@epsq/core`; these functions persist them, and the ledger's triggers refuse anything the
  * core would not allow.
  */
@@ -9,12 +9,12 @@ import type { Queryable } from "./queryable.ts";
 /** Find the person with this name, registering them on first use (ADR-0011). */
 export async function findOrCreatePerson(db: Queryable, name: string): Promise<Agent> {
   await db.query(
-    `insert into groma.agent (kind, name) values ('person', $1)
+    `insert into epsq.agent (kind, name) values ('person', $1)
      on conflict (name) where kind = 'person' do nothing`,
     [name],
   );
   const { rows } = await db.query<{ id: string; name: string }>(
-    "select id::text, name from groma.agent where kind = 'person' and name = $1",
+    "select id::text, name from epsq.agent where kind = 'person' and name = $1",
     [name],
   );
   const row = rows[0];
@@ -29,12 +29,12 @@ export async function findOrCreateModel(
   modelId: string,
 ): Promise<Agent> {
   await db.query(
-    `insert into groma.agent (kind, name, model_provider, model_id) values ('llm', $1, $2, $3)
+    `insert into epsq.agent (kind, name, model_provider, model_id) values ('llm', $1, $2, $3)
      on conflict (model_provider, model_id) where kind = 'llm' do nothing`,
     [`${provider} ${modelId}`, provider, modelId],
   );
   const { rows } = await db.query<{ id: string; name: string }>(
-    "select id::text, name from groma.agent where kind = 'llm' and model_provider = $1 and model_id = $2",
+    "select id::text, name from epsq.agent where kind = 'llm' and model_provider = $1 and model_id = $2",
     [provider, modelId],
   );
   const row = rows[0];
@@ -60,7 +60,7 @@ const SOURCE_COLUMNS =
 /** Store a source. */
 export async function insertSource(db: Queryable, source: Omit<Source, "id">): Promise<Source> {
   const { rows } = await db.query<SourceRow>(
-    `insert into groma.source (kind, title, uri, license, crs, captured_at, accuracy_m, checksum)
+    `insert into epsq.source (kind, title, uri, license, crs, captured_at, accuracy_m, checksum)
      values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${SOURCE_COLUMNS}`,
     [
       source.kind,
@@ -79,7 +79,7 @@ export async function insertSource(db: Queryable, source: Omit<Source, "id">): P
 /** Every source, newest first. */
 export async function listSources(db: Queryable): Promise<Source[]> {
   const { rows } = await db.query<SourceRow>(
-    `select ${SOURCE_COLUMNS} from groma.source order by created_at desc, title`,
+    `select ${SOURCE_COLUMNS} from epsq.source order by created_at desc, title`,
   );
   return rows.map(toSource);
 }
@@ -87,7 +87,7 @@ export async function listSources(db: Queryable): Promise<Source[]> {
 /** Store a new draft change set (with no sources or operations yet). */
 export async function insertChangeSet(db: Queryable, changeSet: ChangeSet): Promise<void> {
   await db.query(
-    "insert into groma.change_set (id, intent, author_id, created_at) values ($1, $2, $3, $4)",
+    "insert into epsq.change_set (id, intent, author_id, created_at) values ($1, $2, $3, $4)",
     [changeSet.id, changeSet.intent, changeSet.authorId, changeSet.createdAt],
   );
 }
@@ -111,14 +111,14 @@ export async function loadChangeSet(
     committed_at: Date | string | null;
   }>(
     `select id::text, intent, status, author_id::text, created_at, committed_by::text, committed_at
-       from groma.change_set where id = $1 ${options.lock === true ? "for update" : ""}`,
+       from epsq.change_set where id = $1 ${options.lock === true ? "for update" : ""}`,
     [id],
   );
   const row = rows[0];
   if (row === undefined) return undefined;
   // One after another: inside a transaction `db` is a client that runs one query at a time.
   const sources = await db.query<{ source_id: string }>(
-    "select source_id::text from groma.change_set_source where change_set_id = $1 order by source_id",
+    "select source_id::text from epsq.change_set_source where change_set_id = $1 order by source_id",
     [id],
   );
   const operations = await db.query<{
@@ -128,7 +128,7 @@ export async function loadChangeSet(
     agent_id: string;
     created_at: Date | string;
   }>(
-    `select seq, name, params, agent_id::text, created_at from groma.operation
+    `select seq, name, params, agent_id::text, created_at from epsq.operation
       where change_set_id = $1 order by seq`,
     [id],
   );
@@ -176,8 +176,8 @@ export async function listChangeSets(
     operation_count: number;
   }>(
     `select c.id::text, c.intent, c.status, a.name as author_name, c.created_at,
-            (select count(*)::int from groma.operation o where o.change_set_id = c.id) as operation_count
-       from groma.change_set c join groma.agent a on a.id = c.author_id
+            (select count(*)::int from epsq.operation o where o.change_set_id = c.id) as operation_count
+       from epsq.change_set c join epsq.agent a on a.id = c.author_id
       where $1::text is null or c.status = $1
       order by c.created_at desc limit 200`,
     [status ?? null],
@@ -199,7 +199,7 @@ export async function insertOperation(
   operation: Operation,
 ): Promise<void> {
   await db.query(
-    `insert into groma.operation (change_set_id, seq, name, params, agent_id, created_at)
+    `insert into epsq.operation (change_set_id, seq, name, params, agent_id, created_at)
      values ($1, $2, $3, $4, $5, $6)`,
     [
       changeSetId,
@@ -215,7 +215,7 @@ export async function insertOperation(
 /** Record that a draft change set uses a source. Idempotent. */
 export async function linkSource(db: Queryable, changeSetId: string, sourceId: string) {
   await db.query(
-    `insert into groma.change_set_source (change_set_id, source_id) values ($1, $2)
+    `insert into epsq.change_set_source (change_set_id, source_id) values ($1, $2)
      on conflict do nothing`,
     [changeSetId, sourceId],
   );
@@ -227,10 +227,10 @@ export async function setChangeSetStatus(
   changeSetId: string,
   status: Exclude<ChangeSetStatus, "committed">,
 ): Promise<void> {
-  await db.query("update groma.change_set set status = $2 where id = $1", [changeSetId, status]);
+  await db.query("update epsq.change_set set status = $2 where id = $1", [changeSetId, status]);
 }
 
-/** A validation result as `groma.finding` stores it. */
+/** A validation result as `epsq.finding` stores it. */
 export interface FindingInput {
   readonly ruleId: string;
   readonly ruleVersion: number;
@@ -258,13 +258,13 @@ export async function replaceFindings(
   now: Date,
 ): Promise<void> {
   await db.query(
-    `update groma.finding set status = 'resolved', closed_at = $2
+    `update epsq.finding set status = 'resolved', closed_at = $2
       where change_set_id = $1 and status = 'open'`,
     [changeSetId, now.toISOString()],
   );
   if (findings.length === 0) return;
   await db.query(
-    `insert into groma.finding (rule_id, rule_version, severity, objectid, change_set_id, message,
+    `insert into epsq.finding (rule_id, rule_version, severity, objectid, change_set_id, message,
             details, detected_at)
      select f.rule_id, f.rule_version, f.severity, f.objectid, $1, f.message, f.details, $3
        from jsonb_to_recordset($2::jsonb) as f(rule_id text, rule_version int, severity text,
@@ -302,7 +302,7 @@ export async function listFindings(db: Queryable, changeSetId: string): Promise<
   }>(
     `select id::text, rule_id, rule_version, severity, objectid, message, details, status,
             waiver_reason, detected_at
-       from groma.finding
+       from epsq.finding
       where change_set_id = $1 and status <> 'resolved'
       order by case severity when 'error' then 0 when 'warning' then 1 else 2 end, objectid, rule_id`,
     [changeSetId],
@@ -330,7 +330,7 @@ export async function waiveFinding(
   now: Date,
 ): Promise<boolean> {
   const { rows } = await db.query<{ id: string }>(
-    `update groma.finding set status = 'waived', waiver_reason = $2, waived_by = $3, closed_at = $4
+    `update epsq.finding set status = 'waived', waiver_reason = $2, waived_by = $3, closed_at = $4
       where id = $1 and status = 'open' returning id::text`,
     [findingId, reason, personId, now.toISOString()],
   );

@@ -79,7 +79,7 @@ function block(): Plot[] {
           ];
       const end = i === 0 || i === row.widths.length - 1;
       plots.push({
-        objectid: `groma-m2-exit-${String(plots.length + 1).padStart(2, "0")}`,
+        objectid: `epsq-m2-exit-${String(plots.length + 1).padStart(2, "0")}`,
         points,
         roof: last ? "flat" : end ? "hip" : (roofs[(i + r) % roofs.length] ?? "gable"),
         eaves: 6 + ((i * 7 + r * 3) % 4),

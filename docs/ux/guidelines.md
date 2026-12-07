@@ -65,10 +65,11 @@ every addition passes the checklist at the end of this file.
   visible at a glance. Classes read in plain words, CityGML names on demand.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
   V select, B new building, L/G/W/Q/R new land use, plant cover, water, square, road,
-  E new tree, U new city furniture, O new other object, C correct the roof, S split, M merge, I import, F frame selection, A show
-  all, T top view, / find a feature, [ and ] fold
+  E new tree, U new city furniture, O new other object, C correct the roof, S split, M merge,
+  K group, I import, F frame selection, A show all, T top view, D view appearance, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
-  on one shortcut sheet in the help.
+  on one shortcut sheet in the help. One key, one command: the app reports a key claimed
+  twice. In the tool bar, the arrow keys, Home and End move between tools.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way; a part or a surface selected goes up to what
   contains it; then the selection clears.
@@ -141,8 +142,19 @@ every addition passes the checklist at the end of this file.
 
 ## States (design all of them)
 
-Loading (skeletons, not spinners, for panels), empty (teach the next step), error (cause +
-action), partial (some data failed — say which), success (quiet confirmation, no confetti).
+- **Loading and work in progress.** Report user-visible reads, edits and geometry preparation
+  in the shared activity monitor at the upper right of the 3D view. Name the task in plain
+  language and use a percentage only when real progress is available. The monitor groups
+  concurrent work and briefly delays its display to avoid flashing for quick operations.
+  Frequent housekeeping, such as updating the pointer coordinates, stays quiet.
+- **Keep context during a wait.** Leave usable content in place during a refresh. Keep a
+  finished outline on the ground until the preview can be drawn. Keep existing features
+  visible until their replacement geometry is available. Use a skeleton for a panel that
+  is opening without content.
+- **Settled states.** End the activity on success, failure, cancellation or replacement by
+  a newer request. Show failures near the affected content, with a way to retry when
+  available. Say which data is missing when a result is partial, and teach the next step
+  when it is empty.
 
 ## Visual language
 
@@ -164,8 +176,13 @@ action), partial (some data failed — say which), success (quiet confirmation, 
 ## The 3D view
 
 - **Readable form.** Soft daylight from a fixed direction, gentle ambient light, crisp edges
-  between surfaces; buildings read as volumes at any distance. A ground reference (plane or
-  terrain context) so nothing floats.
+  between surfaces and an oblique opening view that shows roofs and walls. A ground reference
+  (plane or terrain context) so nothing floats. The 50 m grid uses a tone that stays discreet
+  in both themes.
+- **View appearance.** Shaded is the default and gives editable features and drafts soft
+  shadows on each other and the ground. Fast uses simpler lighting and skips the shadow
+  map. The two modes and the independent ground grid and surface edge controls are on the
+  tool bar (D) and in the command bar. The editor remembers these preferences.
 - **Meaningful colour only.** Neutral surfaces; hover, selection, draft and findings use the
   same tokens as the panels. Roofs and walls get their own neutral tones by which way a face
   points, not by class, so no CityGML class is named in the view.
@@ -173,11 +190,14 @@ action), partial (some data failed — say which), success (quiet confirmation, 
   the controls are explained in the view; a north indicator and "frame selection / frame all"
   are always one action away; the camera never goes underground.
 - **Motion explains.** Selecting from the tree or a finding flies to the feature (under
-  600 ms, eased; instant with `prefers-reduced-motion`).
+  600 ms, eased; instant with `prefers-reduced-motion`). Clicking a completeness count
+  selects and frames the matching features, even when they are outside the current area.
 - **Fast and calm.** Render on demand; load by area; never block the panels while loading.
-  While an area loads, a thin bar runs along the top of the view and a dashed square on the
-  ground marks the area; zooming out widens it (up to 1.5 km). A blue frame round the view
-  means it has the keyboard: arrows move it, letters choose tools.
+  Refresh the local shadow map when geometry changes or the camera moves outside its coverage.
+  While an area loads, the activity monitor names the task and a dashed square on the
+  ground marks the area when its position is known. Zooming out widens it (up to 1.5 km).
+  A quiet **Keyboard focus** label in the corner marks the focused view when navigating by
+  keyboard. With the view focused, arrow keys move it.
 
 ## For people new to CityGML
 

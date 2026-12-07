@@ -1,7 +1,7 @@
 export type Severity = "error" | "warning" | "info";
 export type RuleCategory = "geometry" | "semantic" | "completeness" | "provenance" | "concurrency";
 
-/** A validation result. Stored in `groma.finding` with `(ruleId, ruleVersion)`. */
+/** A validation result. Stored in `epsq.finding` with `(ruleId, ruleVersion)`. */
 export interface Finding {
   readonly ruleId: string;
   readonly ruleVersion: number;

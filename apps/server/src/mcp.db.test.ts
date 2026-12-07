@@ -115,8 +115,8 @@ describe.skipIf(!configured)("MCP propose", () => {
       model_id: string;
       params: { instruction: string; requestedBy: string };
     }>(
-      `select a.kind, a.model_id, o.params from groma.operation o
-       join groma.agent a on a.id = o.agent_id where o.change_set_id = $1`,
+      `select a.kind, a.model_id, o.params from epsq.operation o
+       join epsq.agent a on a.id = o.agent_id where o.change_set_id = $1`,
       [proposed.changeSet.id],
     );
     expect(recorded.rows).toEqual([
@@ -131,8 +131,8 @@ describe.skipIf(!configured)("MCP propose", () => {
     await tx.query("savepoint refuse");
     await expect(
       tx.query(
-        `update groma.change_set set status = 'committed', committed_by = (
-           select id from groma.agent where kind = 'llm' and model_id = 'test-model-1'),
+        `update epsq.change_set set status = 'committed', committed_by = (
+           select id from epsq.agent where kind = 'llm' and model_id = 'test-model-1'),
            committed_at = now() where id = $1`,
         [proposed.changeSet.id],
       ),
@@ -259,7 +259,7 @@ describe.skipIf(!configured)("MCP propose", () => {
     );
     expect(ended.rows).toEqual([]);
     const lineage = await tx.query<{ objectid: string; derived_from: string }>(
-      `select objectid, derived_from from groma.feature_lineage
+      `select objectid, derived_from from epsq.feature_lineage
         where change_set_id = any($1) order by change_set_id = $2`,
       [[first.changeSet.id, second.changeSet.id], second.changeSet.id],
     );
@@ -282,6 +282,19 @@ describe.skipIf(!configured)("MCP propose", () => {
       [group],
     );
     expect(members.rows.map((r) => r.objectid)).toEqual([strip, tall]);
+
+    // The tower taken out of the group: the strip stays its only member.
+    const fourth = await propose({ groupMembers: [{ group, remove: [tall] }] });
+    expect((await editing.commit("Cleo Planner", fourth.changeSet.id)).ok).toBe(true);
+    const left = await tx.query<{ objectid: string }>(
+      `select m.objectid from citydb.feature g
+         join citydb.property p on p.feature_id = g.id and p.name = 'groupMember'
+         join citydb.property r on r.parent_id = p.id and r.val_relation_type = 0
+         join citydb.feature m on m.id = r.val_feature_id and m.termination_date is null
+        where g.objectid = $1 and g.termination_date is null order by p.id`,
+      [group],
+    );
+    expect(left.rows.map((r) => r.objectid)).toEqual([strip]);
   }, 60_000);
 
   it("refuses to reshape what is not a current feature, before writing anything", async () => {
@@ -331,7 +344,7 @@ describe.skipIf(!configured)("MCP propose", () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe("roofs[0]: There is no current feature no-such-feature.");
     const drafts = await tx.query(
-      `select 1 from groma.change_set where intent = 'Roof' and status = 'draft'`,
+      `select 1 from epsq.change_set where intent = 'Roof' and status = 'draft'`,
     );
     expect(drafts.rows).toEqual([]);
   });

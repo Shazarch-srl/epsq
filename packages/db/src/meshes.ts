@@ -16,6 +16,54 @@ import type { Queryable } from "./queryable.ts";
 /** Area in the database CRS: [minX, minY, maxX, maxY]. */
 export type BBox = readonly [number, number, number, number];
 
+export interface FeatureExtent {
+  readonly bbox: BBox;
+  /** Corners of the database envelope, projected into the viewport's EPSG:4978. */
+  readonly corners: readonly Vec3[];
+}
+
+/** The combined envelope of the current selection, or undefined if none has an envelope. */
+export async function readFeatureExtent(
+  db: Queryable,
+  objectids: readonly string[],
+): Promise<FeatureExtent | undefined> {
+  if (objectids.length === 0) return undefined;
+  const { rows } = await db.query<{
+    min_x: number | null;
+    min_y: number | null;
+    min_z: number | null;
+    max_x: number | null;
+    max_y: number | null;
+    max_z: number | null;
+  }>(
+    `select st_xmin(box) as min_x, st_ymin(box) as min_y, st_zmin(box) as min_z,
+            st_xmax(box) as max_x, st_ymax(box) as max_y, st_zmax(box) as max_z
+       from (select st_3dextent(f.envelope) as box
+               from citydb.feature f where ${CURRENT} and f.objectid = any($1::text[])) e`,
+    [objectids],
+  );
+  const extent = rows[0];
+  if (extent === undefined) return undefined;
+  const { min_x, min_y, min_z, max_x, max_y, max_z } = extent;
+  if (
+    min_x === null ||
+    min_y === null ||
+    min_z === null ||
+    max_x === null ||
+    max_y === null ||
+    max_z === null
+  ) {
+    return undefined;
+  }
+  const points = [min_x, max_x].flatMap((x) =>
+    [min_y, max_y].flatMap((y) => [min_z, max_z].map((z): Vec3 => [x, y, z])),
+  );
+  return {
+    bbox: [min_x, min_y, max_x, max_y],
+    corners: await transformPoints(db, points, "to-ecef"),
+  };
+}
+
 /** The square of half-side `radius` (metres) around an Earth-centred point, in the database CRS. */
 export async function bboxAround(db: Queryable, ecef: Vec3, radius: number): Promise<BBox> {
   const { rows } = await db.query<{ x: number; y: number }>(

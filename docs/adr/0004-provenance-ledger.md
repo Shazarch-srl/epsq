@@ -11,7 +11,7 @@ or "which errors were knowingly accepted, and by whom?".
 
 ## Decision
 
-- A `groma` schema (migration in `packages/db/migrations`) holds:
+- A `epsq` schema (migration in `packages/db/migrations`) holds:
   `agent` (person / software / llm, with provider + model id for LLMs), `source`
   (dataset, survey, import, …), `change_set` (intent, status, author, committer),
   `operation` (append-only journal of domain operations with parameters), `feature_change`

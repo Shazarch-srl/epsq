@@ -1,4 +1,5 @@
 export { type Access, decideAccess, probeAccess } from "./access.ts";
+export { type CodelistInput, registerCodelist } from "./codelists.ts";
 export {
   type CommitError,
   type CommitInput,
@@ -48,6 +49,8 @@ export {
 export {
   type BBox,
   bboxAround,
+  type FeatureExtent,
+  readFeatureExtent,
   readMeshes,
   type Transform,
   transformPoints,

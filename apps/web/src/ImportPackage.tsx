@@ -6,6 +6,7 @@
  */
 import { collectCreations, type NewFeature } from "@epsq/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePendingActivity } from "./activity.tsx";
 import { errorText } from "./api.ts";
 import type { ChangeSetView } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
@@ -107,6 +108,11 @@ function ImportPanel(props: {
   const [intent, setIntent] = useState("");
   const [busy, setBusy] = useState(false);
   const { file } = props;
+  usePendingActivity(
+    "Inspecting the import package",
+    inspection === undefined && problem === undefined,
+  );
+  usePendingActivity("Importing the package", busy);
 
   useEffect(() => heading.current?.focus(), []);
 

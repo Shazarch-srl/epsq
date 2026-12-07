@@ -6,6 +6,7 @@
  */
 import { collectCreations, type NewFeature } from "@epsq/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePendingActivity } from "./activity.tsx";
 import type { ChangeSetView } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
@@ -52,6 +53,11 @@ export function FootprintPanel(props: {
   const [intent, setIntent] = useState("");
   const [busy, setBusy] = useState(false);
   const { file } = props;
+  usePendingActivity(
+    "Inspecting the footprint file",
+    inspection === undefined && problem === undefined,
+  );
+  usePendingActivity("Importing footprints", busy);
 
   useEffect(() => heading.current?.focus(), []);
 

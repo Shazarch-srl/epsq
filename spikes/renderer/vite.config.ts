@@ -9,7 +9,7 @@ export default defineConfig({
     port: 4320,
     proxy: {
       "/api": {
-        target: process.env.GROMA_API_URL ?? "http://localhost:4310",
+        target: process.env.EPSQ_API_URL ?? "http://localhost:4310",
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },

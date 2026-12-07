@@ -8,6 +8,7 @@
 import type { FeatureSummary } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
+import { useBeginActivity, usePendingActivity } from "./activity.tsx";
 import { send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
@@ -61,14 +62,16 @@ export function useCommandBar(): { readonly open: boolean; setOpen(open: boolean
 }
 
 export function CommandBar(props: { readonly onClose: () => void }) {
+  const begin = useBeginActivity();
   const editing = useEditing();
-  const availability = useResource<Availability>("/assistant");
+  const availability = useResource<Availability>("/assistant", "Checking assistant availability");
   const all = useAllCommands();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  usePendingActivity("Waiting for the assistant", busy);
   const [answer, setAnswer] = useState<{
     reply?: string;
     error?: string;
@@ -87,18 +90,29 @@ export function CommandBar(props: { readonly onClose: () => void }) {
       setFound([]);
       return;
     }
-    let current = true;
+    const request = new AbortController();
+    let end: (() => void) | undefined;
     const timer = setTimeout(async () => {
-      const response = await fetch(
-        `/api/features?search=${encodeURIComponent(words)}&limit=${FEATURES}`,
-      );
-      if (current && response.ok) setFound((await response.json()) as FeatureSummary[]);
+      end = begin("Searching for features");
+      try {
+        const response = await fetch(
+          `/api/features?search=${encodeURIComponent(words)}&limit=${FEATURES}`,
+          { signal: request.signal },
+        );
+        const matches = response.ok ? ((await response.json()) as FeatureSummary[]) : [];
+        if (!request.signal.aborted) setFound(matches);
+      } catch {
+        if (!request.signal.aborted) setFound([]);
+      } finally {
+        end();
+      }
     }, 200);
     return () => {
-      current = false;
+      request.abort();
+      end?.();
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [begin, query]);
   // Going to a feature goes through the address, which selects it like a shared link.
   const goTo = found.map(
     (f): Command => ({

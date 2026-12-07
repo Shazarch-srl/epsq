@@ -83,8 +83,13 @@ follows that at this stage:
 
 A project can declare in its profile which registered list applies to a property's codes that
 have no code space (`codeLists`, ADR-0013); those codes are then checked and shown like the
-others. That declaration is project data, never code (ADR-0002). Registering further code
-lists (e.g. the AdV ones) in 3DCityDB's codelist tables is still to do.
+others. That declaration is project data, never code (ADR-0002). A list that 3DCityDB does not ship
+is registered once per database, as data rows of its codelist module, from the GML dictionary
+that publishes it: `pnpm --filter @epsq/db register-codelist <file.xml> <url> <type>`, with
+the PG* variables naming the database. The URL is the list's identifier, the one the
+profile names. `parseDictionary` reads both conventions in use: SIG3D's (the name is the code,
+the description its meaning) and AdV's (the name with a code space is the code, the other
+name its meaning). The Berlin case registers AdV's function and roof type lists this way.
 
 ## Known limitations
 

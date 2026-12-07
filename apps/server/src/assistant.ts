@@ -293,7 +293,7 @@ const SYSTEM =
   "it in a few lines with an example each: find features by class, name, attributes, volume " +
   "or area, and count them; explain a feature (its attributes, shape and history) or a " +
   "class; prepare a draft that sets or clears attributes, adds buildings from a footprint, " +
-  "corrects a roof, splits a part, merges parts or groups features.";
+  "corrects a roof, splits a part, merges parts, groups features or changes a group's members.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
 const MAX_ROUNDS = 8;
 /** Arguments the server fills in for the command bar; the model need not give them. */

@@ -17,7 +17,7 @@ a project, and the same for every person editing the model.
 ## Decision
 
 - A project's **profile** is one JSON file (`profiles/` in the repository; any path the
-  server can read in a deployment) named by `GROMA_PROFILE`. Without it the profile is empty:
+  server can read in a deployment) named by `EPSQ_PROFILE`. Without it the profile is empty:
   nothing is required beyond the schema.
 - The profile has an `id`, a whole-number `version` and a `title`, and three optional parts:
   - `required`: per class, the properties every current feature of that class or of a

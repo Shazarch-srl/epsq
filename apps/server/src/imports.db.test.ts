@@ -126,7 +126,7 @@ describe.skipIf(!configured)(
       const response = await app.request(
         "/imports",
         form({
-          mapping: JSON.stringify([{ node: 0, objectid: "groma-m3-exit-01", lod: 2 }]),
+          mapping: JSON.stringify([{ node: 0, objectid: "epsq-m3-exit-01", lod: 2 }]),
           intent: "Import house 1 of block 12",
         }),
       );
@@ -138,11 +138,11 @@ describe.skipIf(!configured)(
       };
       expect(drafted.findings).toEqual([]);
       expect(drafted.changeSet.status).toBe("validated");
-      expect(drafted.created).toEqual(["groma-m3-exit-01"]);
+      expect(drafted.created).toEqual(["epsq-m3-exit-01"]);
 
       const sourced = await tx.query<{ kind: string; checksum: string; crs: string }>(
-        `select s.kind, s.checksum, s.crs from groma.change_set_source cs
-       join groma.source s on s.id = cs.source_id where cs.change_set_id = $1`,
+        `select s.kind, s.checksum, s.crs from epsq.change_set_source cs
+       join epsq.source s on s.id = cs.source_id where cs.change_set_id = $1`,
         [drafted.changeSet.id],
       );
       expect(sourced.rows).toEqual([
@@ -155,11 +155,11 @@ describe.skipIf(!configured)(
 
       const committed = await editing.commit("Dora Importer", drafted.changeSet.id);
       if (!committed.ok) throw new Error(committed.error);
-      const id = committed.value.created.find((c) => c.objectid === "groma-m3-exit-01")?.id;
+      const id = committed.value.created.find((c) => c.objectid === "epsq-m3-exit-01")?.id;
       const feature = await getFeature(tx, registry, Number(id));
       const surfaceClasses = new Set(
         committed.value.created
-          .filter((c) => c.objectid.startsWith("groma-m3-exit-01-"))
+          .filter((c) => c.objectid.startsWith("epsq-m3-exit-01-"))
           .map((c) => c.objectid.split("-")[4]),
       );
       expect(feature?.className).toBe("bldg:Building");

@@ -161,22 +161,38 @@ export async function writeCommit(
   const ambiguous = objectids.filter((id) => (found.get(id)?.length ?? 0) > 1);
   if (ambiguous.length > 0) return fail({ code: "ambiguous", objectids: ambiguous });
 
-  const { rows: roots } = await tx.query<{ id: string }>(
-    `with recursive up (id, toplevel) as (
-       select f.id, o.is_toplevel = 1
-         from citydb.feature f join citydb.objectclass o on o.id = f.objectclass_id
-        where f.id = any($1::bigint[])
-       union
-       select parent.id, o.is_toplevel = 1
-         from up
-         join citydb.property p on p.val_feature_id = up.id and p.val_relation_type = 1
-         join citydb.feature parent on parent.id = p.feature_id and parent.termination_date is null
-         join citydb.objectclass o on o.id = parent.objectclass_id
-        where not up.toplevel)
-     select id::text from up where toplevel`,
-    [targets.map((t) => t.id)],
+  const rootIds = await rootsOf(
+    tx,
+    targets.map((t) => t.id),
   );
-  const rootIds = roots.map((r) => r.id);
+  // A current feature that relates to a copied one (a group to its members) gets a new version
+  // too, its reference moved to the copy: every reference in the current model stays on a
+  // current row, which is all other tools such as citydb-tool follow (ADR-0019).
+  for (let added = rootIds; added.length > 0; ) {
+    const { rows: referring } = await tx.query<{ id: string }>(
+      `with recursive tree (id) as (
+         select unnest($1::bigint[])
+         union
+         select p.val_feature_id
+           from tree t
+           join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1
+           join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)
+       select distinct r.feature_id::text as id
+         from citydb.property r
+         join tree t on t.id = r.val_feature_id
+         join citydb.feature f on f.id = r.feature_id and f.termination_date is null
+        where r.val_relation_type = 0`,
+      [added],
+    );
+    const known = new Set(rootIds);
+    added = (
+      await rootsOf(
+        tx,
+        referring.map((r) => r.id),
+      )
+    ).filter((id) => !known.has(id));
+    rootIds.push(...added);
+  }
   const { rows: locked } = await tx.query<{ id: string }>(
     `select id::text from citydb.feature
       where id = any($1::bigint[]) and termination_date is null
@@ -190,7 +206,7 @@ export async function writeCommit(
     now: input.now.toISOString(),
     person: input.committer.name,
     reason: input.intent,
-    lineage: `groma:change_set:${input.changeSetId}`,
+    lineage: `epsq:change_set:${input.changeSetId}`,
   };
   await tx.query("drop table if exists pg_temp.fmap, pg_temp.gmap, pg_temp.amap, pg_temp.pmap");
   // Each map numbers the copies in the order of the originals (PostgreSQL evaluates nextval
@@ -349,7 +365,7 @@ export async function writeCommit(
     previous_id: number;
     new_id: number | null;
   }>(
-    `insert into groma.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
+    `insert into epsq.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
      select $1, f.objectid, case when m.dropped then 'terminate' else 'modify' end, m.old_id,
             case when m.dropped then null else m.new_id end
        from fmap m join citydb.feature f on f.id = m.old_id
@@ -357,7 +373,7 @@ export async function writeCommit(
     [input.changeSetId],
   );
   const { rows: creations } = await tx.query<{ objectid: string; id: number }>(
-    `insert into groma.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
+    `insert into epsq.feature_change (change_set_id, objectid, kind, previous_feature_id, new_feature_id)
      select $1, c.objectid, 'create', null, c.id
        from jsonb_to_recordset($2::jsonb) as c(objectid text, id bigint)
      returning objectid, new_feature_id::int as id`,
@@ -367,7 +383,7 @@ export async function writeCommit(
     ],
   );
   await tx.query(
-    `insert into groma.feature_lineage (change_set_id, objectid, derived_from)
+    `insert into epsq.feature_lineage (change_set_id, objectid, derived_from)
      select $1, l.objectid, l.derived_from
        from jsonb_to_recordset($2::jsonb) as l(objectid text, derived_from text)`,
     [
@@ -383,7 +399,7 @@ export async function writeCommit(
     ],
   );
   const { rows: committed } = await tx.query<{ id: string }>(
-    `update groma.change_set set status = 'committed', committed_by = $2, committed_at = $3
+    `update epsq.change_set set status = 'committed', committed_by = $2, committed_at = $3
       where id = $1 and status = 'validated' returning id`,
     [input.changeSetId, input.committer.id, input.now.toISOString()],
   );
@@ -399,6 +415,27 @@ export async function writeCommit(
     created: creations,
     terminated: changes.filter((v) => v.new_id === null).map((v) => v.objectid),
   };
+}
+
+/** The current top-level features that contain these rows, or are them. */
+async function rootsOf(tx: Queryable, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.query<{ id: string }>(
+    `with recursive up (id, toplevel) as (
+       select f.id, o.is_toplevel = 1
+         from citydb.feature f join citydb.objectclass o on o.id = f.objectclass_id
+        where f.id = any($1::bigint[])
+       union
+       select parent.id, o.is_toplevel = 1
+         from up
+         join citydb.property p on p.val_feature_id = up.id and p.val_relation_type = 1
+         join citydb.feature parent on parent.id = p.feature_id and parent.termination_date is null
+         join citydb.objectclass o on o.id = parent.objectclass_id
+        where not up.toplevel)
+     select distinct id::text from up where toplevel`,
+    [ids],
+  );
+  return rows.map((r) => r.id);
 }
 
 /** Replace the edited properties' rows on the new versions. */
@@ -453,7 +490,7 @@ async function applyEdits(
   }
 
   // A reference names a feature by objectid; it points at that feature's current row, the
-  // newest when this commit has just copied it (ADR-0019). Readers follow it by objectid.
+  // newest when this commit has just copied it (ADR-0019).
   const references = (row: PropertyRowInput): string[] => [
     ...(row.reference === undefined ? [] : [row.reference]),
     ...row.children.flatMap(references),

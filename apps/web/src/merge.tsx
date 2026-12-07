@@ -7,6 +7,7 @@ import { collectMerges, MERGE, type NewFeature } from "@epsq/core";
 import { mergeParts, type PartShape, type ReadOptions } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
+import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./new-feature.tsx";
@@ -61,6 +62,10 @@ export function useMerger(): Merger {
   const editing = useEditing();
   const [targets, setTargets] = useState<readonly RoofTarget[]>(NO_TARGETS);
   const [parts, setParts] = useState<Merger["parts"]>();
+  usePendingActivity(
+    "Loading the buildings for the merge",
+    targets.length > 0 && parts?.status === "loading",
+  );
   const [continuing, setContinuing] = useState<string>();
   const [shape, setShapeState] = useState<RoofShape>({
     roof: "flat",

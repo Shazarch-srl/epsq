@@ -8,7 +8,7 @@ import type { Queryable } from "./queryable.ts";
 export interface Access {
   /** The connecting database role. */
   readonly role: string;
-  /** The `groma` ledger is there and readable: history and change sets can be shown. */
+  /** The `epsq` ledger is there and readable: history and change sets can be shown. */
   readonly ledger: boolean;
   /** Features can be edited: the model and the ledger are writable. */
   readonly edit: boolean;
@@ -38,8 +38,8 @@ const EDIT_PRIVILEGES: readonly (readonly [string, string, string?])[] = [
     "appear_to_surface_data_seq",
   ].map((q) => [`citydb.${q}`, "USAGE"] as const),
   // Reading the ledger: also what history needs.
-  ["groma", "USAGE"],
-  ["groma.change_set", "SELECT"],
+  ["epsq", "USAGE"],
+  ["epsq.change_set", "SELECT"],
   // The ledger is written by inserts, plus the status of change sets and findings.
   ...[
     "agent",
@@ -49,9 +49,9 @@ const EDIT_PRIVILEGES: readonly (readonly [string, string, string?])[] = [
     "operation",
     "feature_change",
     "finding",
-  ].map((t) => [`groma.${t}`, "INSERT"] as const),
-  ["groma.change_set", "UPDATE"],
-  ["groma.finding", "UPDATE"],
+  ].map((t) => [`epsq.${t}`, "INSERT"] as const),
+  ["epsq.change_set", "UPDATE"],
+  ["epsq.finding", "UPDATE"],
 ];
 
 /** What the database says about the connecting role. */
@@ -96,9 +96,9 @@ export async function probeAccess(db: Queryable): Promise<Access> {
             current_setting('transaction_read_only') = 'on' as read_only,
             exists (select 1 from pg_catalog.pg_class c
                       join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-                     where n.nspname = 'groma' and c.relname = 'change_set') as ledger,
+                     where n.nspname = 'epsq' and c.relname = 'change_set') as ledger,
             coalesce(bool_and(granted) filter (where (name, privilege) in
-              (('groma', 'USAGE'), ('groma.change_set', 'SELECT'))), false) as ledger_readable,
+              (('epsq', 'USAGE'), ('epsq.change_set', 'SELECT'))), false) as ledger_readable,
             coalesce(array_agg(name || ' ' || privilege) filter (where not granted), '{}') as missing
        from checked`,
     [
@@ -125,7 +125,7 @@ export function decideAccess(probe: AccessProbe): Access {
   const reason = probe.readOnly
     ? "the database accepts only read-only transactions"
     : !probe.ledgerExists
-      ? "the database has no EPSq ledger (the groma schema), where every change is recorded"
+      ? "the database has no EPSq ledger (the epsq schema), where every change is recorded"
       : objects.length > 0
         ? `the database role ${probe.role} may not write ${objects[0]}${
             objects.length > 1 ? ` and ${objects.length - 1} other objects` : ""

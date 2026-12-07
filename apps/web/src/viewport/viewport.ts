@@ -9,8 +9,9 @@ export interface ViewportColors {
   readonly surface: string;
   /** Faces that point up, whatever their class. */
   readonly roof: string;
-  /** Edges and the ground grid. */
+  /** Edges between model surfaces. */
   readonly edge: string;
+  readonly grid: string;
   readonly hover: string;
   readonly selection: string;
   /** Finding severities, as in the panels. */
@@ -26,6 +27,13 @@ export type Tool = "select" | "draw";
 
 /** What dragging does: turn the view (navigate) or draw a selection box (select). */
 export type PointerMode = "navigate" | "select";
+
+/** Preferences for how the scene is drawn. */
+export interface ViewAppearance {
+  readonly rendering: "shaded" | "fast";
+  readonly grid: boolean;
+  readonly edges: boolean;
+}
 
 /** A shown feature of the model, as the view knows it. */
 export interface PickedFeature {
@@ -56,6 +64,8 @@ export interface ViewportCallbacks {
   readonly onMoveEnd: (target: Vec3, reach: number) => void;
   /** The camera turned: radians clockwise from north, 0 when it looks north. */
   readonly onHeading: (heading: number) => void;
+  /** Context tiles are loading or have settled. */
+  readonly onContextLoading?: (loading: boolean) => void;
   /** The point under the resting pointer, on a feature or the ground (Earth-centred). */
   readonly onPointer: (point: Vec3 | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
@@ -77,6 +87,8 @@ export interface Viewport {
   selectGroup(objectids: ReadonlySet<string>): void;
   /** Point the camera at the shown features of a group; false when none is shown. */
   frameGroup(objectids: ReadonlySet<string>): boolean;
+  /** Frame an extent given by Earth-centred points. */
+  frameExtent(corners: readonly Vec3[]): boolean;
   /** The features shown now (layers that are off aside). */
   shownFeatures(): PickedFeature[];
   /** What dragging does; holding Alt switches to the other mode while it is held. */
@@ -114,14 +126,16 @@ export interface Viewport {
   addGuide(distance: number): boolean;
   /** Look straight down, north up, keeping the distance: the plan view for drawing. */
   topView(): void;
-  /** The footprint being drawn (Earth-centred corners), as a line; empty hides it. */
-  showSketch(points: readonly Vec3[]): void;
+  /** Draw Earth-centred corners as an open sketch or a finished outline. Empty hides it. */
+  showSketch(points: readonly Vec3[], closed?: boolean): void;
   /** Features not in the database yet, drawn apart; undefined hides them. */
   showDrafts(batch: MeshBatch | undefined): void;
   /** Highlight one draft by objectid, or none. */
   selectDraft(objectid: string | undefined): void;
   /** Point the camera at a shown draft; false when it is not shown. */
   frameDraft(objectid: string): boolean;
+  /** Change rendering and reference overlays without moving the view. */
+  setAppearance(appearance: ViewAppearance): void;
   setColors(colors: ViewportColors): void;
   dispose(): void;
 }

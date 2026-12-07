@@ -82,6 +82,7 @@ import {
   mdiTrashCanOutline,
   mdiTrayArrowDown,
   mdiTree,
+  mdiTuneVariant,
   mdiTunnelOutline,
   mdiUndoVariant,
   mdiVectorUnion,
@@ -106,6 +107,7 @@ const PATHS = {
   area: mdiFitToPageOutline,
   /** The top (plan) view. */
   top: mdiFloorPlan,
+  "view-appearance": mdiTuneVariant,
   /** Which way is north. */
   north: mdiNavigation,
   /** The keys and gestures. */

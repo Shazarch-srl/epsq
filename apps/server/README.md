@@ -14,16 +14,17 @@ Reading:
 | `GET /features?class=&limit=&offset=`          | feature summaries of one class (`limit` ≤ 200)                            |
 | `GET /features/select?class=&property=&value=` | objectids for a bulk edit (≤ 10,000, plus the total); see below           |
 | `GET /features/:id`                            | one feature version, terminated ones included                             |
+| `POST /features/extent` (`objectids`)          | selected features' bounds in the database CRS and corners in EPSG:4978    |
 | `GET /meshes?bbox=&limit=`                     | binary mesh batch of features in an area (≤ 10,000)                       |
 | `GET /meshes?near=x,y,z&radius=`               | same, for the square around an EPSG:4978 point                            |
-| `GET /tiles/*`                                 | context tileset from `GROMA_TILES_DIR`, if set                            |
+| `GET /tiles/*`                                 | context tileset from `EPSQ_TILES_DIR`, if set                             |
 | `GET /history?objectid=`                       | every version of a feature, with its change set and the properties it set |
 | `GET /me`                                      | the identified person, or `null`                                          |
 | `GET /sources`                                 | every source                                                              |
 | `GET /change-sets?status=`                     | change sets, newest first                                                 |
 | `GET /change-sets/:id`                         | a change set with its journal and findings                                |
 | `GET /profile`                                 | the project's completeness profile (ADR-0013)                             |
-| `GET /case`                                    | the onboarding case (`GROMA_CASE`) and its steps, or null                 |
+| `GET /case`                                    | the onboarding case (`EPSQ_CASE`) and its steps, or null                  |
 | `GET /completeness`                            | per required property and class: current features, and how many lack it   |
 | `POST /transform` (`to`, `points`)             | points between the database CRS and EPSG:4978, by PostGIS (≤ 20,000)      |
 
@@ -47,7 +48,7 @@ Editing (an identified person is required, ADR-0011; otherwise 401):
 | `POST /change-sets/:id/reject`     | abandons the change set; it stays in the ledger        |
 | `POST /findings/:id/waive`         | accepts an open finding with a `reason`                |
 
-Who is the person: the header named by `GROMA_AUTH_HEADER` (production, behind an
-authenticating proxy) or `GROMA_DEV_PERSON` (development only).
+Who is the person: the header named by `EPSQ_AUTH_HEADER` (production, behind an
+authenticating proxy) or `EPSQ_DEV_PERSON` (development only).
 
 The editor reaches these under `/api/` (see `docs/architecture/deployment.md`).

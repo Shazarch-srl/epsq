@@ -138,8 +138,8 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   sketch red and says so beside its length, before the click.
 - No dead ends (R10, first part, 2026-12-04): with no change set open, New building, New land
   use area and the inspector's "Start a change set to edit" no longer stop at a disabled
-  control: the inspector column asks what the change is for, starts the change set and goes
-  on with what was asked. Codes no registered code list defines read "code list unknown".
+  control: EPSq asks what the change is for (since 2026-12-07 in a dialog), starts the change
+  set and goes on with what was asked. Codes no registered code list defines read "code list unknown".
 - New features are features (R10, second part, 2026-12-04): a building or area added to the
   change set is picked in the 3D view like any other (the nearest hit wins, so a draft in
   front of a building is the one clicked) and shows in the selection colour. Adding selects
@@ -237,6 +237,20 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   Checked at 800 × 600 in both themes: the welcome grew taller than the view, so it now
   scrolls within it; the check took 0.9 s (JIT, and every property of the model copied), now
   80 ms.
+- Review of 2026-12-07 (after groups), light and dark, keyboard only, 1100 × 720: two tools
+  shared G (group and plant cover), so G ran whichever came first; the group tool is now K,
+  and the app reports in the console any key two commands claim. The keys sheet ran off a
+  short view and could not scroll; it now scrolls within it. The tool bar moves the focus
+  with the arrow keys, Home and End. A rejected change set still said "Blocks commit", asked
+  for a source and counted a problem in the bar; its findings now read as no longer applying
+  and the bar counts none. New features in the change set's list read by the name they were
+  given ("New group “Spree bank”"); rule IDs beside findings show with the CityGML names.
+  Then a tool or an edit that needs a change set asks for it in a dialog over the screen,
+  where one already started can also be chosen: asked in the inspector column it went
+  unnoticed beside a 3D view that did nothing, and with the column folded it was not asked at
+  all. A global "change set mode" was weighed and left out: the guidelines keep one screen
+  with no modes, and tools stay visible, saying what they need, rather than appear only in
+  a mode. "Code list unknown" now says why: the data names no code list, nor does the profile.
 
 ## Gaps, in order of impact
 

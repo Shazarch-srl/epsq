@@ -1,7 +1,7 @@
 /** Meshes and point transforms against the dev 3DCityDB (PostGIS). Run with `pnpm test:db`. */
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BBox, readMeshes, transformPoints } from "./meshes.ts";
+import { type BBox, readFeatureExtent, readMeshes, transformPoints } from "./meshes.ts";
 
 const configured = process.env.PGHOST !== undefined;
 
@@ -39,6 +39,35 @@ describe.skipIf(!configured)("readMeshes on 3DCityDB", () => {
     pool = new pg.Pool();
   });
   afterAll(() => pool?.end());
+
+  it("combines the envelopes of selected current features and projects their corners", async () => {
+    const { rows } = await pool.query<{ objectid: string; bbox: BBox }>(
+      `select objectid, array[st_xmin(envelope), st_ymin(envelope),
+                                st_xmax(envelope), st_ymax(envelope)] as bbox
+         from citydb.feature
+        where termination_date is null and envelope is not null and objectid is not null
+        order by id limit 2`,
+    );
+    const extent = await readFeatureExtent(
+      pool,
+      rows.map((r) => r.objectid),
+    );
+    if (rows.length === 0) {
+      expect(extent).toBeUndefined();
+      return;
+    }
+    expect(extent?.bbox).toEqual([
+      Math.min(...rows.map((r) => r.bbox[0])),
+      Math.min(...rows.map((r) => r.bbox[1])),
+      Math.max(...rows.map((r) => r.bbox[2])),
+      Math.max(...rows.map((r) => r.bbox[3])),
+    ]);
+    expect(extent?.corners).toHaveLength(8);
+    const [first] = await transformPoints(pool, extent?.corners ?? [], "to-database");
+    expect(first?.[0]).toBeCloseTo(extent?.bbox[0] ?? 0, 3);
+    expect(first?.[1]).toBeCloseTo(extent?.bbox[1] ?? 0, 3);
+    expect(await readFeatureExtent(pool, ["epsq-test-unknown-feature-extent"])).toBeUndefined();
+  });
 
   it("sends the features buildings contain, depth first, each drawn once", async () => {
     // A building with a part, from the dev data (Berlin LoD 2 has 962 of them).

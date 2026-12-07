@@ -146,8 +146,8 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
     });
 
     const sourced = await tx.query<{ title: string; kind: string; crs: string }>(
-      `select s.title, s.kind, s.crs from groma.change_set_source cs
-         join groma.source s on s.id = cs.source_id where cs.change_set_id = $1`,
+      `select s.title, s.kind, s.crs from epsq.change_set_source cs
+         join epsq.source s on s.id = cs.source_id where cs.change_set_id = $1`,
       [drafted.changeSet.id],
     );
     expect(sourced.rows).toEqual([{ title: "blocks.geojson", kind: "dataset", crs: "EPSG:25833" }]);
@@ -299,7 +299,7 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
     expect(result.structuredContent.created).toEqual(["epsq-mcp-fp"]);
     expect(result.structuredContent.skipped.map((s) => s.index)).toEqual([1]);
     const operation = await tx.query<{ params: { generator: { inputs: object } } }>(
-      "select params from groma.operation where change_set_id = $1",
+      "select params from epsq.operation where change_set_id = $1",
       [result.structuredContent.changeSet.id],
     );
     expect(operation.rows[0]?.params.generator.inputs).toMatchObject({

@@ -51,24 +51,24 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
 
   it("selects by a property value compared as text", async () => {
     const byCode = await select({ property: "bldg:function", value: "9998" });
-    expect(byCode.objectids).toContain("groma-test-building");
+    expect(byCode.objectids).toContain("epsq-test-building");
     expect(byCode.total).toBe(byCode.objectids.length);
     const none = await select({ property: "bldg:function", value: "no such code" });
     expect(none).toEqual({ total: 0, objectids: [] });
   });
 
   it("lists by search for a whole objectid, top-level features only, with LIKE signs taken literally", async () => {
-    const found = await listFeatures(tx, { search: "groma-test-building", limit: 50, offset: 0 });
-    expect(found.map((f) => f.objectid)).toEqual(["groma-test-building"]);
-    expect(await listFeatures(tx, { search: "groma-test-roof", limit: 50, offset: 0 })).toEqual([]);
-    expect(await listFeatures(tx, { search: "groma%test", limit: 50, offset: 0 })).toEqual([]);
+    const found = await listFeatures(tx, { search: "epsq-test-building", limit: 50, offset: 0 });
+    expect(found.map((f) => f.objectid)).toEqual(["epsq-test-building"]);
+    expect(await listFeatures(tx, { search: "epsq-test-roof", limit: 50, offset: 0 })).toEqual([]);
+    expect(await listFeatures(tx, { search: "epsq%test", limit: 50, offset: 0 })).toEqual([]);
     const ofClass = await listFeatures(tx, {
       className: BUILDING,
-      search: "groma-test-building",
+      search: "epsq-test-building",
       limit: 50,
       offset: 0,
     });
-    expect(ofClass.map((f) => f.objectid)).toEqual(["groma-test-building"]);
+    expect(ofClass.map((f) => f.objectid)).toEqual(["epsq-test-building"]);
   });
 
   it("lists a class named ones first, then the others, page after page", async () => {
@@ -87,18 +87,18 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
 
   it("selects features without a property", async () => {
     const withoutRoofType = await select({ property: "bldg:roofType" });
-    expect(withoutRoofType.objectids).toContain("groma-test-building");
+    expect(withoutRoofType.objectids).toContain("epsq-test-building");
     const withoutFunction = await select({ property: "bldg:function" });
-    expect(withoutFunction.objectids).not.toContain("groma-test-building");
+    expect(withoutFunction.objectids).not.toContain("epsq-test-building");
   });
 
   it("never selects children or terminated versions, and counts beyond the limit", async () => {
     const all = await select();
-    expect(all.objectids).not.toContain("groma-test-roof");
+    expect(all.objectids).not.toContain("epsq-test-roof");
     await tx.query(
-      "update citydb.feature set termination_date = now() where objectid = 'groma-test-building'",
+      "update citydb.feature set termination_date = now() where objectid = 'epsq-test-building'",
     );
-    expect((await select()).objectids).not.toContain("groma-test-building");
+    expect((await select()).objectids).not.toContain("epsq-test-building");
     const one = await selectFeatures(tx, registry, { className: BUILDING, limit: 1 });
     expect(one.objectids).toHaveLength(1);
     expect(one.total).toBe(all.total - 1);
@@ -125,7 +125,7 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
          envelope = st_geomfromtext('POLYGON Z ((900000 9000000 0, 900010 9000000 0,
            900010 9000010 12, 900000 9000010 12, 900000 9000000 0))',
            (select srid from citydb.database_srs))
-       where objectid = 'groma-test-building'`,
+       where objectid = 'epsq-test-building'`,
     );
   });
   afterEach(async () => {
@@ -137,7 +137,7 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
     (await findFeatures(tx, registry, query, { limit: 10_000, offset: 0 })).features.map(
       (f) => f.objectid,
     );
-  const HERE = "groma-test-building";
+  const HERE = "epsq-test-building";
   const cond = (property: string, op: string, value?: string) =>
     ({ where: [{ property, op, ...(value === undefined ? {} : { value }) }] }) as FeatureQuery;
 
@@ -146,7 +146,7 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
       `insert into citydb.property (feature_id, datatype_id, namespace_id, name, val_string)
        select f.id, (select id from citydb.datatype where typename = 'Code'),
               (select id from citydb.namespace where alias = 'core'), 'name', 'Town hall, wing A'
-         from citydb.feature f where f.objectid = 'groma-test-building'`,
+         from citydb.feature f where f.objectid = 'epsq-test-building'`,
     );
     expect(await find({ text: "urn:test:FIND-ME" })).toEqual([HERE]);
     expect(await find({ text: HERE })).toEqual([HERE]);
@@ -187,7 +187,7 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
       );
     await solid(HERE, "1", box(10, 10, 6));
     await solid(HERE, "2", box(10, 10, 12));
-    await solid("groma-test-roof", "2", box(2, 2, 2));
+    await solid("epsq-test-roof", "2", box(2, 2, 2));
     const volume = (op: string, value: number) =>
       find({ text: HERE, measures: [{ measure: "volume", op, value }] } as FeatureQuery);
     // 10 × 10 × 12 at LoD 2, not the LoD 1 box, and the 2 m cube it contains: 1,208 m³.
@@ -212,10 +212,10 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
 
   it("finds a class with its subclasses, and features below the top level by class", async () => {
     expect(await find({ className: "bldg:AbstractBuilding", text: HERE })).toEqual([HERE]);
-    expect(await find({ className: "con:RoofSurface", text: "groma-test-roof" })).toEqual([
-      "groma-test-roof",
+    expect(await find({ className: "con:RoofSurface", text: "epsq-test-roof" })).toEqual([
+      "epsq-test-roof",
     ]);
-    expect(await find({ text: "groma-test-roof" })).toEqual([]);
+    expect(await find({ text: "epsq-test-roof" })).toEqual([]);
   });
 
   it("compares attributes as text, as numbers, and by a part of a property", async () => {
@@ -304,9 +304,9 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
   });
 
   it("names the top-level properties of current versions", async () => {
-    const names = await propertyNamesOf(tx, ["groma-test-building", "no-such-feature"]);
-    expect(names.get("groma-test-building")?.has("bldg:function")).toBe(true);
-    expect(names.get("groma-test-building")?.has("bldg:roofType")).toBe(false);
+    const names = await propertyNamesOf(tx, ["epsq-test-building", "no-such-feature"]);
+    expect(names.get("epsq-test-building")?.has("bldg:function")).toBe(true);
+    expect(names.get("epsq-test-building")?.has("bldg:roofType")).toBe(false);
     expect(names.has("no-such-feature")).toBe(false);
   });
 
@@ -336,7 +336,7 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
     // Two parts of the seeded building, as Berlin's data has them: roof types on the parts.
     await tx.query(`
       create temp table seed_parts on commit drop as
-        select nextval('citydb.feature_seq') as id, 'groma-test-part-' || n as objectid
+        select nextval('citydb.feature_seq') as id, 'epsq-test-part-' || n as objectid
           from generate_series(1, 2) n;
       insert into citydb.feature (id, objectclass_id, objectid, creation_date)
         select id, pg_temp.oc('bldg', 'BuildingPart'), objectid, now() from seed_parts;
@@ -346,28 +346,24 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
           from seed_ids, seed_parts p;
       insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_string)
         select nextval('citydb.property_seq'), id, pg_temp.ns('bldg'), pg_temp.dt('core', 'Code'),
-               'roofType', '3100' from seed_parts where objectid = 'groma-test-part-1';
+               'roofType', '3100' from seed_parts where objectid = 'epsq-test-part-1';
     `);
     const required = [{ class: "bldg:Building", properties: ["bldg:roofType"] }];
     const lacking = { className: BUILDING, limit: 10_000, where: { property: "bldg:roofType" } };
     const missing = async () =>
-      (await countMissing(tx, registry, required, ["groma-test-building"]))[0]?.missing;
+      (await countMissing(tx, registry, required, ["epsq-test-building"]))[0]?.missing;
 
     expect(await missing()).toBe(1);
-    expect((await selectFeatures(tx, registry, lacking)).objectids).toContain(
-      "groma-test-building",
-    );
-    const around = await partsAround(tx, ["groma-test-part-2"], ["bldg:buildingPart"]);
-    expect(around.get("groma-test-building")?.map((p) => [p.objectid, p.className, p.via])).toEqual(
-      [
-        ["groma-test-part-1", "bldg:BuildingPart", "bldg:buildingPart"],
-        ["groma-test-part-2", "bldg:BuildingPart", "bldg:buildingPart"],
-      ],
-    );
-    expect(await partsAround(tx, ["groma-test-part-2"], [])).toEqual(new Map());
+    expect((await selectFeatures(tx, registry, lacking)).objectids).toContain("epsq-test-building");
+    const around = await partsAround(tx, ["epsq-test-part-2"], ["bldg:buildingPart"]);
+    expect(around.get("epsq-test-building")?.map((p) => [p.objectid, p.className, p.via])).toEqual([
+      ["epsq-test-part-1", "bldg:BuildingPart", "bldg:buildingPart"],
+      ["epsq-test-part-2", "bldg:BuildingPart", "bldg:buildingPart"],
+    ]);
+    expect(await partsAround(tx, ["epsq-test-part-2"], [])).toEqual(new Map());
     // A selection of the parts: asked of them through the building, which lacks it.
     const ofParts = () =>
-      countMissing(tx, registry, required, ["groma-test-part-1", "groma-test-part-2"]);
+      countMissing(tx, registry, required, ["epsq-test-part-1", "epsq-test-part-2"]);
     expect(await ofParts()).toEqual([
       { className: "bldg:BuildingPart", property: "bldg:roofType", features: 2, missing: 1 },
     ]);
@@ -375,19 +371,19 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
     await tx.query(`
       insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_string)
         select nextval('citydb.property_seq'), id, pg_temp.ns('bldg'), pg_temp.dt('core', 'Code'),
-               'roofType', '1000' from seed_parts where objectid = 'groma-test-part-2';
+               'roofType', '1000' from seed_parts where objectid = 'epsq-test-part-2';
     `);
     expect(await missing()).toBe(0);
     expect((await ofParts())[0]?.missing).toBe(0);
     expect((await selectFeatures(tx, registry, lacking)).objectids).not.toContain(
-      "groma-test-building",
+      "epsq-test-building",
     );
   });
 
   it("counts only the features named, when given", async () => {
     const registry = await loadRegistry(tx);
     const required = [{ class: "bldg:AbstractBuilding", properties: ["bldg:roofType"] }];
-    const counts = await countMissing(tx, registry, required, ["groma-test-building"]);
+    const counts = await countMissing(tx, registry, required, ["epsq-test-building"]);
     expect(counts).toEqual([
       { className: BUILDING, property: "bldg:roofType", features: 1, missing: 1 },
     ]);

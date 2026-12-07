@@ -1,9 +1,9 @@
 # packages/db
 
-Access to 3DCityDB v5 and the `groma` ledger schema.
+Access to 3DCityDB v5 and the `epsq` ledger schema.
 
 - Migrations in `migrations/` are numbered, forward-only and never edited after merge.
-  They must only touch the `groma` schema (ADR-0001).
+  They must only touch the `epsq` schema (ADR-0001).
 - All reads of current data go through one function that applies
   `termination_date IS NULL` (ADR-0003).
 - Writes to `citydb` happen only when committing a change set, in a single transaction that
