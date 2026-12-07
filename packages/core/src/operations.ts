@@ -61,7 +61,8 @@ export type OperationError =
 
 /** Most features one operation may touch; bulk edits larger than this are split. */
 export const MAX_OBJECTIDS = 10_000;
-const MAX_VALUES = 100;
+/** A group lists its members as values of one property (ADR-0019), so as many as features. */
+const MAX_VALUES = MAX_OBJECTIDS;
 const MAX_DEPTH = 4;
 const QUALIFIED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 

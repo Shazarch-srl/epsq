@@ -6,6 +6,8 @@
  */
 import {
   CONDITION_OPS,
+  groupOperations,
+  groupProblem,
   MAX_OBJECTIDS,
   MEASURES,
   type PropertyValue,
@@ -465,6 +467,21 @@ export function toolsFor(deps: McpDeps): Tool[] {
             },
           },
         },
+        groups: {
+          type: "array",
+          description:
+            "Make a group (CityGML CityObjectGroup) of current features: a named feature whose " +
+            "members are referenced by objectid and keep their identity.",
+          items: {
+            type: "object",
+            required: ["name", "members"],
+            properties: {
+              name: { type: "string" },
+              members: { type: "array", items: { type: "string" }, minItems: 1 },
+              role: { type: "string", description: "What every member is in the group." },
+            },
+          },
+        },
         merges: {
           type: "array",
           description:
@@ -532,6 +549,18 @@ export function toolsFor(deps: McpDeps): Tool[] {
           },
         });
       }
+      for (const [i, g] of list(args.groups).entries()) {
+        const value = isRecord(g) ? g : {};
+        const group = {
+          objectid: `epsq-${deps.newId()}`,
+          name: text(value.name),
+          members: list(value.members).map(text),
+          role: text(value.role),
+        };
+        const problem = groupProblem(group);
+        if (problem !== undefined) return fail(`groups[${i}]: ${problem}`);
+        operations.push(...groupOperations(group));
+      }
       const reshapeDeps: ReshapeDeps = {
         current: async (objectid) => {
           const history = await editing.history(objectid);
@@ -558,7 +587,9 @@ export function toolsFor(deps: McpDeps): Tool[] {
           operations.push(proposed.operation);
         }
       }
-      if (operations.length === 0) return fail("Give at least one operation, building or reshape.");
+      if (operations.length === 0) {
+        return fail("Give at least one operation, building, group or reshape.");
+      }
       const source = isRecord(args.source) ? args.source : {};
       let sourceId = text(source.id);
       if (sourceId === "") {

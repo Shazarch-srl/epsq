@@ -50,7 +50,7 @@ import {
   waiveFinding,
   writeCommit,
 } from "@epsq/db";
-import type { Registry } from "@epsq/schema";
+import { type Registry, referencesIn } from "@epsq/schema";
 import {
   type Finding,
   isBlocking,
@@ -270,11 +270,16 @@ export function createEditing(deps: {
           ]),
         ];
         const partsOf = await partsAround(tx, objectids, partVia);
+        // Features the edits refer to (a group's members) must be current too.
+        const referenced = [...edits.values()].flatMap((properties) =>
+          [...properties.values()].flat().flatMap((v) => referencesIn(registry, v)),
+        );
         const around = [
           ...new Set([
             ...objectids,
             ...partsOf.keys(),
             ...[...partsOf.values()].flat().map((p) => p.objectid),
+            ...referenced,
           ]),
         ];
         const classOf = await classesOf(tx, around);

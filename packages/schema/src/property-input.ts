@@ -29,6 +29,8 @@ export interface PropertyRowInput {
   readonly type: string;
   /** `val_*` column → value. */
   readonly columns: Readonly<Record<string, string | number>>;
+  /** The objectid of the feature a `relates` reference points to; the writer resolves its row. */
+  readonly reference?: string;
   readonly children: readonly PropertyRowInput[];
 }
 
@@ -50,7 +52,10 @@ export interface InputProblem {
   readonly message: string;
 }
 
-/** Value types the editor writes. Arrays and references are edited by other operations. */
+/**
+ * Value types the editor writes. Arrays are not written; a `relates` reference to another
+ * feature is written as its objectid, by the tools that make it (a group's members).
+ */
 const EDITABLE_VALUE_TYPES = new Set(["string", "integer", "double", "boolean", "timestamp"]);
 
 /**
@@ -63,6 +68,8 @@ export function editableAs(registry: Registry, def: PropertyDef): "value" | "par
   }
   const type = effectiveType(registry, def.type);
   if (type === undefined || type.isAbstract || type.join !== undefined) return undefined;
+  // A type holding a reference (a group member and its role) is edited by its own tool.
+  if (type.properties.some((p) => p.target !== undefined)) return undefined;
   if (type.valueColumn !== undefined) {
     return type.valueType !== undefined && EDITABLE_VALUE_TYPES.has(type.valueType)
       ? "value"
@@ -96,7 +103,12 @@ function build(
     problems.push({ code, path, message });
   const empty = { namespace: def.namespace, name: def.name, type: input.type, columns: {} };
 
-  if (def.type === undefined || def.column !== undefined || def.target !== undefined) {
+  const relates = def.target !== undefined && def.relationType === "relates";
+  if (
+    def.type === undefined ||
+    def.column !== undefined ||
+    (def.target !== undefined && !relates)
+  ) {
     problem("not-editable", "This property is not stored as a value and cannot be set here.");
     return { ...empty, children: [] };
   }
@@ -115,7 +127,14 @@ function build(
   if (type.isAbstract)
     problem("abstract-type", `${label(input.type)} is abstract: choose one of its kinds.`);
   if (type.join !== undefined) {
-    problem("not-editable", "References are not edited as values.");
+    if (!relates || type.join.table !== "feature") {
+      problem("not-editable", "References are not edited as values.");
+    } else if (typeof input.value !== "string" || input.value.trim() === "") {
+      problem("missing-value", "A reference names the objectid of a feature.");
+    } else {
+      // 3DCityDB marks a reference that is not containment with val_relation_type 0.
+      return { ...empty, columns: { val_relation_type: 0 }, reference: input.value, children: [] };
+    }
     return { ...empty, children: [] };
   }
 
@@ -185,6 +204,16 @@ function build(
   }
 
   return { namespace: def.namespace, name: def.name, type: input.type, columns, children };
+}
+
+/** The objectids an input refers to through feature references (a group's members). */
+export function referencesIn(registry: Registry, input: PropertyInput): string[] {
+  const own =
+    effectiveType(registry, input.type)?.join?.table === "feature" &&
+    typeof input.value === "string"
+      ? [input.value]
+      : [];
+  return [...own, ...(input.children ?? []).flatMap((c) => referencesIn(registry, c))];
 }
 
 /** A nested property with its own data type; inline qualifier columns are not parts. */

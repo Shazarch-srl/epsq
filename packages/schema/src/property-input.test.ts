@@ -12,8 +12,8 @@ const FUNCTION_LIST =
   "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_function.xml";
 
 /** Rows for a property of bldg:Building, as the registry declares it. */
-function rowsFor(property: string, input: PropertyInput) {
-  const def = effectiveProperties(registry, "bldg:Building")?.find(
+function rowsFor(property: string, input: PropertyInput, className = "bldg:Building") {
+  const def = effectiveProperties(registry, className)?.find(
     (p) => `${p.namespace}:${p.name}` === property,
   );
   if (def === undefined) throw new Error(`fixture lacks ${property}`);
@@ -124,6 +124,30 @@ describe("toPropertyRows", () => {
     expect(codes({ type: "core:FeatureProperty" }, "core:boundary")).toEqual(["not-editable"]);
     expect(codes({ type: "core:String", value: "x" }, "core:identifier")).toEqual(["not-editable"]);
   });
+
+  it("writes a group member as a relates reference by objectid, and needs the objectid", () => {
+    const member = (value?: string) =>
+      rowsFor(
+        "grp:groupMember",
+        {
+          type: "grp:Role",
+          children: [
+            { name: "grp:groupMember", type: "core:FeatureProperty", ...(value && { value }) },
+            { name: "grp:role", type: "core:String", value: "landmark" },
+          ],
+        },
+        "grp:CityObjectGroup",
+      );
+    const { rows, problems } = member("B1");
+    expect(problems).toEqual([]);
+    expect(rows.children[0]).toMatchObject({
+      name: "groupMember",
+      columns: { val_relation_type: 0 },
+      reference: "B1",
+    });
+    expect(rows.children[1]).toMatchObject({ name: "role", columns: { val_string: "landmark" } });
+    expect(member().problems.map((p) => p.code)).toEqual(["missing-value"]);
+  });
 });
 
 describe("editableAs", () => {
@@ -141,5 +165,10 @@ describe("editableAs", () => {
     expect(editable("core:lod2Solid")).toBeUndefined();
     expect(editable("core:boundary")).toBeUndefined();
     expect(editable("core:identifier")).toBeUndefined();
+    const member = effectiveProperties(registry, "grp:CityObjectGroup")?.find(
+      (p) => p.name === "groupMember",
+    );
+    // Members are edited by the group tool, not as values.
+    expect(member && editableAs(registry, member)).toBeUndefined();
   });
 });

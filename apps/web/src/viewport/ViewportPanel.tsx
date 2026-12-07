@@ -13,6 +13,7 @@ import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
+import type { Grouper } from "../group.tsx";
 import { useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
@@ -79,6 +80,7 @@ export function ViewportPanel(props: {
   readonly corrector: RoofCorrector;
   readonly splitter: Splitter;
   readonly merger: Merger;
+  readonly grouper: Grouper;
   /** The features selected together, with their row ids when the 3D view gave them. */
   readonly members: readonly Member[];
   /** A feature created in the open change set to show; a new object shows it again. */
@@ -586,6 +588,18 @@ export function ViewportPanel(props: {
     if (editing.canEdit) start();
     else props.onNeedChangeSet("A merge", start);
   };
+  const groupable =
+    creating("a group") ??
+    (props.grouper.members.length > 0
+      ? "A group is under way"
+      : members.length < 2
+        ? "Select two or more features to group (Shift+click)"
+        : undefined);
+  const startGroup = () => {
+    const start = () => props.grouper.start(members);
+    if (editing.canEdit) start();
+    else props.onNeedChangeSet("A group", start);
+  };
   const pointerTool = (next: PointerMode) => () => {
     if (drawing) props.builder.cancel();
     setMode(next);
@@ -647,6 +661,14 @@ export function ViewportPanel(props: {
         pressed: props.merger.targets.length > 0,
         unavailable: mergeable,
         run: startMerge,
+      },
+      {
+        name: "Group the selected features",
+        icon: "group",
+        key: "g",
+        pressed: props.grouper.members.length > 0,
+        unavailable: groupable,
+        run: startGroup,
       },
       {
         name: "Import from Blender or GeoJSON…",

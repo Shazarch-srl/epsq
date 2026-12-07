@@ -12,6 +12,7 @@ import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
+import { GroupPanel, useGrouper } from "./group.tsx";
 import { HelpProvider, PanelHelp } from "./help.tsx";
 import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
@@ -63,6 +64,7 @@ function Editor() {
   const corrector = useRoofCorrector();
   const splitter = useSplitter();
   const merger = useMerger();
+  const grouper = useGrouper(selectNew);
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
   const showNew = useCallback(
@@ -322,6 +324,7 @@ function Editor() {
           corrector={corrector}
           splitter={splitter}
           merger={merger}
+          grouper={grouper}
           members={group}
           draft={draft}
           onImport={importer.pick}
@@ -377,6 +380,8 @@ function Editor() {
               <SplitPanel splitter={splitter} />
             ) : merger.targets.length > 0 ? (
               <MergePanel merger={merger} />
+            ) : grouper.members.length > 0 ? (
+              <GroupPanel grouper={grouper} />
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}

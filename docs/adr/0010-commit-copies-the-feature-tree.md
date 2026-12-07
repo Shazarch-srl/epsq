@@ -64,7 +64,7 @@ property rows: ADR-0003 forbids changing _committed_ rows, not building a new on
   archival strategy (ADR-0003) is decided.
 - References _into_ a copied tree from other features (`relates`, e.g. group members) keep
   pointing at the terminated row. Read paths that follow such references must resolve them by
-  `objectid` to the current version. Listed as a follow-up; the dev data has none.
+  `objectid` to the current version; ADR-0019 does so for groups.
 - Two commits touching the same feature at once cannot both win: step 1 locks the current
   rows (`for update`) and the second commit then finds them terminated and fails, asking for
   revalidation. Conflicts _before_ commit, between concurrent drafts, are reported by

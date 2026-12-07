@@ -28,6 +28,7 @@ export {
   type NamedPropertyInput,
   type PropertyInput,
   type PropertyRowInput,
+  referencesIn,
   toPropertyRows,
 } from "./property-input.ts";
 export {

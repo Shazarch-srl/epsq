@@ -37,6 +37,7 @@ export type {
   PropertyValue,
 } from "./feature.ts";
 export { NAME_PROPERTY, valueOrigin } from "./feature.ts";
+export { GROUP, groupOperations, groupProblem, MAX_MEMBERS, type NewGroup } from "./group.ts";
 export {
   collectCreations,
   collectEdits,

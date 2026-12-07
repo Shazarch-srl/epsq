@@ -267,6 +267,21 @@ describe.skipIf(!configured)("MCP propose", () => {
       { objectid: piece, derived_from: strip },
       { objectid: strip, derived_from: piece },
     ]);
+
+    // The two, the strip in its new version, grouped by name; the group refers to their rows.
+    const third = await propose({ groups: [{ name: "Strip and tower", members: [strip, tall] }] });
+    expect(third.changeSet.status).toBe("validated");
+    expect((await editing.commit("Cleo Planner", third.changeSet.id)).ok).toBe(true);
+    const [group] = third.created;
+    const members = await tx.query<{ objectid: string }>(
+      `select m.objectid from citydb.feature g
+         join citydb.property p on p.feature_id = g.id and p.name = 'groupMember'
+         join citydb.property r on r.parent_id = p.id and r.val_relation_type = 0
+         join citydb.feature m on m.id = r.val_feature_id and m.termination_date is null
+        where g.objectid = $1 and g.termination_date is null order by p.id`,
+      [group],
+    );
+    expect(members.rows.map((r) => r.objectid)).toEqual([strip, tall]);
   }, 60_000);
 
   it("refuses to reshape what is not a current feature, before writing anything", async () => {

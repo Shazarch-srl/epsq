@@ -110,6 +110,9 @@ const VALUE_COLUMNS: Readonly<Record<string, string>> = {
   val_lod: "text",
   val_content: "text",
   val_content_mime_type: "text",
+  // A `relates` reference (a group member, ADR-0019), resolved to the row it points at.
+  val_feature_id: "bigint",
+  val_relation_type: "integer",
 };
 
 /**
@@ -408,7 +411,8 @@ async function applyEdits(
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: CommitError }> {
   const ids = await idsByName(tx);
   const removals = new Map<string, string[]>();
-  const trees: { featureId: string; row: PropertyRowInput }[] = [];
+  const trees: { featureId: string; objectid: string; property: string; row: PropertyRowInput }[] =
+    [];
 
   for (const target of targets) {
     const featureId = newIdOf.get(target.id);
@@ -425,7 +429,7 @@ async function applyEdits(
       for (const value of values) {
         const built = toPropertyRows(registry, def, value);
         problems.push(...built.problems);
-        trees.push({ featureId, row: built.rows });
+        trees.push({ featureId, objectid: target.objectid, property, row: built.rows });
       }
       if (problems.length > 0) {
         return fail({ code: "invalid-edit", objectid: target.objectid, property, problems });
@@ -446,6 +450,33 @@ async function applyEdits(
        delete from citydb.property where id in (select id from doomed)`,
       [featureIds, alias, name],
     );
+  }
+
+  // A reference names a feature by objectid; it points at that feature's current row, the
+  // newest when this commit has just copied it (ADR-0019). Readers follow it by objectid.
+  const references = (row: PropertyRowInput): string[] => [
+    ...(row.reference === undefined ? [] : [row.reference]),
+    ...row.children.flatMap(references),
+  ];
+  const named = [...new Set(trees.flatMap((t) => references(t.row)))];
+  const { rows: current } = await tx.query<{ objectid: string; id: string }>(
+    `select distinct on (objectid) objectid, id::text from citydb.feature
+      where objectid = any($1) and termination_date is null order by objectid, id desc`,
+    [named],
+  );
+  const rowOf = new Map(current.map((r) => [r.objectid, r.id]));
+  for (const tree of trees) {
+    const missing = references(tree.row).filter((id) => !rowOf.has(id));
+    if (missing.length > 0) {
+      const message = `${missing.join(", ")} ${missing.length > 1 ? "are" : "is"} not a current feature.`;
+      const problems = [{ code: "invalid-value" as const, path: tree.property, message }];
+      return fail({
+        code: "invalid-edit",
+        objectid: tree.objectid,
+        property: tree.property,
+        problems,
+      });
+    }
   }
 
   const flat: Record<string, unknown>[] = [];
@@ -478,6 +509,7 @@ async function applyEdits(
       datatype_id: datatypeId,
       name: row.name,
       ...row.columns,
+      ...(row.reference === undefined ? {} : { val_feature_id: rowOf.get(row.reference) }),
     });
     for (const child of row.children) visit(featureId, id, child);
   };

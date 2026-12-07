@@ -2,8 +2,10 @@ import {
   type CreateFeatureParams,
   compensation,
   type DomainOperation,
+  groupOperations,
   type MergeFeaturesParams,
   type NewFeature,
+  type NewGroup,
   type PropertyInput,
   parseOperation,
   type Source,
@@ -85,6 +87,8 @@ export interface Editing {
   mergeFeatures(params: MergeFeaturesParams): Promise<boolean>;
   /** Drop a merge made in this change set. */
   revertMerge(objectid: string): Promise<boolean>;
+  /** Make a group of current features (ADR-0019); one step to undo. */
+  makeGroup(group: NewGroup): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
   createSource(source: Omit<Source, "id">): Promise<Source | undefined>;
   validate(): Promise<boolean>;
@@ -249,6 +253,19 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       revertSplit: (objectid) => operation("revert-split", { objectid }),
       mergeFeatures: (params) => operation("merge-features", params),
       revertMerge: (objectid) => operation("revert-merge", { objectid }),
+      async makeGroup(group) {
+        const operations = groupOperations(group);
+        if (!(await append(operations))) return false;
+        const undo: DomainOperation[] = [
+          { name: "revert-creation", params: { objectid: group.objectid } },
+        ];
+        setDone((steps) => [
+          ...steps,
+          { name: `group ${group.name.trim()} made`, undo, redo: operations },
+        ]);
+        setUndone([]);
+        return true;
+      },
       async addSource(sourceId) {
         if ((await act(`/change-sets/${id}/sources`, { sourceId })) === undefined) return false;
         await act(`/change-sets/${id}/validate`);

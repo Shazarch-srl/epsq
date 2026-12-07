@@ -30,6 +30,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 |              | Current features reshaped keeping their objectid, by the editor's own tools:       |
 |              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                  |
 |              | Corners under 1 cm apart join only with `joinCloseCorners`, the person's yes.      |
+|              | `groups`: a named CityObjectGroup of current features, by objectid (ADR-0019).     |
 | `map_import` | Done: a Blender import package (base64) becomes a draft; see blender-interop.md.   |
 |              | GeoJSON footprints (`geojson`, `height`) become LoD 1 buildings; footprint-import. |
 

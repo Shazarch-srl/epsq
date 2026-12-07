@@ -392,7 +392,10 @@ export function NewFeatureInspector(props: {
           ) : undefined
         }
       >
-        {made === undefined ? (
+        {props.feature.geometries.length === 0 && props.feature.children.length === 0 ? (
+          // A group (ADR-0019): what it is lies in its attributes and members.
+          <p className="muted">It has no shape of its own.</p>
+        ) : made === undefined ? (
           <p className="muted">
             Made by {generator?.tool ?? "an import"}, in a shape the editor's tools cannot reopen:
             to change it, remove it and import or draw it again.
@@ -1152,7 +1155,21 @@ function PropertyRow(props: {
 }
 
 const isRelated = (props: { readonly values: readonly PropertyValue[] }) =>
-  props.values.length > 0 && props.values.every((v) => v.reference?.kind === "feature");
+  props.values.length > 0 && props.values.every((v) => relatedFeature(v) !== undefined);
+
+/**
+ * The feature a value points at: the value itself, or its one part that is a reference with
+ * qualifiers beside it (a group member and its role, ADR-0019).
+ */
+function relatedFeature(value: PropertyValue): FeatureSummary | undefined {
+  if (value.reference?.kind === "feature") {
+    return value.children.length === 0 ? value.reference.feature : undefined;
+  }
+  const [only, ...more] = value.children.filter((c) => c.reference?.kind === "feature");
+  return only?.reference?.kind === "feature" && more.length === 0
+    ? only.reference.feature
+    : undefined;
+}
 
 /** What a property means and where its value comes from, under its row. */
 function PropertyDetails(props: {
@@ -1275,15 +1292,14 @@ function Values(props: {
 }) {
   const [all, setAll] = useState(false);
   const { values } = props;
-  const related = values.every((v) => v.reference?.kind === "feature" && v.children.length === 0);
+  const features = values.flatMap((v) => relatedFeature(v) ?? []);
+  const related = features.length === values.length;
   if (related && values.length >= SUMMARY_FROM && !all) {
-    const features = values.flatMap((v) =>
-      v.reference?.kind === "feature" ? [v.reference.feature] : [],
-    );
     const { onSelectMany } = props;
+    const byClass = Map.groupBy(features, (f) => f.className);
     return (
       <span className="values">
-        {[...Map.groupBy(features, (f) => f.className)].map(([className, list]) => {
+        {[...byClass].map(([className, list]) => {
           const content = (
             <>
               <ClassTile className={className} size="sm" />
@@ -1304,6 +1320,11 @@ function Values(props: {
             </button>
           );
         })}
+        {onSelectMany !== undefined && byClass.size > 1 && (
+          <button type="button" className="link-button" onClick={() => onSelectMany(features)}>
+            Select all {values.length}
+          </button>
+        )}
         <button type="button" className="link-button" onClick={() => setAll(true)}>
           List all {values.length}
         </button>

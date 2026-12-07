@@ -8,7 +8,7 @@ import {
   featureObjectids,
   type NewFeature,
 } from "@epsq/core";
-import type { Registry } from "@epsq/schema";
+import { label, type Registry, referencesIn } from "@epsq/schema";
 import { requiredProperty } from "./completeness/required-property.ts";
 import {
   changedSinceOpened,
@@ -96,6 +96,10 @@ export function validateChangeSet(
     for (const [property, values] of properties) {
       const subject = { registry, objectid, className, property, values };
       findings.push(...propertyValue.check(subject, {}));
+      const gone = values
+        .flatMap((v) => referencesIn(registry, v))
+        .filter((id) => !created.has(id) && !classOf.has(id));
+      for (const id of new Set(gone)) findings.push(refersToGone(objectid, property, id));
       const defaultCodeList = profile.codeLists[property];
       findings.push(
         ...codelistValue.check(subject, defaultCodeList === undefined ? {} : { defaultCodeList }),
@@ -193,6 +197,15 @@ const notCurrent = (objectid: string): Finding => ({
   objectid,
   message: `Feature ${objectid} no longer has a current version. Remove it from this change set.`,
   details: {},
+});
+
+const refersToGone = (objectid: string, property: string, target: string): Finding => ({
+  ruleId: FEATURE_CURRENT,
+  ruleVersion: 1,
+  severity: "error",
+  objectid,
+  message: `${label(property)} refers to ${target}, which has no current version. Remove it.`,
+  details: { property, target },
 });
 
 /** Each created feature's contained features, the whole tree down. */

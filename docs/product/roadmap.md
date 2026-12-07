@@ -167,6 +167,10 @@ Later (2026-12-07): `find` over MCP compares a computed `volume` (m³) of each f
 highest-LoD solids, so "parts over 10,000 m³" no longer needs a stored volume; the Find panel
 does not offer it yet.
 
+Groups (2026-12-07, ADR-0019): features selected together become a named CityGML
+CityObjectGroup with the group tool (G) or `propose` `groups`; members are referenced by
+objectid and followed to their current version. Editing a group's members comes later.
+
 Open — a drawn area to find in (waits for R3's drawing tools); a `citydb` schema with another
 name; model-wide counts read at start take seconds at a million features (completeness about
 5 s, counts per class 0.4 s), not blocking the editor.

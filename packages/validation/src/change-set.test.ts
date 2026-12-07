@@ -1,4 +1,10 @@
-import type { ChangeSet, NewFeature, Operation } from "@epsq/core";
+import {
+  type ChangeSet,
+  groupOperations,
+  type NewFeature,
+  type NewGroup,
+  type Operation,
+} from "@epsq/core";
 import { buildBuilding, toFootprint } from "@epsq/geometry";
 import { type CityDbMetadata, fromCityDbMetadata, type Registry } from "@epsq/schema";
 import { describe, expect, it } from "vitest";
@@ -208,6 +214,22 @@ describe("validateChangeSet", () => {
     expect(rules(changeSet([create, setFunction(code("1000"), ["new1"])]), new Map())).toEqual([]);
     expect(rules(changeSet([create, setFunction(code("99999"), ["new1"])]), new Map())).toEqual([
       ["semantic.codelist-value", "new1", undefined],
+    ]);
+  });
+
+  it("passes a group of current and created members, and reports one no longer current", () => {
+    const journal = (group: NewGroup) =>
+      groupOperations(group).map((o) => ({ name: o.name, params: { ...o.params } }));
+    const made = journal({ objectid: "g1", name: "Block", members: ["b1", "new1"] });
+    const create = { name: "create-feature", params: { feature: building("new1") } };
+    expect(rules(changeSet([create, ...made]))).toEqual([]);
+    const gone = journal({ objectid: "g1", name: "Block", members: ["b1", "b9"] });
+    expect(validateChangeSet(registry, changeSet(gone), classes)).toMatchObject([
+      {
+        ruleId: "semantic.feature-current",
+        objectid: "g1",
+        details: { property: "grp:groupMember", target: "b9" },
+      },
     ]);
   });
 

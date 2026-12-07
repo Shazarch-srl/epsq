@@ -54,6 +54,11 @@ const TOPICS = [
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
+    id: "group",
+    term: "Group",
+    text: "Features gathered by a criterion of yours: a block, a campus, the result of a search. A group is a feature of its own, with a name; its members keep their object IDs and are referenced, not copied, so a member edited later stays in the group. Select several features (Shift+click) and press G.",
+  },
+  {
     id: "codelist",
     term: "Code list",
     text: "The allowed values of a property, such as building functions. EPSq shows a code's meaning next to the code. When no registered code list defines a code, the code shows alone and says so; the project's profile can name the list for codes that come without one.",
