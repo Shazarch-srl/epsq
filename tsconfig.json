@@ -19,6 +19,7 @@
   "include": [
     "packages/*/src",
     "apps/server/src",
+    "apps/server/scripts",
     "apps/web/vite.config.ts",
     "vitest.config.ts",
     "spikes/renderer/*.ts"

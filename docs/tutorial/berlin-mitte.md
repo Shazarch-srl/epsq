@@ -3,8 +3,8 @@
 A guided assignment on a real model. You take a survey of the Littenstraße court in Berlin and
 bring the city model up to date with it: corrections to existing buildings, a roof redrawn,
 and a new annex drawn from tape measurements. You find features, edit them, draw with
-precise tools, deal with what validation says, commit, and check the result from outside
-EPSq. About 45 minutes; no CityGML knowledge is needed beyond knowing what a building is.
+precise tools, deal with what validation says, commit, decide between your proposal and a
+colleague's, and check the result from outside EPSq. About 45 minutes; no CityGML knowledge is needed beyond knowing what a building is.
 
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
@@ -20,8 +20,9 @@ You need Docker and the repository (`corepack enable && pnpm install`). First lo
 pnpm case:load
 ```
 
-It starts the case's database, downloads Berlin's tile (3.9 MB) once and imports it, and
-registers the AdV code lists that say what the tile's codes mean. Then, in a terminal of its
+It starts the case's database, downloads Berlin's tile (3.9 MB) once and imports it,
+registers the AdV code lists that say what the tile's codes mean, and opens a colleague's
+draft you will meet on the way. Then, in a terminal of its
 own:
 
 ```bash
@@ -65,15 +66,17 @@ The survey says two things about the court that the model does not have yet.
    The survey found a gable roof, **Satteldach** (`3100`).
 2. Choose **Start editing** beside **Attributes**. EPSq asks you to **Start a change set**:
    every edit goes into one, with what it is for and its sources, until you commit it. Write
-   `Court corrections from the 2026 survey` and press Enter.
+   `Court corrections from the 2026 survey` and press Enter. The dialog also offers a
+   colleague's draft already started; leave it for now.
 3. Point at **Roof type** and click its pencil. Replace the value with `3100` and choose
    **Save to change set**. The inspector marks the value _draft_ and shows what it was.
 4. Now its shape. With the part still selected, choose **Correct the roof of the selection**
    in the tool bar on the left of the 3D view (or press C). The inspector reads the part:
    its footprint of 15 corners and its stepped roof. Choose **Gable**, set **Eaves height**
    to `20.3` and **Ridge height** to `29.2`, as the survey's sheet gives them, and keep the
-   ridge **Along the long side**. The 3D view shows the new roof in place of the old one.
-   **Add to change set**.
+   ridge **Along the long side**. The 3D view shows the new roof in place of the old one;
+   choose **Show the shape before the change** (or press Y) to see the old stepped roof
+   outlined around it. **Add to change set**.
 
    The part keeps its identifier, and so do its ground, its walls and the closures toward
    the neighbouring parts: they stand on the same footprint. The old roof surfaces end, and
@@ -82,7 +85,7 @@ The survey says two things about the court that the model does not have yet.
 5. Go up to the building: **Part of** at the top of the inspector, or Esc. Under
    **Attributes**, choose **Add an attribute… → Storeys above ground**, enter `5`, and save.
 
-The top bar now reads "3 changes · 1 problem".
+The top bar now reads "3 changes · 1 problem · 1 note".
 
 ## 3. Review, source and commit
 
@@ -91,15 +94,39 @@ The top bar now reads "3 changes · 1 problem".
    - **Blocks commit**: the change set has no source. Under **Sources**, choose
      **Record a new source…**, keep the kind `survey`, give the title
      `Survey of the Littenstraße court, 2026`, and **Add source**. The finding goes away.
+   - **Warning**: Case colleague is also changing the court in "Court storeys from the
+     building register", not committed yet. A colleague opened that draft before the survey
+     came in. A warning does not block the commit: you will look at their draft next.
 2. Choose **Commit…**, read what it will write (the part and the court as new versions, with
    the part's surfaces: those that continue, those that end and the new roof), and
    **Commit**.
 
 Nothing was overwritten: each edited feature got a new version and the old one was kept,
 closed. Open the part again and unfold **History**: the current version, committed by you
-from the survey, and the earlier one, imported with the tile.
+from the survey, and the earlier one, imported with the tile. Choose **Earlier version**: the
+3D view outlines its stepped roof over the current gable.
 
-## 4. Draw the annex from the survey's tape
+## 4. Decide between two drafts
+
+Your colleague's draft sets the court's storeys too, from an older source. It was opened
+before your commit, so committing it now would replace your 5.
+
+1. Choose **Close** in the top bar, then under **Resume…** pick **Court storeys from the
+   building register · draft · Case colleague**.
+2. The **Change set** panel puts the values side by side. Under the court, "Changed since
+   this change set was opened" names your commit, who committed it and when. **Storeys above
+   ground: none → 4** is the value the draft was opened on and its proposal; "Now 5, from a
+   later commit: yours replaces it" is what committing it would overwrite. "Proposed by Case
+   colleague" says whose proposal it is, and **Sources** that it comes from the building
+   register extract of 2019.
+3. The survey counted the storeys on site in 2026; the extract is older. Decide with the
+   survey: choose **Discard the change set…**, then **Discard**. The draft is not deleted: it
+   stays in the ledger, rejected, with its source and author.
+
+Open the court and unfold **History**: the current version names your commit and the survey
+as its source. Months from now, anyone can tell which survey decided the storeys.
+
+## 5. Draw the annex from the survey's tape
 
 The survey measured a one-storey annex in the court's long courtyard with tape, from the
 courtyard's walls: 12.0 m by 6.0 m, its long side parallel to the courtyard's south facade
@@ -133,7 +160,7 @@ The survey also gives the annex's outline as measured with GNSS, in
 `survey-2026/annex.geojson`; **Import from Blender or GeoJSON…** would bring it in as it is.
 The two agree within 5 cm. The check asks for the drawing, which is what this step teaches.
 
-## 5. Check from outside EPSq
+## 6. Check from outside EPSq
 
 EPSq writes to the 3DCityDB as it is, so any other client sees the result. With `psql` in the
 case's database:
@@ -165,6 +192,7 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 
 You found features by name and by attribute, edited a building part and a building, redrew a
 roof keeping the part's identity, drew a building from tape measurements, recorded where the
-changes came from, answered validation, committed, and read the result in the history and
+changes came from, answered validation, committed, compared a colleague's draft with what
+was committed since and decided with the survey, and read the result in the history and
 from another client. That is the daily work of keeping a city model current. The case grows
-with EPSq: later steps will compare versions before approval and export the result.
+with EPSq: later steps will export the result.

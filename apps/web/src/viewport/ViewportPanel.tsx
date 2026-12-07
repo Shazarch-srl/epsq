@@ -459,6 +459,12 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.hideReplaced(replaced);
   }, [replaced]);
+  // Shapes side by side (roadmap R4): the shapes drafts replace, outlined over them.
+  const [showBefore, setShowBefore] = useState(false);
+  useEffect(() => {
+    viewportRef.current?.showBefore(showBefore);
+  }, [showBefore]);
+  const outliningBefore = showBefore && replaced.size > 0;
 
   // A length typed while drawing puts the next corner that far towards the pointer.
   const [typed, setTyped] = useState("");
@@ -530,6 +536,41 @@ export function ViewportPanel(props: {
   }, [shaping]);
 
   const { selectedId, feature, dataVersion, hiddenClasses } = props;
+  // An earlier version opened from the history is outlined over the current shape.
+  const earlierId =
+    feature !== undefined &&
+    feature.id === selectedId &&
+    feature.provenance.terminationDate !== undefined
+      ? feature.id
+      : undefined;
+  const [earlier, setEarlier] = useState<
+    { readonly id: number; readonly shown: boolean } | { readonly failed: string }
+  >();
+  const [earlierAttempt, setEarlierAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a retry reads it again.
+  useEffect(() => {
+    viewportRef.current?.showEarlier(undefined);
+    setEarlier(undefined);
+    if (earlierId === undefined) return;
+    const controller = new AbortController();
+    const end = begin("Loading the earlier shape");
+    fetch(`/api/meshes?version=${earlierId}`, { signal: controller.signal })
+      .then(async (response) => {
+        // A version without geometry has no shape to outline.
+        if (response.status === 404) return setEarlier({ id: earlierId, shown: false });
+        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
+        const batch = decodeMeshBatch(await response.arrayBuffer());
+        if (controller.signal.aborted) return;
+        viewportRef.current?.showEarlier(batch);
+        setEarlier({ id: earlierId, shown: true });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setEarlier({ failed: error instanceof Error ? error.message : String(error) });
+      })
+      .finally(end);
+    return () => controller.abort();
+  }, [earlierId, earlierAttempt, begin]);
   useEffect(() => {
     viewportRef.current?.hideClasses(hiddenClasses);
   }, [hiddenClasses]);
@@ -865,6 +906,17 @@ export function ViewportPanel(props: {
         unavailable: nothingShown,
         run: () => viewportRef.current?.topView(),
       },
+      {
+        name: "Show the shape before the change",
+        icon: "compare",
+        key: "y",
+        pressed: outliningBefore,
+        unavailable:
+          replaced.size === 0
+            ? "Nothing in the change set or the tool under way changes a shape yet"
+            : undefined,
+        run: () => setShowBefore(!outliningBefore),
+      },
     ],
     [
       {
@@ -1009,6 +1061,25 @@ export function ViewportPanel(props: {
               {frameProblem.message}
             </p>
           ))}
+        {earlier !== undefined && "failed" in earlier && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what="the earlier shape"
+              message={earlier.failed}
+              retry={() => setEarlierAttempt((n) => n + 1)}
+            />
+          </div>
+        )}
+        {(outliningBefore || (earlier !== undefined && "shown" in earlier && earlier.shown)) && (
+          <ul className="viewport-overlay viewport-legend" aria-label="Outlined in the 3D view">
+            <li>
+              <span className="swatch mark-before" aria-hidden="true" />
+              {outliningBefore
+                ? "Outlined: the shape before the change"
+                : "Outlined: this earlier version"}
+            </li>
+          </ul>
+        )}
         {draftFailed && (
           <div className="viewport-overlay viewport-status-action">
             <ErrorState
@@ -1241,6 +1312,7 @@ function tokenColors(): ViewportColors {
     warning: token("--color-warning"),
     info: token("--color-info"),
     draft: token("--color-draft"),
+    before: token("--color-before"),
   };
 }
 

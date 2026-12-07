@@ -105,17 +105,52 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
   const origin = origins[0];
   if (origin === undefined) throw new Error("PostGIS returned no origin");
 
-  // One row per polygon, and one with no polygon for a feature that has none of its own.
   const { rows } = await db.query<NodeRow>(
-    `with recursive
-     top as (
-       select f.id
+    treeQuery(
+      `select f.id
          from citydb.feature f
          join citydb.objectclass o on o.id = f.objectclass_id
         where ${CURRENT} and o.is_toplevel = 1
           and f.envelope && st_makeenvelope($1, $2, $3, $4, (select srid from citydb.database_srs))
         order by f.id
-        limit $5),
+        limit $5`,
+      CURRENT,
+    ),
+    [...bbox, limit],
+  );
+  return buildMeshBatch([origin.x, origin.y, origin.z], ...treesOf(rows));
+}
+
+/**
+ * The mesh of one feature version, current or terminated, with the features it contained
+ * then: an earlier version's shape, to compare (roadmap R4). Undefined when there is no such
+ * row or it has no geometry.
+ */
+export async function readVersionMesh(db: Queryable, id: number): Promise<MeshBatch | undefined> {
+  const { rows: origins } = await db.query<{ x: number; y: number; z: number }>(
+    `select st_x(p) as x, st_y(p) as y, st_z(p) as z
+       from (select st_transform(st_setsrid(st_makepoint(
+                      (st_xmin(f.envelope) + st_xmax(f.envelope)) / 2,
+                      (st_ymin(f.envelope) + st_ymax(f.envelope)) / 2, st_zmin(f.envelope)),
+                    st_srid(f.envelope)), 4978) as p
+               from citydb.feature f where f.id = $1 and f.envelope is not null) o`,
+    [id],
+  );
+  const origin = origins[0];
+  if (origin === undefined) return undefined;
+  // A version's rows keep pointing at the rows it contained when it was current (ADR-0010).
+  const { rows } = await db.query<NodeRow>(treeQuery("select $1::bigint as id", "true"), [id]);
+  const batch = buildMeshBatch([origin.x, origin.y, origin.z], ...treesOf(rows));
+  return batch.indices.length === 0 ? undefined : batch;
+}
+
+/**
+ * One row per polygon of the features `top` selects and those they contain, and one with no
+ * polygon for a feature that has none of its own; `alive` filters the contained rows.
+ */
+function treeQuery(top: string, alive: string): string {
+  return `with recursive
+     top as (${top}),
      tree (root, id, parent) as (
        select id, id, null::bigint from top
        union all
@@ -125,17 +160,14 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
      select t.root::int as root, t.id::int as id, t.parent::int as parent, f.objectid,
             n.alias || ':' || o.classname as class_name, st_asgeojson(d.geom)::json as polygon
        from tree t
-       join citydb.feature f on f.id = t.id and ${CURRENT}
+       join citydb.feature f on f.id = t.id and ${alive}
        join citydb.objectclass o on o.id = f.objectclass_id
        join citydb.namespace n on n.id = o.namespace_id
        left join citydb.geometry_data g on g.feature_id = t.id
        left join lateral (
          select x.geom from st_dump(st_transform(g.geometry, 4978)) x
           where st_geometrytype(x.geom) = 'ST_Polygon') d on true
-      order by t.root, t.id`,
-    [...bbox, limit],
-  );
-  return buildMeshBatch([origin.x, origin.y, origin.z], ...treesOf(rows));
+      order by t.root, t.id`;
 }
 
 /** The features of the rows, depth first, and the polygons each one draws. */

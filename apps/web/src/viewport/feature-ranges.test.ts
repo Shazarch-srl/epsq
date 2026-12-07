@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { chainOf, featureRanges, levelOf, rootsOf, visibleIndices } from "./feature-ranges.ts";
+import {
+  chainOf,
+  featureIndices,
+  featureRanges,
+  levelOf,
+  rootsOf,
+  visibleIndices,
+} from "./feature-ranges.ts";
 
 const features = [
   { id: 10, objectid: "a", className: "x:Building" },
@@ -118,5 +125,20 @@ describe("levelOf", () => {
 
   it("goes straight to the surface with ⌘ or Ctrl", () => {
     expect(click(4, undefined, true)).toBe(4);
+  });
+});
+
+describe("featureIndices", () => {
+  // One triangle per vertex pair of `nested`: house-wall, part-roof, part-wall, lime.
+  const batch = { ...nested, indices: Uint32Array.from([0, 1, 0, 2, 3, 2, 4, 5, 4, 6, 6, 6]) };
+
+  it("keeps the triangles of the features named, with what they contain", () => {
+    expect([...featureIndices(batch, new Set(["house-part"]))]).toEqual([2, 3, 2, 4, 5, 4]);
+    expect([...featureIndices(batch, new Set(["house"]))]).toEqual([0, 1, 0, 2, 3, 2, 4, 5, 4]);
+  });
+
+  it("keeps nothing when nothing is named", () => {
+    expect([...featureIndices(batch, new Set())]).toEqual([]);
+    expect([...featureIndices(batch, new Set(["elsewhere"]))]).toEqual([]);
   });
 });

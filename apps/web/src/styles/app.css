@@ -925,6 +925,12 @@ code {
   background: var(--color-info);
 }
 
+/* A shape before a change, outlined in the 3D view (roadmap R4). */
+.mark-before {
+  background: transparent;
+  border: 2px solid var(--color-before);
+}
+
 .finding-message,
 .property-finding {
   overflow-wrap: anywhere;

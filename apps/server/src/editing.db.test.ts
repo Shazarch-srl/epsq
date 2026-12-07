@@ -129,6 +129,14 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       proposedBy: [],
     });
     expect(JSON.stringify(before.body)).not.toContain('"since"');
+    // Another person reviewing it is told who proposed it.
+    const byOther = await call(
+      "GET",
+      `/change-sets/${second}/comparison`,
+      undefined,
+      "Bo Reviewer",
+    );
+    expect(byOther.body).toMatchObject({ proposedBy: [{ name: "Ada Surveyor", kind: "person" }] });
 
     await call("POST", `/change-sets/${first}/validate`);
     await call("POST", `/change-sets/${first}/commit`);
@@ -144,6 +152,9 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
         },
       ],
     });
+    // The committed one is history: no later commit to tell, not even its own.
+    const committed = await call("GET", `/change-sets/${first}/comparison`);
+    expect(JSON.stringify(committed.body)).not.toContain('"since"');
     expect((await call("GET", "/change-sets/not-a-uuid/comparison")).status).toBe(404);
   });
 

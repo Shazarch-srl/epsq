@@ -90,6 +90,10 @@ const store: ReadStore = {
     calls.push({ bbox, limit });
     return buildMeshBatch([0, 0, 0], [{ id: 7, objectid: "T7", className: "x:Building" }], []);
   },
+  versionMesh: async (id) =>
+    id === 6
+      ? buildMeshBatch([0, 0, 0], [{ id: 6, objectid: "T7", className: "x:Building" }], [])
+      : undefined,
   extent: async (objectids) => {
     calls.push(objectids);
     return objectids.includes("T7")
@@ -325,6 +329,16 @@ describe("GET /meshes", () => {
   it("loads the area around an Earth-centred point", async () => {
     expect((await app.request("/meshes?near=100,200,300&radius=50")).status).toBe(200);
     expect(calls.at(-1)).toEqual({ bbox: [50, 150, 150, 250], limit: 1000 });
+  });
+
+  it("returns one version's shape, earlier ones included, by FEATURE row id", async () => {
+    const response = await app.request("/meshes?version=6");
+    expect(decodeMeshBatch(await response.arrayBuffer()).features).toEqual([
+      { id: 6, objectid: "T7", className: "x:Building" },
+    ]);
+    for (const version of ["5", "0", "x", "1.5"]) {
+      expect((await app.request(`/meshes?version=${version}`)).status).toBe(404);
+    }
   });
 
   it("rejects a point without a sensible radius", async () => {

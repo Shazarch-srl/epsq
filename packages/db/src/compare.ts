@@ -1,7 +1,8 @@
 /**
  * What a change set's review compares (roadmap R4): for each feature it changes, the values
  * of the properties it sets as they were when it was opened and, if another commit changed
- * the feature since, as they are now; and who proposed its operations besides its author.
+ * the feature since, as they are now; and who proposed its operations besides the person
+ * reviewing it.
  */
 import {
   type ChangeSet,
@@ -23,11 +24,15 @@ import { getFeature } from "./features.ts";
 import { featureHistory } from "./history.ts";
 import type { Queryable } from "./queryable.ts";
 
-/** The comparison for `changeSet`'s review; features it creates have nothing to compare. */
+/**
+ * The comparison for `changeSet`'s review by `reviewer` (every proposer is named when no one
+ * is identified); features it creates have nothing to compare.
+ */
 export async function compareChangeSet(
   db: Queryable,
   registry: Registry,
   changeSet: ChangeSet,
+  reviewer: string | undefined,
   defaultCodeLists: Readonly<Record<string, string>> = {},
 ): Promise<ChangeSetComparison> {
   const { operations } = changeSet;
@@ -48,6 +53,7 @@ export async function compareChangeSet(
   ].filter((objectid) => !created.has(objectid));
 
   const opened = Date.parse(changeSet.createdAt);
+  const open = changeSet.status === "draft" || changeSet.status === "validated";
   const features: EditedFeature[] = [];
   // One after another: inside a transaction `db` is a client that runs one query at a time.
   for (const objectid of objectids) {
@@ -63,7 +69,8 @@ export async function compareChangeSet(
         ? []
         : ((await getFeature(db, registry, id, defaultCodeLists))?.properties ?? []);
     const before = await read(then?.id);
-    const since = current !== undefined && current.id !== then?.id ? current : undefined;
+    // Once committed or discarded, a change set is history: what came after is not its review.
+    const since = open && current !== undefined && current.id !== then?.id ? current : undefined;
     const now = since === undefined ? before : await read(since.id);
     const values = (list: readonly PropertyValue[], property: string) =>
       list.filter((v) => v.name === property);
@@ -79,14 +86,11 @@ export async function compareChangeSet(
     });
   }
 
-  const proposed = await db.query<ProposedOperation & { author: string }>(
-    `select o.params, a.name as agent, a.kind, au.name as author
+  const proposed = await db.query<ProposedOperation>(
+    `select o.params, a.name as agent, a.kind
        from epsq.operation o join epsq.agent a on a.id = o.agent_id
-       join epsq.change_set c on c.id = o.change_set_id
-       join epsq.agent au on au.id = c.author_id
       where o.change_set_id = $1 order by o.seq`,
     [changeSet.id],
   );
-  const author = proposed.rows[0]?.author ?? "";
-  return { features, proposedBy: proposersOf(proposed.rows, author) };
+  return { features, proposedBy: proposersOf(proposed.rows, reviewer) };
 }

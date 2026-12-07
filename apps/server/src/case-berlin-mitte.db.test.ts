@@ -13,6 +13,7 @@ import { type Profile, parseProfile } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ReadStore } from "./app.ts";
+import { openDraft, parseDraft } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import { missingOf } from "./missing.ts";
 import { savepointTransact } from "./transaction.ts";
@@ -84,7 +85,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
   it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
-    expect(await steps()).toBe("done to do to do to do to do to do to do to do");
+    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do");
 
     const registry = await loadRegistry(tx);
     let ids = 0;
@@ -129,6 +130,14 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       where: [{ property: "bldg:function", op: "=", value: "31001_3015" }],
     });
     expect(byFunction.features.map((f) => f.objectid)).toContain(COURT);
+
+    // A colleague's draft from an older register, open before the trainee commits (load.sh).
+    const colleague = parseDraft(JSON.parse(await readFile(new URL("draft.json", CASE), "utf8")));
+    if (!colleague.ok) throw new Error(colleague.error);
+    const opened = await openDraft(editing, colleague.value);
+    if (!opened.ok) throw new Error(opened.error);
+    const register = opened.value.id;
+    expect((await openDraft(editing, colleague.value)).ok && opened.value.opened).toBe(true);
 
     // Corrections from the survey, in one change set sourced from it.
     const survey = await post("/sources", {
@@ -183,8 +192,11 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       },
     });
     // The court's roof types are on its parts, as in all of Berlin's data: every part has one,
-    // so the court is complete.
-    expect((await post(`/change-sets/${corrections}/validate`)).findings).toEqual([]);
+    // so the court is complete. The colleague's draft on the court is named, as a warning.
+    const overlaps = (await post(`/change-sets/${corrections}/validate`)).findings;
+    expect(overlaps).toEqual([
+      expect.objectContaining({ ruleId: "concurrency.overlapping-draft", objectid: COURT }),
+    ]);
     expect(await missingOf(tx, registry, profile, COURT)).toEqual([]);
     expect((await post(`/change-sets/${corrections}/commit`)).changeSet.status).toBe("committed");
     // The new version keeps the old one's row order: the inspector reads a height's parts in it.
@@ -200,6 +212,22 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       { current: false, parts: "value status lowReference highReference" },
       { current: true, parts: "value status lowReference highReference" },
     ]);
+
+    // The colleague's draft compared: opened on no storeys, 5 committed since from the survey,
+    // 4 proposed. The survey is newer and on site: the trainee discards the draft.
+    const compared = await editing.comparison(register, "Tina Trainee");
+    if (!compared.ok) throw new Error(compared.error);
+    const [court] = compared.value.features;
+    expect(court?.since?.changeSet?.intent).toBe("Court corrections from the 2026 survey");
+    expect(court?.properties).toEqual([
+      expect.objectContaining({
+        property: "bldg:storeysAboveGround",
+        opened: [],
+        now: [expect.objectContaining({ value: "5" })],
+      }),
+    ]);
+    expect(compared.value.proposedBy).toEqual([{ name: "Case colleague", kind: "person" }]);
+    await post(`/change-sets/${register}/reject`);
 
     // The annex drawn from the survey's tape, in a draft of its own.
     const footprint = toFootprint(drawnAnnex());
@@ -249,6 +277,6 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
     expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
 
-    expect(await steps()).toBe("done done done done done done done done");
+    expect(await steps()).toBe("done done done done done done done done done");
   }, 120_000);
 });

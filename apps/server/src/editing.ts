@@ -97,7 +97,7 @@ export interface Editing {
   changeSets(status?: ChangeSetStatus): Promise<Outcome<ChangeSetSummary[]>>;
   changeSet(id: string): Promise<Outcome<ChangeSetView>>;
   /** What the change set's review compares: values when it was opened, and now (R4). */
-  comparison(id: string): Promise<Outcome<ChangeSetComparison>>;
+  comparison(id: string, reviewer: string | undefined): Promise<Outcome<ChangeSetComparison>>;
   create(actor: Actor, intent: string): Promise<Outcome<ChangeSetView>>;
   addSource(actor: Actor, id: string, sourceId: string): Promise<Outcome<ChangeSetView>>;
   append(actor: Actor, id: string, name: string, params: unknown): Promise<Outcome<ChangeSetView>>;
@@ -227,13 +227,13 @@ export function createEditing(deps: {
             return ok(await view(tx, id, profile));
           }),
 
-    comparison: (id) =>
+    comparison: (id, reviewer) =>
       !ledger || !UUID.test(id)
         ? Promise.resolve(notFound)
         : transact(async (tx) => {
             const changeSet = await loadChangeSet(tx, id);
             if (changeSet === undefined) return notFound;
-            return ok(await compareChangeSet(tx, registry, changeSet, profile.codeLists));
+            return ok(await compareChangeSet(tx, registry, changeSet, reviewer, profile.codeLists));
           }),
 
     create: (actor, intent) =>

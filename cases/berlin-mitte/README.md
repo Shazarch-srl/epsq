@@ -46,13 +46,22 @@ Both are GML dictionaries of the AdV CityGML profile, published by the GDI-DE re
 have yet, a part's roof to redraw, and a new annex measured with tape (and GNSS). **The survey
 is constructed for training**; the model is real.
 
+## The colleague's draft
+
+[`draft.json`](draft.json): a change set a colleague opened from an older building register
+before the survey came in, proposing 4 storeys for the court where the survey counts 5.
+`load.sh` opens it as "Case colleague", through the same domain operations as the editor
+(`apps/server/scripts/open-draft.ts`), so the trainee has two drafts on one value to compare
+and decide between (roadmap R4). **The register extract is made up for training**, like the
+survey.
+
 ## Run it
 
 The case runs in its own copy of the development stack (project `epsq-case`, ports 54330,
 4340 and 4330), so it never touches the development database.
 
 ```bash
-pnpm case:load    # once: the database, the tile and the AdV code lists
+pnpm case:load    # once: the database, the tile, the AdV code lists and the colleague's draft
 pnpm case:up      # in its own terminal: the server and editor
 pnpm case:check   # at any time: which steps of the assignment are done
 ```
@@ -71,7 +80,9 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 ## Files
 
 - `load.sh` — downloads and checks the tile and the code lists, imports the tile with
-  citydb-tool 1.4.1 and registers the lists (`register-codelist` in `@epsq/db`).
+  citydb-tool 1.4.1, registers the lists (`register-codelist` in `@epsq/db`) and opens the
+  colleague's draft.
+- `draft.json` — the colleague's draft: person, intent, source and operations.
 - `profile.json` — the case's completeness profile: the AdV code lists for functions and
   roof types; `.env.case` sets `EPSQ_PROFILE` to it.
 - `case.json` — the case's title, summary and tutorial, which the editor shows in its

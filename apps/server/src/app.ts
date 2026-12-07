@@ -74,6 +74,8 @@ export interface ReadStore {
   selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
+  /** One feature version's mesh, terminated ones included; undefined without geometry. */
+  versionMesh(id: number): Promise<MeshBatch | undefined>;
   extent(objectids: readonly string[]): Promise<FeatureExtent | undefined>;
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
@@ -324,6 +326,13 @@ export function createApp(deps: {
   });
 
   app.get("/meshes", async (c) => {
+    const version = c.req.query("version");
+    if (version !== undefined) {
+      const id = Number(version);
+      const batch = Number.isSafeInteger(id) && id > 0 ? await store.versionMesh(id) : undefined;
+      if (batch === undefined) return c.json({ error: "No shape for this version." }, 404);
+      return c.body(encodeMeshBatch(batch), 200, { "content-type": "application/octet-stream" });
+    }
     const area = await meshArea(
       store,
       c.req.query("bbox"),
@@ -478,7 +487,9 @@ function routeEditing(
     write((person, body) => editing.create(person, text(body.intent))),
   );
   app.get("/change-sets/:id", async (c) => answer(c, await editing.changeSet(idOf(c))));
-  app.get("/change-sets/:id/comparison", async (c) => answer(c, await editing.comparison(idOf(c))));
+  app.get("/change-sets/:id/comparison", async (c) =>
+    answer(c, await editing.comparison(idOf(c), identify(c.req.raw.headers))),
+  );
   app.post(
     "/change-sets/:id/sources",
     write((person, body, c) => editing.addSource(person, idOf(c), text(body.sourceId))),

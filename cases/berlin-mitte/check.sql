@@ -90,6 +90,14 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
             join citydb.property p on p.feature_id = b.id and p.val_relation_type = 1
             join citydb.feature c on c.id = p.val_feature_id
             join citydb.objectclass o on o.id = c.objectclass_id and o.classname = 'RoofSurface'
-           where b.objectid = 'DEBE3DHRvSUoxIfN' and b.termination_date is null) = 2)
+           where b.objectid = 'DEBE3DHRvSUoxIfN' and b.termination_date is null) = 2),
+    -- The colleague's draft (draft.json) proposes 4 storeys from an older register: the
+    -- trainee compares it with the committed 5 and discards it.
+    (9, 'The colleague''s draft on the court''s storeys is discarded: the survey decided',
+     exists (select 1 from epsq.change_set cs join epsq.operation op on op.change_set_id = cs.id
+              where cs.status = 'rejected' and op.name = 'set-property'
+                and op.params -> 'objectids' ? 'DEBE01YYK000019h'
+                and op.params ->> 'property' = 'bldg:storeysAboveGround')
+     and exists (select 1 from value where objectid = 'DEBE01YYK000019h' and name = 'storeysAboveGround' and v = '5'))
   ) as steps (n, step, done)
  order by n;

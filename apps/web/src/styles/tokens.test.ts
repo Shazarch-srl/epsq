@@ -52,8 +52,11 @@ const PAIRS: [string, string, number][] = [
   // Focus rings and control borders against what they sit on.
   ["selection", "surface", 3],
   ["selection", "viewport-background", 3],
-  // The snap mark while drawing, over the 3D view.
+  // The snap mark while drawing, and a shape as it was before, over the 3D view.
   ["draft", "viewport-background", 3],
+  ["before", "viewport-background", 3],
+  ["before", "viewport-surface", 3],
+  ["before", "surface", 4.5],
   // The reference grid stays legible close to the camera, before it fades into the horizon.
   ["viewport-grid", "viewport-ground", 1.15],
   // Module faces: their mark and CityGML names on the panels and on their own tint.

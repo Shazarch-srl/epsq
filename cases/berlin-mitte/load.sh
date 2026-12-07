@@ -1,8 +1,8 @@
 #!/bin/sh
 # Loads the case's model, Berlin's LoD 2 tile 392_5819, into the case stack's database, with
-# the AdV code lists its functions and roof types come from. Downloads each file once into
-# .cache, checks it is the file the case was written against, imports the tile with
-# citydb-tool and registers the lists. Starts the database if it is not running yet. Run
+# the AdV code lists its functions and roof types come from and a colleague's draft
+# (draft.json). Downloads each file once into .cache, checks it is the file the case was
+# written against, imports the tile with citydb-tool, registers the lists and opens the draft. Starts the database if it is not running yet. Run
 # again: it does nothing twice.
 set -eu
 
@@ -68,5 +68,7 @@ else
   # The server reads code lists, and the case's profile that names them, when it starts.
   $compose restart server
 fi
+# A colleague's draft on the court's storeys, open before the trainee commits theirs.
+$compose run --rm -T server node apps/server/scripts/open-draft.ts /app/cases/berlin-mitte/draft.json
 echo "Done. Start the stack with pnpm case:up if it is not running, open the editor at"
 echo "http://localhost:$EPSQ_WEB_PORT and follow docs/tutorial/berlin-mitte.md."

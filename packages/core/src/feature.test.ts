@@ -3,6 +3,7 @@ import {
   changedProperties,
   type FeatureVersionRecord,
   type PropertyValue,
+  proposersOf,
   sameValues,
   valueOrigin,
 } from "./feature.ts";
@@ -91,5 +92,35 @@ describe("changedProperties", () => {
       });
     expect(sameValues([height("m")], [height("ft")])).toBe(false);
     expect(sameValues([height("m", value("con:status"))], [height("m")])).toBe(false);
+  });
+});
+
+describe("proposersOf", () => {
+  const ops = [
+    { params: {}, agent: "Ada", kind: "person" as const },
+    {
+      params: { requestedBy: "Ada", instruction: "Set it" },
+      agent: "test m-1",
+      kind: "llm" as const,
+    },
+    { params: {}, agent: "Ada", kind: "person" as const },
+  ];
+
+  it("names each proposer once, a model with the person it worked for and their words", () => {
+    expect(proposersOf(ops, "Bo")).toEqual([
+      { name: "Ada", kind: "person" },
+      { name: "test m-1", kind: "llm", requestedBy: "Ada", instruction: "Set it" },
+    ]);
+    expect(proposersOf(ops, undefined)).toHaveLength(2);
+  });
+
+  it("names nobody when the reviewer proposed everything", () => {
+    expect(
+      proposersOf(
+        [ops[0], ops[2]].filter((o) => o !== undefined),
+        "Ada",
+      ),
+    ).toEqual([]);
+    expect(proposersOf(ops, "Ada")).toHaveLength(2);
   });
 });

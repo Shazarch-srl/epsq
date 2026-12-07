@@ -1,0 +1,19 @@
+{
+  "person": "Case colleague",
+  "intent": "Court storeys from the building register",
+  "source": {
+    "kind": "dataset",
+    "title": "Building register extract for the court, 2019 (made up for the case)",
+    "capturedAt": "2019-05-14"
+  },
+  "operations": [
+    {
+      "name": "set-property",
+      "params": {
+        "objectids": ["DEBE01YYK000019h"],
+        "property": "bldg:storeysAboveGround",
+        "values": [{ "type": "core:Integer", "value": 4 }]
+      }
+    }
+  ]
+}

@@ -91,6 +91,31 @@ export function visibleIndices(
 }
 
 /**
+ * The triangles of the features in `objectids` (e.g. the parts drafts replace) with what they
+ * contain: the shape they had, to draw as an outline over the drafts.
+ */
+export function featureIndices(
+  batch: Pick<MeshBatch, "features" | "featureIndex" | "indices">,
+  objectids: ReadonlySet<string>,
+): Uint32Array {
+  if (objectids.size === 0) return new Uint32Array();
+  const inside: boolean[] = [];
+  batch.features.forEach((feature, i) => {
+    // A containing feature comes first, so whether it is inside is already known.
+    inside[i] =
+      objectids.has(feature.objectid) ||
+      (feature.parent !== undefined && inside[feature.parent] === true);
+  });
+  const keep: number[] = [];
+  for (let i = 0; i < batch.indices.length; i += 3) {
+    const a = batch.indices[i] ?? 0;
+    if (!inside[batch.featureIndex[a] ?? 0]) continue;
+    keep.push(a, batch.indices[i + 1] ?? 0, batch.indices[i + 2] ?? 0);
+  }
+  return Uint32Array.from(keep);
+}
+
+/**
  * The feature a click on a surface of `owner` selects, by index, given the selected feature:
  * - with `deep` (⌘ or Ctrl held), the surface's own feature;
  * - on the selection or inside it, one level further in when `further` (a second, separate

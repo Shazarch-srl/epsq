@@ -1,7 +1,14 @@
 /** Meshes and point transforms against the dev 3DCityDB (PostGIS). Run with `pnpm test:db`. */
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BBox, readFeatureExtent, readMeshes, transformPoints } from "./meshes.ts";
+import {
+  type BBox,
+  readFeatureExtent,
+  readMeshes,
+  readVersionMesh,
+  transformPoints,
+} from "./meshes.ts";
+import { seedBuilding } from "./test-support.ts";
 
 const configured = process.env.PGHOST !== undefined;
 
@@ -100,5 +107,44 @@ describe.skipIf(!configured)("readMeshes on 3DCityDB", () => {
     // No feature that contains drawn features draws its own geometry (the xlinked solid copy).
     const containing = new Set(features.flatMap((f) => (f.parent === undefined ? [] : [f.parent])));
     expect(featureIndex.some((f) => containing.has(f))).toBe(false);
+  });
+});
+
+describe.skipIf(!configured)("readVersionMesh on 3DCityDB", () => {
+  let pool: pg.Pool;
+  beforeAll(() => {
+    pool = new pg.Pool();
+  });
+  afterAll(() => pool?.end());
+
+  it("draws a terminated version with the rows it contained then", async () => {
+    // The seeded building and roof, as a commit leaves the rows it replaced: terminated.
+    const tx = await pool.connect();
+    try {
+      await tx.query("begin");
+      await seedBuilding(tx);
+      const { rows } = await tx.query<{ id: number }>(
+        `update citydb.feature
+            set termination_date = timestamptz '2026-02-01T00:00:00Z',
+                envelope = st_setsrid(st_3dmakebox(st_makepoint(392950, 5819700, 10),
+                             st_makepoint(392960, 5819710, 12)), (select srid from citydb.database_srs))
+          where objectid in ('epsq-test-building', 'epsq-test-roof')
+          returning id::int`,
+      );
+      const building = Math.min(...rows.map((r) => r.id));
+      const batch = await readVersionMesh(tx, building);
+      expect(batch?.features.map((f) => f.objectid)).toEqual([
+        "epsq-test-building",
+        "epsq-test-roof",
+      ]);
+      expect(batch?.indices.length).toBeGreaterThan(0);
+    } finally {
+      await tx.query("rollback");
+      tx.release();
+    }
+  });
+
+  it("answers nothing for a row that does not exist", async () => {
+    expect(await readVersionMesh(pool, 2 ** 31 - 1)).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   type FeatureRange,
+  featureIndices,
   featureRanges,
   levelOf,
   rootsOf,
@@ -74,6 +75,8 @@ const FRAME_PITCH = Math.atan2(0.6, 0.8);
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
 const SNAP_PIXELS = 12;
 const DRAFT_OPACITY = 0.78;
+/** Faces of a shape before a change: a hint of volume under its edges. */
+const BEFORE_OPACITY = 0.12;
 const CORNER_PIXELS = 9;
 /** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
 const LOCAL_GROUND_RADIUS = 40;
@@ -141,6 +144,15 @@ export function createThreeViewport(
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
+  // A shape before a change: faint faces, and edges seen through everything, so where it
+  // differs from the proposal or the current shape shows.
+  const beforeMaterial = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: BEFORE_OPACITY,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beforeEdgeMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
   const sketchMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
   const cornerMaterial = new THREE.PointsMaterial({
     size: CORNER_PIXELS,
@@ -214,6 +226,11 @@ export function createThreeViewport(
   let hiddenClasses: ReadonlySet<string> = new Set();
   /** Features a draft replaces, by objectid: the draft is drawn in their place. */
   let replaced: ReadonlySet<string> = new Set();
+  /** Whether the replaced features are outlined over the drafts, and that outline. */
+  let showingBefore = false;
+  let before: THREE.Group | undefined;
+  /** An earlier version's shape, outlined. */
+  let earlier: THREE.Group | undefined;
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
   let sketchClosed = false;
@@ -263,6 +280,8 @@ export function createThreeViewport(
     grid.material.color.copy(palette.grid);
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
+    beforeMaterial.color.copy(palette.before);
+    beforeEdgeMaterial.color.copy(palette.before);
     cornerMaterial.color.copy(palette.draft);
     guideMaterial.color.copy(palette.draft);
     loadingMaterial.color.copy(palette.selection);
@@ -430,12 +449,65 @@ export function createThreeViewport(
     return new THREE.Vector3(point[0] - o[0], point[1] - o[1], point[2] - o[2]);
   };
 
+  /**
+   * Faint faces and see-through edges of the triangles `indices` of `positions`, placed at
+   * `at`: only the vertices used are copied, so it owns its buffers.
+   */
+  function outline(positions: Float32Array, indices: Uint32Array, at: THREE.Vector3) {
+    const used = new Map<number, number>();
+    const index = Uint32Array.from(indices, (i) => {
+      let next = used.get(i);
+      if (next === undefined) {
+        next = used.size;
+        used.set(i, next);
+      }
+      return next;
+    });
+    const compact = new Float32Array(used.size * 3);
+    for (const [from, to] of used) compact.set(positions.subarray(from * 3, from * 3 + 3), to * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(compact, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    const group = new THREE.Group();
+    const lines = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
+      beforeEdgeMaterial,
+    );
+    lines.renderOrder = 2;
+    group.add(new THREE.Mesh(geometry, beforeMaterial), lines);
+    group.position.copy(at);
+    scene.add(group);
+    return group;
+  }
+
+  function dropOutline(group: THREE.Group | undefined) {
+    if (group === undefined) return;
+    scene.remove(group);
+    for (const child of group.children) {
+      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+      }
+    }
+  }
+
+  /** The replaced features' shape over the drafts, while asked for. */
+  function drawBefore() {
+    dropOutline(before);
+    before = undefined;
+    if (!showingBefore || batch === undefined || mesh === undefined || replaced.size === 0) {
+      return;
+    }
+    const indices = featureIndices(batch, replaced);
+    if (indices.length > 0) before = outline(batch.positions, indices, mesh.position);
+  }
+
   /** Draw only the triangles of features not hidden by class or replaced by a draft. */
   function reindex() {
     if (batch === undefined || mesh === undefined || edges === undefined) return;
     mesh.geometry.setIndex(
       new THREE.BufferAttribute(visibleIndices(batch, hiddenClasses, replaced), 1),
     );
+    drawBefore();
     edges.geometry.dispose();
     edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
     renderer.shadowMap.needsUpdate = sun.castShadow;
@@ -1237,6 +1309,7 @@ export function createThreeViewport(
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
       scene.add(mesh, edges);
+      drawBefore();
       indexCorners();
       for (const featureId of marked.keys()) repaint(featureId);
       repaint(selected);
@@ -1344,6 +1417,21 @@ export function createThreeViewport(
     hideReplaced(objectids) {
       replaced = objectids;
       reindex();
+    },
+
+    showBefore(on) {
+      showingBefore = on;
+      drawBefore();
+      invalidate();
+    },
+
+    showEarlier(next) {
+      dropOutline(earlier);
+      earlier = undefined;
+      if (next !== undefined && next.indices.length > 0 && frameOrigin !== undefined) {
+        earlier = outline(next.positions, next.indices, local(next.origin));
+      }
+      invalidate();
     },
 
     frameAll() {
@@ -1561,6 +1649,8 @@ export function createThreeViewport(
         groundMaterial,
         groundShadows,
         draftMaterial,
+        beforeMaterial,
+        beforeEdgeMaterial,
         sketchMaterial,
         cornerMaterial,
         guideMaterial,
@@ -1625,5 +1715,6 @@ function parse(colors: ViewportColors) {
     warning: new THREE.Color(colors.warning),
     info: new THREE.Color(colors.info),
     draft: new THREE.Color(colors.draft),
+    before: new THREE.Color(colors.before),
   };
 }

@@ -53,6 +53,7 @@ export {
   type FeatureExtent,
   readFeatureExtent,
   readMeshes,
+  readVersionMesh,
   type Transform,
   transformPoints,
 } from "./meshes.ts";

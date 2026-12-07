@@ -16,6 +16,8 @@
   --color-warning: #a15c07;
   --color-info: #2f5f8a;
   --color-draft: #6b5ca5;
+  /* A shape as it was before a change, drawn as an outline over the proposal (R4) */
+  --color-before: #a3326c;
 
   /* 3D view: neutral sky, ground and buildings; colour stays for selection and severity */
   --color-viewport-background: #e3e9ec;
@@ -88,6 +90,7 @@
     --color-warning: #e0a23e;
     --color-info: #7fb0dd;
     --color-draft: #a597e0;
+    --color-before: #ffd0e8;
     --color-viewport-background: #1a2023;
     --color-viewport-ground: #22292b;
     --color-viewport-surface: #7a7975;

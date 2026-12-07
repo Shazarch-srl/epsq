@@ -20,6 +20,8 @@ export interface ViewportColors {
   readonly info: string;
   /** Features not in the database yet: being drawn or created in the open change set. */
   readonly draft: string;
+  /** A shape as it was before a change, outlined over the proposal (roadmap R4). */
+  readonly before: string;
 }
 
 /** What a click in the view does: select a feature, or put down a footprint corner. */
@@ -101,6 +103,10 @@ export interface Viewport {
   hideClasses(classes: ReadonlySet<string>): void;
   /** Leave out these features (by objectid) and what they contain: drafts reshape them. */
   hideReplaced(objectids: ReadonlySet<string>): void;
+  /** Outline the shapes drafts replace over the drafts (roadmap R4), or stop. */
+  showBefore(on: boolean): void;
+  /** Outline an earlier version's shape, read apart; undefined clears it. */
+  showEarlier(batch: MeshBatch | undefined): void;
   /** Point the camera at everything shown. */
   frameAll(): void;
   /** Turn the camera to look north, keeping its distance and pitch. */

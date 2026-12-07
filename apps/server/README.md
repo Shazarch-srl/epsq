@@ -17,6 +17,7 @@ Reading:
 | `POST /features/extent` (`objectids`)          | selected features' bounds in the database CRS and corners in EPSG:4978   |
 | `GET /meshes?bbox=&limit=`                     | binary mesh batch of features in an area (≤ 10,000)                      |
 | `GET /meshes?near=x,y,z&radius=`               | same, for the square around an EPSG:4978 point                           |
+| `GET /meshes?version=`                         | the shape of one feature version, terminated ones included (404: none)   |
 | `GET /tiles/*`                                 | context tileset from `EPSQ_TILES_DIR`, if set                            |
 | `GET /history?objectid=`                       | every version of a feature, with its change set, proposers and changes   |
 | `GET /me`                                      | the identified person, or `null`                                         |

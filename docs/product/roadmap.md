@@ -306,7 +306,7 @@ typed lengths, and the roof of DEBE3DHRvSUoxIfN corrected keeping its objectid, 
 
 ### R4 — Compare, review and trace every change
 
-Status: steps 1–3 done (2026-12-07). The Change set panel reads
+Status: steps 1–5 built and the exit met on the Berlin case (2026-12-07). The Change set panel reads
 `GET /change-sets/:id/comparison`: for each existing feature the change set changes, the
 values of each property it sets as they were when it was opened, the proposal and, when
 another commit changed the feature since, the values now with that commit's intent,
@@ -316,7 +316,15 @@ Sonstiges 9999 → Satteldach 3100"), its sources with kind and capture date, an
 it when not only the committer: a model with the person it worked for and their words.
 Values are compared as the inspector reads them (`changedProperties` in `@epsq/core`;
 `architecture/data-reliability.md`, "Before and after"). Checked on the Berlin case with two
-drafts on one part's roof type, the first committed, and a model's proposal over MCP.
+drafts on one part's roof type, the first committed, and a model's proposal over MCP. In the
+3D view, "Show the shape before the change" (Y) outlines what a draft's roof correction,
+split or merge replaces, and an earlier version opened from the history is outlined over the
+current shape (`GET /meshes?version=`); checked on the court's roof correction, committed,
+in light and dark. The Berlin case opens a colleague's draft at load (`cases/berlin-mitte/
+draft.json`): 4 storeys for the court from an older register. The trainee's own change set
+warns about it; once the survey's 5 is committed, the colleague's draft reads "none → 4, now
+5 from a later commit" with its proposer and source, and the trainee discards it (step 9 of
+`check.sql`, and the case's database test).
 
 1. **Values before and after in the review**: when opened, proposed and, if changed since,
    now, with the commit that changed them.

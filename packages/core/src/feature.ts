@@ -139,11 +139,11 @@ export interface ProposedOperation {
 
 /**
  * The distinct proposers of `operations`; none when the person `reviewer` proposed them all,
- * since then there is nobody else to name.
+ * since then there is nobody else to name. With no reviewer, every one.
  */
 export function proposersOf(
   operations: readonly ProposedOperation[],
-  reviewer: string,
+  reviewer: string | undefined,
 ): Proposer[] {
   const byKey = new Map<string, Proposer>();
   for (const { params, agent, kind } of operations) {
