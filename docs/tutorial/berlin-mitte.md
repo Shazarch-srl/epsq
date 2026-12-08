@@ -1,10 +1,11 @@
 # Keeping a city model current: the Berlin Mitte case
 
 A guided assignment on a real model. You take a survey of the Littenstraße court in Berlin and
-bring the city model up to date with it: corrections to existing buildings, a roof redrawn,
-and a new annex drawn from tape measurements. You find features, edit them, draw with
-precise tools, deal with what validation says, commit, decide between your proposal and a
-colleague's, check the result from outside EPSq and export it. About 50 minutes; no CityGML knowledge is needed beyond knowing what a building is.
+bring the city model up to date with it: corrections to existing buildings, a roof redrawn, a
+new annex drawn from tape measurements, and a door and a window put in a wall. You find
+features, edit them, draw with precise tools, deal with what validation says, commit, decide
+between your proposal and a colleague's, check the result from outside EPSq and export it. About
+an hour; no CityGML knowledge is needed beyond knowing what a building is.
 
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
@@ -198,7 +199,38 @@ within 5 cm. The check asks for the drawing, which is what this step teaches. To
 survey instead, choose **Add it as a map layer instead** when you drop the file: its outline
 stays in the view as a reference, and the building tool snaps to its corners.
 
-## 6. Check from outside EPSq
+## 6. Put the door and the window in the gable end
+
+The survey taped a door and a window in the gable end of the part you corrected, the narrow
+wall facing the courtyard to the north-east (observation 4). EPSq models them as CityGML does
+at LoD 3: the part gets an LoD 3 copy of its shell, with holes in the wall that a door and a
+window surface fill. Its LoD 2 shell, the one you reshaped, stays as it is.
+
+1. Search `DEBE3DHRvSUoxIfN` and pick the building part. Choose **Windows and doors in the
+   walls of the selection** in the tool bar (or press O). The inspector reads "No openings
+   yet."
+2. Choose **Add a door**. Point at the gable end: the tall, narrow wall under the new ridge,
+   facing the courtyard. Press F, **Look at the wall from outside**: the view turns to face
+   the wall from the courtyard and cuts away the building across it, which stands closer than
+   the view needs to be.
+3. In the inspector, set **Width** to `1.2` and **Height** to `2.4`. The door's rectangle now
+   follows the pointer on the wall. Click near the wall's base, towards its left: the door
+   stands on the base, and the fields say where it went. Set **From the left** to `1.5`, as
+   the survey measured it from the wall's left end, and **Add to change set**. Call the
+   change set `Door and window from the 2026 survey`.
+4. EPSq is ready for the next door of the same size. Choose **Window** instead and set
+   **Height** to `1.8`. Click just above the door: the window's sides snap to the door's, so
+   **From the left** already reads 1.5. Set **Above the base** to `3.6` and choose
+   **Update in change set**: the window joins the door in the part's new shape.
+5. Press Escape, then **Done**. The inspector lists the door "on the base" and the window
+   "3.6 m up", both 1.5 m from the left.
+6. In **Review and commit**, add the survey (**Add a recorded source…**) and **Commit**.
+
+The part keeps its identifier once more; the door and the window are new features of its
+wall, each with its own identifier, so a later change can move one without touching the
+other.
+
+## 7. Check from outside EPSq
 
 EPSq writes to the 3DCityDB as it is, so any other client sees the result. With `psql` in the
 case's database:
@@ -207,9 +239,9 @@ case's database:
 docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case exec db psql -U epsq -d epsq -c "select f.id, f.termination_date, p.val_string as roof_type from citydb.feature f join citydb.property p on p.feature_id = f.id and p.name = 'roofType' where f.objectid = 'DEBE3DHRvSUoxIfN' order by f.id"
 ```
 
-Two rows: the version from the tile, closed today, with `9999`, and the current one with
-`3100`. Both have the same identifier, `DEBE3DHRvSUoxIfN`: the new roof did not make it a new
-part. Then:
+Three rows: the version from the tile, closed today, with `9999`; the one with the gable,
+closed when the door and the window came in; and the current one. All three have the same
+identifier, `DEBE3DHRvSUoxIfN`: neither the new roof nor the openings made it a new part. Then:
 
 ```bash
 pnpm case:check
@@ -217,7 +249,7 @@ pnpm case:check
 
 Every step should read "done". If one does not, its line says what is missing.
 
-## 7. Export the model and read it back
+## 8. Export the model and read it back
 
 The model is not locked in EPSq: it leaves with its history as CityGML 3.0, written by
 citydb-tool, 3DCityDB's own exporter, and comes back the same.
@@ -233,14 +265,16 @@ In under a minute it reads "History as CityGML 3.0 Versioning (history.gml): …
 facts, all read back the same."
 
 Open `.cache/exchange/epsq-case/history.gml` and search for `DEBE3DHRvSUoxIfN`. The part is
-there twice: as `DEBE3DHRvSUoxIfN_t1` inside `DEBE01YYK000019h_t1`, the court as the tile had
-it, with its stepped roof; and as `DEBE3DHRvSUoxIfN` inside the current court, with the gable.
+there once for each of its versions: first as `DEBE3DHRvSUoxIfN_t1` inside
+`DEBE01YYK000019h_t1`, the court as the tile had it, with its stepped roof; last as
+`DEBE3DHRvSUoxIfN` inside the current court, with the gable, the door and the window.
 The renamed one keeps its objectid as `gml:identifier`. At the end of the file, each `vers:Version` lists
 the versions that belong together, and each `vers:VersionTransition` names your change set's
 intent and what it replaced.
 
 CityJSON keeps no history and less than CityGML: the command lists, by property, what did not
-come back the same, such as the external references Berlin gives every building, without
+come back the same, such as the external references Berlin gives every building and, for now, the door and
+the window, without
 calling it a failure.
 
 ## Start again
@@ -254,11 +288,10 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 
 ## What you have done
 
-You found features by name and by attribute, checked what was already wrong with a shape
-before touching it, edited a building part and a building, redrew a
-roof keeping the part's identity, put the official terrain under the model, drew a building
-from tape measurements, recorded where the
-changes came from, answered validation, committed, compared a colleague's draft with what
-was committed since and decided with the survey, and read the result in the history and
-from another client, and exported it with its history and read it back. That is the daily
-work of keeping a city model current.
+You found features by name and by attribute, checked what was already wrong with a shape before
+touching it, edited a building part and a building, redrew a roof keeping the part's identity,
+put the official terrain under the model, drew a building from tape measurements, put a door and
+a window where the survey taped them, recorded where the changes came from, answered validation,
+committed, compared a colleague's draft with what was committed since and decided with the
+survey, and read the result in the history and from another client, and exported it with its
+history and read it back. That is the daily work of keeping a city model current.

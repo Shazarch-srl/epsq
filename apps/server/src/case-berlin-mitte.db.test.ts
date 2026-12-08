@@ -7,10 +7,11 @@
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { ROOF_CORRECTION } from "@epsq/core";
+import { OPENINGS, ROOF_CORRECTION } from "@epsq/core";
 import {
   addTerrain,
   containedSurfaces,
+  featureShell,
   findFeatures,
   type GroundReading,
   groundAlongOutline,
@@ -23,8 +24,10 @@ import {
 import {
   buildBuilding,
   correctRoof,
+  type Opening,
   readGeoTiff,
   readPart,
+  shapeOpenings,
   toFootprint,
   type Vec2,
 } from "@epsq/geometry";
@@ -50,6 +53,8 @@ const PART = "DEBE3DHRvSUoxIfN";
 const COURT = "DEBE01YYK000019h";
 /** The court's part whose solid the tile leaves with a gap (the tutorial's step 1). */
 const GAPPED = "DEBE3DhP1MBX8AsD";
+/** The part's gable end on the courtyard, where the survey taped a door and a window. */
+const GABLE_END = "ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf";
 
 /**
  * The annex as the survey's tape gives it (survey-2026/README.md) and the editor draws it: a
@@ -113,7 +118,9 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
   it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
-    expect(await steps()).toBe("done to do to do to do to do to do to do to do to do to do to do");
+    expect(await steps()).toBe(
+      "done to do to do to do to do to do to do to do to do to do to do to do",
+    );
 
     const registry = await loadRegistry(tx);
     let ids = 0;
@@ -374,6 +381,51 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${draft}/validate`)).findings).toEqual([]);
     expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
 
-    expect(await steps()).toBe("done done done done done done done done done done done");
+    // A door and a window in the part's gable end, placed with the openings tool (ADR-0024)
+    // where the survey taped them, from the wall's left end seen from the courtyard.
+    const { rows: gabled } = await tx.query<{ id: string }>(
+      "select id::text from citydb.feature where objectid = $1 and termination_date is null",
+      [PART],
+    );
+    const shell = await featureShell(tx, Number(gabled[0]?.id));
+    if (shell === undefined) throw new Error(`${PART} has no shell`);
+    const door: Opening = {
+      objectid: "case-door",
+      kind: "door",
+      offset: 1.5,
+      sill: 0,
+      width: 1.2,
+      height: 2.4,
+    };
+    const window: Opening = {
+      ...door,
+      objectid: "case-window",
+      kind: "window",
+      sill: 3.6,
+      height: 1.8,
+    };
+    const shaped = shapeOpenings({
+      objectid: PART,
+      className: "bldg:BuildingPart",
+      shell,
+      openings: new Map([[GABLE_END, [door, window]]]),
+      newId: () => `case-opening-${++fresh}`,
+    });
+    if (!shaped.ok) throw new Error(JSON.stringify(shaped.problems));
+    const openings = (
+      await post("/change-sets", { intent: "Door and window from the 2026 survey" })
+    ).changeSet.id;
+    await post(`/change-sets/${openings}/sources`, { sourceId: survey.id });
+    await post(`/change-sets/${openings}/operations`, {
+      name: "reshape-feature",
+      params: {
+        feature: shaped.feature,
+        generator: { ...OPENINGS, inputs: { opening: window.objectid } },
+      },
+    });
+    expect((await post(`/change-sets/${openings}/validate`)).findings).toEqual([]);
+    expect((await post(`/change-sets/${openings}/commit`)).changeSet.status).toBe("committed");
+
+    expect(await steps()).toBe("done done done done done done done done done done done done");
   }, 120_000);
 });

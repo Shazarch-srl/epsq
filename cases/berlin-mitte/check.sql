@@ -43,6 +43,42 @@ made as (
    where op.params ? 'feature'
    order by op.params -> 'feature' ->> 'objectid', cs.committed_at desc, op.seq desc
 ),
+-- The part's gable end on the courtyard and the base edge of its LoD 2 surface, which runs from
+-- the wall's left end to its right one seen from outside: a surface's ring turns anticlockwise
+-- seen from outside (val3dity reports the opposite as error 307), as the openings tool reads it.
+gable_base as (
+  select st_startpoint(e) as p,
+         st_x(st_endpoint(e)) - st_x(st_startpoint(e)) as dx,
+         st_y(st_endpoint(e)) - st_y(st_startpoint(e)) as dy, z
+    from (select st_makeline(st_pointn(r, n), st_pointn(r, n + 1)) as e, z
+            from (select st_exteriorring((st_dump(g.geometry)).geom) as r, st_zmin(g.geometry) as z
+                    from citydb.feature w
+                    join citydb.property p on p.feature_id = w.id and p.val_lod = '2'
+                    join citydb.geometry_data g on g.id = p.val_geometry_id
+                   where w.objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf'
+                     and w.termination_date is null) ring,
+                 generate_series(1, st_npoints(r) - 1) n) edges
+   where st_z(st_startpoint(e)) - z < 0.01 and st_z(st_endpoint(e)) - z < 0.01
+),
+-- Its doors and windows (ADR-0024): filling surfaces of the wall, measured as the survey
+-- measures them, from the wall's left end and base.
+opening as (
+  select o.classname as kind,
+         st_distance(st_force2d(st_points(g.geometry)),
+                     (select p from gable_base
+                       order by st_x(p) * (select dx from gable_base limit 1)
+                              + st_y(p) * (select dy from gable_base limit 1) limit 1)) as "offset",
+         st_zmin(g.geometry) - (select z from gable_base limit 1) as sill,
+         st_maxdistance(st_force2d(st_points(g.geometry)), st_force2d(st_points(g.geometry))) as width,
+         st_zmax(g.geometry) - st_zmin(g.geometry) as height
+    from citydb.feature w
+    join citydb.property fp on fp.feature_id = w.id and fp.name = 'fillingSurface'
+    join citydb.feature f on f.id = fp.val_feature_id and f.termination_date is null
+    join citydb.objectclass o on o.id = f.objectclass_id
+    join citydb.property gp on gp.feature_id = f.id and gp.val_geometry_id is not null
+    join citydb.geometry_data g on g.id = gp.val_geometry_id
+   where w.objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf' and w.termination_date is null
+),
 -- The current values the steps read: the court's, its part's and the annex's.
 value as (
   select f.objectid, p.name, coalesce(p.val_string, p.val_int::text) as v
@@ -115,6 +151,17 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
                join epsq.terrain t on t.source_id = css.source_id
               where t.retired_at is null and t.vertical_srid = 7837)
      and not exists (select 1 from annex a join epsq.finding fi on fi.objectid = a.objectid
-                      where fi.rule_id = 'geometry.ground-offset'))
+                      where fi.rule_id = 'geometry.ground-offset')),
+    -- Placed with the openings tool (roadmap R8), from the survey, to 5 cm as it was taped.
+    (12, 'Building part DEBE3DHRvSUoxIfN has the surveyed door and window in its gable end',
+     exists (select 1 from made m
+               join epsq.change_set_source css on css.change_set_id = m.change_set_id
+               join epsq.source s on s.id = css.source_id and s.kind = 'survey'
+              where m.objectid = 'DEBE3DHRvSUoxIfN' and m.tool = 'epsq openings')
+     and (select count(*) from opening) = 2
+     and exists (select 1 from opening where kind = 'DoorSurface' and abs("offset" - 1.5) <= 0.05
+                    and abs(sill) <= 0.05 and abs(width - 1.2) <= 0.05 and abs(height - 2.4) <= 0.05)
+     and exists (select 1 from opening where kind = 'WindowSurface' and abs("offset" - 1.5) <= 0.05
+                    and abs(sill - 3.6) <= 0.05 and abs(width - 1.2) <= 0.05 and abs(height - 1.8) <= 0.05))
   ) as steps (n, step, done)
  order by n;

@@ -252,7 +252,7 @@ Done through the editor on a clean case stack, it found:
 5. **The case grows with the release**: each priority adds its steps to the assignment and
    to `check.sql` — R3 a roof corrected with the drawing tools, R4 the comparison before
    approval, R5 a defect already in the data told from one introduced, R6 the DTM under the
-   annex, R7 the court exported and read back.
+   annex, R7 the court exported and read back, R8 a door and a window in a part's gable end.
 
 Exit: someone who has not used EPSq completes the assignment from a clean stack with the
 tutorial alone, and `pnpm case:check` reads "done" for every step.
@@ -478,7 +478,7 @@ Exit: as in the table above, starting from a DTM file as the agency publishes it
 
 Status: built 2026-12-08 (ADR-0023). EPSq writes to 3DCityDB as citydb-tool does
 (ADR-0012), so any client of the database reads an edit as soon as it is committed; the
-tutorial's step 6 does it with `psql`. What was missing was proof that the model leaves EPSq
+tutorial's step 7 does it with `psql`. What was missing was proof that the model leaves EPSq
 and comes back the same, history included. On a copy of the case database, the history export
 of ADR-0015 gave the court's earlier version the part with the new gable roof, and a filtered
 export could not be imported at all.
@@ -504,7 +504,7 @@ check lists what, without failing (`docs/architecture/data-reliability.md`).
    (create, set a property, reshape, split, merge, add building parts) and each tool's classes
    are committed through the editing API. Each new operation joins it as it lands.
 4. **The case's step**: the court exported and read back, its part showing the stepped roof in
-   the first version and the gable in the second; the tutorial's step 7 (`pnpm case:export`).
+   the first version and the gable in the second; the tutorial's step 8 (`pnpm case:export`).
 
 CityJSON comes from citydb-tool, current model only: CityJSON 2.0 has no versioning. A writer
 of EPSq's own waits for a format citydb-tool does not write.
@@ -513,7 +513,7 @@ Exit: as in the table above, on the case and on every editing function.
 
 ### R8 — Windows and openings (LoD 3)
 
-Status: built 2026-12-08 (ADR-0024), except the case's step. CityGML 3.0 lets a wall's
+Status: built 2026-12-08 (ADR-0024). CityGML 3.0 lets a wall's
 `con:fillingSurface` hold a `con:WindowSurface` or `con:DoorSurface`, in LoD 2 as in LoD 3;
 CityGML 2.0 and Berlin's LoD 2 profile allow openings only from LoD 3. The maintainer chose an
 LoD 3 shell beside the surveyed LoD 2 one: the first opening copies the feature's boundary
@@ -521,7 +521,8 @@ surfaces to LoD 3, cuts a hole (or, at the base, a notch) in the host wall and s
 the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey unchanged.
 
 1. **Pick the wall, place and size**: **Windows and doors** (O) on a building, a building part
-   or a wall; F looks at the wall straight on from outside. Two clicks on a wall give opposite
+   or a wall; F looks at the wall straight on from outside, cutting away a building that stands
+   in front of it across a courtyard. Two clicks on a wall give opposite
    corners, the rectangle following the pointer with its width and height, snapped to the
    wall's ends and base and to other openings; the sizes can be typed (from the left, above the
    base, width, height). Once one is added (Enter), the next of its kind follows the pointer at
@@ -545,6 +546,8 @@ the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey un
 
 Roof correction, split and merge rebuild LoD 2 only and refuse a feature with openings for now;
 openings in roofs, non-rectangular openings and LoD 3 made elsewhere wait for a case that needs
-them. Still to do: the case's step (a door and a window on the court) and the tutorial.
+them. The Berlin case's survey adds a door and a window, taped in the gable end of the part
+whose roof the trainee redrew; the tutorial's step 6 places them with the tool and
+`check.sql` step 12 measures them from the wall's left end.
 
 Exit: as in the table above, on the case's court.

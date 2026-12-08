@@ -19,6 +19,7 @@ observations are made up for training and must not be taken as facts about the b
 | 1   | Building part `DEBE3DHRvSUoxIfN`              | Roof type 9999 (other) | A gable roof: roof type **3100** (see below) |
 | 2   | Building `DEBE01YYK000019h` (Landgericht)     | No number of storeys   | **5** storeys above ground                   |
 | 3   | New: an annex in the court's second courtyard | Not in the model       | See below                                    |
+| 4   | Building part `DEBE3DHRvSUoxIfN`              | No doors or windows    | A door and a window in its gable end         |
 
 ### 1. The part's roof
 
@@ -39,5 +40,17 @@ the main wing. Measured with tape from the courtyard's walls:
 
 Its outline was also measured with GNSS, [`annex.geojson`](annex.geojson) (the file's `height`
 is the roof's); it agrees with the tape within 5 cm.
+
+### 4. A door and a window in the part's gable end
+
+The part's gable end towards the courtyard, its north-east wall, has a door at its base and a
+window above it, both measured with tape, seen from the courtyard:
+
+| Opening | From the wall's left end | Above the wall's base | Width     | Height    |
+| ------- | ------------------------ | --------------------- | --------- | --------- |
+| Door    | **1.5 m**                | On the base           | **1.2 m** | **2.4 m** |
+| Window  | **1.5 m**                | **3.6 m**             | **1.2 m** | **1.8 m** |
+
+The window stands right above the door: their sides line up.
 
 Codes are the AdV codes the Berlin data uses, without a code space.
