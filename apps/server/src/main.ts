@@ -77,7 +77,10 @@ import { poolTransact } from "./transaction.ts";
 // no route (Docker Desktop), one slow IPv4 connect then fails the whole request (ETIMEDOUT).
 setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
-const pool = new pg.Pool();
+// No JIT: compiling a plan costs the editor's requests more than it saves (an area's meshes,
+// 1.5 s with it, 0.9 s without); it pays only for long analytical queries, which EPSq leaves
+// to other clients.
+const pool = new pg.Pool({ options: "-c jit=off" });
 const registry = await loadRegistry(pool);
 console.log(`registry: ${registry.classes.size} classes, ${registry.types.size} data types`);
 

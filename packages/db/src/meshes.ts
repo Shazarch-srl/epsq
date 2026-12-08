@@ -98,10 +98,10 @@ interface NodeRow {
  * vertices are contiguous.
  */
 export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Promise<MeshBatch> {
-  const { rows: origins } = await db.query<{ x: number; y: number; z: number }>(
-    `select st_x(p) as x, st_y(p) as y, st_z(p) as z
+  const { rows: origins } = await db.query<{ x: number; y: number; z: number; srid: number }>(
+    `select st_x(p) as x, st_y(p) as y, st_z(p) as z, srid
        from (select st_transform(st_setsrid(st_makepoint(($1::float8 + $3) / 2, ($2::float8 + $4) / 2, 0),
-                    (select srid from citydb.database_srs)), 4978) as p) o`,
+                    d.srid), 4978) as p, d.srid from citydb.database_srs d) o`,
     [...bbox],
   );
   const origin = origins[0];
@@ -113,12 +113,14 @@ export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Prom
          from citydb.feature f
          join citydb.objectclass o on o.id = f.objectclass_id
         where ${CURRENT} and o.is_toplevel = 1
-          and f.envelope && st_makeenvelope($1, $2, $3, $4, (select srid from citydb.database_srs))
+          and f.envelope && st_makeenvelope($1, $2, $3, $4, $6)
         order by f.id
         limit $5`,
       CURRENT,
     ),
-    [...bbox, limit],
+    // The SRID as a value, not a subquery: with it the planner can estimate how many features
+    // the area holds, and joins the tree by hash; guessing a handful, an 800 m area took 24 s, not 1.
+    [...bbox, limit, origin.srid],
   );
   return buildMeshBatch([origin.x, origin.y, origin.z], ...treesOf(rows));
 }
