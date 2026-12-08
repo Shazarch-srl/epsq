@@ -16,6 +16,7 @@ import {
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { type ReactNode, useCallback, useRef } from "react";
+import { get } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
 import { CityGmlName, Term } from "./help.tsx";
@@ -193,35 +194,31 @@ export function useSurfaceReader() {
       options: ReadOptions,
     ): Promise<SurfaceRead> => {
       const fail = (message: string): SurfaceRead => ({ ok: false, message, joinable: false });
-      const surfaces = await fetchJson<ExistingSurface[]>(`/api/features/${target.id}/surfaces`);
-      if (surfaces === undefined) return fail("Could not read its surfaces.");
+      const read = await get<ExistingSurface[]>(`/features/${target.id}/surfaces`);
+      if (!read.ok) return fail(`Could not read its surfaces: ${read.message}`);
+      const surfaces = read.data;
       const pending = collectReshapes(operations.current ?? []).get(target.objectid);
       let openings: readonly StandingOpening[] | undefined =
         pending === undefined ? undefined : openingsOfTree(pending);
       if (openings === undefined && surfaces.some((s) => s.lod3 === true)) {
-        const shell = await fetchJson<Shell3>(`/api/features/${target.id}/shell`);
-        if (shell === undefined) return fail("Could not read its openings.");
-        const standing = standingOpenings(shell);
+        const shell = await get<Shell3>(`/features/${target.id}/shell`);
+        if (!shell.ok) return fail(`Could not read its openings: ${shell.message}`);
+        const standing = standingOpenings(shell.data);
         if (!standing.ok) return fail(standing.problems.map((p) => p.message).join(" "));
         openings = standing.openings;
       }
-      const read = readPart(surfaces, options, openings);
-      return read.ok
-        ? read
+      const part = readPart(surfaces, options, openings);
+      return part.ok
+        ? part
         : {
             ok: false,
-            message: read.problems.map((p) => p.message).join(" "),
-            joinable: joinable(read.problems),
+            message: part.problems.map((p) => p.message).join(" "),
+            joinable: joinable(part.problems),
           };
     },
     [],
   );
 }
-
-const fetchJson = <T,>(url: string): Promise<T | undefined> =>
-  fetch(url)
-    .then(async (response) => (response.ok ? ((await response.json()) as T) : undefined))
-    .catch(() => undefined);
 
 /** The choice to join footprint corners closer than 1 cm, when only they stop a tool. */
 export function JoinCorners(props: { readonly onJoin: () => void }) {

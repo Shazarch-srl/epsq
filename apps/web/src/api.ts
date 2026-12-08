@@ -66,19 +66,31 @@ export type Sent<T> =
   | { readonly ok: false; readonly message: string };
 
 /** Send a write to `/api{path}` with a JSON body. Never throws. */
-export async function send<T>(
+export function send<T>(
   method: "POST" | "PATCH" | "PUT",
   path: string,
   body: unknown = {},
   signal?: AbortSignal,
 ): Promise<Sent<T>> {
+  return request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    ...(signal === undefined ? {} : { signal }),
+  });
+}
+
+/**
+ * Read `/api{path}` once, for an action rather than a view (a tool reading what it works on);
+ * views follow a read with `useResource`. Never throws.
+ */
+export function get<T>(path: string, signal?: AbortSignal): Promise<Sent<T>> {
+  return request(path, signal === undefined ? {} : { signal });
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<Sent<T>> {
   try {
-    const response = await fetch(`/api${path}`, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      ...(signal === undefined ? {} : { signal }),
-    });
+    const response = await fetch(`/api${path}`, init);
     const isJson = response.headers.get("content-type")?.includes("application/json");
     const answer: unknown = isJson ? await response.json() : undefined;
     if (response.ok && isJson) return { ok: true, data: answer as T };

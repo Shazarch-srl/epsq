@@ -5,7 +5,7 @@
  * can be typed, and an opening repeated across and up the wall; correct or remove it later.
  * Each change is one `reshape-feature` of the feature's LoD 3 shell; LoD 2 stays as it is.
  */
-import { type NewFeature, OPENINGS } from "@epsq/core";
+import { collectTrees, type NewFeature, OPENINGS } from "@epsq/core";
 import {
   inView,
   OPENING_CLASS,
@@ -32,6 +32,7 @@ import {
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
+import { get } from "./api.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
@@ -131,12 +132,6 @@ const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const NO_SKETCH: OpeningSketch = { points: [], closed: false };
 
-async function readShell(id: number): Promise<Shell3 | undefined> {
-  return fetch(`/api/features/${id}/shell`)
-    .then(async (response) => (response.ok ? ((await response.json()) as Shell3) : undefined))
-    .catch(() => undefined);
-}
-
 const framesOf = (shell: Shell3) =>
   new Map(
     shell.surfaces.flatMap((s) => {
@@ -203,16 +198,11 @@ export function useOpener(): Opener {
   const operations = editing.open?.changeSet.operations;
   const pending = useMemo(() => {
     if (target === undefined || operations === undefined) return undefined;
-    const last = operations.findLast((op) => {
-      const feature = (op.params as { feature?: NewFeature }).feature;
-      return feature?.objectid === target.objectid || op.params.objectid === target.objectid;
-    });
-    if (last === undefined || last.name !== "reshape-feature") return undefined;
-    const { feature, generator } = last.params as {
-      feature: NewFeature;
-      generator?: { tool?: string };
-    };
-    return generator?.tool === OPENINGS.tool ? feature : ("other" as const);
+    const tree = collectTrees(operations).get(target.objectid);
+    if (tree === undefined) return undefined;
+    return tree.name === "reshape-feature" && tree.params.generator?.tool === OPENINGS.tool
+      ? tree.params.feature
+      : ("other" as const);
   }, [target, operations]);
 
   const shell = useMemo(() => {
@@ -246,11 +236,21 @@ export function useOpener(): Opener {
     void (async () => {
       // The nearest of the selection and what contains it whose walls take openings.
       for (const candidate of [selection, ...[...containers].reverse()]) {
-        const found = await readShell(candidate.id);
-        if (found === undefined) break;
+        const read = await get<Shell3>(`/features/${candidate.id}/shell`);
+        if (!read.ok) {
+          setRead({ status: "error", message: `Could not read its walls: ${read.message}` });
+          return;
+        }
+        const found = read.data;
         if (framesOf(found).size === 0) continue;
         const views = await viewsOf(found);
-        if (views === undefined) break;
+        if (views === undefined) {
+          setRead({
+            status: "error",
+            message: "Could not place its walls in the 3D view: the EPSq server did not answer.",
+          });
+          return;
+        }
         setTarget(candidate);
         setRead({ status: "ok", shell: found, views });
         const wall = found.surfaces.find((s) => s.objectid === selection.objectid);
@@ -264,7 +264,7 @@ export function useOpener(): Opener {
       setRead({
         status: "error",
         message:
-          "Could not read its walls, or it has none that take openings. Select one of its building parts, or a wall: openings go in vertical walls made of one polygon.",
+          "It has no wall that takes openings. Select one of its building parts, or a wall: openings go in vertical walls made of one polygon.",
       });
     })();
   }, []);

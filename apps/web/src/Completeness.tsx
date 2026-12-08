@@ -7,7 +7,7 @@
 import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useTrackActivity } from "./activity.tsx";
-import { useResource } from "./api.ts";
+import { get, useResource } from "./api.ts";
 import type { CodeListCount, RequirementCount } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
@@ -66,13 +66,14 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
         setProblem(undefined);
         const query = new URLSearchParams({ class: c.className, property: c.property });
         if (c.outside) query.set("outside", "");
-        const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
-        if (response?.ok !== true) {
-          setProblem("Could not find those features: the EPSq server did not answer.");
+        const found = await get<{ objectids: string[] }>(`/features/select?${query}`);
+        if (!found.ok) {
+          setProblem(`Could not find those features: ${found.message}`);
           return;
         }
-        const found = (await response.json()) as { objectids: string[] };
-        props.onSelect(found.objectids.map((objectid) => ({ objectid, className: c.className })));
+        props.onSelect(
+          found.data.objectids.map((objectid) => ({ objectid, className: c.className })),
+        );
       },
     );
   return (

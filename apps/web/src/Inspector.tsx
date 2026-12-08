@@ -13,9 +13,9 @@ import {
   valueOrigin,
 } from "@epsq/core";
 import { classLabel, faceOf, label, moduleFace, unitSymbol } from "@epsq/schema";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
-import { type Resource, type Sent, send, useResource } from "./api.ts";
+import { get, type Resource, type Sent, send, useResource } from "./api.ts";
 import type {
   ClassPropertyView,
   DefectLines,
@@ -498,7 +498,8 @@ export function ManyInspector(props: {
   const optionLabel = useOptionLabel();
   const [adding, setAdding] = useState<string>();
   const byClass = Map.groupBy(members, (m) => m.className);
-  const views = useClassViews([...byClass.keys()]);
+  const read = useClassViews([...byClass.keys()]);
+  const views = read?.status === "ok" ? read.data : undefined;
   const objectids = members.map((m) => m.objectid);
   const tooMany = members.length > MAX_OBJECTIDS;
   // Properties every selected class has and that can be edited, required ones first.
@@ -638,7 +639,11 @@ export function ManyInspector(props: {
             />
           )
         )}
-        {views === undefined && <Skeleton lines={2} />}
+        {read?.status === "error" ? (
+          <ErrorState what="their attributes" message={read.message} retry={read.retry} />
+        ) : (
+          views === undefined && <Skeleton lines={2} />
+        )}
       </Section>
 
       <Section id="many-members" icon="group" title="Selected" count={members.length}>
@@ -711,12 +716,12 @@ function SelectionCompleteness(props: {
     track("Finding features with missing values", async () => {
       setProblem(undefined);
       const query = new URLSearchParams({ class: c.className, property: c.property });
-      const response = await fetch(`/api/features/select?${query}`).catch(() => undefined);
-      if (response?.ok !== true) {
-        setProblem("Could not find those features: the EPSq server did not answer.");
+      const answer = await get<{ objectids: string[] }>(`/features/select?${query}`);
+      if (!answer.ok) {
+        setProblem(`Could not find those features: ${answer.message}`);
         return;
       }
-      const found = new Set(((await response.json()) as { objectids: string[] }).objectids);
+      const found = new Set(answer.data.objectids);
       props.onSelect(props.members.filter((m) => found.has(m.objectid)));
     });
   return (
@@ -769,36 +774,47 @@ function SelectionCompleteness(props: {
   );
 }
 
-/** The property views of some classes, by class, once all are loaded. */
+/** The property views of some classes, by class, once all are loaded, or why they are not. */
 function useClassViews(
   classNames: readonly string[],
-): ReadonlyMap<string, readonly ClassPropertyView[]> | undefined {
+): Resource<ReadonlyMap<string, readonly ClassPropertyView[]>> | undefined {
   const begin = useBeginActivity();
   const key = classNames.join(" ");
-  const [views, setViews] = useState<ReadonlyMap<string, readonly ClassPropertyView[]>>();
+  const [views, setViews] = useState<Resource<ReadonlyMap<string, readonly ClassPropertyView[]>>>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` runs the reads again.
   useEffect(() => {
     let current = true;
-    setViews(undefined);
+    setViews({ status: "loading" });
     const names = key.split(" ").filter((n) => n !== "");
     const end = begin("Loading property definitions");
     void Promise.all(
       names.map(async (name) => {
-        const response = await fetch(
-          `/api/registry/classes/${encodeURIComponent(name)}/properties`,
-        ).catch(() => undefined);
-        const properties = response?.ok
-          ? ((await response.json().catch(() => [])) as ClassPropertyView[])
-          : [];
-        return [name, properties] as const;
+        const path = `/registry/classes/${encodeURIComponent(name)}/properties`;
+        return [name, await get<ClassPropertyView[]>(path)] as const;
       }),
     )
-      .then((loaded) => current && setViews(new Map(loaded)))
+      .then((loaded) => {
+        if (!current) return;
+        const failed = loaded.find(([, read]) => !read.ok)?.[1];
+        setViews(
+          failed !== undefined && !failed.ok
+            ? { status: "error", message: failed.message, retry }
+            : {
+                status: "ok",
+                data: new Map(
+                  loaded.flatMap(([name, read]) => (read.ok ? [[name, read.data]] : [])),
+                ),
+              },
+        );
+      })
       .finally(end);
     return () => {
       current = false;
       end();
     };
-  }, [begin, key]);
+  }, [begin, key, attempt, retry]);
   return views;
 }
 

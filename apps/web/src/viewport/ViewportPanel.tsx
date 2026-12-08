@@ -1032,7 +1032,7 @@ export function ViewportPanel(props: {
         ? `This change set is ${editing.open.changeSet.status} and can no longer change; close it to add ${what}`
         : stage === "idle"
           ? undefined
-          : "A new feature is under way";
+          : "A new feature is under way: add it to the change set or press Esc first";
   const startTool = (maker: Maker) => {
     setLastMade(maker);
     const start = () => {
@@ -1043,22 +1043,26 @@ export function ViewportPanel(props: {
     else props.onNeedChangeSet(`A new ${makerLabel(maker)}`, start);
   };
 
+  /** The reshaping tool under way, which the others wait for, and how to end it. */
+  const reshaping =
+    corrector.target !== undefined
+      ? "A roof correction is under way: add it to the change set or cancel it first"
+      : props.splitter.target !== undefined
+        ? "A split is under way: add it to the change set or cancel it first"
+        : props.merger.targets.length > 0
+          ? "A merge is under way: add it to the change set or cancel it first"
+          : props.opener.target !== undefined
+            ? "Openings are being edited: press Done first"
+            : undefined;
   /** Why a tool that works on the selected building or part cannot start. */
   const onSelected = (what: string, selectionHint = "Select one building or building part first") =>
     creating(what) ??
-    (corrector.target !== undefined
-      ? "A roof correction is under way"
-      : props.splitter.target !== undefined
-        ? "A split is under way"
-        : props.merger.targets.length > 0
-          ? "A merge is under way"
-          : props.opener.target !== undefined
-            ? "Openings are being edited"
-            : feature === undefined || feature.id !== selectedId || group.size > 0
-              ? selectionHint
-              : feature.provenance.terminationDate !== undefined
-                ? "This is an earlier version"
-                : undefined);
+    reshaping ??
+    (feature === undefined || feature.id !== selectedId || group.size > 0
+      ? selectionHint
+      : feature.provenance.terminationDate !== undefined
+        ? "This is an earlier version: select the current one to change it"
+        : undefined);
   const startOnSelected = (purpose: string, tool: { start: (target: RoofTarget) => void }) => {
     if (feature === undefined) return;
     const target = { id: feature.id, objectid: feature.objectid, className: feature.className };
@@ -1082,21 +1086,14 @@ export function ViewportPanel(props: {
   const members = props.members;
   const mergeable =
     creating("a merge") ??
-    (corrector.target !== undefined
-      ? "A roof correction is under way"
-      : props.splitter.target !== undefined
-        ? "A split is under way"
-        : props.merger.targets.length > 0
-          ? "A merge is under way"
-          : props.opener.target !== undefined
-            ? "Openings are being edited"
-            : members.length < 2
-              ? "Select two or more parts, or buildings, that touch (Shift+click)"
-              : members.some((m) => m.className !== members[0]?.className)
-                ? "Select features of one class"
-                : members.some((m) => m.id === undefined)
-                  ? "Select them in the 3D view"
-                  : undefined);
+    reshaping ??
+    (members.length < 2
+      ? "Select two or more parts, or buildings, that touch (Shift+click)"
+      : members.some((m) => m.className !== members[0]?.className)
+        ? "Select features of one class"
+        : members.some((m) => m.id === undefined)
+          ? "Select them in the 3D view"
+          : undefined);
   const startMerge = () => {
     const targets = members.flatMap((m) =>
       m.id === undefined ? [] : [{ id: m.id, objectid: m.objectid, className: m.className }],
@@ -1108,7 +1105,7 @@ export function ViewportPanel(props: {
   const groupable =
     creating("a group") ??
     (props.grouper.members.length > 0
-      ? "A group is under way"
+      ? "A group is under way: make it or cancel it first"
       : members.length < 2
         ? "Select two or more features to group (Shift+click)"
         : undefined);

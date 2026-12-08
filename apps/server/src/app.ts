@@ -349,33 +349,33 @@ export function createApp(deps: {
   });
 
   app.get("/features/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const id = featureId(c.req.param("id"));
+    if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
     const feature = await store.getFeature(id);
     return feature === undefined ? c.json({ error: "Feature not found." }, 404) : c.json(feature);
   });
 
   app.get("/features/:id/surfaces", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const id = featureId(c.req.param("id"));
+    if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
     const surfaces = await store.surfaces(id);
     return surfaces === undefined
-      ? c.json({ error: "No current feature with this id." }, 404)
+      ? c.json({ error: "It is no longer current: select it again." }, 404)
       : c.json(surfaces);
   });
 
   app.get("/features/:id/shell", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const id = featureId(c.req.param("id"));
+    if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
     const shell = await store.shell(id);
     return shell === undefined
-      ? c.json({ error: "No current feature with this id." }, 404)
+      ? c.json({ error: "It is no longer current: select it again." }, 404)
       : c.json(shell);
   });
 
   app.get("/features/:id/building-parts", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const id = featureId(c.req.param("id"));
+    if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
     return c.json(await store.buildingParts(id));
   });
 
@@ -393,8 +393,8 @@ export function createApp(deps: {
   app.get("/meshes", async (c) => {
     const version = c.req.query("version");
     if (version !== undefined) {
-      const id = Number(version);
-      const batch = Number.isSafeInteger(id) && id > 0 ? await store.versionMesh(id) : undefined;
+      const id = featureId(version);
+      const batch = id === undefined ? undefined : await store.versionMesh(id);
       if (batch === undefined) return c.json({ error: "No shape for this version." }, 404);
       return c.body(encodeMeshBatch(batch), 200, { "content-type": "application/octet-stream" });
     }
@@ -763,3 +763,9 @@ function numbers(text: string): number[] {
 
 const clamp = (value: number, min: number, max: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : min;
+
+/** A feature row id from a route or query, or undefined when it is not one. */
+function featureId(value: string): number | undefined {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
