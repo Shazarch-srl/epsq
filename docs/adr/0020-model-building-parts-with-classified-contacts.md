@@ -41,6 +41,12 @@ Coincident geometry alone provides no evidence about physical walls or interior 
 
 ## Consequences
 
+Two outline corners snapped to the same stored base side select the shared segment.
+The tool keeps their coordinates in the database CRS and proposes the exact elevation
+of a horizontal edge as the new base. The DTM can still suggest an alternative.
+The viewport asks the author to choose the part when candidate base edges at different
+levels coincide on screen.
+
 The exposed facade retains its class above or beside a lower or narrower wing.
 Roof correction, splitting and merging refuse to reshape a part across a virtual contact
 created by this tool. Those tools require an edit that can update both sides of that contact.

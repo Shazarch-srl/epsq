@@ -36,6 +36,7 @@ LoD 2 buildings, a survey to bring into it, and a guided assignment, in a stack 
 When drawing a footprint, use P to add an alignment guide at a measured offset. Guides
 follow visible terrain and show where a snapped corner will land on the drawing plane.
 [See an example on the Berlin Mitte DGM1](docs/images/05-draw-from-survey.webp).
+Add a building part by snapping its first side to an existing base edge.
 
 ## Repository
 

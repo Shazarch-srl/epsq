@@ -51,7 +51,7 @@ const TOPICS = [
   {
     id: "building-parts",
     term: "Building parts",
-    text: "For a new LoD 2 building, draw the first footprint with B, set its height and roof, then choose Draw another part. To extend a current building, select it and choose Add part to selected under Buildings in the creation menu, or press J. Draw the new part against a wall of the building or another part. If the volumes meet along an imaginary division, select Contacts are virtual divisions. The shared area then closes both volumes and the exposed facades keep their class.",
+    text: "For a new LoD 2 building, draw the first footprint with B, set its height and roof, then choose Draw another part. To extend a current building, select it and choose Add part to selected under Buildings in the creation menu, or press J. Place the first two corners on the same base edge to set the shared side. A horizontal edge supplies the proposed ground height. If edges at different heights overlap in the view, choose the part at the height you want. If the volumes meet along an imaginary division, select Contacts are virtual divisions. The shared area then closes both volumes and the exposed facades keep their class.",
   },
   {
     id: "closure",

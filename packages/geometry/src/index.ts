@@ -19,13 +19,18 @@ export {
   BUILDING_BOUNDARY_PROPERTY,
   BUILDING_PART_CLASS,
   BUILDING_PART_PROPERTY,
+  type BuildingPartSide,
   type BuildingPartsSnapshot,
   type BuildingPartsSource,
   buildBuildingPart,
+  buildingPartSideContains,
+  buildingPartSideHeight,
+  buildingPartSides,
   extendBuilding,
   mainPartId,
   PART_SOLID_PROPERTY,
   PART_SURFACE_PROPERTY,
+  pointOnBuildingPartSide,
   snapBuildingPartCorner,
 } from "./building-parts.ts";
 export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";

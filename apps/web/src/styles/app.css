@@ -1896,6 +1896,37 @@ code {
   font-weight: 600;
 }
 
+.sketch-label.part-side-label {
+  transform: translate(-50%, calc(-100% - var(--space-2)));
+  color: var(--color-selection);
+}
+
+.part-side-picker {
+  z-index: 12;
+  display: grid;
+  gap: var(--space-1);
+  max-width: min(45%, var(--panel-width));
+  max-height: 42%;
+  overflow: auto;
+}
+
+.part-side-picker .part-side-option {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.part-side-option .muted {
+  font-variant-numeric: tabular-nums;
+}
+
+.part-side-picker .part-side-option:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--color-selection) 12%, var(--color-surface));
+}
+
 .sketch-label.crossing {
   color: var(--color-error);
   font-weight: 600;

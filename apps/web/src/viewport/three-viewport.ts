@@ -1,9 +1,10 @@
-import type { MeshBatch, Vec3 } from "@epsq/geometry";
+import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { faceOf } from "@epsq/schema";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { PartContactPoint } from "../part-contact.ts";
 import { createDrawingReferences } from "./drawing-references.ts";
 import {
   type DrawPoint,
@@ -21,6 +22,7 @@ import {
   visibleIndices,
 } from "./feature-ranges.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
+import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import {
   crossesOutline,
   facadesOf,
@@ -37,6 +39,7 @@ import type {
   ImageryLayer,
   MapFeatures,
   MarkSeverity,
+  PartSideDrawing,
   PickedFeature,
   PointerMode,
   PointerRay,
@@ -252,6 +255,8 @@ export function createThreeViewport(
   let guideAnchor: THREE.Vector3 | undefined;
   let visibleDraw: { pointer: DrawPointer; point: DrawPoint } | undefined;
   let previewDraw: typeof visibleDraw;
+  let partSideDrawing: PartSideDrawing | undefined;
+  let pendingPart: { readonly hits: readonly PartSideHit[]; active: number } | undefined;
   let drafts: THREE.Mesh | undefined;
   let draftBatch: MeshBatch | undefined;
   let draftEdges: THREE.LineSegments | undefined;
@@ -273,6 +278,7 @@ export function createThreeViewport(
   const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
   const drawingReferences = createDrawingReferences(renderer.getPixelRatio());
   const guideOverlay = createGuideOverlay(renderer.getPixelRatio());
+  const partOverlay = createPartSideOverlay();
   // The outline of an area on its way, on the ground: where features are about to appear.
   const loadingMaterial = new THREE.LineDashedMaterial({
     dashSize: 12,
@@ -561,7 +567,7 @@ export function createThreeViewport(
     object.frustumCulled = false;
     scene.add(object);
   }
-  scene.add(drawingReferences.group, guideOverlay.group);
+  scene.add(drawingReferences.group, guideOverlay.group, partOverlay.line);
   const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
   const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
 
@@ -583,6 +589,7 @@ export function createThreeViewport(
     cornerMaterial.color.copy(palette.draft);
     drawingReferences.setColor(palette.snapTarget);
     guideOverlay.setColor(palette.draft);
+    partOverlay.line.material.color.copy(palette.selection);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.ground);
@@ -712,6 +719,7 @@ export function createThreeViewport(
   /** Fix the local frame and everything that depends on "up" at the first batch. */
   const establishFrame = (origin: Vec3) => {
     frameOrigin = origin;
+    loadPartSideTargets();
     up = new THREE.Vector3(...origin).normalize();
     east = new THREE.Vector3(0, 0, 1).cross(up).normalize();
     north = up.clone().cross(east);
@@ -1157,10 +1165,24 @@ export function createThreeViewport(
 
   /** Meet the fixed drawing plane, or estimate its height at the foot of nearby geometry. */
   const groundPoint = ({ x, y, shift }: DrawPointer): DrawPoint | undefined => {
-    if (frameOrigin === undefined || !ground.visible) return undefined;
+    if (frameOrigin === undefined || !ground.visible || partSideDrawing?.state === "loading")
+      return undefined;
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2(x - rect.left, y - rect.top);
+    const size = new THREE.Vector2(rect.width, rect.height);
     camera.updateMatrixWorld();
+    if (partSideDrawing?.state === "ready") {
+      const hits = partOverlay.picks({
+        camera,
+        pointer,
+        size,
+        radius: SNAP_PIXELS,
+        ...(partSideDrawing.first === undefined ? {} : { first: partSideDrawing.first }),
+        occluded: (at) => guideOcclusion(camera, guideRay, [mesh, drafts], at),
+      });
+      const first = hits[0];
+      if (first !== undefined) return { ...partCorner(first), parts: hits };
+    }
     raycaster.setFromCamera(
       new THREE.Vector2((pointer.x / rect.width) * 2 - 1, 1 - (pointer.y / rect.height) * 2),
       camera,
@@ -1183,7 +1205,7 @@ export function createThreeViewport(
         guide: () =>
           guideOverlay.snap({
             camera,
-            size: new THREE.Vector2(rect.width, rect.height),
+            size,
             pointer,
             radius: SNAP_PIXELS,
             occluded: (point) =>
@@ -1196,6 +1218,17 @@ export function createThreeViewport(
   };
 
   const guideRay = new THREE.Raycaster();
+  const loadPartSideTargets = () =>
+    partOverlay.setTargets(
+      partSideDrawing?.state === "ready" ? partSideDrawing.targets : undefined,
+      local,
+    );
+
+  const partCorner = (hit: PartSideHit): DrawPoint => {
+    const level = sketch.length === 0 ? undefined : drawingAnchor;
+    const point = level === undefined ? hit.at : toLocal(plan(hit.at), level);
+    return { point, snap: "edge", guide: point.distanceTo(hit.at) > 0.02 ? hit.at : undefined };
+  };
   /** How far (m) from `point` snapping reaches: SNAP_PIXELS on screen, at its distance. */
   const snapTolerance = (point: THREE.Vector3) =>
     (SNAP_PIXELS *
@@ -1293,6 +1326,23 @@ export function createThreeViewport(
       }
       if (guideAnchor !== undefined)
         wanted.push({ text: "", at: guideAnchor, kind: "guide-anchor" });
+      const sides = previewDraw?.point.parts;
+      const side = sides?.[0];
+      if (side !== undefined && pendingPart === undefined) {
+        const height = buildingPartSideHeight(side.side);
+        const detail =
+          height === undefined
+            ? `${metres(side.side.ends[0][2])} to ${metres(side.side.ends[1][2])}`
+            : metres(height);
+        wanted.push({
+          text:
+            (sides?.length ?? 0) > 1
+              ? "Click to choose a base edge"
+              : `${side.side.label} · ${detail}`,
+          at: side.at,
+          kind: "part-side-label",
+        });
+      }
     }
     // A rectangle placed with the point tool (an opening in a wall): its width and height.
     if (tool === "point" && closed && points.length === 4) {
@@ -1329,6 +1379,7 @@ export function createThreeViewport(
     );
     sketchCorners.geometry.dispose();
     sketchCorners.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    partOverlay.show(pendingPart?.hits[pendingPart.active] ?? previewDraw?.point.parts?.[0]);
     guideOverlay.showAttachment(guideAnchor, cursor, {
       camera,
       size: new THREE.Vector2(canvas.clientWidth, canvas.clientHeight),
@@ -1430,17 +1481,33 @@ export function createThreeViewport(
       return;
     }
     if (tool === "draw") {
+      if (pendingPart !== undefined) return;
       const pointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
       const shown = visibleDraw;
       // If the pointer stayed put, place the preview the user actually saw.
-      const corner =
+      const target =
         shown !== undefined && sameDrawPointer(pointer, shown.pointer)
-          ? shown.point.point
-          : groundPoint(pointer)?.point;
-      if (corner === undefined) return;
+          ? shown.point
+          : groundPoint(pointer);
+      if (target === undefined) return;
+      const { point: corner, parts } = target;
+      if (parts !== undefined && parts.length > 1) {
+        const rect = canvas.getBoundingClientRect();
+        pendingPart = { hits: parts, active: 0 };
+        callbacks.onPartSideChoices?.({
+          options: parts.map(({ side }) => side),
+          x: pointer.x - rect.left,
+          y: pointer.y - rect.top,
+        });
+        drawSketch();
+        return;
+      }
       // On a rectangle's side, a click puts its other two corners, or none when it has no depth.
-      if (onRectangleSide()) rectangleAt(corner)?.forEach(putCorner);
-      else putCorner(corner);
+      if (onRectangleSide()) {
+        rectangleAt(corner)?.forEach((point) => {
+          putCorner(point);
+        });
+      } else putCorner(corner, parts?.[0]);
       return;
     }
     if (tool === "point") {
@@ -1494,26 +1561,33 @@ export function createThreeViewport(
     return [best.x + o[0], best.y + o[1], best.z + o[2]];
   };
   /** Report a corner put down, Earth-centred. */
-  const putCorner = (corner: THREE.Vector3) => {
+  const putCorner = (corner: THREE.Vector3, contact?: PartContactPoint) => {
     const world = earthPoint(corner);
     if (world === undefined) return;
-    if (drawingAnchor === undefined) setDrawingAnchor(corner);
-    callbacks.onDrawPoint(world);
+    if (drawingAnchor === undefined || (contact !== undefined && sketch.length === 0)) {
+      setDrawingAnchor(corner, contact?.crs[2]);
+      if (guides.length > 0) showGuides();
+    }
+    if (contact !== undefined && partSideDrawing?.state === "ready") {
+      partSideDrawing = sketch.length === 0 ? { ...partSideDrawing, first: contact } : undefined;
+    }
+    callbacks.onDrawPoint(world, contact);
   };
   const earthPoint = (point: THREE.Vector3): Vec3 | undefined => {
     const o = frameOrigin;
     return o === undefined ? undefined : [point.x + o[0], point.y + o[1], point.z + o[2]];
   };
-  const setDrawingAnchor = (anchor: THREE.Vector3 | undefined) => {
+  const setDrawingAnchor = (anchor: THREE.Vector3 | undefined, elevation?: number) => {
     if (drawingAnchor === anchor) return;
     drawingAnchor = anchor;
-    callbacks.onDrawingPlane?.(anchor === undefined ? undefined : earthPoint(anchor));
+    callbacks.onDrawingPlane?.(anchor === undefined ? undefined : earthPoint(anchor), elevation);
   };
   // While drawing, the rubber band follows every frame the pointer moves, not a rest.
   let drawFrame = 0;
   let lastPointer: DrawPointer | undefined;
   const followCursor = () => {
     drawFrame = 0;
+    if (pendingPart !== undefined) return;
     const found = lastPointer === undefined ? undefined : groundPoint(lastPointer);
     previewDraw =
       found === undefined || lastPointer === undefined
@@ -1918,6 +1992,8 @@ export function createThreeViewport(
         canvas.dataset.tool = tool;
       } else delete canvas.dataset.tool;
       if (tool !== "draw") {
+        pendingPart = undefined;
+        callbacks.onPartSideChoices?.(undefined);
         lastPointer = undefined;
         cursor = undefined;
         snapped = undefined;
@@ -1930,12 +2006,35 @@ export function createThreeViewport(
       drawSketch();
     },
 
+    setPartSideDrawing(drawing) {
+      partSideDrawing = drawing;
+      if (frameOrigin !== undefined) loadPartSideTargets();
+      refreshCursor();
+    },
+
+    previewPartSide(index) {
+      if (pendingPart?.hits[index] === undefined || pendingPart.active === index) return;
+      pendingPart.active = index;
+      drawSketch();
+    },
+
+    choosePartSide(index) {
+      const hit = index === undefined ? undefined : pendingPart?.hits[index];
+      pendingPart = undefined;
+      callbacks.onPartSideChoices?.(undefined);
+      if (hit !== undefined) putCorner(partCorner(hit).point, hit);
+      refreshCursor();
+      drawSketch();
+    },
+
     putCornerAlong(distance) {
       const last = sketch.at(-1);
       if (last === undefined || cursor === undefined || !(distance > 0)) return false;
       if (onRectangleSide()) {
         const rest = rectangleAt(cursor, distance);
-        rest?.forEach(putCorner);
+        rest?.forEach((point) => {
+          putCorner(point);
+        });
         return rest !== undefined;
       }
       const direction = cursor.clone().sub(last);
@@ -2189,6 +2288,7 @@ export function createThreeViewport(
       for (const texture of textures.values()) texture.dispose();
       drawingReferences.dispose();
       guideOverlay.dispose();
+      partOverlay.dispose();
       loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();

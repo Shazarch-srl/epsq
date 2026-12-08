@@ -268,7 +268,7 @@ export function ToolActions(props: {
  * layer and its lowest point along the outline, or at the point, with the way back to it.
  */
 export function GroundNote(props: { readonly builder: Builder }) {
-  const { ground, shape, maker } = props.builder;
+  const { ground, groundApplied, maker, useGround } = props.builder;
   if (ground === undefined) return null;
   const lowest = ground.lowest.toFixed(2);
   const along = isPointKind(maker.kind)
@@ -278,7 +278,7 @@ export function GroundNote(props: { readonly builder: Builder }) {
     ground.layer.verticalSrid === undefined
       ? "of unknown vertical datum"
       : `in EPSG:${ground.layer.verticalSrid}`;
-  return Number(shape.base) === Number(lowest) ? (
+  return groundApplied ? (
     <p className="muted ground-note">
       From the <Term topic="terrain">terrain</Term> “{ground.layer.name}”: {along}, heights {datum}.
       Its file becomes a <Term topic="source">source</Term> of the change set.
@@ -286,11 +286,7 @@ export function GroundNote(props: { readonly builder: Builder }) {
   ) : (
     <p className="muted ground-note">
       The terrain “{ground.layer.name}” gives {lowest} m.{" "}
-      <button
-        type="button"
-        className="link-button"
-        onClick={() => props.builder.setShape({ base: lowest })}
-      >
+      <button type="button" className="link-button" onClick={useGround}>
         Use it
       </button>
     </p>

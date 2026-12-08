@@ -1,6 +1,7 @@
 import {
   areaProperty,
   BUILDING_PART_CLASS,
+  buildingPartSideHeight,
   isRectangle,
   squareUp,
   type Vec2,
@@ -112,7 +113,11 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
   const editing = useEditing();
   const rectangle = footprint !== undefined && isRectangle(footprint.points);
   const squarable =
-    !rectangle && squareUp(builder.corners.map((c): Vec2 => [c.crs[0], c.crs[1]])) !== undefined;
+    builder.sharedSide === undefined &&
+    !rectangle &&
+    squareUp(builder.corners.map((c): Vec2 => [c.crs[0], c.crs[1]])) !== undefined;
+  const sharedSide = builder.sharedSide;
+  const sharedHeight = sharedSide === undefined ? undefined : buildingPartSideHeight(sharedSide);
   const roofProblem = (type: RoofType) =>
     type === "flat"
       ? undefined
@@ -217,7 +222,13 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
           </fieldset>
           <Metres
             label="Ground height"
-            hint="Elevation of the building’s base. Where terrain covers the outline, its lowest height is suggested."
+            hint={
+              sharedSide === undefined
+                ? "Elevation of the building’s base. Where terrain covers the outline, its lowest height is suggested."
+                : sharedHeight === undefined
+                  ? `The shared edge runs from ${sharedSide.ends[0][2].toFixed(2)} to ${sharedSide.ends[1][2].toFixed(2)} m. Enter a base elevation.`
+                  : `Shared edge on ${sharedSide.label} · base ${sharedHeight.toFixed(2)} m.`
+            }
             value={shape.base}
             onChange={(base) => builder.setShape({ base })}
           />

@@ -20,13 +20,14 @@ import {
 } from "@epsq/geometry";
 import type { Registry } from "@epsq/schema";
 import { type CreatedFeature, insertChild, type Provenance } from "./create.ts";
-import { CURRENT } from "./features.ts";
+import { CURRENT, DISPLAY_NAME } from "./features.ts";
 import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 
 interface PartRow {
   readonly id: string;
   readonly objectid: string;
+  readonly name: string | null;
   readonly owner: string | null;
   readonly className: string;
   readonly property: string | null;
@@ -54,6 +55,7 @@ export async function buildingPartsSource(
           and ((t.depth = 0 and n.alias || ':' || p.name in ($2, $3))
                or (t.depth = 1 and t.property = $2 and n.alias || ':' || p.name = $3)))
      select f.id::text, f.objectid, t.owner::text, t.property, n.alias || ':' || c.classname as "className",
+            case when t.depth = 0 or t.property = $2 then ${DISPLAY_NAME} end as name,
             exists (select 1 from citydb.property p where p.feature_id = f.id
                      and (p.val_geometry_id is not null or p.val_implicitgeom_id is not null)) as spatial,
             exists (select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
@@ -154,6 +156,7 @@ export async function buildingPartsSource(
       },
     }));
     members.push({
+      ...(owner.name == null ? {} : { name: owner.name }),
       feature: {
         objectid: owner.objectid,
         className: main ? BUILDING_PART_CLASS : owner.className,

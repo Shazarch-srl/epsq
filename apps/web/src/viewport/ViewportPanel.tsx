@@ -38,12 +38,15 @@ import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { useMapLayerView } from "./map-view.ts";
+import { PartSidePicker } from "./PartSidePicker.tsx";
+import { usePartSideView } from "./part-side-view.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { useTerrainView } from "./terrain-view.ts";
 import { createThreeViewport } from "./three-viewport.ts";
 import type {
   GuideCoverage,
   MarkSeverity,
+  PartSideChoices,
   PickedFeature,
   PointerMode,
   PointerRay,
@@ -171,6 +174,7 @@ export function ViewportPanel(props: {
   const [hover, setHover] = useState<{ feature: PickedFeature; x: number; y: number }>();
   const [drawingPlane, setDrawingPlane] = useState<number | "fixed" | "unavailable">();
   const [guideCoverage, setGuideCoverage] = useState<GuideCoverage>();
+  const [partSideChoices, setPartSideChoices] = useState<PartSideChoices>();
   const [mode, setMode] = useState<PointerMode>("navigate");
   const [lastMade, setLastMade] = useState<Maker>(MAKERS[0] as Maker);
   const onStatus = useRef(props.onStatus);
@@ -323,10 +327,10 @@ export function ViewportPanel(props: {
         pointer.next = point === undefined ? undefined : { at: point, drawing };
         void pointer.follow();
       },
-      onDrawingPlane: (point) => {
+      onDrawingPlane: (point, elevation) => {
         planeRead?.abort();
-        setDrawingPlane(point === undefined ? undefined : "fixed");
-        if (point === undefined) return;
+        setDrawingPlane(point === undefined ? undefined : (elevation ?? "fixed"));
+        if (point === undefined || elevation !== undefined) return;
         const request = new AbortController();
         planeRead = request;
         const end = begin("Reading the drawing plane’s elevation");
@@ -338,6 +342,7 @@ export function ViewportPanel(props: {
           .finally(end);
       },
       onGuideCoverage: setGuideCoverage,
+      onPartSideChoices: setPartSideChoices,
       // Openings take the point on the wall under the pointer, not on the ground.
       onPointPick: (point, ray) =>
         opener.current.placing ? opener.current.pick(ray) : onPoint.current?.(point),
@@ -350,10 +355,10 @@ export function ViewportPanel(props: {
         viewportRef.current?.showSketch(sketch.points, sketch.closed);
       },
       onPickMapFeature: (layer, index) => setIdentified({ layer, index }),
-      onDrawPoint: (point) =>
+      onDrawPoint: (point, contact) =>
         splitter.current.drawing
           ? splitter.current.addPoint(point)
-          : builder.current.addCorner(point),
+          : builder.current.addCorner(point, contact),
     });
     viewportRef.current = viewport;
     provideSurfaces((objectid) => viewport.surfaceOf(objectid));
@@ -434,6 +439,28 @@ export function ViewportPanel(props: {
 
   const { stage, corners, built, objectid: buildingDraft } = props.builder;
   const drawing = stage === "drawing";
+  const contactSide = corners[0]?.side;
+  const contactPosition = corners[0]?.crs;
+  const { placement: partSideView, retry: retryPartSides } = usePartSideView(
+    drawing ? props.builder.contactSides : undefined,
+  );
+  const pickingContact =
+    corners.length === 0 || (corners.length === 1 && contactSide !== undefined);
+  useEffect(() => {
+    viewportRef.current?.setPartSideDrawing(
+      !pickingContact || partSideView === undefined || partSideView.status === "error"
+        ? undefined
+        : partSideView.status === "loading"
+          ? { state: "loading" }
+          : {
+              state: "ready",
+              targets: partSideView.targets,
+              ...(contactSide === undefined || contactPosition === undefined
+                ? {}
+                : { first: { side: contactSide, crs: contactPosition } }),
+            },
+    );
+  }, [pickingContact, partSideView, contactSide, contactPosition]);
   const { drawing: cutting, cut } = props.splitter;
   const { placing: opening, sketchAt: openingSketchAt, preview: openingPreview } = props.opener;
   useEffect(() => {
@@ -1347,11 +1374,30 @@ export function ViewportPanel(props: {
           guideCoverage={guideCoverage}
         />
       )}
+      {partSideChoices !== undefined && (
+        <PartSidePicker
+          choices={partSideChoices}
+          onPreview={(index) => viewportRef.current?.previewPartSide(index)}
+          onChoose={(index) => {
+            viewportRef.current?.choosePartSide(index);
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
       <div className="viewport-status-stack">
         <span className="viewport-overlay viewport-keyboard-focus" aria-hidden="true">
           Keyboard focus
         </span>
         <ActivityMonitor />
+        {pickingContact && partSideView?.status === "error" && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what="the parts’ base edges"
+              message="The stored edges could not be placed in the 3D view."
+              retry={retryPartSides}
+            />
+          </div>
+        )}
         {frameProblem?.group === group &&
           (frameProblem.retry ? (
             <div className="viewport-overlay viewport-status-action">
@@ -1577,11 +1623,15 @@ function ToolStrip(props: {
             : `Next edge ${typed} m · Enter puts the corner · P a guide that far from the facade · Esc clears`
           : builder.rectangle && count === 2
             ? "Click or type the depth on the pointer's side · X draws freely · Esc cancels"
-            : count === 0
-              ? "Click the first corner · snap to dots, dashed edges or guides · Esc cancels"
-              : count === 1
-                ? "Shift runs along the nearest facade · type a length · Backspace removes the last · Esc cancels"
-                : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
+            : count === 1 && builder.corners[0]?.side !== undefined
+              ? "Click again on the same edge to set the shared side · Backspace removes the corner"
+              : count === 0
+                ? builder.contactSides.length > 0
+                  ? "Click a part’s base edge to start a shared side · Esc cancels"
+                  : "Click the first corner · snap to dots, dashed edges or guides · Esc cancels"
+                : count === 1
+                  ? "Shift runs along the nearest facade · type a length · Backspace removes the last · Esc cancels"
+                  : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
   const progress =
     builder.stage === "shaping"
       ? "step 2 of 2"
@@ -1597,6 +1647,9 @@ function ToolStrip(props: {
     <section className="viewport-overlay tool-strip" aria-label={props.name}>
       <p>
         <strong>{props.name}</strong> <span className="muted">· {progress}</span>
+        {builder.stage === "drawing" && builder.sharedSide !== undefined && (
+          <span className="muted"> · Shared side with {builder.sharedSide.label}</span>
+        )}
       </p>
       <p className="muted" aria-live="polite">
         {hint}

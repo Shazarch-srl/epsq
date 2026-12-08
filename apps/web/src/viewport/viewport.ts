@@ -1,4 +1,26 @@
 import type { MeshBatch, Ray, Vec3 } from "@epsq/geometry";
+import type { ContactSide, PartContactPoint } from "../part-contact.ts";
+
+/** A part side and its positions in the renderer's world coordinates. */
+export interface PartSideTarget {
+  readonly side: ContactSide;
+  readonly ends: readonly [Vec3, Vec3];
+}
+
+/** The choices needed when sides at different heights share the same screen location. */
+export interface PartSideChoices {
+  readonly options: readonly ContactSide[];
+  readonly x: number;
+  readonly y: number;
+}
+
+export type PartSideDrawing =
+  | { readonly state: "loading" }
+  | {
+      readonly state: "ready";
+      readonly targets: readonly PartSideTarget[];
+      readonly first?: PartContactPoint;
+    };
 
 /** Colours the viewport draws with, read from design tokens by the caller. */
 export interface ViewportColors {
@@ -90,10 +112,11 @@ export interface ViewportCallbacks {
   /** The pointer hit, or the proposed vertex when drawing (Earth-centred). */
   readonly onPointer: (point: Vec3 | undefined, drawing?: boolean) => void;
   /** The fixed drawing-plane reference, Earth-centred, until the drawing ends or is reset. */
-  readonly onDrawingPlane?: (point: Vec3 | undefined) => void;
+  readonly onDrawingPlane?: (point: Vec3 | undefined, elevation?: number) => void;
   readonly onGuideCoverage?: (coverage: GuideCoverage | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
-  readonly onDrawPoint: (point: Vec3) => void;
+  readonly onDrawPoint: (point: Vec3, contact?: PartContactPoint) => void;
+  readonly onPartSideChoices?: (choices: PartSideChoices | undefined) => void;
   /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred), and the line of sight there. */
   readonly onPointPick?: (point: Vec3, ray: PointerRay) => void;
   /** With the point tool: the line of sight under the pointer, each frame it moves; undefined when it leaves. */
@@ -147,6 +170,12 @@ export interface Viewport {
   /** Turn the camera to look north, keeping its distance and pitch. */
   faceNorth(): void;
   setTool(tool: Tool): void;
+  /** Offer existing base sides during the first two clicks of a part outline. */
+  setPartSideDrawing(drawing: PartSideDrawing | undefined): void;
+  /** Highlight an ambiguous choice at its real height. */
+  previewPartSide(index: number): void;
+  /** Place the saved pick on the selected side, or dismiss the chooser with undefined. */
+  choosePartSide(index: number | undefined): void;
   /**
    * Put the next corner `distance` metres from the last one, towards the pointer (a typed
    * length); false when there is no last corner or no pointer to aim with.

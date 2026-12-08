@@ -1,5 +1,6 @@
 import { snap } from "@epsq/geometry";
 import { Plane, type Ray, Vector3 } from "three";
+import type { PartSideHit } from "./part-side-overlay.ts";
 import { facadeNear, type PlanPoint, type PlanSegment, squareTo } from "./sketch.ts";
 
 /** Search this far in plan for the facade that guides the first edge. */
@@ -11,6 +12,7 @@ export type DrawPoint = {
   readonly point: Vector3;
   readonly snap: Snap | undefined;
   readonly guide?: Vector3 | undefined;
+  readonly parts?: readonly PartSideHit[];
 };
 
 /** Intersect the drawing plane, estimating a local level only before it has been fixed. */

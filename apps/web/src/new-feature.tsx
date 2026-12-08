@@ -11,6 +11,8 @@ import {
   assembleBuilding,
   BUILDING_PART_CLASS,
   type BuildingPartsSource,
+  buildingPartSideHeight,
+  buildingPartSides,
   distance,
   extendBuilding,
   type Footprint,
@@ -30,6 +32,7 @@ import type { GroundReading } from "./api-types.ts";
 import { type Built, buildFeature, type Corner, num } from "./build-feature.ts";
 import { useEditing } from "./editing.tsx";
 import { MAKERS, type Maker, makerOf, presetsOf } from "./makers.ts";
+import { type ContactSide, type PartContactPoint, sharedPartSide } from "./part-contact.ts";
 import {
   DEFAULT_SHAPE,
   type Generator,
@@ -72,6 +75,10 @@ export interface Builder {
    * (ADR-0021): its lowest is the ground suggested, and using it cites the layer's source.
    */
   readonly ground: GroundReading | undefined;
+  readonly groundApplied: boolean;
+  useGround(): void;
+  readonly contactSides: readonly ContactSide[];
+  readonly sharedSide: ContactSide | undefined;
   readonly footprint: Footprint | undefined;
   readonly built: Built;
   /** Features this run of a point tool has added so far. */
@@ -88,7 +95,7 @@ export interface Builder {
   setVirtual(virtual: boolean): void;
   /** Open the tool that made a feature of the change set on its inputs; false if it cannot. */
   reshape(objectid: string, className: string, generator: Generator | undefined): Promise<boolean>;
-  addCorner(ecef: Vec3): void;
+  addCorner(ecef: Vec3, contact?: PartContactPoint): void;
   undo(): void;
   finish(): void;
   cancel(): void;
@@ -151,21 +158,26 @@ export function useBuilder(
   const [problems, setProblems] = useState<string[]>([]);
   const [shape, setShapeState] = useState<Shape>(DEFAULT_SHAPE);
   const [ground, setGround] = useState<GroundReading>();
+  const [groundApplied, setGroundApplied] = useState(false);
   const groundRun = useRef(0);
   const editedBase = useRef(false);
   /** The terrain under what was drawn: suggests the ground, unless no layer covers it. */
   const readGround = useCallback(
-    async (points: readonly Vec2[]) => {
+    async (points: readonly Vec2[], source: "terrain" | "shared side" = "terrain") => {
       const run = ++groundRun.current;
       editedBase.current = false;
       setGround(undefined);
+      setGroundApplied(false);
       const sent = await track("Reading the ground from the terrain", () =>
         send<GroundReading | null>("POST", "/terrains/ground", { points }),
       );
       if (run !== groundRun.current || !sent.ok || sent.data === null) return;
       const reading = sent.data;
       setGround(reading);
-      if (!editedBase.current) setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
+      if (!editedBase.current && source === "terrain") {
+        setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
+        setGroundApplied(true);
+      }
     },
     [track],
   );
@@ -183,6 +195,7 @@ export function useBuilder(
   const resetDrawing = () => {
     groundRun.current++;
     setGround(undefined);
+    setGroundApplied(false);
     drawingRun.current?.abort();
     const next = new AbortController();
     drawingRun.current = next;
@@ -196,14 +209,27 @@ export function useBuilder(
     () => [...(snapshot?.members.map((m) => m.feature) ?? []), ...(assembly?.parts ?? [])],
     [assembly?.parts, snapshot],
   );
+  const contactSides = useMemo(() => {
+    const names = new Map(snapshot?.members.map(({ feature, name }) => [feature.objectid, name]));
+    assembly?.parts.forEach((part, i) => {
+      names.set(part.objectid, `New part ${i + 1}`);
+    });
+    return buildingPartSides(neighbours).map((side) => ({
+      ...side,
+      label: names.get(side.part) ?? side.part,
+    }));
+  }, [neighbours, snapshot, assembly?.parts]);
+  const sharedSide = sharedPartSide(corners);
   const checked = useMemo(
     () =>
       point || corners.length < 3
         ? undefined
         : toFootprint(
             corners.map(
-              ({ crs: [x, y] }): Vec2 =>
-                partMode ? snapBuildingPartCorner([x, y], neighbours) : [x, y],
+              ({ crs: [x, y], side }): Vec2 =>
+                partMode && side === undefined
+                  ? snapBuildingPartCorner([x, y], neighbours)
+                  : [x, y],
             ),
           ),
     [point, corners, partMode, neighbours],
@@ -249,15 +275,19 @@ export function useBuilder(
       }
       const lowest = Math.min(...list.map((c) => c.crs[2]));
       const rectangle = isRectangle(result.footprint.points);
+      const side = sharedPartSide(list);
+      const height = side === undefined ? undefined : buildingPartSideHeight(side);
+      // Keep the stored elevation, including precision finer than a centimetre at the contact.
+      const base = side === undefined ? lowest.toFixed(2) : (height?.toString() ?? "");
       setShapeState((s) => ({
         ...s,
-        base: lowest.toFixed(2),
+        base,
         roof: rectangle || s.roof !== "hip" ? s.roof : "flat",
       }));
       setProblems([]);
       drawingRun.current?.abort();
       setStage("shaping");
-      void readGround(result.footprint.points);
+      void readGround(result.footprint.points, side === undefined ? "terrain" : "shared side");
     },
     [readGround],
   );
@@ -282,6 +312,15 @@ export function useBuilder(
     problems,
     shape,
     ground,
+    groundApplied,
+    useGround() {
+      if (ground === undefined) return;
+      editedBase.current = true;
+      setGroundApplied(true);
+      setShapeState((s) => ({ ...s, base: ground.lowest.toFixed(2) }));
+    },
+    contactSides,
+    sharedSide,
     footprint,
     built,
     placed,
@@ -369,7 +408,7 @@ export function useBuilder(
       setStage("shaping");
       return true;
     },
-    addCorner(ecef) {
+    addCorner(ecef, contact) {
       const signal = drawingRun.current?.signal;
       if (signal === undefined) return;
       queue.current = queue.current.then(async () => {
@@ -387,10 +426,13 @@ export function useBuilder(
         }
         const last = list.at(-1);
         if (last !== undefined && distance(last.ecef, ecef) < SAME_CORNER) return;
-        const [crs] =
-          (await track(point ? "Placing the feature" : "Placing a corner", () =>
-            transform([ecef], "database", signal),
-          )) ?? [];
+        const crs =
+          contact?.crs ??
+          (
+            await track(point ? "Placing the feature" : "Placing a corner", () =>
+              transform([ecef], "database", signal),
+            )
+          )?.[0];
         if (signal.aborted) return;
         if (crs === undefined) {
           setProblems(["Could not place the point: the EPSq server did not answer. Try again."]);
@@ -398,7 +440,10 @@ export function useBuilder(
         }
         setProblems([]);
         if (!point) {
-          const next = [...cornersRef.current, { ecef, crs }];
+          const next = [
+            ...cornersRef.current,
+            contact === undefined ? { ecef, crs } : { ecef, crs, side: contact.side },
+          ];
           setCorners(next);
           if (rectangleRef.current && next.length === 4) finishWith(next);
           return;
@@ -439,6 +484,7 @@ export function useBuilder(
       setAssembly(undefined);
       groundRun.current++;
       setGround(undefined);
+      setGroundApplied(false);
       drawingRun.current?.abort();
       setStage("idle");
       setCorners([]);
@@ -452,6 +498,7 @@ export function useBuilder(
     },
     squareCorners() {
       const list = cornersRef.current;
+      if (sharedPartSide(list) !== undefined) return;
       const squared = squareUp(list.map((c): Vec2 => [c.crs[0], c.crs[1]]));
       if (squared === undefined) return;
       // Earth-centred corners only close a drawing in progress; this comes after, so they stay.
@@ -467,14 +514,19 @@ export function useBuilder(
       setRectangleState(on);
     },
     setShape(patch) {
-      if (patch.base !== undefined) editedBase.current = true;
+      if (patch.base !== undefined) {
+        editedBase.current = true;
+        setGroundApplied(false);
+      }
       setShapeState((s) => ({ ...s, ...patch }));
     },
     async add() {
       if (!editing.canEdit || editing.busy) return false;
       // A ground height read from a terrain layer cites the layer's file (ADR-0021).
       const groundSource =
-        ground !== undefined && num(shape.base) === Number(ground.lowest.toFixed(2))
+        groundApplied &&
+        ground !== undefined &&
+        num(shape.base) === Number(ground.lowest.toFixed(2))
           ? ground.layer.sourceId
           : undefined;
       const citeGround = async () => {

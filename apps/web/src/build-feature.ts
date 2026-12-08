@@ -10,12 +10,14 @@ import {
   type Vec3,
 } from "@epsq/geometry";
 import type { Maker } from "./makers.ts";
+import type { ContactSide } from "./part-contact.ts";
 import { objectShapeOf, roofOf, type Shape, treeOf } from "./tool-inputs.ts";
 
 /** A corner, or the point an object stands at: Earth-centred and in the database CRS. */
 export interface Corner {
   readonly ecef: Vec3;
   readonly crs: Vec3;
+  readonly side?: ContactSide;
 }
 
 export const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));

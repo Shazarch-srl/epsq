@@ -118,6 +118,9 @@ every addition passes the checklist at the end of this file.
   separately from the proposed base. Guides follow visible terrain with flat spans in gaps.
   Pick the visible guide in screen space, show its point on the drawing plane, and connect
   the two marks where perspective separates them. Place the corner exactly where it previews.
+  When adding a building part, highlight the candidate base edge with its owner and
+  elevation. The first snap fixes the drawing plane and a second snap on that side sets
+  the shared segment. Ask which part only where edges at different heights overlap in the view.
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.
