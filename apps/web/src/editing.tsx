@@ -23,7 +23,7 @@ import {
   useState,
 } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
-import { send, useResource } from "./api.ts";
+import { get, send, useResource } from "./api.ts";
 import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
 const OPEN_KEY = "epsq.openChangeSet";
@@ -156,13 +156,14 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
     }
     let current = true;
     const end = begin("Opening the change set");
-    fetch(`/api/change-sets/${openId}`)
-      .then(async (response) => {
+    void get<ChangeSetView>(`/change-sets/${openId}`)
+      .then((read) => {
         if (!current) return;
-        if (response.ok) setOpen((await response.json()) as ChangeSetView);
-        else openChangeSet(undefined);
+        if (read.ok) setOpen(read.data);
+        // One this browser remembers that the database no longer has: forget it.
+        else if (read.httpStatus === 404) openChangeSet(undefined);
+        else setProblem(`Could not open the change set: ${read.message}`);
       })
-      .catch(() => current && setProblem("Could not load the open change set."))
       .finally(end);
     return () => {
       current = false;

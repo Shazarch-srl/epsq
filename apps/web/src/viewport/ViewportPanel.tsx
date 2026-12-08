@@ -15,7 +15,7 @@ import {
 import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
-import { send } from "../api.ts";
+import { get, getBytes, type Sent, send } from "../api.ts";
 import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
@@ -210,13 +210,10 @@ export function ViewportPanel(props: {
           ? `bbox=${area.bbox.join(",")}`
           : `near=${area.point.join(",")}&radius=${area.radius ?? RADIUS}`;
       try {
-        const response = await fetch(`/api/meshes?${query}&limit=${LIMIT}`, {
-          signal,
-        });
-        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-        const bytes = await response.arrayBuffer();
+        const read = await getBytes(`/meshes?${query}&limit=${LIMIT}`, signal);
         if (signal.aborted) return false;
-        const batch = decodeMeshBatch(bytes);
+        if (!read.ok) throw new Error(read.message);
+        const batch = decodeMeshBatch(read.data);
         viewportRef.current?.showFeatures(batch);
         drewSurfaces();
         // Drafts are drawn in the frame the first area sets: draw any that came before it.
@@ -353,13 +350,18 @@ export function ViewportPanel(props: {
     // Open on the city: where the camera last stopped, or around the model's first feature.
     // Also when the address names a feature, which may have ended since: its selection,
     // if it comes, loads its own area over this one.
-    const endStartingArea = begin("Finding the opening view");
-    void startingArea(initial.signal).then(async (area) => {
-      endStartingArea();
-      // A selection made meanwhile has loaded its own area; this one must not replace it.
-      if (area === undefined || initial.signal.aborted || abort.current !== undefined) return;
-      if (await loadArea(area)) viewport.frameAll();
-    });
+    let endStartingArea = () => {};
+    const open = () => {
+      endStartingArea = begin("Finding the opening view");
+      void startingArea(initial.signal).then(async (found) => {
+        endStartingArea();
+        // A selection made meanwhile has loaded its own area; this one must not replace it.
+        if (initial.signal.aborted || abort.current !== undefined) return;
+        if (!found.ok) return setLoad({ status: "error", message: found.message, retry: open });
+        if (found.data !== undefined && (await loadArea(found.data))) viewport.frameAll();
+      });
+    };
+    open();
 
     return () => {
       initial.abort();
@@ -680,19 +682,14 @@ export function ViewportPanel(props: {
     if (earlierId === undefined) return;
     const controller = new AbortController();
     const end = begin("Loading the earlier shape");
-    fetch(`/api/meshes?version=${earlierId}`, { signal: controller.signal })
-      .then(async (response) => {
+    void getBytes(`/meshes?version=${earlierId}`, controller.signal)
+      .then((read) => {
+        if (controller.signal.aborted) return;
         // A version without geometry has no shape to outline.
-        if (response.status === 404) return setEarlier({ id: earlierId, shown: false });
-        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-        const batch = decodeMeshBatch(await response.arrayBuffer());
-        if (controller.signal.aborted) return;
-        viewportRef.current?.showEarlier(batch);
+        if (!read.ok && read.httpStatus === 404) return setEarlier({ id: earlierId, shown: false });
+        if (!read.ok) return setEarlier({ failed: read.message });
+        viewportRef.current?.showEarlier(decodeMeshBatch(read.data));
         setEarlier({ id: earlierId, shown: true });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setEarlier({ failed: error instanceof Error ? error.message : String(error) });
       })
       .finally(end);
     return () => controller.abort();
@@ -867,21 +864,14 @@ export function ViewportPanel(props: {
         continue;
       }
       const end = begin(`Loading the terrain “${layer.name}”`);
-      fetch(`/api/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}`, { signal: controller.signal })
-        .then(async (response) => {
-          if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-          const batch = decodeMeshBatch(await response.arrayBuffer());
+      void getBytes(`/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}`, controller.signal)
+        .then((read) => {
           if (controller.signal.aborted) return;
+          if (!read.ok) return setTerrainProblem({ name: layer.name, message: read.message });
+          const batch = decodeMeshBatch(read.data);
           terrainMeshes.current.set(layer.id, batch);
           viewport.showTerrain(layer.id, batch);
           setTerrainDrawn((n) => n + 1);
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setTerrainProblem({
-            name: layer.name,
-            message: error instanceof Error ? error.message : String(error),
-          });
         })
         .finally(end);
     }
@@ -923,25 +913,15 @@ export function ViewportPanel(props: {
       }
       const end = begin(`Loading the terrain “${layer.name}” close up`);
       const near = `near=${target.join(",")}&radius=${Math.round(radius)}`;
-      fetch(`/api/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}&${near}`, {
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-          const batch = decodeMeshBatch(await response.arrayBuffer());
+      void getBytes(`/terrains/${layer.id}/mesh?side=${TERRAIN_SIDE}&${near}`, controller.signal)
+        .then((read) => {
           if (controller.signal.aborted) return;
-          const detail = { batch, centre: target, radius };
+          // The whole layer stays drawn, coarser.
+          if (!read.ok) return setTerrainProblem({ name: layer.name, message: read.message });
+          const detail = { batch: decodeMeshBatch(read.data), centre: target, radius };
           terrainDetails.current.set(layer.id, detail);
           viewport.showTerrainDetail(layer.id, detail);
           setTerrainDrawn((n) => n + 1);
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          // The whole layer stays drawn, coarser.
-          setTerrainProblem({
-            name: layer.name,
-            message: error instanceof Error ? error.message : String(error),
-          });
         })
         .finally(end);
     }
@@ -982,18 +962,14 @@ export function ViewportPanel(props: {
     }
     const controller = new AbortController();
     const end = begin("Reading the feature's attributes");
-    fetch(`/api/map-layers/${identified.layer}/features/${identified.index}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-        const properties = (await response.json()) as Record<string, unknown>;
-        setIdentified((current) => (current === identified ? { ...current, properties } : current));
-      })
-      .catch((error: unknown) => {
+    void get<Record<string, unknown>>(
+      `/map-layers/${identified.layer}/features/${identified.index}`,
+      controller.signal,
+    )
+      .then((read) => {
         if (controller.signal.aborted) return;
-        const problem = error instanceof Error ? error.message : String(error);
-        setIdentified((current) => (current === identified ? { ...current, problem } : current));
+        const found = read.ok ? { properties: read.data } : { problem: read.message };
+        setIdentified((current) => (current === identified ? { ...current, ...found } : current));
       })
       .finally(end);
     return () => controller.abort();
@@ -1807,30 +1783,35 @@ function tokenColors(): ViewportColors {
   };
 }
 
-/** The area to open on: the saved camera target, else the box around the first feature. */
-async function startingArea(signal: AbortSignal): Promise<Area | undefined> {
+/**
+ * The area to open on: the saved camera target, else the box around the first feature; no
+ * area when the model has no feature with a place, or why it could not be read.
+ */
+async function startingArea(signal: AbortSignal): Promise<Sent<Area | undefined>> {
   const saved = savedViewAt();
-  if (saved !== undefined) return { kind: "near", point: saved };
-  const json = async <T,>(path: string): Promise<T | undefined> => {
-    try {
-      const response = await fetch(`/api${path}`, { signal });
-      return response.ok ? ((await response.json()) as T) : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  const counts = await json<{ className: string }[]>("/features/counts");
-  const className = counts?.[0]?.className;
-  if (className === undefined) return undefined;
-  const [first] =
-    (await json<{ id: number }[]>(`/features?class=${encodeURIComponent(className)}&limit=1`)) ??
-    [];
-  if (first === undefined) return undefined;
-  const envelope = (await json<FeatureDetail>(`/features/${first.id}`))?.envelope;
-  if (envelope === undefined) return undefined;
+  if (saved !== undefined) return { ok: true, data: { kind: "near", point: saved } };
+  const nowhere = { ok: true, data: undefined } as const;
+  const counts = await get<{ className: string }[]>("/features/counts", signal);
+  if (!counts.ok) return counts;
+  const className = counts.data[0]?.className;
+  if (className === undefined) return nowhere;
+  const firsts = await get<{ id: number }[]>(
+    `/features?class=${encodeURIComponent(className)}&limit=1`,
+    signal,
+  );
+  if (!firsts.ok) return firsts;
+  const [first] = firsts.data;
+  if (first === undefined) return nowhere;
+  const detail = await get<FeatureDetail>(`/features/${first.id}`, signal);
+  if (!detail.ok) return detail;
+  const { envelope } = detail.data;
+  if (envelope === undefined) return nowhere;
   const cx = (envelope.min[0] + envelope.max[0]) / 2;
   const cy = (envelope.min[1] + envelope.max[1]) / 2;
-  return { kind: "bbox", bbox: [cx - RADIUS, cy - RADIUS, cx + RADIUS, cy + RADIUS] };
+  return {
+    ok: true,
+    data: { kind: "bbox", bbox: [cx - RADIUS, cy - RADIUS, cx + RADIUS, cy + RADIUS] },
+  };
 }
 
 function savedViewAt(): Vec3 | undefined {

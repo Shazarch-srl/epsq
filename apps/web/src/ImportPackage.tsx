@@ -7,7 +7,7 @@
 import { collectCreations, type NewFeature } from "@epsq/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
-import { errorText } from "./api.ts";
+import { sendForm } from "./api.ts";
 import type { ChangeSetView, DefectLines, TerrainLayer } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
@@ -156,7 +156,7 @@ function ImportPanel(props: {
     let current = true;
     const body = new FormData();
     body.set("package", file);
-    void postForm<Inspection>("/imports/inspect", body).then((answer) => {
+    void sendForm<Inspection>("/imports/inspect", body).then((answer) => {
       if (!current) return;
       if (!answer.ok) {
         setProblem(answer);
@@ -200,7 +200,7 @@ function ImportPanel(props: {
         chosen.map(([node, c]) => ({ node, objectid: c.objectid.trim(), lod: c.lod })),
       ),
     );
-    const answer = await postForm<ChangeSetView & { created: string[] }>("/imports", body);
+    const answer = await sendForm<ChangeSetView & { created: string[] }>("/imports", body);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer);
@@ -380,30 +380,4 @@ function describe(surfaces: Readonly<Record<string, number>>): string {
   return parts.length === 0
     ? `${last ?? "no"} triangles`
     : `${parts.join(", ")} and ${last} triangles`;
-}
-
-/** POST a form; the answer, or the server's words for what went wrong. */
-export async function postForm<T>(
-  path: string,
-  body: FormData,
-): Promise<{ ok: true; data: T } | { ok: false; message: string; details: readonly string[] }> {
-  try {
-    const response = await fetch(`/api${path}`, { method: "POST", body });
-    const answer: unknown = await response.json().catch(() => undefined);
-    if (response.ok) return { ok: true, data: answer as T };
-    const details =
-      typeof answer === "object" &&
-      answer !== null &&
-      "details" in answer &&
-      Array.isArray(answer.details)
-        ? answer.details.filter((d): d is string => typeof d === "string")
-        : [];
-    return {
-      ok: false,
-      message: errorText(answer) ?? `The EPSq server answered HTTP ${response.status}.`,
-      details,
-    };
-  } catch {
-    return { ok: false, message: "The EPSq server is not answering.", details: [] };
-  }
 }

@@ -5,7 +5,7 @@
  */
 import { type MeshBatch, surfaceMeshBatch, type Vec3 } from "@epsq/geometry";
 import { useEffect, useRef, useState } from "react";
-import { send } from "../api.ts";
+import { get, send } from "../api.ts";
 import type { MapLayer, PlacedMapFeatures } from "../api-types.ts";
 import {
   type Box,
@@ -237,12 +237,12 @@ export function useMapLayerView(args: {
       shown.map(async (layer) => {
         const near = `near=${view.target.join(",")}&radius=${Math.round(radius)}`;
         const drape = layer.draped && under !== undefined ? `&terrain=${under}` : "";
-        const response = await fetch(`/api/map-layers/${layer.id}/features?${near}${drape}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-        const answer = (await response.json()) as PlacedMapFeatures;
-        return { layer, answer };
+        const read = await get<PlacedMapFeatures>(
+          `/map-layers/${layer.id}/features?${near}${drape}`,
+          controller.signal,
+        );
+        if (!read.ok) throw new Error(read.message);
+        return { layer, answer: read.data };
       }),
     )
       .then((answers) => {

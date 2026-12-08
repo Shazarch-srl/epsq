@@ -9,7 +9,7 @@ import type { FeatureSummary } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
 import { useBeginActivity, usePendingActivity } from "./activity.tsx";
-import { send, useResource } from "./api.ts";
+import { get, send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
@@ -84,8 +84,10 @@ export function CommandBar(props: { readonly onClose: () => void }) {
 
   // Features whose name or identifier holds the query, a moment after typing stops.
   const [found, setFound] = useState<readonly FeatureSummary[]>([]);
+  const [unsearched, setUnsearched] = useState<string>();
   useEffect(() => {
     const words = query.trim();
+    setUnsearched(undefined);
     if (words.length < 2) {
       setFound([]);
       return;
@@ -94,18 +96,14 @@ export function CommandBar(props: { readonly onClose: () => void }) {
     let end: (() => void) | undefined;
     const timer = setTimeout(async () => {
       end = begin("Searching for features");
-      try {
-        const response = await fetch(
-          `/api/features?search=${encodeURIComponent(words)}&limit=${FEATURES}`,
-          { signal: request.signal },
-        );
-        const matches = response.ok ? ((await response.json()) as FeatureSummary[]) : [];
-        if (!request.signal.aborted) setFound(matches);
-      } catch {
-        if (!request.signal.aborted) setFound([]);
-      } finally {
-        end();
-      }
+      const read = await get<FeatureSummary[]>(
+        `/features?search=${encodeURIComponent(words)}&limit=${FEATURES}`,
+        request.signal,
+      );
+      end();
+      if (request.signal.aborted) return;
+      setFound(read.ok ? read.data : []);
+      if (!read.ok) setUnsearched(`Could not search the features: ${read.message}`);
     }, 200);
     return () => {
       request.abort();
@@ -244,6 +242,11 @@ export function CommandBar(props: { readonly onClose: () => void }) {
               </div>
             ))}
           </div>
+          {unsearched !== undefined && (
+            <p className="import-problem" role="alert">
+              {unsearched}
+            </p>
+          )}
           <p className="muted command-hint">
             <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to run, <kbd>Esc</kbd> to close
           </p>

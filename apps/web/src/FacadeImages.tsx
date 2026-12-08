@@ -18,7 +18,7 @@ import {
 } from "@epsq/geometry";
 import { useEffect, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
-import { send, useResource } from "./api.ts";
+import { getBytes, type Sent, send, sendForm, useResource } from "./api.ts";
 import type { FacadeImage } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
@@ -564,9 +564,9 @@ async function layStored(image: FacadeImage, frame: PlaneFrame): Promise<Imagery
 const pictures = new Map<string, Promise<Picture>>();
 
 async function bitmapOf(id: string): Promise<ImageBitmap> {
-  const response = await fetch(`/api/facade-images/${id}/image`);
-  if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
-  return createImageBitmap(await response.blob());
+  const read = await getBytes(`/facade-images/${id}/image`);
+  if (!read.ok) throw new Error(read.message);
+  return createImageBitmap(new Blob([read.data]));
 }
 
 async function upload(
@@ -575,7 +575,7 @@ async function upload(
   picture: Picture,
   points: readonly { image: Vec2; at: Vec3 }[],
   file: File,
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<Sent<unknown>> {
   const sha256 = await sha256Of(new Uint8Array(await file.arrayBuffer()));
   const body = new FormData();
   body.set("image", file);
@@ -590,18 +590,7 @@ async function upload(
       points,
     }),
   );
-  try {
-    const response = await fetch("/api/facade-images", { method: "POST", body });
-    if (response.ok) return { ok: true };
-    const answer: unknown = await response.json().catch(() => undefined);
-    const error =
-      typeof answer === "object" && answer !== null && "error" in answer
-        ? String(answer.error)
-        : `the EPSq server answered HTTP ${response.status}.`;
-    return { ok: false, message: error };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
+  return sendForm("/facade-images", body);
 }
 
 /** The surface's frame, when what the view shows of it is planar. */

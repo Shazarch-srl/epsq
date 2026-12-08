@@ -10,7 +10,7 @@ import { BUILDING_PART_CLASS } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
-import { useResource } from "./api.ts";
+import { get, type Resource, useResource } from "./api.ts";
 import type { DefectLines, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
@@ -67,15 +67,19 @@ function Editor() {
   const [selectedId, setSelectedId] = useState<number>();
   const [selectedNew, setSelectedNew] = useState<string>();
   const [group, setGroup] = useState<readonly Member[]>([]);
+  /** Why the feature asked for by its identifier is not selected; any selection clears it. */
+  const [unfound, setUnfound] = useState<Resource<never>>();
   const select = useCallback((id: number | undefined) => {
     setSelectedId(id);
     setSelectedNew(undefined);
     setGroup([]);
+    setUnfound(undefined);
   }, []);
   const selectNew = useCallback((objectid: string) => {
     setSelectedNew(objectid);
     setSelectedId(undefined);
     setGroup([]);
+    setUnfound(undefined);
   }, []);
   const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
   /** Bumped to point the 3D view at the selection. */
@@ -192,13 +196,25 @@ function Editor() {
 
   /** Select the current version of a feature: commits give features new row ids. */
   const selectCurrent = useCallback(
-    (target: string, frame = false) =>
+    (target: string, frame = false): Promise<void> =>
       track("Finding the current version", async () => {
-        const response = await fetch(`/api/history?objectid=${encodeURIComponent(target)}`);
-        if (!response.ok) return;
-        const versions = (await response.json()) as FeatureVersionRecord[];
-        const current = versions.find((v) => v.terminationDate === undefined);
-        if (current === undefined) return;
+        const read = await get<FeatureVersionRecord[]>(
+          `/history?objectid=${encodeURIComponent(target)}`,
+        );
+        const current = read.ok
+          ? read.data.find((v) => v.terminationDate === undefined)
+          : undefined;
+        if (current === undefined) {
+          select(undefined);
+          setUnfound({
+            status: "error",
+            message: read.ok
+              ? `“${target}” has no current version: it was retired, or it is not in this model.`
+              : read.message,
+            retry: () => void selectCurrent(target, frame),
+          });
+          return;
+        }
         select(current.id);
         if (frame) requestFrame();
       }),
@@ -214,6 +230,7 @@ function Editor() {
         setGroup(unique);
         setSelectedId(undefined);
         setSelectedNew(undefined);
+        setUnfound(undefined);
       } else if (only?.id !== undefined) select(only.id);
       else if (only !== undefined) {
         void selectCurrent(only.objectid, frame);
@@ -561,7 +578,7 @@ function Editor() {
               />
             ) : (
               <Inspector
-                feature={feature}
+                feature={feature ?? unfound}
                 onSelect={select}
                 onSelectMany={selectMany}
                 onShowCurrent={(id) => void selectCurrent(id)}

@@ -7,10 +7,10 @@
 import { collectCreations, type NewFeature } from "@epsq/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
+import { sendForm } from "./api.ts";
 import type { ChangeSetView } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
-import { postForm } from "./ImportPackage.tsx";
 
 interface Inspection {
   readonly name: string;
@@ -67,7 +67,7 @@ export function FootprintPanel(props: {
     let current = true;
     const body = new FormData();
     body.set("file", file);
-    void postForm<Inspection>("/imports/footprints/inspect", body).then((answer) => {
+    void sendForm<Inspection>("/imports/footprints/inspect", body).then((answer) => {
       if (!current) return;
       if (!answer.ok) {
         setProblem(answer);
@@ -127,7 +127,7 @@ export function FootprintPanel(props: {
         ...(Number.isFinite(groundValue) ? { ground: groundValue } : {}),
       }),
     );
-    const answer = await postForm<ChangeSetView & { created: string[] }>(
+    const answer = await sendForm<ChangeSetView & { created: string[] }>(
       "/imports/footprints",
       body,
     );

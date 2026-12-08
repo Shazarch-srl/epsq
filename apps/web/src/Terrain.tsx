@@ -14,10 +14,10 @@ import {
 } from "@epsq/geometry";
 import { useEffect, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
+import { send, sendForm } from "./api.ts";
 import type { DefectLines, TerrainLayer } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
-import { postForm } from "./ImportPackage.tsx";
 import { Icon } from "./icons.tsx";
 import { Sheet, SheetRow } from "./inspector-parts.tsx";
 
@@ -103,36 +103,25 @@ export function TerrainPanel(props: {
     if (read === undefined) return;
     const { grid, heights } = read;
     let current = true;
-    void fetch("/api/terrains/outline", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ...(chosenSrid === undefined ? {} : { srid: chosenSrid }),
-        west: grid.west,
-        north: grid.north,
-        east: grid.west + grid.columns * grid.cellWidth,
-        south: grid.north - grid.rows * grid.cellHeight,
-        height: heights.min,
-      }),
-    })
-      .then(async (response) => {
-        const answer = (await response.json()) as
-          | { srid: number; corners: Vec3[] }
-          | { error: string };
-        if (!current) return;
-        if ("error" in answer) {
-          setOutline({ problem: answer.error });
-          onPlacement(NO_PLACEMENT);
-          return;
-        }
-        setOutline({ srid: answer.srid });
-        if (chosenSrid === undefined) setSrid(String(answer.srid));
-        const [first] = answer.corners;
-        onPlacement(first === undefined ? NO_PLACEMENT : [[...answer.corners, first]]);
-      })
-      .catch(() => {
-        if (current) setOutline({ problem: "The EPSq server is not answering." });
-      });
+    void send<{ srid: number; corners: Vec3[] }>("POST", "/terrains/outline", {
+      ...(chosenSrid === undefined ? {} : { srid: chosenSrid }),
+      west: grid.west,
+      north: grid.north,
+      east: grid.west + grid.columns * grid.cellWidth,
+      south: grid.north - grid.rows * grid.cellHeight,
+      height: heights.min,
+    }).then((answer) => {
+      if (!current) return;
+      if (!answer.ok) {
+        setOutline({ problem: answer.message });
+        onPlacement(NO_PLACEMENT);
+        return;
+      }
+      setOutline({ srid: answer.data.srid });
+      if (chosenSrid === undefined) setSrid(String(answer.data.srid));
+      const [first] = answer.data.corners;
+      onPlacement(first === undefined ? NO_PLACEMENT : [[...answer.data.corners, first]]);
+    });
     return () => {
       current = false;
     };
@@ -161,7 +150,7 @@ export function TerrainPanel(props: {
         file: { name: file.name, sha256: read.sha256 },
       }),
     );
-    const answer = await postForm<TerrainLayer>("/terrains", body);
+    const answer = await sendForm<TerrainLayer>("/terrains", body);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.message);
@@ -329,7 +318,7 @@ export function TerrainLayers(props: {
   async function retire(layer: TerrainLayer) {
     setRetiring(layer.id);
     setProblem(undefined);
-    const answer = await postForm(`/terrains/${layer.id}/retire`, new FormData());
+    const answer = await sendForm(`/terrains/${layer.id}/retire`, new FormData());
     setRetiring(undefined);
     if (answer.ok) props.onRetired();
     else setProblem(answer.message);

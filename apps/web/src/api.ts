@@ -34,21 +34,14 @@ export function useResource<T>(
     const refresh = shownPath.current === path;
     setState((shown) => (shown?.status === "ok" && refresh ? shown : { status: "loading" }));
     shownPath.current = path;
-    fetch(`/api${path}`, { signal: controller.signal })
-      .then(async (response) => {
-        const isJson = response.headers.get("content-type")?.includes("application/json");
-        const body: unknown = isJson ? await response.json() : undefined;
-        if (!response.ok || !isJson) {
-          throw new Error(
-            errorText(body) ?? `the EPSq server is not answering (HTTP ${response.status}).`,
-          );
-        }
-        if (!controller.signal.aborted) setState({ status: "ok", data: body as T });
-      })
-      .catch((error: unknown) => {
+    void get<T>(path, controller.signal)
+      .then((read) => {
         if (controller.signal.aborted) return;
-        const message = error instanceof Error ? error.message : String(error);
-        setState({ status: "error", message, retry });
+        setState(
+          read.ok
+            ? { status: "ok", data: read.data }
+            : { status: "error", message: read.message, retry },
+        );
       })
       .finally(end);
     return () => {
@@ -60,10 +53,18 @@ export function useResource<T>(
   return state;
 }
 
-/** Outcome of a write: the answer, or a message saying what went wrong. */
+/**
+ * Outcome of a request: the answer, or what went wrong in the server's words, with the HTTP
+ * status when the server answered and the details it listed (an import's problems).
+ */
 export type Sent<T> =
   | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly httpStatus?: number;
+      readonly details: readonly string[];
+    };
 
 /** Send a write to `/api{path}` with a JSON body. Never throws. */
 export function send<T>(
@@ -72,12 +73,17 @@ export function send<T>(
   body: unknown = {},
   signal?: AbortSignal,
 ): Promise<Sent<T>> {
-  return request(path, {
+  const init = {
     method,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    ...(signal === undefined ? {} : { signal }),
-  });
+  };
+  return request(path, withSignal(init, signal), json<T>);
+}
+
+/** Send a form (files and their description) to `/api{path}`. Never throws. */
+export function sendForm<T>(path: string, body: FormData): Promise<Sent<T>> {
+  return request(path, { method: "POST", body }, json<T>);
 }
 
 /**
@@ -85,22 +91,60 @@ export function send<T>(
  * views follow a read with `useResource`. Never throws.
  */
 export function get<T>(path: string, signal?: AbortSignal): Promise<Sent<T>> {
-  return request(path, signal === undefined ? {} : { signal });
+  return request(path, withSignal({}, signal), json<T>);
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<Sent<T>> {
+/** Read `/api{path}` once as bytes (meshes, images), as `get` reads JSON. Never throws. */
+export function getBytes(path: string, signal?: AbortSignal): Promise<Sent<ArrayBuffer>> {
+  return request(path, withSignal({}, signal), (response) => response.arrayBuffer());
+}
+
+const withSignal = (init: RequestInit, signal: AbortSignal | undefined): RequestInit =>
+  signal === undefined ? init : { ...init, signal };
+
+const isJson = (response: Response) =>
+  response.headers.get("content-type")?.includes("application/json") === true;
+
+/** The answer as JSON, or undefined when the server did not answer JSON. */
+async function json<T>(response: Response): Promise<T | undefined> {
+  return isJson(response) ? ((await response.json()) as T) : undefined;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  read: (response: Response) => Promise<T | undefined>,
+): Promise<Sent<T>> {
   try {
     const response = await fetch(`/api${path}`, init);
-    const isJson = response.headers.get("content-type")?.includes("application/json");
-    const answer: unknown = isJson ? await response.json() : undefined;
-    if (response.ok && isJson) return { ok: true, data: answer as T };
+    if (response.ok) {
+      const data = await read(response);
+      if (data !== undefined) return { ok: true, data };
+    }
+    const answer: unknown =
+      !response.ok && isJson(response) ? await response.json().catch(() => undefined) : undefined;
     return {
       ok: false,
       message: errorText(answer) ?? `the EPSq server is not answering (HTTP ${response.status}).`,
+      httpStatus: response.status,
+      details: detailsOf(answer),
     };
   } catch (error: unknown) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+      details: [],
+    };
   }
+}
+
+function detailsOf(answer: unknown): readonly string[] {
+  return typeof answer === "object" &&
+    answer !== null &&
+    "details" in answer &&
+    Array.isArray(answer.details)
+    ? answer.details.filter((d): d is string => typeof d === "string")
+    : [];
 }
 
 export function errorText(body: unknown): string | undefined {
