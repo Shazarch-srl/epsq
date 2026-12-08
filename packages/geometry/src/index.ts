@@ -130,6 +130,7 @@ export {
   wallViewPoints,
 } from "./openings.ts";
 export {
+  distance,
   newellNormal,
   openRing,
   type Polygon,

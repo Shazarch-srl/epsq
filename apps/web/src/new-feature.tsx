@@ -11,6 +11,7 @@ import {
   assembleBuilding,
   BUILDING_PART_CLASS,
   type BuildingPartsSource,
+  distance,
   extendBuilding,
   type Footprint,
   type FootprintProblem,
@@ -551,5 +552,3 @@ function footprintMessage(problem: FootprintProblem): string {
     ? `${problem.message} Undo corners until the outline no longer crosses itself.`
     : problem.message;
 }
-
-const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

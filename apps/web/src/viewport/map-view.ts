@@ -3,7 +3,7 @@
  * on a plane at its height where there is none, and each shown vector layer's features near
  * what the camera looks at. The last drawn stays until its replacement is ready.
  */
-import { type MeshBatch, surfaceMeshBatch, type Vec3 } from "@epsq/geometry";
+import { distance, type MeshBatch, surfaceMeshBatch, type Vec3 } from "@epsq/geometry";
 import { useEffect, useRef, useState } from "react";
 import { get, send } from "../api.ts";
 import type { MapLayer, PlacedMapFeatures } from "../api-types.ts";
@@ -429,5 +429,3 @@ async function planeBatch(
     indices,
   );
 }
-
-const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
