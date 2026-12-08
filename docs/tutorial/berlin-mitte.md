@@ -206,25 +206,28 @@ wall facing the courtyard to the north-east (observation 4). EPSq models them as
 at LoD 3: the part gets an LoD 3 copy of its shell, with holes in the wall that a door and a
 window surface fill. Its LoD 2 shell, the one you reshaped, stays as it is.
 
-1. Search `DEBE3DHRvSUoxIfN` and pick the building part. Choose **Windows and doors in the
-   walls of the selection** in the tool bar (or press O). The inspector reads "No openings
-   yet."
-2. Choose **Add a door**. Point at the gable end: the tall, narrow wall under the new ridge,
-   facing the courtyard. Press F, **Look at the wall from outside**: the view turns to face
-   the wall from the courtyard and cuts away the building across it, which stands closer than
-   the view needs to be.
-3. In the inspector, set **Width** to `1.2` and **Height** to `2.4`. The door's rectangle now
-   follows the pointer on the wall. Click near the wall's base, towards its left: the door
-   stands on the base, and the fields say where it went. Set **From the left** to `1.5`, as
-   the survey measured it from the wall's left end, and **Add to change set**. Call the
-   change set `Door and window from the 2026 survey`.
+1. Open the part again as in step 2: search `Landgericht`, pick the court, then **List all 5**
+   and **DEBE3DHRvSUoxIfN**. Choose **Windows and doors in the walls of the selection** in
+   the tool bar (or press O). EPSq asks for a change set: call it
+   `Door and window from the 2026 survey`. The inspector reads "No openings yet." and is
+   ready to place a window.
+2. Turn the view (drag) until you see the part's gable end on the courtyard: the tall wall
+   with a pointed top, in the selection's colour, facing north-east (the arrow at the bottom
+   right of the view points north). Point at it and press F, **Look at the wall from
+   outside**: the view turns to face the wall from the courtyard and cuts away the building
+   across it, which stands closer than the view needs to be.
+3. Under **Kind**, choose **Door**, and set **Width** to `1.2` and **Height** to `2.4`. The
+   door's rectangle now follows the pointer on the wall. Click near the wall's base, towards
+   its left: the door stands on the base, and the fields say where it went. Set **From the
+   left** to `1.5`, as the survey measured it from the wall's left end, and **Add to change
+   set**.
 4. EPSq is ready for the next door of the same size. Choose **Window** instead and set
    **Height** to `1.8`. Click just above the door: the window's sides snap to the door's, so
    **From the left** already reads 1.5. Set **Above the base** to `3.6` and choose
-   **Update in change set**: the window joins the door in the part's new shape.
-5. Press Escape, then **Done**. The inspector lists the door "on the base" and the window
-   "3.6 m up", both 1.5 m from the left.
-6. In **Review and commit**, add the survey (**Add a recorded source…**) and **Commit**.
+   **Update in change set**: the window joins the door in the part's new shape. The
+   inspector lists the door "on the base" and the window "3.6 m up", both 1.5 m from the
+   left.
+5. In **Review and commit**, add the survey (**Add a recorded source…**) and **Commit**.
 
 The part keeps its identifier once more; the door and the window are new features of its
 wall, each with its own identifier, so a later change can move one without touching the
