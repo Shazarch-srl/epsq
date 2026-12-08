@@ -11,6 +11,7 @@ import {
   membersOperation,
   membersProblem,
   parseOperation,
+  SOURCE_KINDS,
   type SourceKind,
 } from "@epsq/core";
 import { buildBuilding, type NewFeature, toFootprint, type Vec2 } from "@epsq/geometry";
@@ -409,5 +410,3 @@ const JOIN_SCHEMA = {
     "Join footprint corners closer than 1 cm, each onto the one before it. Only when the " +
     "person agrees, after an error says corners are closer than 1 cm.",
 };
-
-const SOURCE_KINDS: SourceKind[] = ["dataset", "survey", "import", "derived", "manual", "llm"];

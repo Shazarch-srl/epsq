@@ -11,7 +11,9 @@
 import type { Agent, AgentKind } from "./provenance.ts";
 import { err, ok, type Result } from "./result.ts";
 
-export type ChangeSetStatus = "draft" | "validated" | "committed" | "rejected";
+/** Every state of a change set, from first to last. */
+export const CHANGE_SET_STATUSES = ["draft", "validated", "committed", "rejected"] as const;
+export type ChangeSetStatus = (typeof CHANGE_SET_STATUSES)[number];
 
 /** One domain operation as recorded in the journal. */
 export interface Operation {

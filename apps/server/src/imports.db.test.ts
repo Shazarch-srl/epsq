@@ -11,8 +11,9 @@ import { photogrammetryHouse, writeGlb } from "@epsq/geometry/test-support";
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp, type ReadStore } from "./app.ts";
+import { createApp } from "./app.ts";
 import { createEditing } from "./editing.ts";
+import type { ReadStore } from "./reads.ts";
 import { savepointTransact } from "./transaction.ts";
 import { zip } from "./zip-writer.ts";
 

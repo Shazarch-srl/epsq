@@ -3,8 +3,8 @@
  * arguments a model sends.
  */
 import type { Registry } from "@epsq/schema";
-import type { ReadStore } from "./app.ts";
 import type { ChangeSetView, Editing } from "./editing.ts";
+import type { ReadStore } from "./reads.ts";
 
 /** What the tools read and write through, and who calls them. */
 export interface McpDeps {

@@ -20,7 +20,9 @@ export type Agent =
       readonly model: { readonly provider: string; readonly id: string };
     };
 
-export type SourceKind = "dataset" | "survey" | "import" | "derived" | "manual" | "llm";
+/** Every kind of source, in the order forms offer them. */
+export const SOURCE_KINDS = ["dataset", "survey", "import", "derived", "manual", "llm"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 /** Where data comes from. */
 export interface Source {

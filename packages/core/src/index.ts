@@ -1,6 +1,7 @@
 export {
   addSource,
   appendOperation,
+  CHANGE_SET_STATUSES,
   type ChangeSet,
   type ChangeSetError,
   type ChangeSetStatus,
@@ -91,7 +92,13 @@ export {
   type ProvDocument,
   toProvJson,
 } from "./prov.ts";
-export type { Agent, AgentKind, Source, SourceKind } from "./provenance.ts";
+export {
+  type Agent,
+  type AgentKind,
+  SOURCE_KINDS,
+  type Source,
+  type SourceKind,
+} from "./provenance.ts";
 export {
   type AttributeCondition,
   CONDITION_OPS,

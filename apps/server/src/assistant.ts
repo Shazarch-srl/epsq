@@ -4,6 +4,8 @@
  * use the same tools MCP clients get. The server knows the model and the person's words, so
  * it records them itself instead of trusting the model to state them.
  */
+import type { Hono } from "hono";
+import { type WriteGuard, writer } from "./http.ts";
 import type { Tool } from "./mcp-tool.ts";
 
 /** A conversation turn in a provider-neutral shape. */
@@ -417,3 +419,47 @@ function parseArgs(json: unknown): Record<string, unknown> {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Mount the command bar: GET /assistant says whether a model answers, POST /assistant runs one
+ * instruction with `tools`. Without `provider` only the GET is mounted.
+ */
+export function routeAssistant(
+  app: Hono,
+  deps: {
+    readonly provider?: ChatProvider;
+    readonly tools: readonly Tool[];
+    readonly guard: WriteGuard;
+  },
+) {
+  const { provider, tools, guard } = deps;
+  app.get("/assistant", (c) =>
+    c.json(
+      provider === undefined
+        ? { available: false }
+        : { available: true, provider: provider.provider, model: provider.model },
+    ),
+  );
+  if (provider === undefined) return;
+  app.post("/assistant", async (c) => {
+    const { person, refused } = writer(c, guard);
+    if (person === undefined) return refused;
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const instruction =
+      typeof body === "object" &&
+      body !== null &&
+      "instruction" in body &&
+      typeof body.instruction === "string"
+        ? body.instruction.trim()
+        : "";
+    if (instruction === "") return c.json({ error: "Say what you want done." }, 400);
+    const answer = await converse({
+      provider,
+      tools,
+      instruction,
+      person,
+      headers: c.req.raw.headers,
+    });
+    return answer.ok ? c.json(answer) : c.json({ error: answer.error, steps: answer.steps }, 502);
+  });
+}

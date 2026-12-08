@@ -19,6 +19,7 @@ import type {
 } from "@epsq/db";
 import type { Vec3 } from "@epsq/geometry";
 import type { Context, Hono } from "hono";
+import { type WriteGuard, writer } from "./http.ts";
 
 /** What the routes need from the database; injected so they are testable without one. */
 export interface MapLayerStore {
@@ -54,34 +55,14 @@ const MAX_LATTICE = 2500;
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-export function routeMapLayers(
-  app: Hono,
-  store: MapLayerStore,
-  identify: (headers: Headers) => string | undefined,
-  readOnly: string | undefined,
-) {
-  /** The person who may write, or the answer saying why nobody may. */
-  const writer = (c: Context) => {
-    if (readOnly !== undefined) {
-      return { refused: c.json({ error: `This database is open read-only: ${readOnly}.` }, 403) };
-    }
-    const person = identify(c.req.raw.headers);
-    return person === undefined
-      ? {
-          refused: c.json(
-            { error: "Sign in to edit: this request does not identify a person." },
-            401,
-          ),
-        }
-      : { person };
-  };
+export function routeMapLayers(app: Hono, store: MapLayerStore, guard: WriteGuard) {
   const noLayer = (c: Context) => c.json({ error: "No map layer with this id is shown." }, 404);
   const noImage = (c: Context) => c.json({ error: "No facade image with this id is shown." }, 404);
 
   app.get("/map-layers", async (c) => c.json(await store.list()));
 
   app.post("/map-layers", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const body: unknown = await c.req.json().catch(() => undefined);
     const parsed = parseNewLayer(body);
@@ -99,7 +80,7 @@ export function routeMapLayers(
   });
 
   app.patch("/map-layers/:id", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const body: unknown = await c.req.json().catch(() => undefined);
     const display = parseDisplay(body);
@@ -118,7 +99,7 @@ export function routeMapLayers(
   });
 
   app.post("/map-layers/:id/retire", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const id = c.req.param("id");
     return isId(id) && (await store.retire(id, person)) ? c.json({ retired: true }) : noLayer(c);
@@ -213,7 +194,7 @@ export function routeMapLayers(
   });
 
   app.post("/facade-images", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const form = await c.req.formData().catch(() => undefined);
     const file = form?.get("image");
@@ -248,7 +229,7 @@ export function routeMapLayers(
   });
 
   app.put("/facade-images/:id/points", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const body: unknown = await c.req.json().catch(() => undefined);
     const points = parsePoints(
@@ -261,7 +242,7 @@ export function routeMapLayers(
   });
 
   app.post("/facade-images/:id/retire", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const id = c.req.param("id");
     return isId(id) && (await store.retireFacadeImage(id, person))

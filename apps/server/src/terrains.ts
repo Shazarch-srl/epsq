@@ -5,7 +5,8 @@
  */
 import type { GroundReading, NewTerrain, TerrainLayer } from "@epsq/db";
 import { checkedGrid, encodeMeshBatch, type MeshBatch, type Vec3 } from "@epsq/geometry";
-import type { Context, Hono } from "hono";
+import type { Hono } from "hono";
+import { type WriteGuard, writer } from "./http.ts";
 
 /** What the terrain routes need from the database; injected so they are testable without one. */
 export interface TerrainStore {
@@ -56,28 +57,7 @@ interface LayerFields {
   readonly capturedAt?: string;
 }
 
-export function routeTerrains(
-  app: Hono,
-  store: TerrainStore,
-  identify: (headers: Headers) => string | undefined,
-  readOnly: string | undefined,
-) {
-  /** The person who may write, or the answer saying why nobody may. */
-  const writer = (c: Context) => {
-    if (readOnly !== undefined) {
-      return { refused: c.json({ error: `This database is open read-only: ${readOnly}.` }, 403) };
-    }
-    const person = identify(c.req.raw.headers);
-    return person === undefined
-      ? {
-          refused: c.json(
-            { error: "Sign in to edit: this request does not identify a person." },
-            401,
-          ),
-        }
-      : { person };
-  };
-
+export function routeTerrains(app: Hono, store: TerrainStore, guard: WriteGuard) {
   app.get("/terrains", async (c) => c.json(await store.list()));
 
   // Where a grid read in the editor falls, before it is stored: its outline Earth-centred, at
@@ -154,7 +134,7 @@ export function routeTerrains(
   });
 
   app.post("/terrains", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const form = await c.req.formData().catch(() => undefined);
     const file = form?.get("heights");
@@ -210,7 +190,7 @@ export function routeTerrains(
   });
 
   app.post("/terrains/:id/retire", async (c) => {
-    const { person, refused } = writer(c);
+    const { person, refused } = writer(c, guard);
     if (person === undefined) return refused;
     const id = c.req.param("id");
     return isLayerId(id) && (await store.retire(id, person))

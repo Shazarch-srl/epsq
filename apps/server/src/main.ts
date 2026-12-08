@@ -58,7 +58,7 @@ import {
 } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
-import { createApp, type ReadStore } from "./app.ts";
+import { createApp } from "./app.ts";
 import {
   anthropicProvider,
   type ChatProvider,
@@ -69,6 +69,7 @@ import { parseCase, toSteps } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
+import type { ReadStore } from "./reads.ts";
 import type { TerrainStore } from "./terrains.ts";
 import { poolTransact } from "./transaction.ts";
 

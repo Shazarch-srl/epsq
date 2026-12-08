@@ -4,7 +4,7 @@
  * whose source is the package. Only buildings are mapped so far.
  */
 import { createHash } from "node:crypto";
-import type { SourceKind } from "@epsq/core";
+import { SOURCE_KINDS, type SourceKind } from "@epsq/core";
 import {
   type MeshSurfaceKind,
   meshBuilding,
@@ -21,7 +21,8 @@ import { readZip } from "./zip.ts";
 export const PACKAGE_FORMAT = "epsq-import-package";
 /** The class objects map to; the mesh tool makes buildings only. */
 const BUILDING = "bldg:Building";
-const SOURCE_KINDS: readonly SourceKind[] = ["dataset", "survey", "import", "derived", "manual"];
+/** A package records data people made: a model is named as the agent, never as a source. */
+const PACKAGE_SOURCE_KINDS: readonly SourceKind[] = SOURCE_KINDS.filter((k) => k !== "llm");
 
 export interface PackageSource {
   readonly title: string;
@@ -87,8 +88,8 @@ export function readImportPackage(
   const title = typeof s.title === "string" ? s.title.trim() : "";
   if (title === "") problems.push("source.title is required: say what the geometry was made from.");
   const kind = (s.kind ?? "import") as SourceKind;
-  if (!SOURCE_KINDS.includes(kind))
-    problems.push(`source.kind must be one of ${SOURCE_KINDS.join(", ")}.`);
+  if (!PACKAGE_SOURCE_KINDS.includes(kind))
+    problems.push(`source.kind must be one of ${PACKAGE_SOURCE_KINDS.join(", ")}.`);
   const read = readGlb(glb);
   if (!read.ok) problems.push(read.problem);
   if (problems.length > 0 || !read.ok || !validOrigin) return { ok: false, problems };

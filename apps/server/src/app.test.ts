@@ -6,8 +6,9 @@ import { buildMeshBatch, decodeMeshBatch } from "@epsq/geometry";
 import { createRegistry, type Registry } from "@epsq/schema";
 import { NO_PROFILE } from "@epsq/validation";
 import { describe, expect, it } from "vitest";
-import { createApp, type ReadStore } from "./app.ts";
+import { createApp } from "./app.ts";
 import type { Editing } from "./editing.ts";
+import type { ReadStore } from "./reads.ts";
 
 const build = createRegistry({
   classes: [

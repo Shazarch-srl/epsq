@@ -40,10 +40,11 @@ import {
 } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp, type ReadStore } from "./app.ts";
+import { createApp } from "./app.ts";
 import { openDraft, parseDraft } from "./case.ts";
 import { createEditing } from "./editing.ts";
 import { missingOf } from "./missing.ts";
+import type { ReadStore } from "./reads.ts";
 import type { TerrainStore } from "./terrains.ts";
 import { savepointTransact } from "./transaction.ts";
 

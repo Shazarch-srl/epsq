@@ -9,8 +9,8 @@ import { createHash } from "node:crypto";
 import { FOOTPRINT_IMPORT } from "@epsq/core";
 import { buildBuilding, type Footprint, toFootprint, type Vec2 } from "@epsq/geometry";
 import { editableAs, effectiveProperties, type Registry } from "@epsq/schema";
-import type { ReadStore } from "./app.ts";
 import type { Actor, ChangeSetView, Editing } from "./editing.ts";
+import type { ReadStore } from "./reads.ts";
 import type { Outcome } from "./transaction.ts";
 
 /** One change set is reviewed by a person: keep it to what one can review. */

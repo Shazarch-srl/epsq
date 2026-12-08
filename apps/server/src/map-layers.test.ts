@@ -37,7 +37,7 @@ const store: MapLayerStore = {
 
 function app(person: string | undefined, readOnly?: string) {
   const hono = new Hono();
-  routeMapLayers(hono, store, () => person, readOnly);
+  routeMapLayers(hono, store, { identify: () => person, readOnly });
   return hono;
 }
 
