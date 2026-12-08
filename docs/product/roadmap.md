@@ -521,10 +521,15 @@ surfaces to LoD 3, cuts a hole (or, at the base, a notch) in the host wall and s
 the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey unchanged.
 
 1. **Pick the wall, place and size**: **Windows and doors** (O) on a building, a building part
-   or a wall; two clicks on a wall give opposite corners, snapped to the wall's ends and base
-   and to other openings, and the sizes can be typed (from the left, above the base, width,
-   height). An opening on the base is a door. The preview draws the wall with its hole and the
-   opening in its own tone.
+   or a wall; F looks at the wall straight on from outside. Two clicks on a wall give opposite
+   corners, the rectangle following the pointer with its width and height, snapped to the
+   wall's ends and base and to other openings; the sizes can be typed (from the left, above the
+   base, width, height). Once one is added (Enter), the next of its kind follows the pointer at
+   that size, its sides, sill and head lining up with the others: one click places it.
+   **Repeat** makes rows across the wall and up it (count and spacing), each copy its own
+   opening. An opening on the base is a door. The preview draws the wall with its hole and the
+   opening in its own tone. The view places openings without asking PostGIS: each wall's frame
+   is transformed once, and over a wall the transform is affine to well under a millimetre.
 2. **Correct it later**: the list of openings edits (moves, resizes, turns a window into a
    door) or removes each; an edited opening keeps its objectid, a wall's last opening removed
    ends its filling, and the last one of the feature ends its LoD 3 shell. One reshape per

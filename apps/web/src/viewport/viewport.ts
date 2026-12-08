@@ -1,4 +1,4 @@
-import type { MeshBatch, Vec3 } from "@epsq/geometry";
+import type { MeshBatch, Ray, Vec3 } from "@epsq/geometry";
 
 /** Colours the viewport draws with, read from design tokens by the caller. */
 export interface ViewportColors {
@@ -56,6 +56,11 @@ export interface PickedFeature {
 
 export type MarkSeverity = "error" | "warning" | "info";
 
+/** The line of sight under the pointer, Earth-centred, and how far (m) snapping reaches per metre along it. */
+export interface PointerRay extends Ray {
+  readonly snap: number;
+}
+
 export interface ViewportCallbacks {
   /** The feature under a click, or undefined for empty space; `add` when Shift was held. */
   readonly onPick: (feature: PickedFeature | undefined, add: boolean) => void;
@@ -81,8 +86,10 @@ export interface ViewportCallbacks {
   readonly onPointer: (point: Vec3 | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
   readonly onDrawPoint: (point: Vec3) => void;
-  /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred). */
-  readonly onPointPick?: (point: Vec3) => void;
+  /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred), and the line of sight there. */
+  readonly onPointPick?: (point: Vec3, ray: PointerRay) => void;
+  /** With the point tool: the line of sight under the pointer, each frame it moves; undefined when it leaves. */
+  readonly onPointerRay?: (ray: PointerRay | undefined) => void;
   /** A vector map layer's feature under a click where no feature of the model is. */
   readonly onPickMapFeature?: (layer: string, index: number) => void;
 }
@@ -104,6 +111,8 @@ export interface Viewport {
   frameGroup(objectids: ReadonlySet<string>): boolean;
   /** Frame an extent given by Earth-centred points. */
   frameExtent(corners: readonly Vec3[]): boolean;
+  /** Look straight at a wall's corners from the side `outwards` points to, Earth-centred. */
+  faceWall(corners: readonly Vec3[], outwards: Vec3): boolean;
   /** The features shown now (layers that are off aside). */
   shownFeatures(): PickedFeature[];
   /** What dragging does; holding Alt switches to the other mode while it is held. */

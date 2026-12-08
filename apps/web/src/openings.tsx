@@ -1,35 +1,43 @@
 /**
  * Windows and doors in the walls of a selected building or part (R8, ADR-0024): click two
- * opposite corners on a wall, snapped to its ends and base and to its other openings, or type
- * where the opening goes; correct or remove it later. Each change is one `reshape-feature` of
- * the feature's LoD 3 shell; LoD 2 stays as it is.
+ * opposite corners on a wall, or, once a size is known, one click where the opening goes;
+ * corners and sides line up with the wall's ends and base and with its other openings. Sizes
+ * can be typed, and an opening repeated across and up the wall; correct or remove it later.
+ * Each change is one `reshape-feature` of the feature's LoD 3 shell; LoD 2 stays as it is.
  */
 import { type NewFeature, OPENINGS } from "@epsq/core";
 import {
-  inWall,
+  inView,
   OPENING_CLASS,
   type Opening,
   type OpeningKind,
+  openingCorners,
   pendingShell,
+  placeAround,
+  rayInWall,
   readOpenings,
   rectangleBetween,
+  repeatOpening,
   type Shell3,
   shapeOpenings,
   snapInWall,
   type Vec2,
   type Vec3,
-  type WallFrame,
-  wallAt,
+  type WallView,
   wallFrame,
+  wallUnderRay,
+  wallView,
+  wallViewPoints,
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePendingActivity, useTrackActivity } from "./activity.tsx";
+import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { transform } from "./new-feature.tsx";
 import { Metres, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import type { PointerRay } from "./viewport/viewport.ts";
 
 /** A feature as the tool starts from it: the selection or one that contains it. */
 export interface OpeningTarget {
@@ -38,7 +46,7 @@ export interface OpeningTarget {
   readonly className: string;
 }
 
-/** The opening being placed or corrected, its sizes as typed. */
+/** The opening being placed or corrected, its sizes and repeats as typed. */
 interface OpeningDraft {
   readonly wall: string;
   readonly objectid: string;
@@ -48,12 +56,27 @@ interface OpeningDraft {
   readonly sill: string;
   readonly width: string;
   readonly height: string;
+  readonly across: string;
+  readonly acrossEvery: string;
+  readonly up: string;
+  readonly upEvery: string;
 }
 
 type Read =
   | { readonly status: "loading" }
-  | { readonly status: "ok"; readonly shell: Shell3 }
+  | {
+      readonly status: "ok";
+      readonly shell: Shell3;
+      /** Its walls as the 3D view draws them, by objectid. */
+      readonly views: ReadonlyMap<string, WallView>;
+    }
   | { readonly status: "error"; readonly message: string };
+
+/** What the 3D view shows of the opening being placed: corners, closed when a rectangle. */
+export interface OpeningSketch {
+  readonly points: readonly Vec3[];
+  readonly closed: boolean;
+}
 
 export interface Opener {
   /** The building or part whose walls get openings. */
@@ -67,32 +90,44 @@ export interface Opener {
   readonly draft: OpeningDraft | undefined;
   /** The change set already holds openings of the target: adding replaces that change. */
   readonly replacing: boolean;
-  /** The 3D view puts down the opening's corners while this is true. */
+  /** The 3D view puts the opening down while this is true. */
   readonly placing: boolean;
-  readonly corners: readonly Vec3[];
+  /** Its size is known, so one click places it; else two clicks give its corners. */
+  readonly sized: boolean;
+  /** Corners put down so far, of two. */
+  readonly corners: number;
   readonly built:
     | { readonly ok: true; readonly feature: NewFeature }
     | { readonly ok: false; readonly problems: string[] }
     | undefined;
   /** The new shape to draw in place of the target, while an opening is placed. */
   readonly preview: NewFeature | undefined;
+  /** Asks the 3D view to look at the wall; counts up with each request. */
+  readonly faceRequests: number;
   /** Start on the selection: a building or part, one of its walls or one of their openings. */
   start(selection: OpeningTarget, containers: readonly OpeningTarget[]): void;
   place(kind: OpeningKind, wall?: string): void;
+  /** Forget the size, to draw it with two corners. */
+  drawSize(): void;
   edit(objectid: string): void;
   setDraft(patch: Partial<OpeningDraft>): void;
   /** Leave the opening under way; the tool stays open. */
   discard(): void;
-  addPoint(ecef: Vec3): void;
+  /** A click in the 3D view: a corner, or where an opening of known size goes. */
+  pick(ray: PointerRay): void;
+  /** What the 3D view shows with the pointer on this line of sight, or off the view. */
+  sketchAt(ray: PointerRay | undefined): OpeningSketch;
+  /** The wall the opening is in, else the one under the pointer: its corners and outside. */
+  wallToFace(ray: PointerRay | undefined): { corners: Vec3[]; outwards: Vec3 } | undefined;
+  face(): void;
   remove(objectid: string): Promise<void>;
   cancel(): void;
   add(): Promise<void>;
 }
 
-/** Pointer snaps reach this far (m) to a wall's ends and base and to other openings. */
-const SNAP = 0.1;
 const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
+const NO_SKETCH: OpeningSketch = { points: [], closed: false };
 
 async function readShell(id: number): Promise<Shell3 | undefined> {
   return fetch(`/api/features/${id}/shell`)
@@ -108,23 +143,58 @@ const framesOf = (shell: Shell3) =>
     }),
   );
 
+/** The walls as the 3D view draws them: three points of each, transformed by PostGIS. */
+async function viewsOf(shell: Shell3): Promise<Map<string, WallView> | undefined> {
+  const frames = [...framesOf(shell)];
+  const points = await transform(
+    frames.flatMap(([, frame]) => wallViewPoints(frame)),
+    "ecef",
+  );
+  if (points === undefined) return undefined;
+  return new Map(
+    frames.map(([wall, frame], i) => [wall, wallView(frame, points.slice(3 * i, 3 * i + 3))]),
+  );
+}
+
+/** A new opening's fields: empty, or with the size last given to its kind. */
+const blank = (kind: OpeningKind, wall: string, size?: { width: string; height: string }) => ({
+  wall,
+  objectid: `epsq-${crypto.randomUUID()}`,
+  isNew: true,
+  kind,
+  offset: "",
+  sill: "",
+  width: size?.width ?? "",
+  height: size?.height ?? "",
+  across: "1",
+  acrossEvery: "",
+  up: "1",
+  upEvery: "",
+});
+
+const sizedDraft = (draft: OpeningDraft | undefined) =>
+  draft !== undefined && [draft.width, draft.height].every((t) => num(t) > 0);
+
 export function useOpener(): Opener {
   const editing = useEditing();
-  const track = useTrackActivity();
   const [target, setTarget] = useState<OpeningTarget>();
   const [read, setRead] = useState<Read>();
   const [draft, setDraftState] = useState<OpeningDraft>();
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [placing, setPlacing] = useState(false);
+  const [faceRequests, setFaceRequests] = useState(0);
   // Once the walls are read, the tool goes on with what was selected.
   const [focus, setFocus] = useState<{
     readonly edit?: string;
     readonly place?: string | undefined;
   }>();
-  const [points, setPoints] = useState<readonly { ecef: Vec3; at: Vec2 }[]>([]);
-  const pointsRef = useRef(points);
-  pointsRef.current = points;
+  // The first corner, in its wall; kept in a ref too, so a quick second click finds it.
+  const [corner, setCorner] = useState<Vec2>();
+  const cornerRef = useRef(corner);
+  cornerRef.current = corner;
+  // The size each kind was last added with, so the next one takes one click.
+  const sizes = useRef(new Map<OpeningKind, { width: string; height: string }>());
   usePendingActivity("Loading the walls for openings", read?.status === "loading");
 
   // What this change set already did to the target: a pending openings reshape continues it.
@@ -149,7 +219,8 @@ export function useOpener(): Opener {
       ? read.shell
       : pendingShell(read.shell, pending);
   }, [read, pending]);
-  const frames = useMemo(() => (shell === undefined ? undefined : framesOf(shell)), [shell]);
+  // The walls keep their LoD 2 polygons in a pending reshape, so their views stay as read.
+  const views = read?.status === "ok" ? read.views : undefined;
 
   const openings = useMemo((): Opener["openings"] => {
     if (shell === undefined) return undefined;
@@ -167,7 +238,7 @@ export function useOpener(): Opener {
   const start = useCallback((selection: OpeningTarget, containers: readonly OpeningTarget[]) => {
     setDraftState(undefined);
     setPlacing(false);
-    setPoints([]);
+    setCorner(undefined);
     setTarget(selection);
     setRead({ status: "loading" });
     void (async () => {
@@ -176,8 +247,10 @@ export function useOpener(): Opener {
         const found = await readShell(candidate.id);
         if (found === undefined) break;
         if (framesOf(found).size === 0) continue;
+        const views = await viewsOf(found);
+        if (views === undefined) break;
         setTarget(candidate);
-        setRead({ status: "ok", shell: found });
+        setRead({ status: "ok", shell: found, views });
         const wall = found.surfaces.find((s) => s.objectid === selection.objectid);
         const host = found.surfaces.find((s) =>
           s.fillings.some((f) => f.objectid === selection.objectid),
@@ -189,23 +262,14 @@ export function useOpener(): Opener {
       setRead({
         status: "error",
         message:
-          "It has no walls that take openings. Select one of its building parts, or a wall: openings go in vertical walls made of one polygon.",
+          "Could not read its walls, or it has none that take openings. Select one of its building parts, or a wall: openings go in vertical walls made of one polygon.",
       });
     })();
   }, []);
 
   const place = useCallback((kind: OpeningKind, wall = "") => {
-    setDraftState({
-      wall,
-      objectid: `epsq-${crypto.randomUUID()}`,
-      isNew: true,
-      kind,
-      offset: "",
-      sill: "",
-      width: "",
-      height: "",
-    });
-    setPoints([]);
+    setDraftState(blank(kind, wall, sizes.current.get(kind)));
+    setCorner(undefined);
     setPlacing(true);
   }, []);
 
@@ -216,16 +280,15 @@ export function useOpener(): Opener {
         const o = list.find((x) => x.objectid === objectid);
         if (o === undefined) continue;
         setDraftState({
-          wall,
+          ...blank(o.kind, wall),
           objectid,
           isNew: false,
-          kind: o.kind,
           offset: metres(o.offset),
           sill: metres(o.sill),
           width: metres(o.width),
           height: metres(o.height),
         });
-        setPoints([]);
+        setCorner(undefined);
         setPlacing(false);
       }
     },
@@ -247,52 +310,103 @@ export function useOpener(): Opener {
     [openings],
   );
 
-  // Corners are taken in the order they were clicked, though their transforms may not return so.
-  const corner = useRef(Promise.resolve());
-  const addPoint = useCallback(
-    (ecef: Vec3) => {
-      const read = track("Placing a corner of the opening", () => transform([ecef], "database"));
-      corner.current = corner.current.then(() =>
-        read.then((crs) => {
-          const p = crs?.[0];
-          const current = draftRef.current;
-          const before = pointsRef.current;
-          if (p === undefined || shell === undefined || frames === undefined) return;
-          if (current === undefined || before.length >= 2) return;
-          // The first corner picks the wall when none is chosen; later ones lie in its plane.
-          const found = current.wall === "" ? wallAt(shell, p) : undefined;
-          const wall = found?.wall ?? current.wall;
-          const frame: WallFrame | undefined = frames.get(wall);
-          if (frame === undefined) return;
-          const { at } = snapInWall(
-            found?.at ?? inWall(frame, p).at,
-            frame,
-            othersIn(wall, current.objectid),
-            SNAP,
-          );
-          const next = [...before, { ecef, at }];
-          pointsRef.current = next;
-          setPoints(next);
-          const [a, b] = next;
-          if (a === undefined || b === undefined) {
-            draftRef.current = { ...current, wall };
-            setDraftState(draftRef.current);
-            return;
-          }
-          setPlacing(false);
-          const r = rectangleBetween(a.at, b.at);
-          setDraftState({
-            ...current,
-            wall,
-            offset: metres(r.offset),
-            sill: metres(r.sill),
-            width: metres(r.width),
-            height: metres(r.height),
-          });
-        }),
-      );
+  /**
+   * What a click on this line of sight would put down: a corner, or the rectangle of the
+   * opening. In the chosen wall's plane, or else on the wall the line meets.
+   */
+  const locate = useCallback(
+    (ray: PointerRay) => {
+      const current = draftRef.current;
+      if (current === undefined || views === undefined) return undefined;
+      const found =
+        current.wall === ""
+          ? wallUnderRay(views, ray)
+          : (() => {
+              const view = views.get(current.wall);
+              const hit = view === undefined ? undefined : rayInWall(view, ray);
+              return hit === undefined ? undefined : { wall: current.wall, ...hit };
+            })();
+      const view = found === undefined ? undefined : views.get(found.wall);
+      if (found === undefined || view === undefined) return undefined;
+      const others = othersIn(found.wall, current.objectid);
+      const tolerance = found.distance * ray.snap;
+      if (sizedDraft(current)) {
+        const size = { width: num(current.width), height: num(current.height) };
+        const at = placeAround(found.at, size, view, others, tolerance);
+        return { wall: found.wall, view, rectangle: { ...size, ...at } };
+      }
+      const { at } = snapInWall(found.at, view, others, tolerance);
+      const first = cornerRef.current;
+      return first === undefined
+        ? { wall: found.wall, view, corner: at }
+        : { wall: found.wall, view, rectangle: rectangleBetween(first, at) };
     },
-    [track, shell, frames, othersIn],
+    [views, othersIn],
+  );
+
+  const pick = useCallback(
+    (ray: PointerRay) => {
+      const current = draftRef.current;
+      const found = locate(ray);
+      if (current === undefined || found === undefined) return;
+      if (found.corner !== undefined) {
+        cornerRef.current = found.corner;
+        setCorner(found.corner);
+        draftRef.current = { ...current, wall: found.wall };
+        setDraftState(draftRef.current);
+        return;
+      }
+      const r = found.rectangle;
+      if (r === undefined || !(r.width > 0 && r.height > 0)) return;
+      cornerRef.current = undefined;
+      setCorner(undefined);
+      setPlacing(false);
+      setDraftState({
+        ...current,
+        wall: found.wall,
+        offset: metres(r.offset),
+        sill: metres(r.sill),
+        width: metres(r.width),
+        height: metres(r.height),
+      });
+    },
+    [locate],
+  );
+
+  const sketchAt = useCallback(
+    (ray: PointerRay | undefined): OpeningSketch => {
+      if (!placing || draft === undefined || views === undefined) return NO_SKETCH;
+      const found = ray === undefined ? undefined : locate(ray);
+      if (found?.rectangle !== undefined) {
+        const points = openingCorners(found.rectangle).map((p) => inView(found.view, p));
+        return { points, closed: true };
+      }
+      const at = found?.corner ?? corner;
+      const view = views.get(found?.wall ?? draft.wall);
+      return at === undefined || view === undefined
+        ? NO_SKETCH
+        : { points: [inView(view, at)], closed: false };
+    },
+    [placing, draft, views, locate, corner],
+  );
+
+  const wallToFace = useCallback(
+    (ray: PointerRay | undefined) => {
+      if (views === undefined) return undefined;
+      const chosen = draft?.wall ?? "";
+      const wall =
+        chosen !== "" ? chosen : ray === undefined ? undefined : wallUnderRay(views, ray)?.wall;
+      const view = wall === undefined ? undefined : views.get(wall);
+      if (view === undefined) return undefined;
+      const corners = openingCorners({
+        offset: 0,
+        sill: 0,
+        width: view.width,
+        height: view.height,
+      }).map((p) => inView(view, p));
+      return { corners, outwards: view.outwards };
+    },
+    [views, draft],
   );
 
   const shaped = useCallback(
@@ -304,7 +418,9 @@ export function useOpener(): Opener {
         openings: byWall,
         newId: () => `epsq-${crypto.randomUUID()}`,
       });
-      return result.ok ? result : { ok: false, problems: result.problems.map((p) => p.message) };
+      // Copies of one opening fail alike: each reason once.
+      const problems = [...new Set(result.ok ? [] : result.problems.map((p) => p.message))];
+      return result.ok ? result : { ok: false, problems };
     },
     [target, shell],
   );
@@ -319,6 +435,8 @@ export function useOpener(): Opener {
         ? undefined
         : { ok: false, problems: ["Enter where the opening goes, in metres."] };
     }
+    const repeats = repeatsOf(draft);
+    if (!repeats.ok) return { ok: false, problems: [repeats.problem] };
     const opening: Opening = {
       objectid: draft.objectid,
       kind: draft.kind,
@@ -327,8 +445,14 @@ export function useOpener(): Opener {
       width,
       height,
     };
+    const copies = repeatOpening(
+      opening,
+      repeats.across,
+      repeats.up,
+      () => `epsq-${crypto.randomUUID()}`,
+    );
     const byWall = new Map(openings.byWall);
-    byWall.set(draft.wall, [...othersIn(draft.wall, draft.objectid), opening]);
+    byWall.set(draft.wall, [...othersIn(draft.wall, draft.objectid), ...copies]);
     return shaped(byWall);
   }, [draft, openings, othersIn, shaped, placing]);
 
@@ -337,7 +461,7 @@ export function useOpener(): Opener {
     setRead(undefined);
     setDraftState(undefined);
     setPlacing(false);
-    setPoints([]);
+    setCorner(undefined);
   }, []);
 
   return {
@@ -347,19 +471,30 @@ export function useOpener(): Opener {
     draft,
     replacing: pending !== undefined && pending !== "other",
     placing,
-    corners: points.map((p) => p.ecef),
+    sized: sizedDraft(draft),
+    corners: corner === undefined ? 0 : 1,
     built,
     preview: built?.ok === true ? built.feature : undefined,
+    faceRequests,
     start,
     place,
+    drawSize() {
+      setDraftState((current) =>
+        current === undefined ? current : { ...current, width: "", height: "" },
+      );
+      setCorner(undefined);
+    },
     edit,
     setDraft: (patch) =>
       setDraftState((current) => (current === undefined ? current : { ...current, ...patch })),
-    addPoint,
+    pick,
+    sketchAt,
+    wallToFace,
+    face: () => setFaceRequests((n) => n + 1),
     discard: () => {
       setDraftState(undefined);
       setPlacing(false);
-      setPoints([]);
+      setCorner(undefined);
     },
     async remove(objectid) {
       if (openings?.ok !== true) return;
@@ -386,6 +521,7 @@ export function useOpener(): Opener {
     cancel,
     async add() {
       if (built?.ok !== true || draft === undefined) return;
+      const repeats = repeatsOf(draft);
       const inputs = {
         wall: draft.wall,
         opening: {
@@ -396,13 +532,43 @@ export function useOpener(): Opener {
           width: num(draft.width),
           height: num(draft.height),
         },
+        ...(repeats.ok && repeats.across.count * repeats.up.count > 1
+          ? { across: repeats.across, up: repeats.up }
+          : {}),
       };
-      if (await editing.reshapeFeature(built.feature, { ...OPENINGS, inputs })) {
+      if (!(await editing.reshapeFeature(built.feature, { ...OPENINGS, inputs }))) return;
+      setCorner(undefined);
+      if (!draft.isNew) {
         setDraftState(undefined);
-        setPoints([]);
+        return;
       }
+      // Openings come in series: the next one of the kind follows the pointer at this size.
+      const size = { width: draft.width, height: draft.height };
+      sizes.current.set(draft.kind, size);
+      setDraftState(blank(draft.kind, "", size));
+      setPlacing(true);
     },
   };
+}
+
+/** The typed repeats, or what is wrong with them: whole counts, and a distance for more than one. */
+function repeatsOf(draft: OpeningDraft) {
+  const line = (count: string, every: string, which: string) => {
+    const n = num(count);
+    if (!Number.isInteger(n) || n < 1) {
+      return { ok: false as const, problem: `Enter how many go ${which}: 1 or more.` };
+    }
+    const d = n === 1 ? 0 : num(every);
+    if (!Number.isFinite(d) || (n > 1 && d === 0)) {
+      return { ok: false as const, problem: `Enter how far apart they are ${which}, in metres.` };
+    }
+    return { ok: true as const, repeat: { count: n, every: d } };
+  };
+  const across = line(draft.across, draft.acrossEvery, "across");
+  if (!across.ok) return across;
+  const up = line(draft.up, draft.upEvery, "up");
+  if (!up.ok) return up;
+  return { ok: true as const, across: across.repeat, up: up.repeat };
 }
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
@@ -520,14 +686,24 @@ function OpeningForm(props: {
       }}
     >
       <p className="muted" role="status">
-        {opener.placing
-          ? draft.wall === ""
-            ? "Click a corner of the opening on a wall."
-            : opener.corners.length === 0
-              ? `Click a corner of the opening on ${props.wallName(draft.wall).toLowerCase()}.`
-              : "Click the opposite corner. Corners snap to the wall's ends and base and to other openings."
-          : `${props.wallName(draft.wall)}, seen from outside. Type to adjust.`}
+        {!opener.placing
+          ? `${props.wallName(draft.wall)}, seen from outside. Type to adjust.`
+          : opener.sized
+            ? `Click where the ${kindLabel(draft.kind).toLowerCase()} goes on ${draft.wall === "" ? "a wall" : props.wallName(draft.wall).toLowerCase()}: its sides, sill and head line up with the wall's ends and base and with other openings.`
+            : opener.corners === 0
+              ? `Click a corner of the opening on ${draft.wall === "" ? "a wall" : props.wallName(draft.wall).toLowerCase()}.`
+              : "Click the opposite corner. Corners snap to the wall's ends and base and to other openings."}
       </p>
+      <div className="editor-actions">
+        <button type="button" className="link-button" onClick={opener.face}>
+          Look at the wall from outside <kbd className="shortcut">F</kbd>
+        </button>
+        {opener.placing && opener.sized && (
+          <button type="button" className="link-button" onClick={opener.drawSize}>
+            Draw another size
+          </button>
+        )}
+      </div>
       <fieldset className="value-fields">
         <legend>Kind</legend>
         {KINDS.map((kind) => (
@@ -566,6 +742,39 @@ function OpeningForm(props: {
         value={draft.height}
         onChange={(height) => set({ height })}
       />
+      <details className="inspector-more" open={draft.across !== "1" || draft.up !== "1"}>
+        <summary>Repeat it across and up the wall</summary>
+        <Metres
+          id="repeat-across"
+          label="Across"
+          hint="How many in a row, this one first."
+          unit="×"
+          value={draft.across}
+          onChange={(across) => set({ across })}
+        />
+        <Metres
+          id="repeat-across-every"
+          label="Every"
+          hint="From one's left side to the next's."
+          value={draft.acrossEvery}
+          onChange={(acrossEvery) => set({ acrossEvery })}
+        />
+        <Metres
+          id="repeat-up"
+          label="Up"
+          hint="How many rows, as for storeys."
+          unit="×"
+          value={draft.up}
+          onChange={(up) => set({ up })}
+        />
+        <Metres
+          id="repeat-up-every"
+          label="Every"
+          hint="From one row's sill to the next's."
+          value={draft.upEvery}
+          onChange={(upEvery) => set({ upEvery })}
+        />
+      </details>
       <ToolProblems problems={opener.built?.ok === false ? opener.built.problems : []} />
       <ToolActions
         replacing={opener.replacing}

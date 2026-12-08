@@ -91,7 +91,7 @@ const TOPICS = [
   {
     id: "openings",
     term: "Windows and doors",
-    text: "Openings in a wall, in LoD 3. Select a building, a building part or one of its walls and press O, then click two opposite corners on a wall; corners snap to the wall's ends and base and to other openings, and the sizes can be typed. An opening standing on the base is a door. The first opening gives the building or part an LoD 3 copy of its shell with a hole where the opening goes; its LoD 2 shell stays as surveyed, and removing the last opening removes the copy. A facade image laid on the wall is a reference to place them by. Edit moves or resizes an opening and keeps its identity.",
+    text: "Openings in a wall, in LoD 3. Select a building, a building part or one of its walls and press O; F then looks at the wall under the pointer from outside. Click two opposite corners on a wall: the rectangle follows the pointer with its sizes, and corners snap to the wall's ends and base and to other openings. Enter adds it, and the next one of its kind follows the pointer at the same size, lining up with the others: one click places it, Escape stops. Sizes can be typed, and Repeat makes rows across the wall and up it, as for storeys. An opening standing on the base is a door. The first opening gives the building or part an LoD 3 copy of its shell with a hole where the opening goes; its LoD 2 shell stays as surveyed, and removing the last opening removes the copy. A facade image laid on the wall is a reference to place them by. Edit moves or resizes an opening and keeps its identity.",
   },
   {
     id: "crs",

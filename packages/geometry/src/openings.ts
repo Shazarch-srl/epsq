@@ -465,7 +465,7 @@ function cutOpenings(
     }
     const other = openings.slice(0, i).find((p) => !apart(o, p));
     if (other !== undefined) {
-      problem(o, "overlap", `The opening keeps 1 cm from ${other.objectid}.`);
+      problem(o, "overlap", "Two openings overlap, or stand less than 1 cm apart.");
     }
   }
   if (problems.length > 0) return { ok: false, problems };
@@ -617,30 +617,117 @@ export function pendingShell(shell: Shell3, tree: NewFeature): Shell3 {
   };
 }
 
-/** How far (m) a point may stand off a wall's plane and still be on it. */
+/**
+ * A wall's frame as the 3D view draws it, Earth-centred (EPSG:4978): its origin and where a
+ * metre along and up it goes. Over a wall's few metres the transform from the database CRS is
+ * affine to well under a millimetre, so the view can place openings without asking PostGIS.
+ */
+export interface WallView {
+  readonly origin: Vec3;
+  readonly x: Vec3;
+  readonly y: Vec3;
+  /** Out of the wall, a unit vector. */
+  readonly outwards: Vec3;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The points whose Earth-centred places give a wall's view: its origin, a metre along, a metre up. */
+export const wallViewPoints = (frame: WallFrame): Vec3[] => [
+  frame.origin,
+  add(frame.origin, frame.x),
+  add(frame.origin, frame.y),
+];
+
+/** The wall's view from `wallViewPoints` transformed to EPSG:4978. */
+export function wallView(frame: WallFrame, [o, x, y]: readonly Vec3[]): WallView {
+  if (o === undefined || x === undefined || y === undefined) {
+    throw new Error("A wall's view needs its three points");
+  }
+  const [along, up] = [sub(x, o), sub(y, o)];
+  const outwards = unit(cross(along, up));
+  return { origin: o, x: along, y: up, outwards, width: frame.width, height: frame.height };
+}
+
+/** A point of the wall's plane in the view. */
+export const inView = (view: WallView, [u, v]: Vec2): Vec3 =>
+  add(view.origin, add(scale(view.x, u), scale(view.y, v)));
+
+/** A line of sight from the camera, Earth-centred. */
+export interface Ray {
+  readonly origin: Vec3;
+  readonly direction: Vec3;
+}
+
+/**
+ * Where a ray meets the wall's plane, as a place in the wall, and how far along the ray (m);
+ * undefined when it runs along the plane or meets it behind the camera.
+ */
+export function rayInWall(
+  view: WallView,
+  ray: Ray,
+): { readonly at: Vec2; readonly distance: number } | undefined {
+  const d = unit(ray.direction);
+  const facing = dot(d, view.outwards);
+  if (Math.abs(facing) < 1e-9) return undefined;
+  const distance = dot(sub(view.origin, ray.origin), view.outwards) / facing;
+  if (!(distance > 0)) return undefined;
+  const p = sub(add(ray.origin, scale(d, distance)), view.origin);
+  return {
+    at: [dot(p, view.x) / dot(view.x, view.x), dot(p, view.y) / dot(view.y, view.y)],
+    distance,
+  };
+}
+
+/** How far (m) beyond a wall's extent a ray still finds the wall. */
 const ON_WALL = 0.25;
 
-/** The wall of the shell a point lies on, and the point's place in it; undefined if none. */
-export function wallAt(
-  shell: Shell3,
-  p: Vec3,
-): { readonly wall: string; readonly frame: WallFrame; readonly at: Vec2 } | undefined {
-  let best: { wall: string; frame: WallFrame; at: Vec2; depth: number } | undefined;
-  for (const s of shell.surfaces) {
-    const framed = wallFrame(s);
-    if (!framed.ok) continue;
-    const { at, depth } = inWall(framed.frame, p);
+/** The wall whose outside a ray meets first, within the wall's extent; undefined if none. */
+export function wallUnderRay(
+  views: ReadonlyMap<string, WallView>,
+  ray: Ray,
+): { readonly wall: string; readonly at: Vec2; readonly distance: number } | undefined {
+  let best: { wall: string; at: Vec2; distance: number } | undefined;
+  for (const [wall, view] of views) {
+    if (dot(ray.direction, view.outwards) >= 0) continue;
+    const hit = rayInWall(view, ray);
+    if (hit === undefined || hit.distance >= (best?.distance ?? Number.POSITIVE_INFINITY)) continue;
+    const [u, v] = hit.at;
     const inside =
-      at[0] >= -ON_WALL &&
-      at[0] <= framed.frame.width + ON_WALL &&
-      at[1] >= -ON_WALL &&
-      at[1] <= framed.frame.height + ON_WALL;
-    if (inside && Math.abs(depth) <= ON_WALL && Math.abs(depth) < (best?.depth ?? ON_WALL + 1)) {
-      best = { wall: s.objectid, frame: framed.frame, at, depth: Math.abs(depth) };
+      u >= -ON_WALL && u <= view.width + ON_WALL && v >= -ON_WALL && v <= view.height + ON_WALL;
+    if (inside) best = { wall, ...hit };
+  }
+  return best;
+}
+
+type Rectangle = Pick<Opening, "offset" | "sill" | "width" | "height">;
+
+/** The lines a wall's openings line up with: its ends and base, and its other openings' sides. */
+function wallLines(frame: Pick<WallFrame, "width" | "height">, others: readonly Rectangle[]) {
+  return {
+    xs: [0, frame.width, ...others.flatMap((o) => [o.offset, o.offset + o.width])],
+    ys: [0, frame.height, ...others.flatMap((o) => [o.sill, o.sill + o.height])],
+  };
+}
+
+/** The shortest move within `tolerance` that puts one of `values` on one of `lines`. */
+function nearestShift(values: readonly number[], lines: readonly number[], tolerance: number) {
+  let best: number | undefined;
+  for (const value of values) {
+    for (const line of lines) {
+      const shift = line - value;
+      if (
+        Math.abs(shift) <= tolerance &&
+        Math.abs(shift) < Math.abs(best ?? Number.POSITIVE_INFINITY)
+      ) {
+        best = shift;
+      }
     }
   }
-  return best === undefined ? undefined : { wall: best.wall, frame: best.frame, at: best.at };
+  return best;
 }
+
+const cm = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * A point in a wall moved onto the nearest line within `tolerance` (m) along each axis: the
@@ -650,21 +737,67 @@ export function wallAt(
 export function snapInWall(
   [u, v]: Vec2,
   frame: Pick<WallFrame, "width" | "height">,
-  others: readonly Pick<Opening, "offset" | "sill" | "width" | "height">[],
+  others: readonly Rectangle[],
   tolerance: number,
 ): { readonly at: Vec2; readonly snapped: readonly [boolean, boolean] } {
-  const xs = [0, frame.width, ...others.flatMap((o) => [o.offset, o.offset + o.width])];
-  const ys = [0, frame.height, ...others.flatMap((o) => [o.sill, o.sill + o.height])];
-  const nearest = (value: number, lines: readonly number[]) => {
-    const line = lines.reduce(
-      (best, l) => (Math.abs(l - value) < Math.abs(best - value) ? l : best),
-      Number.POSITIVE_INFINITY,
-    );
-    return Math.abs(line - value) <= tolerance ? line : undefined;
+  const { xs, ys } = wallLines(frame, others);
+  const [x, y] = [nearestShift([u], xs, tolerance), nearestShift([v], ys, tolerance)];
+  return {
+    at: [x === undefined ? cm(u) : u + x, y === undefined ? cm(v) : v + y],
+    snapped: [x !== undefined, y !== undefined],
   };
-  const [x, y] = [nearest(u, xs), nearest(v, ys)];
-  const cm = (value: number) => Math.round(value * 100) / 100;
-  return { at: [x ?? cm(u), y ?? cm(v)], snapped: [x !== undefined, y !== undefined] };
+}
+
+/**
+ * Where an opening of a known size goes with its centre at `at`: moved so a side, its sill or
+ * its head lies on the nearest line within `tolerance` (as `snapInWall`), else to the
+ * centimetre; never below the base.
+ */
+export function placeAround(
+  [u, v]: Vec2,
+  size: Pick<Opening, "width" | "height">,
+  frame: Pick<WallFrame, "width" | "height">,
+  others: readonly Rectangle[],
+  tolerance: number,
+): Pick<Opening, "offset" | "sill"> {
+  const { xs, ys } = wallLines(frame, others);
+  const [left, bottom] = [u - size.width / 2, v - size.height / 2];
+  const x = nearestShift([left, left + size.width], xs, tolerance);
+  const y = nearestShift([bottom, bottom + size.height], ys, tolerance);
+  return {
+    offset: x === undefined ? cm(left) : left + x,
+    sill: Math.max(0, y === undefined ? cm(bottom) : bottom + y),
+  };
+}
+
+/** How many of an opening go in a line, and how far apart (m, side to side). */
+export interface Repeat {
+  readonly count: number;
+  readonly every: number;
+}
+
+/**
+ * An opening and its copies in a grid: `across` the wall to the right and `up` it, each copy
+ * a new opening with its own objectid. The opening itself comes first.
+ */
+export function repeatOpening(
+  opening: Opening,
+  across: Repeat,
+  up: Repeat,
+  newId: () => string,
+): Opening[] {
+  return Array.from({ length: up.count }, (_, j) =>
+    Array.from({ length: across.count }, (_, i) =>
+      i === 0 && j === 0
+        ? opening
+        : {
+            ...opening,
+            objectid: newId(),
+            offset: opening.offset + i * across.every,
+            sill: opening.sill + j * up.every,
+          },
+    ),
+  ).flat();
 }
 
 /** The rectangle two opposite corners in a wall give. */

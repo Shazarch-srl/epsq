@@ -6,15 +6,21 @@ import {
   inWall,
   type Opening,
   pendingShell,
+  placeAround,
+  rayInWall,
   readOpenings,
   rectangleBetween,
+  repeatOpening,
   type Shell3,
   shapeOpenings,
   snapInWall,
-  wallAt,
+  type WallView,
   wallFrame,
+  wallUnderRay,
+  wallView,
+  wallViewPoints,
 } from "./openings.ts";
-import { newellNormal, type Polygon, planarityDeviation } from "./planarity.ts";
+import { newellNormal, type Polygon, planarityDeviation, type Vec3 } from "./planarity.ts";
 import berlin from "./roof-correction.fixture.json" with { type: "json" };
 import { analyseShell } from "./shell.ts";
 
@@ -319,11 +325,42 @@ describe("on Berlin's part DEBE3DHRvSUoxIfN", () => {
 });
 
 describe("placing in the view", () => {
-  it("finds the wall under a point, and where in it", () => {
-    const found = wallAt(shellOf(house), [X + 3, Y + 0.1, Z + 2]);
+  // The view's coordinates as a conformal map would give them: scaled, as UTM's are.
+  const K = 1.0004;
+  const viewsOf = (shell: Shell3): Map<string, WallView> =>
+    new Map(
+      shell.surfaces.flatMap((s) => {
+        const framed = wallFrame(s);
+        if (!framed.ok) return [];
+        const points = wallViewPoints(framed.frame).map(([x, y, z]): Vec3 => [x * K, y * K, z * K]);
+        return [[s.objectid, wallView(framed.frame, points)] as const];
+      }),
+    );
+  const ray = ([x, y, z]: Vec3, direction: Vec3) => ({
+    origin: [x * K, y * K, z * K] as Vec3,
+    direction,
+  });
+
+  it("finds the wall whose outside a line of sight meets, and where in it", () => {
+    const found = wallUnderRay(viewsOf(shellOf(house)), ray([X + 3, Y - 20, Z + 2], [0, 1, 0]));
     expect(found?.wall).toBe(south);
     expect(found?.at.map((v) => Number(v.toFixed(6)))).toEqual([3, 2]);
-    expect(wallAt(shellOf(house), [X + 6, Y + 4, Z + 2])).toBeUndefined();
+    expect(found?.distance).toBeCloseTo(20 * K, 6);
+  });
+
+  it("finds no wall seen from inside, or beside the walls", () => {
+    const views = viewsOf(shellOf(house));
+    expect(wallUnderRay(views, ray([X + 3, Y + 1, Z + 2], [0, -1, 0]))).toBeUndefined();
+    expect(wallUnderRay(views, ray([X + 100, Y - 20, Z + 2], [0, 1, 0]))).toBeUndefined();
+  });
+
+  it("meets a wall's plane only ahead, and not along it", () => {
+    const view = viewsOf(shellOf(house)).get(south);
+    if (view === undefined) throw new Error("no south wall");
+    expect(rayInWall(view, ray([X + 3, Y - 20, Z + 2], [0, -1, 0]))).toBeUndefined();
+    expect(rayInWall(view, ray([X + 3, Y - 20, Z + 2], [1, 0, 0]))).toBeUndefined();
+    // Seen from inside, the plane is still there: the second corner may be put from any side.
+    expect(rayInWall(view, ray([X + 3, Y + 1, Z + 2], [0, -1, 0]))?.at[0]).toBeCloseTo(3, 6);
   });
 
   it("snaps to the wall's ends and base and to other openings, else to the centimetre", () => {
@@ -351,6 +388,38 @@ describe("placing in the view", () => {
       width: 1,
       height: 2,
     });
+  });
+
+  it("puts an opening of a known size around the pointer, lined up with the others", () => {
+    const frame = { width: 12, height: 6 };
+    const size = { width: 1.2, height: 1.5 };
+    const free = placeAround([7.034, 3.5], size, frame, [window1], 0.1);
+    expect(free).toEqual({ offset: 6.43, sill: 2.75 });
+    const beside = placeAround([3.84, 1.8], size, frame, [window1], 0.1);
+    expect(beside.offset).toBeCloseTo(3.2, 9);
+    expect(beside.sill).toBeCloseTo(1, 9);
+    const low = placeAround([8, 0.9], { width: 1, height: 2.1 }, frame, [window1], 0.1);
+    expect(low).toEqual({ offset: 7.5, sill: 0 });
+  });
+
+  it("repeats an opening across and up the wall, each copy its own", () => {
+    const grid = repeatOpening(
+      window1,
+      { count: 3, every: 2.5 },
+      { count: 2, every: 3 },
+      counter(),
+    );
+    expect(grid.map((o) => [o.objectid, o.offset, o.sill])).toEqual([
+      ["w1", 2, 1],
+      ["id-1", 4.5, 1],
+      ["id-2", 7, 1],
+      ["id-3", 2, 4],
+      ["id-4", 4.5, 4],
+      ["id-5", 7, 4],
+    ]);
+    expect(problems({ [south]: grid })).toEqual([]);
+    const tight = repeatOpening(window1, { count: 2, every: 1 }, { count: 1, every: 0 }, counter());
+    expect(problems({ [south]: tight })).toContain("overlap");
   });
 
   it("reads a pending reshape over the committed shell", () => {

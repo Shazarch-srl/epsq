@@ -33,6 +33,7 @@ import type {
   MarkSeverity,
   PickedFeature,
   PointerMode,
+  PointerRay,
   TerrainDetail,
   Tool,
   ViewAppearance,
@@ -1307,6 +1308,17 @@ export function createThreeViewport(
         wanted.push({ text: "", at: cursor, kind: `snap snap-${snapped}` });
       }
     }
+    // A rectangle placed with the point tool (an opening in a wall): its width and height.
+    if (tool === "point" && closed && points.length === 4) {
+      for (const [p, q] of [
+        [points[0], points[1]],
+        [points[1], points[2]],
+      ]) {
+        if (p === undefined || q === undefined) continue;
+        const at = p.clone().add(q).multiplyScalar(0.5);
+        wanted.push({ text: metres(p.distanceTo(q)), at, kind: "length" });
+      }
+    }
     while (labels.children.length > wanted.length) labels.lastChild?.remove();
     while (labels.children.length < wanted.length) labels.append(document.createElement("span"));
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -1430,7 +1442,8 @@ export function createThreeViewport(
     }
     if (tool === "point") {
       const point = snappedPointAt(event.clientX, event.clientY);
-      if (point !== undefined) callbacks.onPointPick?.(point);
+      const ray = rayAt(event.clientX, event.clientY);
+      if (point !== undefined && ray !== undefined) callbacks.onPointPick?.(point, ray);
       return;
     }
     const picked = pick(event.clientX, event.clientY, {
@@ -1442,6 +1455,25 @@ export function createThreeViewport(
       callbacks.onPickMapFeature(onMap.layer, onMap.index);
     } else if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
     else callbacks.onPick(picked?.feature, event.shiftKey);
+  };
+  /** The line of sight under a canvas point, Earth-centred. */
+  const rayAt = (clientX: number, clientY: number): PointerRay | undefined => {
+    const o = frameOrigin;
+    if (o === undefined) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      camera,
+    );
+    const { origin, direction } = raycaster.ray;
+    return {
+      origin: [origin.x + o[0], origin.y + o[1], origin.z + o[2]],
+      direction: [direction.x, direction.y, direction.z],
+      snap: snapTolerance(origin.clone().add(direction)),
+    };
   };
   /** The point under a canvas point, at the nearest corner of the model or a map layer within SNAP_PIXELS. */
   const snappedPointAt = (clientX: number, clientY: number): Vec3 | undefined => {
@@ -1476,6 +1508,13 @@ export function createThreeViewport(
     snapped = found?.snap;
     drawSketch();
   };
+  // With the point tool, the line of sight goes out every frame the pointer moves.
+  let rayFrame = 0;
+  let rayPointer: { x: number; y: number } | undefined;
+  const followRay = () => {
+    rayFrame = 0;
+    if (rayPointer !== undefined) callbacks.onPointerRay?.(rayAt(rayPointer.x, rayPointer.y));
+  };
   const onPointerMove = (event: PointerEvent) => {
     clearTimeout(hoverTimer);
     if (down?.box === true && (event.buttons & 1) === 1) {
@@ -1491,6 +1530,10 @@ export function createThreeViewport(
     if (tool === "draw") {
       lastPointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
       if (drawFrame === 0) drawFrame = requestAnimationFrame(followCursor);
+    }
+    if (tool === "point" && callbacks.onPointerRay !== undefined) {
+      rayPointer = { x: event.clientX, y: event.clientY };
+      if (rayFrame === 0) rayFrame = requestAnimationFrame(followRay);
     }
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(pointAt(event.clientX, event.clientY));
@@ -1511,6 +1554,10 @@ export function createThreeViewport(
   document.addEventListener("keyup", onShift);
   const onPointerLeave = () => {
     clearTimeout(hoverTimer);
+    cancelAnimationFrame(rayFrame);
+    rayFrame = 0;
+    rayPointer = undefined;
+    callbacks.onPointerRay?.(undefined);
     callbacks.onPointer(undefined);
     callbacks.onHover(undefined, { x: 0, y: 0 });
     setHovered(undefined);
@@ -1584,8 +1631,11 @@ export function createThreeViewport(
     }
   };
 
-  /** Fit the extent on both axes, including when the side panels leave a narrow scene. */
-  const frameBox = (box: THREE.Box3): boolean => {
+  /**
+   * Fit the extent on both axes, including when the side panels leave a narrow scene; from
+   * `facing`, a direction away from it, or else from the heading the person chose.
+   */
+  const frameBox = (box: THREE.Box3, facing?: THREE.Vector3): boolean => {
     if (controls === undefined || box.isEmpty()) return false;
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const halfVertical = THREE.MathUtils.degToRad(camera.fov) / 2;
@@ -1596,7 +1646,8 @@ export function createThreeViewport(
       camera.far = distance + 2 * sphere.radius;
       camera.updateProjectionMatrix();
     }
-    frameAt(sphere.center, distance, true);
+    if (facing === undefined) frameAt(sphere.center, distance, true);
+    else flyTo(sphere.center, facing.clone().normalize().multiplyScalar(distance));
     return true;
   };
 
@@ -1736,6 +1787,11 @@ export function createThreeViewport(
 
     frameExtent(corners) {
       return frameBox(new THREE.Box3().setFromPoints(corners.map(local)));
+    },
+
+    faceWall(corners, outwards) {
+      const box = new THREE.Box3().setFromPoints(corners.map(local));
+      return frameBox(box, new THREE.Vector3(...outwards));
     },
 
     shownFeatures() {
@@ -2073,6 +2129,7 @@ export function createThreeViewport(
       window.removeEventListener("blur", onBlur);
       box.remove();
       cancelAnimationFrame(drawFrame);
+      cancelAnimationFrame(rayFrame);
       labels.remove();
       controls?.dispose();
       tiles?.dispose();

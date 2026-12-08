@@ -41,6 +41,7 @@ import type {
   MarkSeverity,
   PickedFeature,
   PointerMode,
+  PointerRay,
   TerrainDetail,
   ViewAppearance,
   Viewport,
@@ -174,6 +175,9 @@ export function ViewportPanel(props: {
   splitter.current = props.splitter;
   const opener = useRef(props.opener);
   opener.current = props.opener;
+  const lastRay = useRef<PointerRay | undefined>(undefined);
+  // The last line of sight over the view: the wall to look at once the pointer is on a button.
+  const lastWallRay = useRef<PointerRay | undefined>(undefined);
   const [load, setLoad] = useState<Load>({ status: "idle" });
   const lastLoaded = useRef<Load>({ status: "idle" });
   const locating = useRef<{ controller: AbortController; pending: boolean }>(undefined);
@@ -316,8 +320,16 @@ export function ViewportPanel(props: {
         void pointer.follow();
       },
       // Openings take the point on the wall under the pointer, not on the ground.
-      onPointPick: (point) =>
-        opener.current.placing ? opener.current.addPoint(point) : onPoint.current?.(point),
+      onPointPick: (point, ray) =>
+        opener.current.placing ? opener.current.pick(ray) : onPoint.current?.(point),
+      // While an opening is placed, its rectangle follows the pointer on the wall.
+      onPointerRay: (ray) => {
+        lastRay.current = ray;
+        if (ray !== undefined) lastWallRay.current = ray;
+        if (!opener.current.placing) return;
+        const sketch = opener.current.sketchAt(ray);
+        viewportRef.current?.showSketch(sketch.points, sketch.closed);
+      },
       onPickMapFeature: (layer, index) => setIdentified({ layer, index }),
       onDrawPoint: (point) =>
         splitter.current.drawing
@@ -398,7 +410,7 @@ export function ViewportPanel(props: {
   const { stage, corners, built, objectid: buildingDraft } = props.builder;
   const drawing = stage === "drawing";
   const { drawing: cutting, cut } = props.splitter;
-  const { placing: opening, corners: openingCorners, preview: openingPreview } = props.opener;
+  const { placing: opening, sketchAt: openingSketchAt, preview: openingPreview } = props.opener;
   useEffect(() => {
     viewportRef.current?.setTool(
       drawing || cutting ? "draw" : opening || pointRequest !== undefined ? "point" : "select",
@@ -444,17 +456,16 @@ export function ViewportPanel(props: {
     (stage === "shaping" || (stage === "idle" && props.selectedNew === buildingDraft)) &&
     !shownDrafts.has(shaped?.objectid ?? buildingDraft);
   useEffect(() => {
+    if (opening && !drawing && !keepOutline && !cutting) {
+      const sketch = openingSketchAt(lastRay.current);
+      viewportRef.current?.showSketch(sketch.points, sketch.closed);
+      return;
+    }
     viewportRef.current?.showSketch(
-      drawing || keepOutline
-        ? corners.map((c) => c.ecef)
-        : cutting
-          ? cut.map((c) => c.ecef)
-          : opening
-            ? openingCorners
-            : [],
+      drawing || keepOutline ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
       keepOutline && corners.length >= 3,
     );
-  }, [drawing, corners, cutting, cut, opening, openingCorners, keepOutline]);
+  }, [drawing, corners, cutting, cut, opening, openingSketchAt, keepOutline]);
   const { selectedNew, group } = props;
   const [frameProblem, setFrameProblem] = useState<{
     readonly group: ReadonlySet<string>;
@@ -597,6 +608,35 @@ export function ViewportPanel(props: {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawing]);
+
+  // The wall an opening is placed in, or the one under the pointer, seen straight from outside.
+  const faceWall = () => {
+    const wall = opener.current.wallToFace(lastWallRay.current);
+    if (wall !== undefined) viewportRef.current?.faceWall(wall.corners, wall.outwards);
+  };
+  const { faceRequests } = props.opener;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each request from the panel looks once.
+  useEffect(() => {
+    if (faceRequests > 0) faceWall();
+  }, [faceRequests]);
+  // An opening put down, Enter adds it wherever focus is, except where it types or presses.
+  const openingReady =
+    props.opener.draft !== undefined && !opening && props.opener.built?.ok === true;
+  useEffect(() => {
+    if (!openingReady) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (target instanceof HTMLSelectElement || target instanceof HTMLButtonElement) return;
+      if (target instanceof HTMLAnchorElement) return;
+      if (target instanceof HTMLElement && target.tagName === "SUMMARY") return;
+      event.preventDefault();
+      void opener.current.add();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openingReady]);
 
   // While shaping, Enter adds the feature wherever focus is, except where it types or presses.
   const shaping = stage === "shaping";
@@ -1187,13 +1227,16 @@ export function ViewportPanel(props: {
       },
     ],
     [
-      {
-        name: "Frame the selection",
-        icon: "frame",
-        key: "f",
-        unavailable: nothingSelected && "Select a feature first",
-        run: frameSelection,
-      },
+      // With openings under way, the wall is what to frame: straight on, from outside.
+      props.opener.target === undefined
+        ? {
+            name: "Frame the selection",
+            icon: "frame",
+            key: "f",
+            unavailable: nothingSelected && "Select a feature first",
+            run: frameSelection,
+          }
+        : { name: "Look at the wall from outside", icon: "frame", key: "f", run: faceWall },
       {
         name: "Show the whole area",
         icon: "area",
@@ -1353,13 +1396,17 @@ export function ViewportPanel(props: {
         aria-label={
           cutting
             ? "3D view, drawing a cut. Click outside the footprint on one side, then outside it on the other; points snap to corners and facades. Escape cancels."
-            : drawing && isPointKind(props.builder.maker.kind)
-              ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
-              : drawing
-                ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
-                : mode === "select"
-                  ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
-                  : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
+            : opening
+              ? props.opener.sized
+                ? "3D view, placing an opening. Click where it goes on a wall; its sides, sill and head line up with the wall's ends and base and with other openings. F looks at the wall from outside, Escape stops."
+                : "3D view, placing an opening. Click two opposite corners on a wall; they snap to the wall's ends and base and to other openings. F looks at the wall from outside, Escape stops."
+              : drawing && isPointKind(props.builder.maker.kind)
+                ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
+                : drawing
+                  ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
+                  : mode === "select"
+                    ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
+                    : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />
