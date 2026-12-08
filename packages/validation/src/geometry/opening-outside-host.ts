@@ -1,4 +1,16 @@
-import { newellNormal, openRing, type Polygon, type Vec3 } from "@epsq/geometry";
+import {
+  add,
+  distance,
+  dot,
+  magnitude,
+  newellNormal,
+  openRing,
+  type Polygon,
+  scale,
+  sub,
+  unit,
+  type Vec3,
+} from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 
 export interface OpeningSubject {
@@ -63,18 +75,14 @@ export const openingOutsideHost: Rule<
 
 function planeOf(polygon: Polygon): { point: Vec3; normal: Vec3 } | undefined {
   const n = newellNormal(polygon.exterior);
-  const length = Math.hypot(...n);
   const point = polygon.exterior[0];
-  if (length === 0 || point === undefined) return undefined;
-  return { point, normal: [n[0] / length, n[1] / length, n[2] / length] };
+  if (magnitude(n) === 0 || point === undefined) return undefined;
+  return { point, normal: unit(n) };
 }
 
 function toSegment(p: Vec3, a: Vec3, b: Vec3): number {
   const d = sub(b, a);
   const length2 = dot(d, d);
   const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), d) / length2));
-  return Math.hypot(...sub(p, [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]]));
+  return distance(p, add(a, scale(d, t)));
 }
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

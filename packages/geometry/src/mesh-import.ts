@@ -9,6 +9,7 @@
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Triangle } from "./glb.ts";
 import type { Vec3 } from "./planarity.ts";
+import { cross, magnitude, sub, unit } from "./vector.ts";
 
 export type MeshSurfaceKind = "ground" | "wall" | "roof" | "outer-ceiling";
 
@@ -144,19 +145,8 @@ export function meshBuilding(
 
 const ORDER: readonly MeshSurfaceKind[] = ["ground", "wall", "roof", "outer-ceiling"];
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const length = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
-const area = (t: Triangle) => length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2;
-function normal(t: Triangle): Vec3 {
-  const c = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-  const l = length(c);
-  return [c[0] / l, c[1] / l, c[2] / l];
-}
+const area = (t: Triangle) => magnitude(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2;
+const normal = (t: Triangle): Vec3 => unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
 
 /** Every edge is used once in each direction: a closed, consistently oriented shell. */
 function isClosed(triangles: readonly Triangle[]): boolean {

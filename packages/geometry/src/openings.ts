@@ -12,6 +12,7 @@
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { MIN_EDGE, type Vec2 } from "./footprint.ts";
 import { newellNormal, openRing, type Polygon, type Vec3 } from "./planarity.ts";
+import { add, cross, distance, dot, magnitude, scale, sub, unit } from "./vector.ts";
 
 export const OPENING_CLASS = { window: "con:WindowSurface", door: "con:DoorSurface" } as const;
 export type OpeningKind = keyof typeof OPENING_CLASS;
@@ -108,7 +109,7 @@ export function wallFrame(
   }
   const ring = openRing(polygon.exterior);
   const n = newellNormal(ring);
-  const size = Math.hypot(...n);
+  const size = magnitude(n);
   if (size === 0) return wall("This wall has no area.");
   const normal = scale(n, 1 / size);
   if (Math.abs(normal[2]) > VERTICAL) return wall("Openings go in vertical walls.");
@@ -694,8 +695,8 @@ function withPoints(ring: readonly Vec3[], points: readonly Vec3[]): Vec3[] {
     if (length2 === 0) continue;
     const inside = points
       .map((p) => ({ p, t: dot(sub(p, a), d) / length2 }))
-      .filter(({ p, t }) => t > 0 && t < 1 && Math.hypot(...sub(p, lerp(a, b, t))) <= SAME)
-      .filter(({ p }) => Math.hypot(...sub(p, a)) > SAME && Math.hypot(...sub(p, b)) > SAME)
+      .filter(({ p, t }) => t > 0 && t < 1 && distance(p, lerp(a, b, t)) <= SAME)
+      .filter(({ p }) => distance(p, a) > SAME && distance(p, b) > SAME)
       .sort((x, y) => x.t - y.t);
     out.push(...inside.map(({ p }) => p));
   }
@@ -750,17 +751,6 @@ function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
     Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
-
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (a: Vec3): Vec3 => scale(a, 1 / Math.hypot(...a));
 
 /**
  * The shell as a pending `epsq openings` reshape of it leaves it: its LoD 3 polygons and

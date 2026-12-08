@@ -1,10 +1,5 @@
 export type Vec3 = readonly [number, number, number];
 
-/** The straight-line distance between two points, in their units. */
-export function distance(a: Vec3, b: Vec3): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
 /** A planar polygon: one exterior ring and optional holes, coordinates in metres. */
 export interface Polygon {
   readonly exterior: readonly Vec3[];

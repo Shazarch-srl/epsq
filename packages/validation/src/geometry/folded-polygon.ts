@@ -1,4 +1,4 @@
-import { triangulate, type Vec3 } from "@epsq/geometry";
+import { cross, dot, magnitude, sub, triangulate, type Vec3 } from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 import type { PolygonSubject } from "./non-planar-polygon.ts";
 
@@ -30,10 +30,10 @@ export const foldedPolygon: Rule<PolygonSubject, { readonly toleranceDegrees: nu
           Vec3,
           Vec3,
         ];
-        const n = cross(a, b, c);
-        const length = Math.hypot(...n);
+        const n = cross(sub(b, a), sub(c, a));
+        const length = magnitude(n);
         if (length / 2 < MIN_TRIANGLE_AREA) continue;
-        const cos = (n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2]) / length;
+        const cos = dot(n, normal) / length;
         worst = Math.max(worst, (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI);
       }
       if (worst <= toleranceDegrees) return;
@@ -55,10 +55,4 @@ export const foldedPolygon: Rule<PolygonSubject, { readonly toleranceDegrees: nu
     });
     return findings;
   },
-};
-
-const cross = (a: Vec3, b: Vec3, c: Vec3): Vec3 => {
-  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
 };

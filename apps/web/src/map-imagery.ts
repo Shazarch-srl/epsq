@@ -3,7 +3,7 @@
  * image to ask a service for, and where each vertex falls in it. Every vertex is placed in the
  * service's CRS by interpolating in a lattice the server transformed with PostGIS.
  */
-import type { Vec3 } from "@epsq/geometry";
+import { cross, dot, sub, unit, type Vec3 } from "@epsq/geometry";
 
 /** A tile matrix of a WMTS (OGC 07-057r7 §6.1), in the matrix set's CRS. */
 export interface TileMatrix {
@@ -218,8 +218,8 @@ export function epsgOf(name: string): number | undefined {
  */
 export function groundFrame([x, y, z]: Vec3): { east: Vec3; north: Vec3; up: Vec3 } {
   const e2 = 0.00669437999014;
-  const normal = norm([x, y, z / (1 - e2)]);
-  const east = norm([-y, x, 0]);
+  const normal = unit([x, y, z / (1 - e2)]);
+  const east = unit([-y, x, 0]);
   const north = cross(normal, east);
   return { east, north, up: normal };
 }
@@ -327,15 +327,3 @@ export function uvsIn(points: readonly (readonly [number, number])[], box: Box):
   });
   return uvs;
 }
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const norm = (a: Vec3): Vec3 => {
-  const l = Math.hypot(...a);
-  return [a[0] / l, a[1] / l, a[2] / l];
-};

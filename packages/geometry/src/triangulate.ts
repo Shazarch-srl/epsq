@@ -1,5 +1,6 @@
 import earcut from "earcut";
 import { newellNormal, openRing, type Polygon, type Vec3 } from "./planarity.ts";
+import { cross, dot, sub } from "./vector.ts";
 
 /** Triangles of a planar polygon, wound counter-clockwise around the polygon's normal. */
 export interface Triangulation {
@@ -42,18 +43,15 @@ export function triangulate(polygon: Polygon): Triangulation {
 
   // earcut's winding follows the 2D projection; flip all triangles if it opposes the normal.
   const [a, b, c] = indices.slice(0, 3).map((i) => vertices[i] as Vec3); // indices < vertices.length
-  if (a !== undefined && b !== undefined && c !== undefined && dot(cross(a, b, c), normal) < 0) {
+  if (
+    a !== undefined &&
+    b !== undefined &&
+    c !== undefined &&
+    dot(cross(sub(b, a), sub(c, a)), normal) < 0
+  ) {
     for (let i = 0; i < indices.length; i += 3) {
       [indices[i + 1], indices[i + 2]] = [indices[i + 2] as number, indices[i + 1] as number];
     }
   }
   return { vertices, indices, normal };
 }
-
-const cross = (a: Vec3, b: Vec3, c: Vec3): Vec3 => {
-  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-};
-
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

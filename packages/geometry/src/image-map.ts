@@ -6,6 +6,7 @@
  */
 import type { Vec2 } from "./footprint.ts";
 import type { Vec3 } from "./planarity.ts";
+import { add, cross, dot, magnitude, scale, sub, unit } from "./vector.ts";
 
 /** A 3 × 3 matrix, row by row, acting on [x, y, 1]. */
 export type ImageMap = readonly [
@@ -109,21 +110,21 @@ export function planeFrameOf(
   for (let i = 0; i < corners.length; i += step) {
     for (let j = i + step; j < corners.length; j += step) {
       const n = cross(sub(corners[i] as Vec3, centre), sub(corners[j] as Vec3, centre));
-      if (length(n) > length(normal)) normal = n;
+      if (magnitude(n) > magnitude(normal)) normal = n;
     }
   }
-  if (length(normal) < 1e-9) return undefined;
+  if (magnitude(normal) < 1e-9) return undefined;
   normal = unit(dot(normal, facing) < 0 ? scale(normal, -1) : normal);
-  const size = Math.max(...corners.map((p) => length(sub(p, centre))));
+  const size = Math.max(...corners.map((p) => magnitude(sub(p, centre))));
   const tolerance = Math.max(0.05, 0.01 * size);
   if (corners.some((p) => Math.abs(dot(sub(p, centre), normal)) > tolerance)) return undefined;
   const vertical = unit(up);
   let x = cross(vertical, normal);
-  if (length(x) < 0.1) {
+  if (magnitude(x) < 0.1) {
     // Lying flat: x points east, as on a map.
     x = cross([0, 0, 1], vertical);
     x = sub(x, scale(normal, dot(x, normal)));
-    if (length(x) < 1e-9) x = cross(normal, [1, 0, 0]);
+    if (magnitude(x) < 1e-9) x = cross(normal, [1, 0, 0]);
   }
   x = unit(x);
   return { origin: first, x, y: cross(normal, x), normal };
@@ -189,18 +190,6 @@ export function residuals(map: ImageMap, points: readonly MatchedPoint[]): numbe
       : Math.hypot(at[0] - plane[0], at[1] - plane[1]);
   });
 }
-
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const length = (a: Vec3) => Math.sqrt(dot(a, a));
-const unit = (a: Vec3) => scale(a, 1 / length(a));
 
 function similarity(points: readonly MatchedPoint[]): ImageMap | undefined {
   const [p, q] = points as [MatchedPoint, MatchedPoint];

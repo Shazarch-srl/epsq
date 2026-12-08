@@ -130,7 +130,6 @@ export {
   wallViewPoints,
 } from "./openings.ts";
 export {
-  distance,
   newellNormal,
   openRing,
   type Polygon,
@@ -173,6 +172,7 @@ export {
 } from "./terrain.ts";
 export { readGeoTiff } from "./terrain-geotiff.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";
+export { add, cross, distance, dot, magnitude, scale, sub, unit } from "./vector.ts";
 export {
   readGeoJson,
   readGeoPackageGeometry,
