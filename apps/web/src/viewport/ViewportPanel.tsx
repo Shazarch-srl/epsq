@@ -612,8 +612,13 @@ export function ViewportPanel(props: {
   // The wall an opening is placed in, or the one under the pointer, seen straight from outside.
   const faceWall = () => {
     const wall = opener.current.wallToFace(lastWallRay.current);
-    if (wall !== undefined) viewportRef.current?.faceWall(wall.corners, wall.outwards);
+    if (wall !== undefined) viewportRef.current?.faceWall(wall);
   };
+  // Once the tool closes, nothing is cut away before the wall any more.
+  const openingsOpen = props.opener.target !== undefined;
+  useEffect(() => {
+    if (!openingsOpen) viewportRef.current?.faceWall(undefined);
+  }, [openingsOpen]);
   const { faceRequests } = props.opener;
   // biome-ignore lint/correctness/useExhaustiveDependencies: each request from the panel looks once.
   useEffect(() => {

@@ -80,6 +80,12 @@ const SUN_DISTANCE = 2000;
 const FRAME_PITCH = Math.atan2(0.6, 0.8);
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
 const SNAP_PIXELS = 12;
+/** The camera's near plane (m), but when it looks at a wall straight on. */
+const NEAR = 1;
+/** Looking within this of straight at a faced wall (cos 20°) cuts away what stands before it. */
+const FACING_COS = Math.cos((20 * Math.PI) / 180);
+/** How far (m) in front of a faced wall the cut runs, to keep what sticks out of it. */
+const FACING_MARGIN = 1.5;
 const DRAFT_OPACITY = 0.78;
 /** Faces of a shape before a change: a hint of volume under its edges. */
 const BEFORE_OPACITY = 0.12;
@@ -124,7 +130,7 @@ export function createThreeViewport(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 1, 60_000);
+  const camera = new THREE.PerspectiveCamera(40, 1, NEAR, 60_000);
   const raycaster = new THREE.Raycaster();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let palette = parse(colors);
@@ -626,10 +632,28 @@ export function createThreeViewport(
       camera.updateMatrixWorld();
       tiles.update();
     }
+    clipToWall();
     fitShadows();
     renderer.render(scene, camera);
     placeLabels();
   }
+
+  // A wall looked at straight on (faceWall): while the view stays on it, whatever stands
+  // between the camera and the wall is cut away, as in an elevation drawing.
+  let facing: { corners: THREE.Vector3[]; outwards: THREE.Vector3 } | undefined;
+  const look = new THREE.Vector3();
+  const clipToWall = () => {
+    camera.getWorldDirection(look);
+    const onWall = facing !== undefined && -look.dot(facing.outwards) > FACING_COS;
+    const depth = onWall
+      ? Math.min(...(facing?.corners ?? []).map((c) => c.clone().sub(camera.position).dot(look)))
+      : 0;
+    const near = Math.max(NEAR, depth - FACING_MARGIN);
+    if (near === camera.near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+    raycaster.near = near;
+  };
 
   /** Keep shadow detail near the view and reuse the map through small camera movements. */
   function fitShadows() {
@@ -1789,9 +1813,14 @@ export function createThreeViewport(
       return frameBox(new THREE.Box3().setFromPoints(corners.map(local)));
     },
 
-    faceWall(corners, outwards) {
-      const box = new THREE.Box3().setFromPoints(corners.map(local));
-      return frameBox(box, new THREE.Vector3(...outwards));
+    faceWall(wall) {
+      facing =
+        wall === undefined
+          ? undefined
+          : { corners: wall.corners.map(local), outwards: new THREE.Vector3(...wall.outwards) };
+      invalidate();
+      if (facing === undefined) return false;
+      return frameBox(new THREE.Box3().setFromPoints(facing.corners), facing.outwards);
     },
 
     shownFeatures() {

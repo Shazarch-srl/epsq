@@ -111,8 +111,13 @@ export interface Viewport {
   frameGroup(objectids: ReadonlySet<string>): boolean;
   /** Frame an extent given by Earth-centred points. */
   frameExtent(corners: readonly Vec3[]): boolean;
-  /** Look straight at a wall's corners from the side `outwards` points to, Earth-centred. */
-  faceWall(corners: readonly Vec3[], outwards: Vec3): boolean;
+  /**
+   * Look straight at a wall's corners from the side `outwards` points to, Earth-centred; while
+   * the view stays on it, what stands before it is cut away. Undefined lets the wall go.
+   */
+  faceWall(
+    wall: { readonly corners: readonly Vec3[]; readonly outwards: Vec3 } | undefined,
+  ): boolean;
   /** The features shown now (layers that are off aside). */
   shownFeatures(): PickedFeature[];
   /** What dragging does; holding Alt switches to the other mode while it is held. */
