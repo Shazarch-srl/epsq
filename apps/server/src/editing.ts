@@ -9,17 +9,9 @@ import {
   type ChangeSet,
   type ChangeSetComparison,
   type ChangeSetStatus,
-  collectBuildingParts,
-  collectCreations,
   collectEdits,
-  collectMerges,
-  collectReshapes,
-  collectSplits,
-  commit,
   createChangeSet,
   type FeatureVersionRecord,
-  featureObjectids,
-  markValidated,
   type Operation,
   type ProvDocument,
   parseOperation,
@@ -31,7 +23,6 @@ import {
   buildingPartsPlan,
   buildingPartsSource,
   type ChangeSetSummary,
-  classesOf,
   compareChangeSet,
   type FeatureVersion,
   featureHistory,
@@ -45,34 +36,18 @@ import {
   listFindings,
   listSources,
   loadChangeSet,
-  partsAround,
-  propertyNamesOf,
   provChangeSets,
   type Queryable,
-  readGeometryTree,
-  replaceFindings,
   type StoredFinding,
   setChangeSetStatus,
   waiveFinding,
   withChanges,
-  writeCommit,
 } from "@epsq/db";
-import type { GeometryTree, Vec2 } from "@epsq/geometry";
-import { type Registry, referencesIn } from "@epsq/schema";
-import {
-  type Finding,
-  footingOf,
-  type GroundUnder,
-  isBlocking,
-  isWaivable,
-  type OpenDraft,
-  outlinesOf,
-  type Profile,
-  profilePartProperties,
-  standingIn,
-  validateChangeSet,
-} from "@epsq/validation";
+import type { Registry } from "@epsq/schema";
+import { isBlocking, isWaivable, type Profile, profilePartProperties } from "@epsq/validation";
+import { commitDraft } from "./commit-change-set.ts";
 import type { Outcome, Transact } from "./transaction.ts";
+import { type ValidationDeps, validateDraft } from "./validate-change-set.ts";
 
 export interface ChangeSetView {
   readonly changeSet: ChangeSet;
@@ -150,23 +125,16 @@ export function createEditing(deps: {
    */
   readonly ledger?: boolean;
   /** The terrain along outlines in the database CRS, where a layer covers them (ADR-0021). */
-  readonly groundUnder?: (
-    outlines: readonly (readonly Vec2[])[],
-  ) => Promise<GroundUnder | undefined>;
+  readonly groundUnder?: ValidationDeps["groundUnder"];
 }): Editing {
   const { registry, profile, transact, newId, now } = deps;
-  /** The terrain under each tree that stands on a footing, by objectid. */
-  const groundOf = async (trees: readonly GeometryTree[]) => {
-    const ground = new Map<string, GroundUnder>();
-    if (deps.groundUnder === undefined) return ground;
-    for (const tree of trees) {
-      const footing = footingOf(tree);
-      const reading = footing && (await deps.groundUnder(outlinesOf(footing)));
-      if (reading !== undefined) ground.set(tree.objectid, reading);
-    }
-    return ground;
+  const validation = {
+    registry,
+    profile,
+    partVia: profilePartProperties(registry, profile),
+    now,
+    ...(deps.groundUnder === undefined ? {} : { groundUnder: deps.groundUnder }),
   };
-  const partVia = profilePartProperties(registry, profile);
   const ledger = deps.ledger ?? true;
 
   /** Load a change set locked for this transaction, run a step on it, answer its view. */
@@ -188,60 +156,7 @@ export function createEditing(deps: {
     actor: Actor,
     id: string,
     operations: readonly { readonly name: string; readonly params: unknown }[],
-  ) =>
-    step(id, async (tx, loaded) => {
-      const agent = await agentOf(tx, actor);
-      let changeSet = loaded;
-      const appended: Operation[] = [];
-      for (const { name, params } of operations) {
-        const parsed = parseOperation(name, params);
-        if (!parsed.ok) {
-          return invalid(
-            parsed.error.code === "unknown-operation"
-              ? `There is no operation called ${parsed.error.name}.`
-              : parsed.error.message,
-          );
-        }
-        if (parsed.value.name === "add-building-parts") {
-          const source = await buildingPartsSource(tx, parsed.value.params.baseVersion);
-          if (!source.ok) return invalid(source.problem);
-          const checked = buildingPartsPlan(source.snapshot, parsed.value.params);
-          if (!checked.ok) return invalid(checked.problem);
-          const edits = collectEdits(changeSet.operations);
-          const editedWall = checked.plan.ended.find((id) => edits.has(id));
-          if (editedWall !== undefined) {
-            return invalid(
-              `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
-            );
-          }
-        }
-        const next = appendOperation(
-          changeSet,
-          {
-            name,
-            params:
-              typeof actor === "string"
-                ? { ...parsed.value.params }
-                : {
-                    ...parsed.value.params,
-                    instruction: actor.instruction,
-                    requestedBy: actor.person,
-                  },
-            agentId: agent.id,
-          },
-          now(),
-        );
-        if (!next.ok) return frozen(changeSet);
-        const operation = next.value.operations.at(-1);
-        if (operation === undefined) throw new Error("appendOperation added no operation");
-        appended.push(operation);
-        changeSet = next.value;
-      }
-      if (appended.length === 0) return ok({});
-      await reopen(tx, loaded);
-      for (const operation of appended) await insertOperation(tx, id, operation);
-      return ok({});
-    });
+  ) => step(id, (tx, loaded) => appendOperations(tx, { actor, loaded, operations, now }));
 
   return {
     sources: () => (ledger ? transact(async (tx) => ok(await listSources(tx))) : none()),
@@ -307,124 +222,12 @@ export function createEditing(deps: {
           return frozen(changeSet);
         }
         await reopen(tx, changeSet);
-        const draft: ChangeSet = { ...changeSet, status: "draft" };
-        const edits = collectEdits(draft.operations);
-        // Features whose shape the change set replaces: their stored geometry tells the
-        // defects they already had from those the change makes.
-        const reshaped = [
-          ...new Set([
-            ...collectReshapes(draft.operations).keys(),
-            ...collectSplits(draft.operations).keys(),
-            ...[...collectMerges(draft.operations).values()].flatMap((m) => [
-              m.feature.objectid,
-              ...m.merged,
-            ]),
-          ]),
-        ];
-        const objectids = [...new Set([...edits.keys(), ...reshaped])];
-        const partsOf = await partsAround(tx, objectids, partVia);
-        // Features the edits refer to (a group's members) must be current too.
-        const referenced = [...edits.values()].flatMap((properties) =>
-          [...properties.values()].flat().flatMap((v) => referencesIn(registry, v)),
-        );
-        const around = [
-          ...new Set([
-            ...objectids,
-            ...partsOf.keys(),
-            ...[...partsOf.values()].flat().map((p) => p.objectid),
-            ...referenced,
-          ]),
-        ];
-        const classOf = await classesOf(tx, around);
-        const propertiesOf = await propertyNamesOf(tx, around);
-        const stored = await storedTrees(tx, reshaped);
-        const findings = validateChangeSet(registry, draft, classOf, {
-          profile,
-          propertiesOf,
-          partsOf,
-          openDrafts: await openDrafts(tx, id),
-          currentSince: await currentSince(tx, objectids),
-          stored,
-          ground: await groundOf(standingIn(draft)),
-          storedGround: await groundOf(stored),
-        });
-        const waived = new Set(
-          (await listFindings(tx, id)).filter((f) => f.status === "waived").map(findingKey),
-        );
-        const fresh = findings.filter((f) => !waived.has(findingKey(f)));
-        await replaceFindings(tx, id, fresh, now());
-        const validated = markValidated(draft, fresh.filter((f) => isBlocking(f, profile)).length);
-        if (validated.ok) await setChangeSetStatus(tx, id, "validated");
+        await validateDraft(tx, validation, changeSet);
         return ok({});
       }),
 
     commit: (person, id) =>
-      step(id, async (tx, changeSet) => {
-        const committer = await findOrCreatePerson(tx, person);
-        const allowed = commit(changeSet, committer, now());
-        if (!allowed.ok) return commitRefused(allowed.error.code);
-        const edits = collectEdits(changeSet.operations);
-        const creations = [...collectCreations(changeSet.operations).values()];
-        const extensions = collectBuildingParts(changeSet.operations);
-        const reshapes = [...collectReshapes(changeSet.operations)].flatMap(([id, feature]) =>
-          extensions.has(id) ? [] : [feature],
-        );
-        const splits = [...collectSplits(changeSet.operations).values()];
-        const merges = [...collectMerges(changeSet.operations).values()];
-        if (
-          edits.size === 0 &&
-          creations.length === 0 &&
-          extensions.size === 0 &&
-          reshapes.length === 0 &&
-          splits.length === 0 &&
-          merges.length === 0
-        ) {
-          return commitRefused("no-operations");
-        }
-        const written = await writeCommit(tx, registry, {
-          changeSetId: id,
-          intent: changeSet.intent,
-          committer: { id: committer.id, name: committer.name },
-          edits,
-          creations,
-          buildingParts: [...extensions.values()],
-          reshapes,
-          splits,
-          merges,
-          now: now(),
-        });
-        if (!written.ok) {
-          const e = written.error;
-          if (e.code === "invalid-edit" || e.code === "invalid-creation") {
-            return {
-              ok: false,
-              status: 422,
-              error:
-                e.code === "invalid-creation" ? e.message : "An edit no longer fits the schema.",
-              details: e,
-            };
-          }
-          if (e.code === "objectid-taken") {
-            return {
-              ok: false,
-              status: 409,
-              error: "A new feature's identifier is already used by a current feature.",
-              details: e,
-            };
-          }
-          return {
-            ok: false,
-            status: 409,
-            error: "Some features changed since this change set was validated. Validate it again.",
-            details: e,
-          };
-        }
-        return ok({
-          versions: written.versions,
-          created: written.created,
-          terminated: written.terminated,
-        });
-      }),
+      step(id, (tx, changeSet) => commitDraft(tx, { registry, now }, changeSet, person)),
 
     reject: (person, id) =>
       step(id, async (tx, changeSet) => {
@@ -476,61 +279,78 @@ export function createEditing(deps: {
 /** An empty list: what a database without the ledger has recorded. */
 const none = <T>() => Promise.resolve(ok<T[]>([]));
 
+/**
+ * Append `operations` in order to the loaded change set, recorded for `actor`: all of them,
+ * or none when one is invalid or the change set may no longer change.
+ */
+async function appendOperations(
+  tx: Queryable,
+  args: {
+    readonly actor: Actor;
+    readonly loaded: ChangeSet;
+    readonly operations: readonly { readonly name: string; readonly params: unknown }[];
+    readonly now: () => Date;
+  },
+): Promise<Outcome<Record<string, never>>> {
+  const { actor, loaded, operations, now } = args;
+  const agent = await agentOf(tx, actor);
+  let changeSet = loaded;
+  const appended: Operation[] = [];
+  for (const { name, params } of operations) {
+    const parsed = parseOperation(name, params);
+    if (!parsed.ok) {
+      return invalid(
+        parsed.error.code === "unknown-operation"
+          ? `There is no operation called ${parsed.error.name}.`
+          : parsed.error.message,
+      );
+    }
+    if (parsed.value.name === "add-building-parts") {
+      const source = await buildingPartsSource(tx, parsed.value.params.baseVersion);
+      if (!source.ok) return invalid(source.problem);
+      const checked = buildingPartsPlan(source.snapshot, parsed.value.params);
+      if (!checked.ok) return invalid(checked.problem);
+      const edits = collectEdits(changeSet.operations);
+      const editedWall = checked.plan.ended.find((id) => edits.has(id));
+      if (editedWall !== undefined) {
+        return invalid(
+          `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
+        );
+      }
+    }
+    const next = appendOperation(
+      changeSet,
+      {
+        name,
+        params:
+          typeof actor === "string"
+            ? { ...parsed.value.params }
+            : {
+                ...parsed.value.params,
+                instruction: actor.instruction,
+                requestedBy: actor.person,
+              },
+        agentId: agent.id,
+      },
+      now(),
+    );
+    if (!next.ok) return frozen(changeSet);
+    const operation = next.value.operations.at(-1);
+    if (operation === undefined) throw new Error("appendOperation added no operation");
+    appended.push(operation);
+    changeSet = next.value;
+  }
+  if (appended.length === 0) return ok({});
+  await reopen(tx, loaded);
+  for (const operation of appended) await insertOperation(tx, loaded.id, operation);
+  return ok({});
+}
+
 /** The acting agent; a model is registered together with the person it works for. */
 async function agentOf(tx: Queryable, actor: Actor): Promise<Agent> {
   if (typeof actor === "string") return findOrCreatePerson(tx, actor);
   await findOrCreatePerson(tx, actor.person);
   return findOrCreateModel(tx, actor.provider, actor.model);
-}
-
-/** The other open change sets and the features each edits, creates or reshapes (ADR-0010). */
-async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
-  const open = [...(await listChangeSets(tx, "draft")), ...(await listChangeSets(tx, "validated"))];
-  const drafts: OpenDraft[] = [];
-  for (const summary of open.filter((c) => c.id !== except)) {
-    const other = await loadChangeSet(tx, summary.id);
-    if (other === undefined) continue;
-    const trees = [
-      ...collectCreations(other.operations).values(),
-      ...collectReshapes(other.operations).values(),
-      ...[...collectSplits(other.operations).values()].flatMap((s) => [s.feature, ...s.pieces]),
-      ...[...collectMerges(other.operations).values()].map((m) => m.feature),
-    ];
-    drafts.push({
-      id: other.id,
-      intent: other.intent,
-      author: summary.authorName,
-      objectids: new Set([
-        ...collectEdits(other.operations).keys(),
-        ...trees.flatMap(featureObjectids),
-        ...[...collectMerges(other.operations).values()].flatMap((m) => m.merged),
-      ]),
-    });
-  }
-  return drafts;
-}
-
-/** The stored geometry of the current versions of `objectids`; one at a time on `tx`. */
-async function storedTrees(tx: Queryable, objectids: readonly string[]): Promise<GeometryTree[]> {
-  const trees: GeometryTree[] = [];
-  for (const objectid of objectids) {
-    const tree = await readGeometryTree(tx, objectid);
-    if (tree !== undefined) trees.push(tree);
-  }
-  return trees;
-}
-
-/** When each feature's current version was committed. */
-async function currentSince(
-  tx: Queryable,
-  objectids: readonly string[],
-): Promise<Map<string, string>> {
-  const { rows } = await tx.query<{ objectid: string; since: Date }>(
-    `select objectid, creation_date as since from citydb.feature
-      where objectid = any($1) and termination_date is null and creation_date is not null`,
-    [objectids],
-  );
-  return new Map(rows.map((r) => [r.objectid, new Date(r.since).toISOString()]));
 }
 
 /** Steps that change a validated change set make it a draft again first (ledger trigger). */
@@ -549,34 +369,6 @@ async function view(tx: Queryable, id: string, profile: Profile): Promise<Change
       waivable: isWaivable(f),
       blocking: isBlocking(f, profile),
     })),
-  };
-}
-
-/** Same rule, feature and details: a waiver covers the finding in later runs too. */
-const findingKey = (f: Pick<Finding, "ruleId" | "ruleVersion" | "objectid" | "details">) =>
-  canonical([f.ruleId, f.ruleVersion, f.objectid ?? null, f.details]);
-
-/** JSON with object keys sorted: jsonb does not keep the order details were written in. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (typeof value === "object" && value !== null) {
-    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
-function commitRefused(code: string): Outcome<never> {
-  const messages: Record<string, string> = {
-    "not-validated": "Validate the change set before committing it.",
-    "no-operations": "This change set changes nothing yet.",
-    "no-sources": "Add at least one source before committing.",
-    "committer-not-person": "Only a person can commit.",
-  };
-  return {
-    ok: false,
-    status: 409,
-    error: messages[code] ?? "This change set cannot be committed.",
   };
 }
 
