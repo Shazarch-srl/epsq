@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import {
+  addFacadeImage,
+  addMapLayer,
   addTerrain,
   attributesOf,
   bboxAround,
@@ -10,25 +12,37 @@ import {
   countByClass,
   countMissing,
   countOutsideLists,
+  facadeImageBytes,
   findFeatures,
   getFeature,
   groundAlongOutline,
   groundIn,
+  heightsAt,
   knownSrid,
+  listFacadeImages,
   listFeatures,
+  listMapLayers,
   listTerrains,
   loadRegistry,
+  mapFeatureProperties,
+  mapFeaturesNear,
   probeAccess,
+  type Queryable,
   readFeatureExtent,
   readGeometryTree,
   readMeshes,
   readTerrainGrid,
   readVersionMesh,
   reprojectPlan,
+  retireFacadeImage,
+  retireMapLayer,
   retireTerrain,
   selectFeatures,
+  setFacadePoints,
+  setMapLayerDisplay,
   terrainMesh,
   toEcef,
+  transformBetween,
   transformPoints,
 } from "@epsq/db";
 import type { Vec3 } from "@epsq/geometry";
@@ -52,6 +66,7 @@ import {
 } from "./assistant.ts";
 import { parseCase, toSteps } from "./case.ts";
 import { createEditing } from "./editing.ts";
+import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
 import type { TerrainStore } from "./terrains.ts";
 import { poolTransact } from "./transaction.ts";
@@ -195,6 +210,40 @@ const terrains: TerrainStore = {
   ground: (points) => groundAlongOutline(pool, points, srid, terrainGrid),
 };
 
+/** A transaction for one write, its value or its error thrown. */
+const inTransaction = async <T>(write: (tx: Queryable) => Promise<T>): Promise<T> => {
+  const done = await poolTransact(pool)(async (tx) => ({ ok: true, value: await write(tx) }));
+  if (!done.ok) throw new Error(done.error);
+  return done.value;
+};
+
+// Map layers, facade images and heights side by side (ADR-0022).
+const mapLayers: MapLayerStore = {
+  list: () => listMapLayers(pool),
+  // A layer, its source and its features are stored together or not at all.
+  add: (layer) => inTransaction((tx) => addMapLayer(tx, layer)),
+  display: (id, display) => setMapLayerDisplay(pool, id, display),
+  retire: (id, person) => retireMapLayer(pool, id, person),
+  featuresNear: async (id, near, radius, terrain) => {
+    const grid = terrain === undefined ? undefined : await terrainGrid(terrain);
+    return mapFeaturesNear(pool, id, near, radius, {
+      ...(grid === undefined ? {} : { terrain: grid }),
+      // Beyond it the view says there are more.
+      limit: 5000,
+    });
+  },
+  properties: (id, index) => mapFeatureProperties(pool, id, index),
+  knownSrid: (s) => knownSrid(pool, s),
+  fromEcef: (points, to) => transformBetween(pool, points, 4978, to),
+  // References within 3 m in plan of the point.
+  heights: (point) => heightsAt(pool, point, 3, terrainGrid),
+  facadeImages: (surface) => listFacadeImages(pool, surface === undefined ? {} : { surface }),
+  addFacadeImage: (image) => inTransaction((tx) => addFacadeImage(tx, image)),
+  facadeImage: (id) => facadeImageBytes(pool, id),
+  setFacadePoints: (id, points) => setFacadePoints(pool, id, points),
+  retireFacadeImage: (id, person) => retireFacadeImage(pool, id, person),
+};
+
 /** The terrain along each ring a feature stands on, joined: is it on the ground (R6). */
 const groundUnder = async (outlines: readonly (readonly (readonly [number, number])[])[]) =>
   joinGround(await Promise.all(outlines.map((outline) => terrains.ground(outline))));
@@ -259,6 +308,7 @@ serve(
       store,
       editing,
       terrains,
+      mapLayers,
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(installedCase === undefined ? {} : { installedCase }),

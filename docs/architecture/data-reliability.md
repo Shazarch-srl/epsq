@@ -19,17 +19,20 @@ For any feature, property value or geometry:
 
 ## Model (W3C PROV terms in brackets)
 
-| Table                        | Role                                                             |
-| ---------------------------- | ---------------------------------------------------------------- |
-| `epsq.agent` [Agent]         | person, software, or llm (provider + model id required for llm)  |
-| `epsq.source` [Entity]       | an input: dataset, survey, import package, derived product, …    |
-| `epsq.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected       |
-| `epsq.operation`             | append-only journal of domain operations in a change set         |
-| `epsq.change_set_source`     | which sources a change set used [used]                           |
-| `epsq.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]    |
-| `epsq.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom] |
-| `epsq.finding`               | validation results and their lifecycle                           |
-| `epsq.terrain`               | DTM reference layers beside the model, retired not deleted       |
+| Table                        | Role                                                              |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `epsq.agent` [Agent]         | person, software, or llm (provider + model id required for llm)   |
+| `epsq.source` [Entity]       | an input: dataset, survey, import package, derived product, …     |
+| `epsq.change_set` [Activity] | a unit of intent: draft → validated → committed / rejected        |
+| `epsq.operation`             | append-only journal of domain operations in a change set          |
+| `epsq.change_set_source`     | which sources a change set used [used]                            |
+| `epsq.feature_change`        | which FEATURE versions a change set produced [wasGeneratedBy]     |
+| `epsq.feature_lineage`       | which features a split piece or merge came from [wasDerivedFrom]  |
+| `epsq.finding`               | validation results and their lifecycle                            |
+| `epsq.terrain`               | DTM reference layers beside the model, retired not deleted        |
+| `epsq.map_layer`             | map services and vector files over the model, retired not deleted |
+| `epsq.map_feature`           | a vector layer's features, copied from its file                   |
+| `epsq.facade_image`          | images laid on a surface by matched points, retired not deleted   |
 
 The migration lives in `packages/db/migrations/0001_ledger.sql`. Invariants enforced by the
 database itself:

@@ -89,7 +89,8 @@ grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.ap
 grant update (termination_date) on citydb.feature to epsq_editor;
 grant usage on all sequences in schema citydb to epsq_editor;
 grant insert on all tables in schema epsq to epsq_editor;
-grant update on epsq.change_set, epsq.finding, epsq.terrain to epsq_editor;
+grant update on epsq.change_set, epsq.finding, epsq.terrain, epsq.map_layer,
+  epsq.facade_image to epsq_editor;
 ```
 
 `packages/db/src/access.db.test.ts` checks that these editor grants are enough and that a

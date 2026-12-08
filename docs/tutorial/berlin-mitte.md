@@ -159,6 +159,10 @@ cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
 2. **Add terrain**. The ground appears under the buildings, and the Model panel lists it under
    **Terrain**, where the eye hides it and shows it again. It is a reference, like the survey:
    no change set opens and nothing in the model changes.
+3. Optionally, lay Berlin's orthophotos on it: in **Map layers**, **Add a map service…**,
+   paste `https://gdi.berlin.de/services/wms/truedop_2024`, **Read the service**, pick
+   **Digitale farbige TrueOrthophotos 2024 (DOP20RGBI)** and **JPEG**, then **Add layer**.
+   A few seconds later the photo lies on the ground: roofs, courtyards and streets from above.
 
 Then draw the annex:
 
@@ -189,8 +193,10 @@ Then draw the annex:
    validation checks as it checks the shape. **Commit**.
 
 The survey also gives the annex's outline as measured with GNSS, in
-`survey-2026/annex.geojson`; **Import from Blender or GeoJSON…** would bring it in as it is.
-The two agree within 5 cm. The check asks for the drawing, which is what this step teaches.
+`survey-2026/annex.geojson`; **Import a file…** would bring it in as it is. The two agree
+within 5 cm. The check asks for the drawing, which is what this step teaches. To draw over the
+survey instead, choose **Add it as a map layer instead** when you drop the file: its outline
+stays in the view as a reference, and the building tool snaps to its corners.
 
 ## 6. Check from outside EPSq
 

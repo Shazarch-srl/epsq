@@ -2,6 +2,8 @@
 import type { ChangeSet } from "@epsq/core";
 import type { Vec3 } from "@epsq/geometry";
 import type { PropertyView } from "@epsq/schema";
+import type { ImageryService } from "./map-imagery.ts";
+import type { MapFeatures } from "./viewport/viewport.ts";
 
 /** A property of a class, marked when the project's profile requires it. */
 export type ClassPropertyView = PropertyView & { readonly required?: true };
@@ -114,6 +116,68 @@ export interface TerrainLayer {
   readonly maxHeight: number;
   readonly addedBy: string;
   readonly addedAt: string;
+}
+
+/** A map layer over the model (ADR-0022), as `GET /map-layers` lists it, bottom first. */
+export interface MapLayer {
+  readonly id: string;
+  readonly kind: "wms" | "wmts" | "xyz" | "vector";
+  readonly name: string;
+  readonly source: {
+    readonly title: string;
+    readonly uri?: string;
+    readonly license?: string;
+    readonly checksum?: string;
+  };
+  /** What the editor read from the service's capabilities (map-imagery.ts). */
+  readonly service?: ImageryService;
+  readonly srid?: number;
+  readonly featureCount?: number;
+  readonly draped: boolean;
+  readonly height: number;
+  readonly opacity: number;
+  readonly position: number;
+  readonly addedBy: string;
+  readonly addedAt: string;
+}
+
+/** A vector layer's features near a point, as `GET /map-layers/:id/features` places them. */
+export interface PlacedMapFeatures {
+  readonly features: MapFeatures["features"];
+  /** More lie there than were answered. */
+  readonly more: boolean;
+}
+
+/** An image laid on a facade (ADR-0022), its points Earth-centred. */
+export interface FacadeImage {
+  readonly id: string;
+  readonly name: string;
+  readonly source: { readonly title: string; readonly capturedAt?: string };
+  readonly surface: string;
+  readonly width: number;
+  readonly height: number;
+  readonly points: readonly { readonly image: readonly [number, number]; readonly at: Vec3 }[];
+  readonly addedBy: string;
+  readonly addedAt: string;
+}
+
+/** Heights at a point side by side (`POST /heights`, roadmap R6 step 6). */
+export interface HeightsHere {
+  readonly at: Vec3;
+  readonly databaseSrid: number;
+  readonly terrains: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly verticalSrid?: number;
+    readonly height: number;
+  }[];
+  readonly references: readonly {
+    readonly layerId: string;
+    readonly name: string;
+    readonly index: number;
+    readonly height: number;
+    readonly distance: number;
+  }[];
 }
 
 /** The terrain's lowest and highest heights along an outline, as `POST /terrains/ground` reads them. */

@@ -12,7 +12,9 @@ import type { ChangeSetView, DefectLines, TerrainLayer } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { FootprintPanel } from "./ImportFootprints.tsx";
+import { VectorLayerPanel } from "./MapLayers.tsx";
 import { TERRAIN_ACCEPT, TERRAIN_FILE, TerrainPanel } from "./Terrain.tsx";
+import { VECTOR_ACCEPT, VECTOR_FILE } from "./vector-import.ts";
 
 interface Proposal {
   readonly node: number;
@@ -53,61 +55,77 @@ interface Choice {
 
 /**
  * "Import…": `pick` opens the file picker, `input` is its hidden field, and `panel` is the
- * mapping panel once a file is picked (shown inline, guidelines rule 5): a package from
- * Blender (.zip), building footprints (GeoJSON) or a terrain model (ADR-0021). `open` takes a
- * file dropped on the 3D view the same way.
+ * mapping panel once files are picked (shown inline, guidelines rule 5): a package from
+ * Blender (.zip), building footprints (GeoJSON), a terrain model (ADR-0021) or a map layer's
+ * vector data (ADR-0022: a Shapefile with its companions, a GeoPackage, or GeoJSON when asked).
+ * `open` takes files dropped on the 3D view the same way.
  */
 export function useImportPicker(
   onShow: (feature: NewFeature) => void,
-  terrain: {
+  references: {
     readonly onPlacement: (lines: DefectLines) => void;
     readonly onAdded: (layer: TerrainLayer) => void;
+    readonly onLayerAdded: () => void;
   },
 ): {
   readonly pick: () => void;
-  readonly open: (file: File) => void;
+  readonly open: (files: readonly File[]) => void;
   readonly input: ReactNode;
   readonly panel: ReactNode;
 } {
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File>();
+  const [files, setFiles] = useState<readonly File[]>([]);
+  const [asLayer, setAsLayer] = useState(false);
+  const open = (next: readonly File[]) => {
+    setFiles(next);
+    setAsLayer(false);
+  };
+  const close = () => setFiles([]);
+  const [file] = files;
+  const key = file === undefined ? "" : `${file.name}-${file.lastModified}`;
   return {
     pick: () => input.current?.click(),
-    open: setFile,
+    open,
     input: (
       <input
         ref={input}
         type="file"
-        accept={`.zip,application/zip,.geojson,.json,application/geo+json,${TERRAIN_ACCEPT}`}
+        multiple
+        accept={`.zip,application/zip,.geojson,.json,application/geo+json,${TERRAIN_ACCEPT},${VECTOR_ACCEPT}`}
         hidden
         onChange={(e) => {
-          setFile(e.target.files?.[0]);
+          open([...(e.target.files ?? [])]);
           e.target.value = "";
         }}
       />
     ),
     panel:
-      file === undefined ? undefined : /\.zip$/i.test(file.name) ? (
-        <ImportPanel
-          key={`${file.name}-${file.lastModified}`}
-          file={file}
-          onClose={() => setFile(undefined)}
-          onShow={onShow}
+      file === undefined ? undefined : files.some((f) => VECTOR_FILE.test(f.name)) || asLayer ? (
+        <VectorLayerPanel
+          key={key}
+          files={files}
+          onClose={close}
+          onPlacement={references.onPlacement}
+          onAdded={references.onLayerAdded}
+          {...(asLayer ? { onAsFootprints: () => setAsLayer(false) } : {})}
         />
+      ) : /\.zip$/i.test(file.name) ? (
+        <ImportPanel key={key} file={file} onClose={close} onShow={onShow} />
       ) : TERRAIN_FILE.test(file.name) ? (
         <TerrainPanel
-          key={`${file.name}-${file.lastModified}`}
+          key={key}
           file={file}
-          onClose={() => setFile(undefined)}
-          onPlacement={terrain.onPlacement}
-          onAdded={terrain.onAdded}
+          onClose={close}
+          onPlacement={references.onPlacement}
+          onAdded={references.onAdded}
         />
       ) : (
         <FootprintPanel
-          key={`${file.name}-${file.lastModified}`}
+          key={key}
           file={file}
-          onClose={() => setFile(undefined)}
+          onClose={close}
           onShow={onShow}
+          onAsLayer={() => setAsLayer(true)}
         />
       ),
   };

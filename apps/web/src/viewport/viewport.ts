@@ -24,10 +24,15 @@ export interface ViewportColors {
   readonly draft: string;
   /** A shape as it was before a change, outlined over the proposal (roadmap R4). */
   readonly before: string;
+  /** Vector map layers' lines and points (ADR-0022). */
+  readonly reference: string;
 }
 
-/** What a click in the view does: select a feature, or put down a footprint corner. */
-export type Tool = "select" | "draw";
+/**
+ * What a click in the view does: select a feature, put down a footprint corner, or give a
+ * point on what is shown (snapped to a corner near it).
+ */
+export type Tool = "select" | "draw" | "point";
 
 /** What dragging does: turn the view (navigate) or draw a selection box (select). */
 export type PointerMode = "navigate" | "select";
@@ -74,6 +79,10 @@ export interface ViewportCallbacks {
   readonly onPointer: (point: Vec3 | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
   readonly onDrawPoint: (point: Vec3) => void;
+  /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred). */
+  readonly onPointPick?: (point: Vec3) => void;
+  /** A vector map layer's feature under a click where no feature of the model is. */
+  readonly onPickMapFeature?: (layer: string, index: number) => void;
 }
 
 /**
@@ -145,6 +154,12 @@ export interface Viewport {
   showTerrainDetail(id: string, detail: TerrainDetail | undefined): void;
   /** Draw these terrain layers see-through, the others opaque. */
   seeThroughTerrain(ids: ReadonlySet<string>): void;
+  /** Lay imagery on surfaces (ADR-0022), layers bottom first; empty clears it. */
+  showImagery(layers: readonly ImageryLayer[]): void;
+  /** Draw vector map layers' features, which drawing snaps to; empty clears them. */
+  showMapFeatures(layers: readonly MapFeatures[]): void;
+  /** The corners of a shown feature's own triangles, and the side they face; undefined when not shown. */
+  surfaceOf(objectid: string): ShownSurface | undefined;
   /**
    * Outline, in the draft colour and seen through everything, where something not stored yet
    * would go (a terrain tile being imported), and point the camera at it; empty clears it.
@@ -169,4 +184,41 @@ export interface TerrainDetail {
   readonly batch: MeshBatch;
   readonly centre: Vec3;
   readonly radius: number;
+}
+
+/**
+ * An image laid on a surface: a terrain layer's mesh as shown, a plane, or a wall. `uvs` give
+ * each vertex's place in the image, 0 to 1 across it, v up from its bottom.
+ */
+/** A shown surface: its triangles' Earth-centred corners and the mean of their normals. */
+export interface ShownSurface {
+  readonly corners: readonly Vec3[];
+  readonly facing: Vec3;
+}
+
+export interface Drape {
+  readonly batch: MeshBatch;
+  readonly uvs: Float32Array;
+  readonly image: HTMLCanvasElement;
+  /** Covers this circle in place of the layer's other drapes there: finer, close up. */
+  readonly within?: { readonly centre: Vec3; readonly radius: number };
+}
+
+/** A map layer's imagery: its drapes and how opaque they are. */
+export interface ImageryLayer {
+  readonly id: string;
+  readonly opacity: number;
+  readonly drapes: readonly Drape[];
+}
+
+/** A vector map layer's features near the camera, Earth-centred. */
+export interface MapFeatures {
+  readonly layer: string;
+  readonly features: readonly {
+    readonly index: number;
+    readonly lines: readonly (readonly Vec3[])[];
+    readonly points: readonly Vec3[];
+    /** Corners that snap: the lines' own vertices. */
+    readonly vertices: readonly Vec3[];
+  }[];
 }

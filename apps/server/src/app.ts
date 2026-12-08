@@ -33,6 +33,7 @@ import {
   suggestGround,
 } from "./footprints.ts";
 import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
+import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
 import { routeTerrains, type TerrainStore } from "./terrains.ts";
 import type { Outcome } from "./transaction.ts";
@@ -123,6 +124,8 @@ export function createApp(deps: {
   readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
   /** Terrain reference layers (ADR-0021). */
   readonly terrains?: TerrainStore;
+  /** Map layers, facade images and heights side by side (ADR-0022). */
+  readonly mapLayers?: MapLayerStore;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -160,6 +163,9 @@ export function createApp(deps: {
   }
   if (deps.terrains !== undefined) {
     routeTerrains(app, deps.terrains, deps.identify ?? (() => undefined), deps.readOnly);
+  }
+  if (deps.mapLayers !== undefined) {
+    routeMapLayers(app, deps.mapLayers, deps.identify ?? (() => undefined), deps.readOnly);
   }
   // Imports and the command bar write: not offered on a read-only database.
   const writable = deps.readOnly === undefined;

@@ -8,6 +8,9 @@ import {
   mdiAlertCircleOutline,
   mdiAlertOutline,
   mdiArrowAll,
+  mdiArrowDown,
+  mdiArrowUp,
+  mdiAxisZArrow,
   mdiBench,
   mdiBookOpenPageVariantOutline,
   mdiBridge,
@@ -49,6 +52,7 @@ import {
   mdiHistory,
   mdiHomeGroup,
   mdiHomeRoof,
+  mdiImageOutline,
   mdiInformationOutline,
   mdiKeyboardOutline,
   mdiLayersOutline,
@@ -87,10 +91,12 @@ import {
   mdiTuneVariant,
   mdiTunnelOutline,
   mdiUndoVariant,
+  mdiVectorPolyline,
   mdiVectorUnion,
   mdiViewGridOutline,
   mdiWall,
   mdiWaves,
+  mdiWeb,
   mdiWindowClosedVariant,
 } from "@mdi/js";
 import type { CSSProperties } from "react";
@@ -116,12 +122,17 @@ const PATHS = {
   keys: mdiKeyboardOutline,
   /** Where the pointer is. */
   pointer: mdiCrosshairsGps,
+  /** Heights at a point side by side: model, terrain, references. */
+  heights: mdiAxisZArrow,
 
   // Panels and actions
   eye: mdiEyeOutline,
   hidden: mdiEyeOffOutline,
   /** Drawn see-through, to what lies behind or under it. */
   "see-through": mdiCircleOpacity,
+  /** Up or down in a drawing order. */
+  "move-up": mdiArrowUp,
+  "move-down": mdiArrowDown,
   /** This one alone. */
   isolate: mdiBullseye,
   "fold-left": mdiDockLeft,
@@ -190,6 +201,14 @@ const PATHS = {
   bridge: mdiBridge,
   tunnel: mdiTunnelOutline,
   relief: mdiTerrain,
+  /** Map layers over the model: imagery and vector data (ADR-0022). */
+  "map-layers": mdiLayersOutline,
+  /** Imagery linked from a map service. */
+  "map-service": mdiWeb,
+  /** Vector data from a file. */
+  "vector-layer": mdiVectorPolyline,
+  /** An image laid on a facade. */
+  "facade-image": mdiImageOutline,
   object: mdiShapeOutline,
   group: mdiGroup,
   appearance: mdiPalette,

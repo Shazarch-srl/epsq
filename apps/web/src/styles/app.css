@@ -287,6 +287,22 @@ body {
   position: static;
 }
 
+/* A reference's details over the 3D view: a map feature's attributes, heights at a point. */
+.viewport-card {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.viewport-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* The corner label identifies which region receives keyboard input. */
 .viewport-canvas:focus-visible {
   outline: none;
@@ -479,6 +495,38 @@ body {
 
 .terrain-layer summary::-webkit-details-marker {
   display: none;
+}
+
+/* Facade images (ADR-0022): the image to click points in, and the points clicked. */
+.facade-matcher {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.facade-picture {
+  display: block;
+  border-radius: var(--radius-sm);
+  cursor: crosshair;
+}
+
+.facade-picture:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.facade-points {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facade-points li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .layer-button {
@@ -1554,7 +1602,8 @@ code {
   color: var(--color-text-muted);
 }
 
-.viewport-canvas[data-tool="draw"] {
+.viewport-canvas[data-tool="draw"],
+.viewport-canvas[data-tool="point"] {
   cursor: crosshair;
 }
 

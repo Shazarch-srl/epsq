@@ -72,7 +72,10 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
     await tx.query(`grant update (termination_date) on citydb.feature to ${role}`);
     await tx.query(`grant usage on all sequences in schema citydb to ${role}`);
     await tx.query(`grant insert on all tables in schema epsq to ${role}`);
-    await tx.query(`grant update on epsq.change_set, epsq.finding, epsq.terrain to ${role}`);
+    await tx.query(
+      `grant update on epsq.change_set, epsq.finding, epsq.terrain, epsq.map_layer,
+         epsq.facade_image to ${role}`,
+    );
     await tx.query(`set local role ${role}`);
     expect(await probeAccess(tx)).toEqual({ role, ledger: true, edit: true });
   });

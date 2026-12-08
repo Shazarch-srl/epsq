@@ -52,6 +52,32 @@ export {
   waiveFinding,
 } from "./ledger.ts";
 export {
+  addFacadeImage,
+  addMapLayer,
+  type DrapeOn,
+  type FacadeImage,
+  type FacadePoint,
+  facadeImageBytes,
+  type HeightsHere,
+  heightsAt,
+  listFacadeImages,
+  listMapLayers,
+  type MapLayer,
+  type MapLayerData,
+  type MapLayerDisplay,
+  type MapLayerKind,
+  mapFeatureProperties,
+  mapFeaturesNear,
+  type NewFacadeImage,
+  type NewMapFeature,
+  type NewMapLayer,
+  type PlacedMapFeature,
+  retireFacadeImage,
+  retireMapLayer,
+  setFacadePoints,
+  setMapLayerDisplay,
+} from "./map-layers.ts";
+export {
   type BBox,
   bboxAround,
   type FeatureExtent,
@@ -79,5 +105,6 @@ export {
   terrainMesh,
   terrainsAt,
   toEcef,
+  transformBetween,
 } from "./terrain.ts";
 export { versioningHistory } from "./versioning.ts";

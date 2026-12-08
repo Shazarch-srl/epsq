@@ -25,6 +25,7 @@ import type {
 } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Editing, type FormRegistry, useEditing } from "./editing.tsx";
+import { FacadeImages } from "./FacadeImages.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
 import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
 import { CityGmlName, Term, useHelp, useOptionLabel } from "./help.tsx";
@@ -1127,6 +1128,10 @@ function Properties(props: {
               />
             )}
         </Section>
+      )}
+
+      {detail.id !== 0 && detail.provenance.terminationDate === undefined && (
+        <FacadeImages key={detail.objectid} objectid={detail.objectid} />
       )}
     </>
   );

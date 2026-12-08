@@ -67,7 +67,7 @@ export type Sent<T> =
 
 /** Send a write to `/api{path}` with a JSON body. Never throws. */
 export async function send<T>(
-  method: "POST",
+  method: "POST" | "PATCH" | "PUT",
   path: string,
   body: unknown = {},
   signal?: AbortSignal,

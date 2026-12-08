@@ -3,12 +3,17 @@ import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import type { Queryable } from "./queryable.ts";
 
-/** A PGlite database with every migration applied in name order, as migrate.sh does. */
+/**
+ * A PGlite database with every migration applied in name order, as migrate.sh does, but those
+ * that say they need PostGIS: PGlite has none, and `*.db.test.ts` test them on the database.
+ */
 export async function migrated(): Promise<PGlite> {
   const db = new PGlite();
   const dir = new URL("../migrations/", import.meta.url);
   for (const name of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(await readFile(new URL(name, dir), "utf8"));
+    const sql = await readFile(new URL(name, dir), "utf8");
+    if (/^-- Needs PostGIS/m.test(sql)) continue;
+    await db.exec(sql);
   }
   return db;
 }

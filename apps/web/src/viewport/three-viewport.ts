@@ -26,6 +26,9 @@ import {
   squareTo,
 } from "./sketch.ts";
 import type {
+  Drape,
+  ImageryLayer,
+  MapFeatures,
   MarkSeverity,
   PickedFeature,
   PointerMode,
@@ -85,6 +88,10 @@ const LOCAL_GROUND_RADIUS = 40;
 const SNAP_CELL = 10;
 /** With Shift, the first edge follows a facade at most this far (m) from the first corner. */
 const FACADE_REACH = 5;
+/** A vector layer's feature is picked by a click this close to it, in pixels. */
+const MAP_PICK_PIXELS = 8;
+/** Map layers' lines are drawn this far (m) above where they lie, clear of the terrain. */
+const MAP_LIFT = 0.3;
 /** Half the length (m) a guide is drawn to, either side of where it was made. */
 const GUIDE_REACH = 500;
 
@@ -333,7 +340,203 @@ export function createThreeViewport(
       if (detail !== undefined)
         add(detail.batch, detail.batch.indices, terrainMaterial(true, seeThrough));
     }
+    drawImagery();
+  };
+
+  // Map layers (ADR-0022): imagery over the terrain, a plane or a wall, unlit, as photographed.
+  let imagery: readonly ImageryLayer[] = [];
+  const imageryMeshes: THREE.Mesh[] = [];
+  const textures = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
+  /** Triangles of a drape to draw, and how far its faces are pulled forward over what they lie on. */
+  const drapeShape = (drape: Drape, drapes: readonly Drape[]) => {
+    for (const [id, batch] of terrainBatches) {
+      if (batch !== drape.batch) continue;
+      const detail = terrainDetails.get(id);
+      return {
+        indices: detail === undefined ? batch.indices : outsideDetail(batch, detail),
+        offset: 1.5,
+      };
+    }
+    for (const detail of terrainDetails.values()) {
+      if (detail.batch === drape.batch) return { indices: drape.batch.indices, offset: 0.5 };
+    }
+    const finer =
+      drape.within === undefined ? drapes.find((d) => d.within !== undefined) : undefined;
+    return {
+      indices:
+        finer?.within === undefined
+          ? drape.batch.indices
+          : outsideDetail(drape.batch, finer.within),
+      offset: -1,
+    };
+  };
+  const drawImagery = () => {
+    for (const mesh of imageryMeshes) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    imageryMeshes.length = 0;
+    const used = new Set<HTMLCanvasElement>();
+    if (frameOrigin !== undefined) {
+      imagery.forEach((layer, order) => {
+        for (const drape of layer.drapes) {
+          // A drape must give every vertex its place in the image.
+          if (drape.uvs.length / 2 !== drape.batch.positions.length / 3) continue;
+          const { indices, offset } = drapeShape(drape, layer.drapes);
+          let texture = textures.get(drape.image);
+          if (texture === undefined) {
+            texture = new THREE.CanvasTexture(drape.image);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            textures.set(drape.image, texture);
+          }
+          used.add(drape.image);
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.BufferAttribute(drape.batch.positions, 3));
+          geometry.setAttribute("uv", new THREE.BufferAttribute(drape.uvs, 2));
+          geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+          geometry.computeBoundingSphere();
+          const mesh = new THREE.Mesh(
+            geometry,
+            new THREE.MeshBasicMaterial({
+              map: texture,
+              transparent: true,
+              opacity: layer.opacity,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+              polygonOffset: true,
+              polygonOffsetFactor: offset,
+              polygonOffsetUnits: offset,
+            }),
+          );
+          mesh.position.copy(local(drape.batch.origin));
+          // Bottom layer first; over the terrain and the model's faces, under the overlays.
+          mesh.renderOrder = 1 + order;
+          scene.add(mesh);
+          imageryMeshes.push(mesh);
+        }
+      });
+    }
+    for (const [image, texture] of textures) {
+      if (used.has(image)) continue;
+      texture.dispose();
+      textures.delete(image);
+    }
     invalidate();
+  };
+
+  // Vector map layers: lines and points in one colour, a little above where they lie.
+  const mapLineMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 });
+  const mapPointMaterial = new THREE.PointsMaterial({
+    size: CORNER_PIXELS * 0.75,
+    sizeAttenuation: false,
+    transparent: true,
+  });
+  const mapLines = new THREE.LineSegments(new THREE.BufferGeometry(), mapLineMaterial);
+  const mapPoints = new THREE.Points(new THREE.BufferGeometry(), mapPointMaterial);
+  for (const object of [mapLines, mapPoints]) {
+    object.renderOrder = 5;
+    object.frustumCulled = false;
+  }
+  let mapFeatures: readonly MapFeatures[] = [];
+  /** Shown segments and points (local), each with its layer and feature, to pick. */
+  let mapPickable: { layer: string; index: number; points: THREE.Vector3[]; segments: boolean }[] =
+    [];
+  /** Vector layers' vertices and edges by plan cell: drawing snaps to them as to buildings. */
+  let mapCornerCells = new Map<string, THREE.Vector3[]>();
+  let mapEdgeCells = new Map<string, PlanSegment[]>();
+  const drawMapFeatures = () => {
+    for (const object of [mapLines, mapPoints]) {
+      object.geometry.dispose();
+      object.geometry = new THREE.BufferGeometry();
+    }
+    mapPickable = [];
+    mapCornerCells = new Map();
+    mapEdgeCells = new Map();
+    if (frameOrigin === undefined) return;
+    if (mapLines.parent === null) scene.add(mapLines, mapPoints);
+    const lift = (p: Vec3) => local(p).addScaledVector(up, MAP_LIFT);
+    const segments: THREE.Vector3[] = [];
+    const points: THREE.Vector3[] = [];
+    for (const { layer, features } of mapFeatures) {
+      for (const feature of features) {
+        for (const line of feature.lines) {
+          const at = line.map(lift);
+          at.slice(1).forEach((to, i) => {
+            const from = at[i] as THREE.Vector3;
+            segments.push(from, to);
+            fileEdge(mapEdgeCells, [plan(from), plan(to)]);
+          });
+          mapPickable.push({ layer, index: feature.index, points: at, segments: true });
+        }
+        const dots = feature.points.map(lift);
+        points.push(...dots);
+        if (dots.length > 0) {
+          mapPickable.push({ layer, index: feature.index, points: dots, segments: false });
+        }
+        for (const v of [...feature.vertices, ...feature.points].map(lift)) {
+          const key = cellOf(v).join(",");
+          const cell = mapCornerCells.get(key);
+          if (cell === undefined) mapCornerCells.set(key, [v]);
+          else cell.push(v);
+        }
+      }
+    }
+    mapLines.geometry.setFromPoints(segments);
+    mapPoints.geometry.setFromPoints(points);
+    invalidate();
+  };
+  /** File a plan segment under every cell it crosses. */
+  const fileEdge = (cells: Map<string, PlanSegment[]>, edge: PlanSegment) => {
+    const [[x0, y0], [x1, y1]] = edge;
+    for (
+      let i = Math.floor(Math.min(x0, x1) / SNAP_CELL);
+      i <= Math.floor(Math.max(x0, x1) / SNAP_CELL);
+      i++
+    ) {
+      for (
+        let j = Math.floor(Math.min(y0, y1) / SNAP_CELL);
+        j <= Math.floor(Math.max(y0, y1) / SNAP_CELL);
+        j++
+      ) {
+        const key = `${i},${j}`;
+        const cell = cells.get(key);
+        if (cell === undefined) cells.set(key, [edge]);
+        else cell.push(edge);
+      }
+    }
+  };
+  /** The vector feature nearest a canvas point within MAP_PICK_PIXELS, if any. */
+  const mapFeatureAt = (clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const screen = (v: THREE.Vector3) => {
+      const p = v.clone().project(camera);
+      return p.z > 1
+        ? undefined
+        : ([
+            ((p.x + 1) / 2) * rect.width + rect.left,
+            ((1 - p.y) / 2) * rect.height + rect.top,
+          ] as const);
+    };
+    let best: { layer: string; index: number } | undefined;
+    let bestDistance = MAP_PICK_PIXELS;
+    for (const item of mapPickable) {
+      const at = item.points.map(screen);
+      at.forEach((p, i) => {
+        if (p === undefined) return;
+        const q = item.segments ? at[i + 1] : p;
+        if (q === undefined) return;
+        const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+        const t = Math.max(
+          0,
+          Math.min(1, ((clientX - p[0]) * dx + (clientY - p[1]) * dy) / (dx * dx + dy * dy || 1)),
+        );
+        const d = Math.hypot(clientX - p[0] - t * dx, clientY - p[1] - t * dy);
+        if (d < bestDistance) [best, bestDistance] = [{ layer: item.layer, index: item.index }, d];
+      });
+    }
+    return best;
   };
   const defectCorners = new THREE.Points(new THREE.BufferGeometry(), defectCornerMaterial);
   for (const object of [
@@ -362,6 +565,8 @@ export function createThreeViewport(
     defectMaterial.color.copy(palette.error);
     placementMaterial.color.copy(palette.draft);
     for (const material of terrainMaterials) material.color.copy(palette.terrain);
+    mapLineMaterial.color.copy(palette.reference);
+    mapPointMaterial.color.copy(palette.reference);
     defectCornerMaterial.color.copy(palette.error);
     beforeMaterial.color.copy(palette.before);
     beforeEdgeMaterial.color.copy(palette.before);
@@ -753,8 +958,9 @@ export function createThreeViewport(
       camera,
     );
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, ground.position);
+    const shown = [mesh, ...terrainMeshes].filter((o) => o !== undefined);
     const hit =
-      (mesh === undefined ? undefined : raycaster.intersectObject(mesh)[0]?.point) ??
+      raycaster.intersectObjects(shown, false)[0]?.point ??
       raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ??
       undefined;
     const o = frameOrigin;
@@ -866,6 +1072,7 @@ export function createThreeViewport(
         const key = `${i},${j}`;
         for (const facade of facadeCells.get(key) ?? []) found.add(facade);
         for (const facade of draftFacadeCells.get(key) ?? []) found.add(facade);
+        for (const edge of mapEdgeCells.get(key) ?? []) found.add(edge);
       }
     }
     return [...found];
@@ -881,6 +1088,18 @@ export function createThreeViewport(
         const key = `${i},${j}`;
         found.push(...(cornerCells.get(key) ?? []), ...(draftCornerCells.get(key) ?? []));
       }
+    }
+    return found;
+  };
+
+  /** Vector layers' vertices within `radius` (m, in plan) of a local point: they snap, they do not set the foot. */
+  const mapCornersNear = (point: THREE.Vector3, radius: number): THREE.Vector3[] => {
+    const [e, n] = cellOf(point);
+    const reach = Math.ceil(radius / SNAP_CELL);
+    const found: THREE.Vector3[] = [];
+    for (let i = e - reach; i <= e + reach; i++) {
+      for (let j = n - reach; j <= n + reach; j++)
+        found.push(...(mapCornerCells.get(`${i},${j}`) ?? []));
     }
     return found;
   };
@@ -952,7 +1171,7 @@ export function createThreeViewport(
     }
     let best: THREE.Vector3 | undefined;
     let bestDistance = tolerance;
-    for (const v of cornersNear(hit, tolerance)) {
+    for (const v of [...cornersNear(hit, tolerance), ...mapCornersNear(hit, tolerance)]) {
       const candidate = plane.projectPoint(v, new THREE.Vector3());
       const d = candidate.distanceTo(hit);
       if (d < bestDistance) [best, bestDistance] = [candidate, d];
@@ -1120,7 +1339,7 @@ export function createThreeViewport(
   };
 
   /** Dragging draws a box in Select mode, or with Alt held in Navigate mode. */
-  const boxing = () => tool !== "draw" && (mode === "select") !== altHeld;
+  const boxing = () => tool === "select" && (mode === "select") !== altHeld;
   const applyMode = () => {
     if (controls === undefined) return;
     controls.mouseButtons.LEFT = boxing() ? null : THREE.MOUSE.ROTATE;
@@ -1192,12 +1411,35 @@ export function createThreeViewport(
       else putCorner(corner);
       return;
     }
+    if (tool === "point") {
+      const point = snappedPointAt(event.clientX, event.clientY);
+      if (point !== undefined) callbacks.onPointPick?.(point);
+      return;
+    }
     const picked = pick(event.clientX, event.clientY, {
       deep: event.metaKey || event.ctrlKey,
       further: performance.now() - selectedAt > DOUBLE_CLICK_MS,
     });
-    if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
+    const onMap = picked === undefined ? mapFeatureAt(event.clientX, event.clientY) : undefined;
+    if (onMap !== undefined && callbacks.onPickMapFeature !== undefined) {
+      callbacks.onPickMapFeature(onMap.layer, onMap.index);
+    } else if (picked !== undefined && "draft" in picked) callbacks.onPickDraft(picked.draft);
     else callbacks.onPick(picked?.feature, event.shiftKey);
+  };
+  /** The point under a canvas point, at the nearest corner of the model or a map layer within SNAP_PIXELS. */
+  const snappedPointAt = (clientX: number, clientY: number): Vec3 | undefined => {
+    const at = pointAt(clientX, clientY);
+    const o = frameOrigin;
+    if (at === undefined || o === undefined) return undefined;
+    const hit = local(at);
+    const tolerance = snapTolerance(hit);
+    let best = hit;
+    let bestDistance = tolerance;
+    for (const v of [...cornersNear(hit, tolerance), ...mapCornersNear(hit, tolerance)]) {
+      const d = v.distanceTo(hit);
+      if (d < bestDistance) [best, bestDistance] = [v, d];
+    }
+    return [best.x + o[0], best.y + o[1], best.z + o[2]];
   };
   /** Report a corner put down, Earth-centred. */
   const putCorner = (corner: THREE.Vector3) => {
@@ -1235,7 +1477,7 @@ export function createThreeViewport(
     }
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(pointAt(event.clientX, event.clientY));
-      if (tool === "draw") return;
+      if (tool !== "select") return;
       const feature = pickFeature(event.clientX, event.clientY, event.metaKey || event.ctrlKey);
       setHovered(feature?.id);
       const rect = canvas.getBoundingClientRect();
@@ -1261,7 +1503,7 @@ export function createThreeViewport(
     drawSketch();
   };
   const onDoubleClick = (event: MouseEvent) => {
-    if (tool === "draw") return;
+    if (tool !== "select") return;
     // The first click selected; fly to what it selected.
     const picked = pick(event.clientX, event.clientY, {
       deep: event.metaKey || event.ctrlKey,
@@ -1383,6 +1625,7 @@ export function createThreeViewport(
       if (first) {
         establishFrame(next.origin);
         drawTerrain();
+        drawMapFeatures();
       }
       if (mesh !== undefined) {
         scene.remove(mesh);
@@ -1566,11 +1809,11 @@ export function createThreeViewport(
     setTool(next) {
       tool = next;
       applyMode();
-      if (tool === "draw") {
+      if (tool !== "select") {
         setHovered(undefined);
-        canvas.dataset.tool = "draw";
-      } else {
-        delete canvas.dataset.tool;
+        canvas.dataset.tool = tool;
+      } else delete canvas.dataset.tool;
+      if (tool !== "draw") {
         cursor = undefined;
         snapped = undefined;
         guides = [];
@@ -1677,6 +1920,34 @@ export function createThreeViewport(
     seeThroughTerrain(ids) {
       seeThroughTerrains = ids;
       drawTerrain();
+    },
+
+    showImagery(layers) {
+      imagery = layers;
+      drawImagery();
+    },
+
+    showMapFeatures(layers) {
+      mapFeatures = layers;
+      drawMapFeatures();
+    },
+
+    surfaceOf(objectid) {
+      const feature = batch?.features.find((f) => f.objectid === objectid);
+      const range = feature === undefined ? undefined : ranges.get(feature.id);
+      if (batch === undefined || range === undefined || range.count === 0) return undefined;
+      const { positions, normals, origin } = batch;
+      const facing: [number, number, number] = [0, 0, 0];
+      const corners = Array.from({ length: range.count }, (_, k): Vec3 => {
+        const i = 3 * (range.start + k);
+        for (const c of [0, 1, 2] as const) facing[c] += normals[i + c] ?? 0;
+        return [
+          (positions[i] ?? 0) + origin[0],
+          (positions[i + 1] ?? 0) + origin[1],
+          (positions[i + 2] ?? 0) + origin[2],
+        ];
+      });
+      return { corners, facing };
     },
 
     showPlacement(lines) {
@@ -1794,6 +2065,9 @@ export function createThreeViewport(
       draftEdges?.geometry.dispose();
       sketchLine.geometry.dispose();
       sketchCorners.geometry.dispose();
+      mapLines.geometry.dispose();
+      mapPoints.geometry.dispose();
+      for (const texture of textures.values()) texture.dispose();
       guideLines.geometry.dispose();
       loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
@@ -1874,6 +2148,7 @@ function parse(colors: ViewportColors) {
     info: new THREE.Color(colors.info),
     draft: new THREE.Color(colors.draft),
     before: new THREE.Color(colors.before),
+    reference: new THREE.Color(colors.reference),
   };
 }
 
@@ -1882,7 +2157,10 @@ function parse(colors: ViewportColors) {
  * instead. Corners within the radius in 3D are within it seen from above, inside the square the
  * detail covers.
  */
-function outsideDetail(batch: MeshBatch, detail: TerrainDetail): Uint32Array {
+function outsideDetail(
+  batch: MeshBatch,
+  detail: Pick<TerrainDetail, "centre" | "radius">,
+): Uint32Array {
   const [cx, cy, cz] = detail.centre.map((c, i) => c - (batch.origin[i] as number)) as [
     number,
     number,

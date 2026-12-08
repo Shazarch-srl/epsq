@@ -221,7 +221,7 @@ export async function terrainMesh(
   if (layer === undefined) return undefined;
   let grid: TerrainGrid | undefined = layer;
   if (near !== undefined) {
-    const [[x, y] = [0, 0]] = await transform(db, [near.point], 4978, layer.srid);
+    const [[x, y] = [0, 0]] = await transformBetween(db, [near.point], 4978, layer.srid);
     const r = near.radius;
     grid = gridWindow(layer, { west: x - r, south: y - r, east: x + r, north: y + r });
   }
@@ -325,22 +325,30 @@ export async function groundAlongOutline(
 
 /** Points from EPSG:`srid` to EPSG:4978 by PostGIS. */
 export const toEcef = (db: Queryable, points: readonly Vec3[], srid: number) =>
-  transform(db, points, srid, 4978);
+  transformBetween(db, points, srid, 4978);
 
-/** Points from EPSG:`from` into EPSG:`to`, by PostGIS. */
-async function transform(
+/** Points from EPSG:`from` into EPSG:`to` by PostGIS; "database" is the database's CRS. */
+export async function transformBetween(
   db: Queryable,
   points: readonly Vec3[],
-  from: number,
-  to: number,
+  from: number | "database",
+  to: number | "database",
 ): Promise<Vec3[]> {
   if (points.length === 0) return [];
   const { rows } = await db.query<{ x: number; y: number; z: number }>(
-    `select st_x(p) as x, st_y(p) as y, st_z(p) as z
-       from (select st_transform(st_setsrid(st_makepoint(x, y, z), $4::int), $5::int) as p, n
-               from unnest($1::float8[], $2::float8[], $3::float8[]) with ordinality as u(x, y, z, n)) t
+    `with d as (select srid from citydb.database_srs)
+     select st_x(p) as x, st_y(p) as y, st_z(p) as z
+       from (select st_transform(st_setsrid(st_makepoint(x, y, z), coalesce($4::int, d.srid)),
+                                 coalesce($5::int, d.srid)) as p, n
+               from d, unnest($1::float8[], $2::float8[], $3::float8[]) with ordinality as u(x, y, z, n)) t
       order by n`,
-    [points.map((p) => p[0]), points.map((p) => p[1]), points.map((p) => p[2]), from, to],
+    [
+      points.map((p) => p[0]),
+      points.map((p) => p[1]),
+      points.map((p) => p[2]),
+      from === "database" ? null : from,
+      to === "database" ? null : to,
+    ],
   );
   return rows.map((r): Vec3 => [r.x, r.y, r.z]);
 }

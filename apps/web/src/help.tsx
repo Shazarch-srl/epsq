@@ -74,6 +74,21 @@ const TOPICS = [
     text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button beside a layer's eye makes it see-through, to show what lies under the ground.",
   },
   {
+    id: "map-layer",
+    term: "Map layer",
+    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Like a terrain layer it changes no feature; the service's address or the file is its source.",
+  },
+  {
+    id: "heights-here",
+    term: "Heights here",
+    text: "The heights tool (Z) asks for a point in the 3D view and shows the heights there side by side: the model's, each shown terrain layer's with its vertical datum and how far it is from the model, and the nearest feature with heights of a vector map layer. When a building seems to float or sink, it tells whether the building, the terrain or the reference is off. The model's own vertical datum is not stated when the database's CRS is horizontal only, as EPSG:25833 is.",
+  },
+  {
+    id: "facade-image",
+    term: "Facade image",
+    text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference, not a texture of the model; the points can be matched again later.",
+  },
+  {
     id: "crs",
     term: "CRS",
     text: "Coordinate reference system: how coordinates map to places on Earth, named by an EPSG code such as 25833 (ETRS89 / UTM zone 33N). A vertical datum says what heights are measured from, such as 7837 (DHHN2016 heights).",

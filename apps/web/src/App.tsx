@@ -11,7 +11,7 @@ import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
 import { useResource } from "./api.ts";
-import type { DefectLines, TerrainLayer } from "./api-types.ts";
+import type { DefectLines, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
@@ -23,9 +23,11 @@ import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector, ManyInspector, NewFeatureInspector } from "./Inspector.tsx";
 import { Section } from "./inspector-parts.tsx";
 import { FoldButton, Splitter, useLayout } from "./layout.tsx";
+import { MapLayerList, ServicePanel } from "./MapLayers.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { MergePanel, useMerger } from "./merge.tsx";
 import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
+import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
@@ -36,6 +38,7 @@ import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 /** No defect shown in the 3D view. */
 const NO_DEFECT: DefectLines = [];
 const NO_TERRAINS: readonly TerrainLayer[] = [];
+const NO_MAP_LAYERS: readonly MapLayer[] = [];
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
@@ -44,7 +47,9 @@ export function App() {
       <CommandsProvider>
         <HelpProvider>
           <EditingProvider>
-            <Editor />
+            <ReferenceViewProvider>
+              <Editor />
+            </ReferenceViewProvider>
           </EditingProvider>
         </HelpProvider>
       </CommandsProvider>
@@ -97,14 +102,20 @@ function Editor() {
   const [hiddenTerrains, setHiddenTerrains] = useState<ReadonlySet<string>>(new Set());
   const [seeThroughTerrains, setSeeThroughTerrains] = useState<ReadonlySet<string>>(new Set());
   const [placement, setPlacement] = useState<DefectLines>(NO_DEFECT);
-  const terrainImport = useMemo(
+  /** Map layers (ADR-0022), those turned off, and whether a service is being added. */
+  const [mapLayerVersion, setMapLayerVersion] = useState(0);
+  const mapLayers = useResource<MapLayer[]>("/map-layers", "Loading map layers", mapLayerVersion);
+  const [hiddenMapLayers, setHiddenMapLayers] = useState<ReadonlySet<string>>(new Set());
+  const [addingService, setAddingService] = useState(false);
+  const referenceImport = useMemo(
     () => ({
       onPlacement: setPlacement,
       onAdded: () => setTerrainVersion((n) => n + 1),
+      onLayerAdded: () => setMapLayerVersion((n) => n + 1),
     }),
     [],
   );
-  const importer = useImportPicker(showNew, terrainImport);
+  const importer = useImportPicker(showNew, referenceImport);
   const { open: openChangeSet, canEdit } = editing;
   const created = useMemo(
     () =>
@@ -162,6 +173,7 @@ function Editor() {
     splitter.target !== undefined ||
     merger.targets.length > 0 ||
     importer.panel !== undefined ||
+    addingService ||
     needing !== undefined;
   const unfold = layout.toggle;
   useEffect(() => {
@@ -367,6 +379,44 @@ function Editor() {
                   )}
                 </Section>
                 <Section
+                  id="map-layers"
+                  icon="map-layers"
+                  title="Map layers"
+                  count={mapLayers?.status === "ok" ? mapLayers.data.length : undefined}
+                  explain={
+                    <>
+                      Imagery from map services and vector data from files, over the model. They are
+                      a reference: the model does not change. <Term topic="map-layer">More</Term>
+                    </>
+                  }
+                  aside={
+                    <button
+                      type="button"
+                      className="button small"
+                      disabled={editing.readOnly !== undefined}
+                      title={editing.readOnly ?? "Add imagery from a WMS, WMTS or XYZ service"}
+                      onClick={() => setAddingService(true)}
+                    >
+                      Add a map service…
+                    </button>
+                  }
+                >
+                  {mapLayers?.status === "error" ? (
+                    <ErrorState
+                      what="map layers"
+                      message={mapLayers.message}
+                      retry={mapLayers.retry}
+                    />
+                  ) : (
+                    <MapLayerList
+                      layers={mapLayers?.status === "ok" ? mapLayers.data : NO_MAP_LAYERS}
+                      hidden={hiddenMapLayers}
+                      onHidden={setHiddenMapLayers}
+                      onChanged={() => setMapLayerVersion((n) => n + 1)}
+                    />
+                  )}
+                </Section>
+                <Section
                   id="missing"
                   icon="missing"
                   title="Missing or wrong"
@@ -425,6 +475,8 @@ function Editor() {
           terrains={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
           hiddenTerrains={hiddenTerrains}
           seeThroughTerrains={seeThroughTerrains}
+          mapLayers={mapLayers?.status === "ok" ? mapLayers.data : NO_MAP_LAYERS}
+          hiddenMapLayers={hiddenMapLayers}
           placement={placement}
           hiddenClasses={hiddenClasses}
           onStatus={onViewStatus}
@@ -467,7 +519,12 @@ function Editor() {
         )}
         {sizes.rightOpen &&
           (importer.panel ??
-            (builder.stage !== "idle" ? (
+            (addingService ? (
+              <ServicePanel
+                onClose={() => setAddingService(false)}
+                onAdded={() => setMapLayerVersion((n) => n + 1)}
+              />
+            ) : builder.stage !== "idle" ? (
               <NewFeaturePanel builder={builder} />
             ) : corrector.target !== undefined ? (
               <RoofCorrectionPanel corrector={corrector} />

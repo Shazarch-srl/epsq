@@ -30,6 +30,8 @@
   --color-viewport-edge: #46504b;
   --color-viewport-grid: #c1c7c3;
   --color-viewport-hover: #a9c7e8;
+  /* Vector map layers' lines and points (ADR-0022): apart from the model's colours and imagery's */
+  --color-viewport-reference: #00838f;
 
   /* Faces of CityGML modules (presentation layer, ADR-0016): a mark and its tint */
   --color-module-1: #2f5fa7;
@@ -103,6 +105,7 @@
     --color-viewport-edge: #0d1112;
     --color-viewport-grid: #333c3e;
     --color-viewport-hover: #4f7299;
+    --color-viewport-reference: #4dd9e6;
     --color-module-1: #8db4f0;
     --color-module-1-tint: #1d2a3b;
     --color-module-2: #7fcb8b;

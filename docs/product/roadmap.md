@@ -388,7 +388,7 @@ Exit: as in the table above.
 
 ### R6 — DTM, imagery and GIS layers as working references
 
-Status: steps 1–4 and 7 built (2026-12-07, ADR-0021); 5 and 6 open. A GeoTIFF (strips or
+Status: built (steps 1–4 and 7 on 2026-12-07, ADR-0021; 5 and 6 on 2026-12-08, ADR-0022). A GeoTIFF (strips or
 tiles, uncompressed, LZW or Deflate, Cloud Optimized included; not BigTIFF), an ESRI ASCII Grid
 or an XYZ grid dropped on the 3D view, or opened with **Import…**, is read in the editor
 (`@epsq/geometry`, no new dependency): the panel says the grid, heights, cells without a
@@ -414,6 +414,33 @@ inspector's "Check the geometry" runs it on what is stored. On Berlin's tile, of
 buildings and parts, 18 stand more than 0.5 m above the DGM1 (up to 3.5 m) and 73 more than
 2 m below it (up to 4.5 m, a part of the Chinese embassy): data to look at, not to correct
 blindly.
+
+Step 5: the Model panel's **Map layers** section adds a map service by its address (**Add a
+map service…**): EPSq reads a WMS's or WMTS's capabilities in the editor, offers its layers in
+a CRS the model can use (the database's, else Web Mercator, else WGS 84), and keeps the
+address as the layer's source with the licence it states; an XYZ address with `{z}/{x}/{y}`
+needs no capabilities. Imagery is fetched by the editor (the service must allow it, CORS) and
+laid on the terrain shown, whole and close up, or on a plane at the layer's height: the server
+places a lattice over each surface in the service's CRS with PostGIS, the editor interpolates
+within it. Berlin's TrueDOP 2024 WMS lies on the DGM1 in about 5 s as JPEG (2048 px over the
+tile), 15 s as PNG. A GeoJSON, GeoPackage (read with `sql.js`, loaded only then) or Shapefile
+(with its `.dbf`, `.prj`) dropped on the view, or a GeoJSON switched from **Import footprints**,
+becomes a vector layer: its features are copied to `epsq.map_feature` with the file as source,
+drawn in one colour near the camera, draped or at their own heights; a click shows a feature's
+attributes, and the building and drawing tools snap to its corners and edges in plan. Each
+layer is shown or hidden, moved up or down, made more or less opaque, draped or set at a
+height, and retired. A wall's inspector lays a **facade image** on it: the person clicks the
+same point in the image and on the wall, two or more times (two lay a rectified image, four or
+more straighten a photo taken at an angle), sees the image laid as they go and, beyond four
+points, how far each is from the others' fit; the image is kept in `epsq.facade_image` as a
+survey of the wall, shown again with the wall, its points matched again or retired.
+Textures in the model stay in R9.
+
+Step 6: the **heights tool** (Z) asks for a point and shows, side by side, the model's height
+there, each shown terrain layer's with its vertical datum and the difference, and the nearest
+vector feature with heights within 3 m, so one can tell whether an offset comes from the
+building, the terrain or the reference. The database's CRS is horizontal (EPSG:25833 in
+Berlin): the model's vertical datum is not stated, and the card says so.
 
 A terrain model is only useful if getting it in is as simple as opening a file. The person
 has a DTM tile from a mapping agency, in the format it came in; EPSq takes it as it is, says

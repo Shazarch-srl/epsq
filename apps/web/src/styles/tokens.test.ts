@@ -58,6 +58,9 @@ const PAIRS: [string, string, number][] = [
   ["draft", "viewport-background", 3],
   ["before", "viewport-background", 3],
   ["before", "viewport-surface", 3],
+  // Vector map layers over the 3D view's sky, ground and terrain.
+  ["viewport-reference", "viewport-background", 3],
+  ["viewport-reference", "viewport-ground", 3],
   ["before", "surface", 4.5],
   // The reference grid stays legible close to the camera, before it fades into the horizon.
   ["viewport-grid", "viewport-ground", 1.15],

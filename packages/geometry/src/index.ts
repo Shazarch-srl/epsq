@@ -46,6 +46,19 @@ export {
 } from "./footprint.ts";
 export { type GlbObject, readGlb, type Triangle, zUp } from "./glb.ts";
 export {
+  applyImageMap,
+  fitImageMap,
+  type ImageMap,
+  imageOnPlane,
+  invertImageMap,
+  type MatchedPoint,
+  offPlane,
+  onPlane,
+  type PlaneFrame,
+  planeFrameOf,
+  residuals,
+} from "./image-map.ts";
+export {
   type MergeProblem,
   mergeFootprints,
   mergeParts,
@@ -125,3 +138,14 @@ export {
 } from "./terrain.ts";
 export { readGeoTiff } from "./terrain-geotiff.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";
+export {
+  readGeoJson,
+  readGeoPackageGeometry,
+  readShapefile,
+  readWkb,
+  type ShapefileParts,
+  sridIn,
+  type VectorFeature,
+  type VectorGeometry,
+  type VectorResult,
+} from "./vector-files.ts";

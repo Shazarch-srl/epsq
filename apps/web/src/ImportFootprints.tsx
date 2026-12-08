@@ -41,6 +41,8 @@ export function FootprintPanel(props: {
   readonly file: File;
   readonly onClose: () => void;
   readonly onShow: (feature: NewFeature) => void;
+  /** Read the file as a map layer instead (ADR-0022). */
+  readonly onAsLayer?: () => void;
 }) {
   const editing = useEditing();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -162,6 +164,11 @@ export function FootprintPanel(props: {
         {file.name}
         {inspection !== undefined && ` · ${inspection.crs}`}
       </p>
+      {props.onAsLayer !== undefined && (
+        <button type="button" className="link-button" onClick={props.onAsLayer}>
+          Add it as a map layer instead
+        </button>
+      )}
 
       {problem !== undefined && (
         <div className="import-problem" role="alert">

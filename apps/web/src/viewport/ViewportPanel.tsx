@@ -16,22 +16,24 @@ import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { send } from "../api.ts";
-import type { DefectLines, TerrainLayer } from "../api-types.ts";
+import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
 import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import type { Grouper } from "../group.tsx";
-import { useHelp, Welcome } from "../help.tsx";
+import { Term, useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
 import { type Builder, planCenter, rectangleToggle, useDrafts } from "../new-feature.tsx";
+import { useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
+import { type DrawnTerrain, useMapLayerView } from "./map-view.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { createThreeViewport } from "./three-viewport.ts";
 import type {
@@ -112,11 +114,14 @@ export function ViewportPanel(props: {
   /** Pick an import package. */
   readonly onImport: () => void;
   /** A file dropped on the 3D view, to import as the Import… button would. */
-  readonly onDropFile: (file: File) => void;
+  readonly onDropFile: (files: readonly File[]) => void;
   /** Terrain reference layers (ADR-0021), and those turned off. */
   readonly terrains: readonly TerrainLayer[];
   readonly hiddenTerrains: ReadonlySet<string>;
   readonly seeThroughTerrains: ReadonlySet<string>;
+  /** Map layers (ADR-0022), and those turned off. */
+  readonly mapLayers: readonly MapLayer[];
+  readonly hiddenMapLayers: ReadonlySet<string>;
   /** Where something being imported would go, Earth-centred lines; empty for none. */
   readonly placement: DefectLines;
   /** Classes whose layer is off. */
@@ -127,6 +132,17 @@ export function ViewportPanel(props: {
   readonly onStatus: (patch: Partial<ViewStatus>) => void;
 }) {
   const begin = useBeginActivity();
+  const references = useReferenceView();
+  const { pointRequest, requestPoint, provideSurfaces, drewSurfaces } = references;
+  const onPoint = useRef(pointRequest?.onPoint);
+  onPoint.current = pointRequest?.onPoint;
+  /** A vector layer's feature clicked, and its attributes once read. */
+  const [identified, setIdentified] = useState<{
+    layer: string;
+    index: number;
+    properties?: Record<string, unknown>;
+    problem?: string;
+  }>();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>(undefined);
   const shown = useRef(new Set<number>());
@@ -194,6 +210,7 @@ export function ViewportPanel(props: {
         if (signal.aborted) return false;
         const batch = decodeMeshBatch(bytes);
         viewportRef.current?.showFeatures(batch);
+        drewSurfaces();
         // Drafts are drawn in the frame the first area sets: draw any that came before it.
         viewportRef.current?.showDrafts(drafts.current);
         shown.current = new Set(batch.features.map((f) => f.id));
@@ -225,7 +242,7 @@ export function ViewportPanel(props: {
         }
       }
     },
-    [begin],
+    [begin, drewSurfaces],
   );
 
   useEffect(() => {
@@ -294,12 +311,15 @@ export function ViewportPanel(props: {
         pointer.next = point;
         void pointer.follow();
       },
+      onPointPick: (point) => onPoint.current?.(point),
+      onPickMapFeature: (layer, index) => setIdentified({ layer, index }),
       onDrawPoint: (point) =>
         splitter.current.drawing
           ? splitter.current.addPoint(point)
           : builder.current.addCorner(point),
     });
     viewportRef.current = viewport;
+    provideSurfaces((objectid) => viewport.surfaceOf(objectid));
 
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
     const recolor = () => viewport.setColors(tokenColors());
@@ -333,7 +353,7 @@ export function ViewportPanel(props: {
       viewport.dispose();
       viewportRef.current = undefined;
     };
-  }, [begin, loadArea]);
+  }, [begin, loadArea, provideSurfaces]);
 
   useEffect(() => {
     viewportRef.current?.setAppearance(appearance);
@@ -373,8 +393,10 @@ export function ViewportPanel(props: {
   const drawing = stage === "drawing";
   const { drawing: cutting, cut } = props.splitter;
   useEffect(() => {
-    viewportRef.current?.setTool(drawing || cutting ? "draw" : "select");
-  }, [drawing, cutting]);
+    viewportRef.current?.setTool(
+      drawing || cutting ? "draw" : pointRequest !== undefined ? "point" : "select",
+    );
+  }, [drawing, cutting, pointRequest]);
   const { rectangle } = props.builder;
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
@@ -752,6 +774,8 @@ export function ViewportPanel(props: {
   }, [props.placement]);
   // Terrain layers (ADR-0021): each shown one's mesh, loaded once and kept while hidden.
   const terrainMeshes = useRef(new Map<string, MeshBatch>());
+  /** Counts what the view draws of the terrain changing: map imagery lies on it. */
+  const [terrainDrawn, setTerrainDrawn] = useState(0);
   const [terrainProblem, setTerrainProblem] = useState<{ name: string; message: string }>();
   const [terrainAttempt, setTerrainAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a retry loads them again.
@@ -762,6 +786,7 @@ export function ViewportPanel(props: {
     for (const id of terrainMeshes.current.keys()) {
       if (!shown.some((t) => t.id === id)) viewport.showTerrain(id, undefined);
     }
+    setTerrainDrawn((n) => n + 1);
     setTerrainProblem(undefined);
     const controller = new AbortController();
     for (const layer of shown) {
@@ -778,6 +803,7 @@ export function ViewportPanel(props: {
           if (controller.signal.aborted) return;
           terrainMeshes.current.set(layer.id, batch);
           viewport.showTerrain(layer.id, batch);
+          setTerrainDrawn((n) => n + 1);
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
@@ -810,6 +836,7 @@ export function ViewportPanel(props: {
       if (finer && !props.hiddenTerrains.has(id)) continue;
       terrainDetails.current.delete(id);
       viewport.showTerrainDetail(id, undefined);
+      setTerrainDrawn((n) => n + 1);
     }
     for (const layer of props.terrains) {
       if (props.hiddenTerrains.has(layer.id)) continue;
@@ -835,6 +862,7 @@ export function ViewportPanel(props: {
           const detail = { batch, centre: target, radius };
           terrainDetails.current.set(layer.id, detail);
           viewport.showTerrainDetail(layer.id, detail);
+          setTerrainDrawn((n) => n + 1);
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
@@ -848,6 +876,80 @@ export function ViewportPanel(props: {
     }
     return () => controller.abort();
   }, [terrainView, props.terrains, props.hiddenTerrains, begin, terrainAttempt]);
+
+  // Map layers (ADR-0022): imagery on the terrain drawn now, or on a plane; vector features.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `terrainDrawn` counts changes to the refs read.
+  const drawnTerrain = useMemo(
+    (): DrawnTerrain[] =>
+      props.terrains.flatMap((t) => {
+        const whole = terrainMeshes.current.get(t.id);
+        if (whole === undefined || props.hiddenTerrains.has(t.id)) return [];
+        const detail = terrainDetails.current.get(t.id);
+        return [{ id: t.id, whole, ...(detail === undefined ? {} : { detail }) }];
+      }),
+    [props.terrains, props.hiddenTerrains, terrainDrawn],
+  );
+  const mapView = useMapLayerView({
+    viewportRef,
+    layers: props.mapLayers,
+    hidden: props.hiddenMapLayers,
+    terrain: drawnTerrain,
+    view: terrainView,
+    begin,
+  });
+  const { facades } = references;
+  useEffect(() => {
+    viewportRef.current?.showImagery([...mapView.imagery, ...facades.values()]);
+  }, [mapView.imagery, facades]);
+  useEffect(() => {
+    if (
+      identified === undefined ||
+      identified.properties !== undefined ||
+      identified.problem !== undefined
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const end = begin("Reading the feature's attributes");
+    fetch(`/api/map-layers/${identified.layer}/features/${identified.index}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`the EPSq server answered HTTP ${response.status}.`);
+        const properties = (await response.json()) as Record<string, unknown>;
+        setIdentified((current) => (current === identified ? { ...current, properties } : current));
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const problem = error instanceof Error ? error.message : String(error);
+        setIdentified((current) => (current === identified ? { ...current, problem } : current));
+      })
+      .finally(end);
+    return () => controller.abort();
+  }, [identified, begin]);
+  // Heights side by side at a clicked point (roadmap R6 step 6).
+  const [heights, setHeights] = useState<
+    { at: Vec3; reading?: HeightsHere; problem?: string } | undefined
+  >();
+  const measuring = pointRequest?.purpose === HEIGHTS_PURPOSE;
+  const readHeights = useCallback(
+    (at: Vec3) => {
+      setHeights({ at });
+      const end = begin("Reading the heights at the point");
+      void send<HeightsHere>("POST", "/heights", { point: at })
+        .then((answer) =>
+          setHeights((current) =>
+            current?.at !== at
+              ? current
+              : answer.ok
+                ? { at, reading: answer.data }
+                : { at, problem: answer.message },
+          ),
+        )
+        .finally(end);
+    },
+    [begin],
+  );
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
@@ -1029,7 +1131,7 @@ export function ViewportPanel(props: {
         run: startGroup,
       },
       {
-        name: "Import from Blender or GeoJSON…",
+        name: "Import a file: Blender, GeoJSON, terrain, map data…",
         icon: "import",
         key: "i",
         unavailable: editing.readOnly === undefined ? undefined : `Read-only: ${editing.readOnly}`,
@@ -1070,6 +1172,20 @@ export function ViewportPanel(props: {
             : undefined,
         run: () => setShowBefore(!outliningBefore),
       },
+      {
+        name: "Heights here: model, terrain and references side by side",
+        icon: "heights",
+        key: "z",
+        pressed: measuring,
+        unavailable: nothingShown ?? (drawing || cutting ? "Finish drawing first" : undefined),
+        run: () => {
+          if (measuring) {
+            requestPoint(undefined);
+            return;
+          }
+          requestPoint({ purpose: HEIGHTS_PURPOSE, onPoint: readHeights });
+        },
+      },
     ],
     [
       {
@@ -1097,28 +1213,30 @@ export function ViewportPanel(props: {
   // to what contains it, then the selection clears.
   const onEscape: Command = helpOpen
     ? { name: "Close the keys", key: "Escape", run: closeHelp }
-    : typed !== ""
-      ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
-      : stage !== "idle"
-        ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
-        : corrector.target !== undefined
-          ? { name: "Cancel the roof correction", key: "Escape", run: corrector.cancel }
-          : props.splitter.target !== undefined
-            ? { name: "Cancel the split", key: "Escape", run: props.splitter.cancel }
-            : props.merger.targets.length > 0
-              ? { name: "Cancel the merge", key: "Escape", run: props.merger.cancel }
-              : container !== undefined
-                ? {
-                    name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
-                    key: "Escape",
-                    run: () => props.onSelect(container.id),
-                  }
-                : {
-                    name: "Clear the selection",
-                    key: "Escape",
-                    unavailable: nothingSelected,
-                    run: () => props.onSelect(undefined),
-                  };
+    : pointRequest !== undefined
+      ? { name: "Stop picking a point", key: "Escape", run: () => requestPoint(undefined) }
+      : typed !== ""
+        ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
+        : stage !== "idle"
+          ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
+          : corrector.target !== undefined
+            ? { name: "Cancel the roof correction", key: "Escape", run: corrector.cancel }
+            : props.splitter.target !== undefined
+              ? { name: "Cancel the split", key: "Escape", run: props.splitter.cancel }
+              : props.merger.targets.length > 0
+                ? { name: "Cancel the merge", key: "Escape", run: props.merger.cancel }
+                : container !== undefined
+                  ? {
+                      name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+                      key: "Escape",
+                      run: () => props.onSelect(container.id),
+                    }
+                  : {
+                      name: "Clear the selection",
+                      key: "Escape",
+                      unavailable: nothingSelected,
+                      run: () => props.onSelect(undefined),
+                    };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
   const guideCommand: Command = {
     name:
@@ -1170,10 +1288,10 @@ export function ViewportPanel(props: {
         e.dataTransfer.dropEffect = "copy";
       }}
       onDrop={(e) => {
-        const file = e.dataTransfer.files[0];
-        if (file === undefined) return;
+        const files = [...e.dataTransfer.files];
+        if (files.length === 0) return;
         e.preventDefault();
-        props.onDropFile(file);
+        props.onDropFile(files);
       }}
     >
       <canvas
@@ -1234,6 +1352,74 @@ export function ViewportPanel(props: {
               {frameProblem.message}
             </p>
           ))}
+        {pointRequest !== undefined && (
+          <p className="viewport-overlay" role="status">
+            {pointRequest.purpose}. <kbd className="shortcut">Esc</kbd> stops.
+          </p>
+        )}
+        {heights !== undefined && (
+          <HeightsCard
+            heights={heights}
+            layers={props.mapLayers}
+            onClose={() => setHeights(undefined)}
+          />
+        )}
+        {identified !== undefined && (
+          <section
+            className="viewport-overlay viewport-status-action viewport-card"
+            aria-label="Map feature"
+          >
+            <header className="viewport-card-header">
+              <strong>
+                {props.mapLayers.find((l) => l.id === identified.layer)?.name ?? "Map layer"}
+              </strong>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close the map feature's attributes"
+                onClick={() => setIdentified(undefined)}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </header>
+            {identified.problem !== undefined ? (
+              <p role="alert">{identified.problem}</p>
+            ) : identified.properties === undefined ? (
+              <p className="muted">Reading the attributes…</p>
+            ) : Object.keys(identified.properties).length === 0 ? (
+              <p className="muted">The file gives this feature no attributes.</p>
+            ) : (
+              <dl className="sheet">
+                {Object.entries(identified.properties).map(([key, value]) => (
+                  <Fragment key={key}>
+                    <dt>{key}</dt>
+                    <dd>
+                      {value === null
+                        ? "—"
+                        : typeof value === "object"
+                          ? JSON.stringify(value)
+                          : String(value)}
+                    </dd>
+                  </Fragment>
+                ))}
+              </dl>
+            )}
+          </section>
+        )}
+        {mapView.problem !== undefined && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what={`the map layer “${mapView.problem.name}”`}
+              message={mapView.problem.message}
+              retry={mapView.retry}
+            />
+          </div>
+        )}
+        {mapView.more.length > 0 && (
+          <p className="viewport-overlay" role="status">
+            Not every feature of {mapView.more.join(", ")} is drawn here: come closer.
+          </p>
+        )}
         {terrainProblem !== undefined && (
           <div className="viewport-overlay viewport-status-action">
             <ErrorState
@@ -1474,6 +1660,9 @@ function ViewportStatus(props: { readonly load: Load }) {
   );
 }
 
+/** What the heights tool asks a point for, said in the view while it waits. */
+const HEIGHTS_PURPOSE = "Click a point to see its heights side by side";
+
 /** Points along a terrain layer's longer side the view asks for (ADR-0021). */
 const TERRAIN_SIDE = 400;
 /** The least distance around what the camera looks at that a layer's detail covers (m). */
@@ -1512,6 +1701,7 @@ function tokenColors(): ViewportColors {
     info: token("--color-info"),
     draft: token("--color-draft"),
     before: token("--color-before"),
+    reference: token("--color-viewport-reference"),
   };
 }
 
@@ -1571,3 +1761,84 @@ const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
 
 /** What a tool makes, in lower case: "tree or plant". */
 const makerLabel = (maker: Maker) => faceOf(maker.className).label.toLowerCase();
+
+/** Heights at a clicked point side by side, with their datums: which one is off (R6 step 6). */
+function HeightsCard(props: {
+  readonly heights: { readonly reading?: HeightsHere; readonly problem?: string };
+  readonly layers: readonly MapLayer[];
+  readonly onClose: () => void;
+}) {
+  const { reading, problem } = props.heights;
+  const metres = (n: number) => `${n.toFixed(2)} m`;
+  const offset = (n: number) => {
+    // Rounded first, so that a few millimetres below read +0.00, not −0.00.
+    const cm = Math.round(n * 100);
+    return `${cm >= 0 ? "+" : "−"}${(Math.abs(cm) / 100).toFixed(2)} m`;
+  };
+  return (
+    <section
+      className="viewport-overlay viewport-status-action viewport-card"
+      aria-label="Heights here"
+    >
+      <header className="viewport-card-header">
+        <strong>Heights here</strong>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close the heights"
+          onClick={props.onClose}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      </header>
+      {problem !== undefined ? (
+        <p role="alert">{problem}</p>
+      ) : reading === undefined ? (
+        <p className="muted">Reading the heights…</p>
+      ) : (
+        <>
+          <dl className="sheet">
+            <dt>Model</dt>
+            <dd>
+              {metres(reading.at[2])}
+              <span className="muted">
+                {" "}
+                · datum not stated (EPSG:{reading.databaseSrid} is horizontal)
+              </span>
+            </dd>
+            {reading.terrains.map((t) => (
+              <Fragment key={t.id}>
+                <dt>{t.name}</dt>
+                <dd>
+                  {metres(t.height)} · {offset(reading.at[2] - t.height)} to the model
+                  <span className="muted">
+                    {" "}
+                    · {t.verticalSrid === undefined ? "datum unknown" : `EPSG:${t.verticalSrid}`}
+                  </span>
+                </dd>
+              </Fragment>
+            ))}
+            {reading.references.map((r) => (
+              <Fragment key={r.layerId}>
+                <dt>{r.name}</dt>
+                <dd>
+                  {metres(r.height)} · {offset(reading.at[2] - r.height)} to the model
+                  <span className="muted"> · {r.distance.toFixed(1)} m away in plan</span>
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+          {reading.terrains.length === 0 && reading.references.length === 0 && (
+            <p className="muted">No terrain or map layer with heights lies here.</p>
+          )}
+          <p className="muted">
+            {props.layers.some((l) => l.kind === "vector")
+              ? "References are vector layers' features with heights within 3 m."
+              : "Vector layers with heights would be compared here too."}{" "}
+            <Term topic="heights-here">More</Term>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
