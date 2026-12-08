@@ -17,9 +17,11 @@ import {
   groundAlongOutline,
   groundIn,
   knownSrid,
+  listTerrains,
   loadRegistry,
   readGeometryTree,
   reprojectPlan,
+  retireTerrain,
 } from "@epsq/db";
 import {
   buildBuilding,
@@ -119,6 +121,10 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
   it("finds, corrects from the survey, draws the annex, and the check says done", async (ctx) => {
     const loaded = await tx.query("select 1 from citydb.feature where objectid = $1", [PART]);
     if (loaded.rowCount === 0) ctx.skip();
+    // The assignment starts from the case as loaded. A dev database that also serves the
+    // editor may already show terrain layers, added by trying it: they are retired here, in
+    // the transaction the test rolls back.
+    for (const layer of await listTerrains(tx)) await retireTerrain(tx, layer.id, "Case setup");
     expect(await steps()).toBe(
       "done to do to do to do to do to do to do to do to do to do to do to do",
     );
