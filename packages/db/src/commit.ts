@@ -30,6 +30,7 @@ import {
   type CreationError,
   checkTree,
   insertCreations,
+  type Provenance,
   takenObjectids,
 } from "./create.ts";
 import { idsByName } from "./ids.ts";
@@ -168,7 +169,130 @@ export async function writeCommit(
   ];
 
   // 1. The current rows of the edited features, and their top-level roots, locked.
-  const { rows: targets } = await tx.query<{ id: string; objectid: string; class_name: string }>(
+  const current = await currentRows(tx, objectids);
+  if (!current.ok) return current;
+  const { targets } = current;
+  const rootIds = await lockedRoots(tx, targets);
+  if (rootIds === undefined) return fail({ code: "changed-meanwhile" });
+  const planned = await planBuildingParts(tx, { input, targets, reshapes });
+  if (!planned.ok) return planned;
+  const { plans } = planned;
+
+  // 2. Copy each tree.
+  const provenance = {
+    now: input.now.toISOString(),
+    person: input.committer.name,
+    reason: input.intent,
+    lineage: `epsq:change_set:${input.changeSetId}`,
+  };
+  const newIdOf = await copyTrees(tx, rootIds, provenance);
+
+  // 3. Apply the edits to the new versions. Their rows were written above, in this
+  // transaction: replacing them changes no committed data (ADR-0010).
+  const edited = await applyEdits(tx, registry, input.edits, targets, newIdOf);
+  if (!edited.ok) return edited;
+  const copyOf = (objectid: string) => {
+    const target = targets.find((t) => t.objectid === objectid);
+    const copyId = target === undefined ? undefined : newIdOf.get(target.id);
+    if (copyId === undefined) throw new Error(`Feature ${objectid} was not copied`);
+    return copyId;
+  };
+  const mainParts: CreatedFeature[] = [];
+  for (const plan of plans) {
+    if (plan.main === undefined) continue;
+    const checked = checkTree(registry, plan.tree);
+    if (checked !== undefined) return fail(checked);
+    const taken = await takenObjectids(tx, [plan.main.feature]);
+    if (taken !== undefined) return fail(taken);
+    await moveBuildingEnvelope(
+      tx,
+      registry,
+      copyOf(plan.tree.objectid),
+      plan.main,
+      provenance,
+      mainParts,
+    );
+  }
+  const reshaped = await applyReshapes(
+    tx,
+    registry,
+    [...reshapes, ...plans.map((p) => p.tree)].map((tree) => ({
+      tree,
+      copyId: copyOf(tree.objectid),
+    })),
+    provenance,
+  );
+  if (!reshaped.ok) return fail(reshaped.error);
+  for (const main of mainParts) await recomputeEnvelopes(tx, main.id);
+  const ended = await endMerged(
+    tx,
+    input.merges.map((m) => ({
+      objectid: m.feature.objectid,
+      copyId: copyOf(m.feature.objectid),
+      mergedCopyIds: m.merged.map(copyOf),
+    })),
+  );
+  if (!ended.ok) return fail(ended.error);
+  await tx.query("update fmap set dropped = true where new_id = any($1::bigint[])", [
+    [...reshaped.removed, ...ended.removed],
+  ]);
+
+  // 4. Insert created trees and split-off pieces, and apply their edits; nothing older refers
+  // to them. Pieces inherit the attributes of the copy they were cut from, edits included.
+  const inserted = await insertCreations(tx, registry, input.creations, provenance);
+  if (!inserted.ok) return fail(inserted.error);
+  const pieces = await insertPieces(
+    tx,
+    registry,
+    input.splits.map((s) => ({ ...s, copyId: copyOf(s.feature.objectid) })),
+    provenance,
+  );
+  if (!pieces.ok) return fail(pieces.error);
+  const createdTargets = [
+    ...inserted.created,
+    ...pieces.created,
+    ...reshaped.created,
+    ...mainParts,
+  ].map((c) => ({
+    id: c.id,
+    objectid: c.objectid,
+    class_name: c.className,
+  }));
+  const ownIds = new Map(createdTargets.map((c) => [c.id, c.id]));
+  const editedNew = await applyEdits(tx, registry, input.edits, createdTargets, ownIds);
+  if (!editedNew.ok) return editedNew;
+
+  // 5. Terminate the old rows: only termination_date changes (data-reliability.md).
+  await tx.query(
+    "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
+    [input.now.toISOString()],
+  );
+
+  // 6. Ledger.
+  return recordLedger(tx, input, [
+    ...inserted.created,
+    ...reshaped.created,
+    ...pieces.created,
+    ...mainParts,
+  ]);
+}
+
+/** A current feature row an edit applies to. */
+interface Target {
+  readonly id: string;
+  readonly objectid: string;
+  readonly class_name: string;
+}
+
+/** The current row of each objectid, with its class; an error when one has none or several. */
+async function currentRows(
+  tx: Queryable,
+  objectids: readonly string[],
+): Promise<
+  | { readonly ok: true; readonly targets: Target[] }
+  | { readonly ok: false; readonly error: CommitError }
+> {
+  const { rows: targets } = await tx.query<Target>(
     `select f.id::text, f.objectid, n.alias || ':' || o.classname as class_name
        from citydb.feature f
        join citydb.objectclass o on o.id = f.objectclass_id
@@ -182,6 +306,17 @@ export async function writeCommit(
   const ambiguous = objectids.filter((id) => (found.get(id)?.length ?? 0) > 1);
   if (ambiguous.length > 0) return fail({ code: "ambiguous", objectids: ambiguous });
 
+  return { ok: true, targets };
+}
+
+/**
+ * The top-level features containing `targets`, and those of the current features that refer
+ * to them, locked for update; undefined when one changed meanwhile.
+ */
+async function lockedRoots(
+  tx: Queryable,
+  targets: readonly Target[],
+): Promise<string[] | undefined> {
   const rootIds = await rootsOf(
     tx,
     targets.map((t) => t.id),
@@ -220,10 +355,25 @@ export async function writeCommit(
       order by id for update`,
     [rootIds],
   );
-  if (locked.length !== rootIds.length) return fail({ code: "changed-meanwhile" });
+  return locked.length === rootIds.length ? rootIds : undefined;
+}
 
+/** How each building-parts extension applies to its building, or why it cannot. */
+async function planBuildingParts(
+  tx: Queryable,
+  args: {
+    readonly input: CommitInput;
+    readonly targets: readonly Target[];
+    /** Every new tree the commit applies as a reshape. */
+    readonly reshapes: readonly NewFeature[];
+  },
+): Promise<
+  | { readonly ok: true; readonly plans: BuildingPartsPlan[] }
+  | { readonly ok: false; readonly error: CommitError }
+> {
+  const { input, targets, reshapes } = args;
   const plans: BuildingPartsPlan[] = [];
-  for (const extension of extensions) {
+  for (const extension of input.buildingParts ?? []) {
     const objectid = extension.feature.objectid;
     const target = targets.find((t) => t.objectid === objectid);
     if (target?.id !== String(extension.baseVersion)) return fail({ code: "changed-meanwhile" });
@@ -256,13 +406,19 @@ export async function writeCommit(
     plans.push(prepared.plan);
   }
 
-  // 2. Copy each tree. Temporary maps old id → new id per table; dropped at commit.
-  const provenance = {
-    now: input.now.toISOString(),
-    person: input.committer.name,
-    reason: input.intent,
-    lineage: `epsq:change_set:${input.changeSetId}`,
-  };
+  return { ok: true, plans };
+}
+
+/**
+ * Copy every feature tree below `rootIds` as a new version, with its geometry, appearances
+ * and properties. Temporary maps old id → new id per table, dropped at commit; answers the
+ * map of feature ids.
+ */
+async function copyTrees(
+  tx: Queryable,
+  rootIds: readonly string[],
+  provenance: Provenance,
+): Promise<Map<string, string>> {
   await tx.query("drop table if exists pg_temp.fmap, pg_temp.gmap, pg_temp.amap, pg_temp.pmap");
   // Each map numbers the copies in the order of the originals (PostgreSQL evaluates nextval
   // after ORDER BY), so a copy lists its surfaces, attributes and parts as the original did:
@@ -353,93 +509,21 @@ export async function writeCommit(
        left join amap am on am.old_id = p.val_appearance_id
        left join fmap vf on vf.old_id = p.val_feature_id`,
   );
-
-  // 3. Apply the edits to the new versions. Their rows were written above, in this
-  // transaction: replacing them changes no committed data (ADR-0010).
   const { rows: mapped } = await tx.query<{ old_id: string; new_id: string }>(
     "select old_id::text, new_id::text from fmap",
   );
-  const newIdOf = new Map(mapped.map((m) => [m.old_id, m.new_id]));
-  const edited = await applyEdits(tx, registry, input.edits, targets, newIdOf);
-  if (!edited.ok) return edited;
-  const copyOf = (objectid: string) => {
-    const target = targets.find((t) => t.objectid === objectid);
-    const copyId = target === undefined ? undefined : newIdOf.get(target.id);
-    if (copyId === undefined) throw new Error(`Feature ${objectid} was not copied`);
-    return copyId;
-  };
-  const mainParts: CreatedFeature[] = [];
-  for (const plan of plans) {
-    if (plan.main === undefined) continue;
-    const checked = checkTree(registry, plan.tree);
-    if (checked !== undefined) return fail(checked);
-    const taken = await takenObjectids(tx, [plan.main.feature]);
-    if (taken !== undefined) return fail(taken);
-    await moveBuildingEnvelope(
-      tx,
-      registry,
-      copyOf(plan.tree.objectid),
-      plan.main,
-      provenance,
-      mainParts,
-    );
-  }
-  const reshaped = await applyReshapes(
-    tx,
-    registry,
-    [...reshapes, ...plans.map((p) => p.tree)].map((tree) => ({
-      tree,
-      copyId: copyOf(tree.objectid),
-    })),
-    provenance,
-  );
-  if (!reshaped.ok) return fail(reshaped.error);
-  for (const main of mainParts) await recomputeEnvelopes(tx, main.id);
-  const ended = await endMerged(
-    tx,
-    input.merges.map((m) => ({
-      objectid: m.feature.objectid,
-      copyId: copyOf(m.feature.objectid),
-      mergedCopyIds: m.merged.map(copyOf),
-    })),
-  );
-  if (!ended.ok) return fail(ended.error);
-  await tx.query("update fmap set dropped = true where new_id = any($1::bigint[])", [
-    [...reshaped.removed, ...ended.removed],
-  ]);
+  return new Map(mapped.map((m) => [m.old_id, m.new_id]));
+}
 
-  // 4. Insert created trees and split-off pieces, and apply their edits; nothing older refers
-  // to them. Pieces inherit the attributes of the copy they were cut from, edits included.
-  const inserted = await insertCreations(tx, registry, input.creations, provenance);
-  if (!inserted.ok) return fail(inserted.error);
-  const pieces = await insertPieces(
-    tx,
-    registry,
-    input.splits.map((s) => ({ ...s, copyId: copyOf(s.feature.objectid) })),
-    provenance,
-  );
-  if (!pieces.ok) return fail(pieces.error);
-  const createdTargets = [
-    ...inserted.created,
-    ...pieces.created,
-    ...reshaped.created,
-    ...mainParts,
-  ].map((c) => ({
-    id: c.id,
-    objectid: c.objectid,
-    class_name: c.className,
-  }));
-  const ownIds = new Map(createdTargets.map((c) => [c.id, c.id]));
-  const editedNew = await applyEdits(tx, registry, input.edits, createdTargets, ownIds);
-  if (!editedNew.ok) return editedNew;
-
-  // 5. Terminate the old rows: only termination_date changes (data-reliability.md).
-  await tx.query(
-    "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
-    [input.now.toISOString()],
-  );
-
-  // 6. Ledger.
+/**
+ * Record every version, creation and lineage of the commit in the ledger and mark the change
+ * set committed; `created` are the features the commit inserted.
+ */
+async function recordLedger(
+  tx: Queryable,
+  input: CommitInput,
+  created: readonly CreatedFeature[],
+): Promise<CommitResult> {
   const { rows: changes } = await tx.query<{
     objectid: string;
     previous_id: number;
@@ -457,10 +541,7 @@ export async function writeCommit(
      select $1, c.objectid, 'create', null, c.id
        from jsonb_to_recordset($2::jsonb) as c(objectid text, id bigint)
      returning objectid, new_feature_id::int as id`,
-    [
-      input.changeSetId,
-      JSON.stringify([...inserted.created, ...reshaped.created, ...pieces.created, ...mainParts]),
-    ],
+    [input.changeSetId, JSON.stringify(created)],
   );
   await tx.query(
     `insert into epsq.feature_lineage (change_set_id, objectid, derived_from)
