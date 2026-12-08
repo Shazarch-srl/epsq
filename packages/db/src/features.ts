@@ -68,7 +68,8 @@ export async function countByClass(db: Queryable): Promise<ClassCount[]> {
 /**
  * Current top-level features of one class, or of every class, matching `search` when given
  * (a whole objectid or identifier, or part of a name, case ignored); named ones first, by
- * name, then the others by objectid.
+ * name, then the others by objectid. A whole objectid or identifier finds a feature below the
+ * top level too.
  */
 export async function listFeatures(
   db: Queryable,
@@ -81,7 +82,9 @@ export async function listFeatures(
 ): Promise<FeatureSummary[]> {
   const params: unknown[] = [];
   const param = (value: unknown) => `$${params.push(value)}`;
-  const where = [CURRENT, "o.is_toplevel = 1"];
+  const search = query.search === "" ? undefined : query.search;
+  const topLevel = "o.is_toplevel = 1";
+  const where = [CURRENT, search === undefined ? topLevel : orIdentified(topLevel, search, param)];
   if (query.className !== undefined) {
     where.push(`f.objectclass_id = any(${param(await classIds(db, [query.className]))}::int[])`);
   }
@@ -89,9 +92,9 @@ export async function listFeatures(
   const n = params.length;
   const paged = (sql: string, limit: number, offset: number) =>
     db.query<SummaryRow>(`${sql} limit $${n + 1} offset $${n + 2}`, [...params, limit, offset]);
-  if (query.search !== undefined && query.search !== "") {
+  if (search !== undefined) {
     // Few match: their names are read and sorted.
-    where.push(textMatch(query.search, param));
+    where.push(textMatch(search, param));
     const { rows } = await db.query<SummaryRow>(
       `select * from (select ${SUMMARY} from ${FROM} where ${where.join(" and ")}) s
         order by s.name is null, s.name, s.objectid
@@ -137,6 +140,15 @@ export async function listFeatures(
     Math.max(0, query.offset - counted),
   );
   return [...named, ...unnamed].map(toSummary);
+}
+
+/**
+ * `topLevel`, or `f` is the feature whose whole objectid or identifier `text` is: a part or a
+ * surface seldom has a name to be found by, but its identifier names it alone.
+ */
+function orIdentified(topLevel: string, text: string, param: (value: unknown) => string): string {
+  const whole = param(text);
+  return `(${topLevel} or f.objectid = ${whole} or f.identifier = ${whole})`;
 }
 
 /** A whole objectid or identifier, or part of a name (case ignored), as a condition on `f`. */
@@ -423,7 +435,8 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`
  * Current features matching every criterion of `query` (roadmap R1): a page of them in
  * objectid order, named unless `names` is false, and how many match, up to MAX_OBJECTIDS
  * (`more` when there are more: counting them all reads them all). Text matches an objectid or identifier whole, or part of a name:
- * part of an identifier would need an index 3DCityDB does not have.
+ * part of an identifier would need an index 3DCityDB does not have. Without a class, a whole
+ * objectid or identifier also finds a feature below the top level.
  */
 export async function findFeatures(
   db: Queryable,
@@ -442,7 +455,12 @@ export async function findFeatures(
       className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
     )
     .map((c) => c.name);
-  where.push(`f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`);
+  const ofClass = `f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`;
+  where.push(
+    className === undefined && query.text !== undefined
+      ? orIdentified(ofClass, query.text, param)
+      : ofClass,
+  );
   if (query.text !== undefined) {
     where.push(textMatch(query.text, param));
   }

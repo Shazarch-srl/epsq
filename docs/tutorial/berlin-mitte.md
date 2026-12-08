@@ -206,11 +206,10 @@ wall facing the courtyard to the north-east (observation 4). EPSq models them as
 at LoD 3: the part gets an LoD 3 copy of its shell, with holes in the wall that a door and a
 window surface fill. Its LoD 2 shell, the one you reshaped, stays as it is.
 
-1. Open the part again as in step 2: search `Landgericht`, pick the court, then **List all 5**
-   and **DEBE3DHRvSUoxIfN**. Choose **Windows and doors in the walls of the selection** in
-   the tool bar (or press O). EPSq asks for a change set: call it
-   `Door and window from the 2026 survey`. The inspector reads "No openings yet." and is
-   ready to place a window.
+1. Search `DEBE3DHRvSUoxIfN`: a whole identifier finds a building part too. Pick it, then
+   choose **Windows and doors in the walls of the selection** in the tool bar (or press O).
+   EPSq asks for a change set: call it `Door and window from the 2026 survey`. The inspector
+   reads "No openings yet." and is ready to place a window.
 2. Turn the view (drag) until you see the part's gable end on the courtyard: the tall wall
    with a pointed top, in the selection's colour, facing north-east (the arrow at the bottom
    right of the view points north). Point at it and press F, **Look at the wall from

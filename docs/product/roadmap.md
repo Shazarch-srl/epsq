@@ -158,6 +158,8 @@ command-bar search in 0.1 s, against 0.75–9 s before: class ids instead of nam
 compared on 3DCityDB's indexed columns, a total counted up to 10,000 ("more than"), named
 features listed from the name rows. Text matches an identifier only whole: part of one
 would need a trigram index, which 3DCityDB does not have and ADR-0001 keeps us from adding.
+Since 2026-12-08 a whole identifier also finds a building part or a surface, which seldom
+has a name, unless a class filter asks for another class.
 
 Exit check on the Berlin tile with the `epsq_reader` role: `DEBE01YYK000019h` found by
 identifier; the buildings with function `31001_3015` (2, in 90 ms); the court block boxed with

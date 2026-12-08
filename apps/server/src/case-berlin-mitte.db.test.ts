@@ -382,7 +382,10 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${draft}/commit`)).changeSet.status).toBe("committed");
 
     // A door and a window in the part's gable end, placed with the openings tool (ADR-0024)
-    // where the survey taped them, from the wall's left end seen from the courtyard.
+    // where the survey taped them, from the wall's left end seen from the courtyard. The
+    // trainee finds the part by its identifier.
+    const byId = await post("/features/find", { text: PART });
+    expect(byId.features.map((f) => f.objectid)).toEqual([PART]);
     const { rows: gabled } = await tx.query<{ id: string }>(
       "select id::text from citydb.feature where objectid = $1 and termination_date is null",
       [PART],

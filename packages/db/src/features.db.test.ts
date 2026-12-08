@@ -59,11 +59,12 @@ describe.skipIf(!configured)("selectFeatures on 3DCityDB", () => {
     expect(none).toEqual({ total: 0, objectids: [] });
   });
 
-  it("lists by search for a whole objectid, top-level features only, with LIKE signs taken literally", async () => {
-    const found = await listFeatures(tx, { search: "epsq-test-building", limit: 50, offset: 0 });
-    expect(found.map((f) => f.objectid)).toEqual(["epsq-test-building"]);
-    expect(await listFeatures(tx, { search: "epsq-test-roof", limit: 50, offset: 0 })).toEqual([]);
-    expect(await listFeatures(tx, { search: "epsq%test", limit: 50, offset: 0 })).toEqual([]);
+  it("lists by search for a whole objectid, contained features too, with LIKE signs taken literally", async () => {
+    const search = async (text: string) =>
+      (await listFeatures(tx, { search: text, limit: 50, offset: 0 })).map((f) => f.objectid);
+    expect(await search("epsq-test-building")).toEqual(["epsq-test-building"]);
+    expect(await search("epsq-test-roof")).toEqual(["epsq-test-roof"]);
+    expect(await search("epsq%test")).toEqual([]);
     const ofClass = await listFeatures(tx, {
       className: BUILDING,
       search: "epsq-test-building",
@@ -212,12 +213,14 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
     expect(walls.features).toHaveLength(1);
   });
 
-  it("finds a class with its subclasses, and features below the top level by class", async () => {
+  it("finds a class with its subclasses, and features below the top level by class or whole id", async () => {
     expect(await find({ className: "bldg:AbstractBuilding", text: HERE })).toEqual([HERE]);
     expect(await find({ className: "con:RoofSurface", text: "epsq-test-roof" })).toEqual([
       "epsq-test-roof",
     ]);
-    expect(await find({ text: "epsq-test-roof" })).toEqual([]);
+    // Without a class, its whole objectid names it alone; a class asks for that class only.
+    expect(await find({ text: "epsq-test-roof" })).toEqual(["epsq-test-roof"]);
+    expect(await find({ className: "bldg:Building", text: "epsq-test-roof" })).toEqual([]);
   });
 
   it("compares attributes as text, as numbers, and by a part of a property", async () => {
