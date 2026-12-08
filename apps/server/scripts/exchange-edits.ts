@@ -30,6 +30,7 @@ import {
   readPart,
   shapeOpenings,
   splitPart,
+  standingOpenings,
   toFootprint,
 } from "@epsq/geometry";
 import { NO_PROFILE } from "@epsq/validation";
@@ -281,6 +282,23 @@ async function editAll(editing: Editing) {
   await commit("Take the shop's door out", [
     await opened([{ ...pane, offset: 8 }], { removed: door.objectid }),
   ]);
+  const hipped = correctRoof({
+    objectid: SHOP,
+    className: "bldg:Building",
+    part: await shapeWithOpenings(SHOP),
+    eavesHeight: 5,
+    roof: { type: "hip", ridgeHeight: 9 },
+    newId,
+  });
+  await commit("Correct the shop's roof, keeping its window", [
+    {
+      name: "reshape-feature",
+      params: {
+        feature: tool(hipped),
+        generator: { ...ROOF_CORRECTION, inputs: { roof: "hip", eaves: 5, ridge: 9 } },
+      },
+    },
+  ]);
 
   await commit(
     "Group the house and its tree",
@@ -351,6 +369,18 @@ async function currentRow(objectid: string): Promise<number> {
 /** What the geometry tools read of a feature's current version. */
 async function shapeOf(objectid: string) {
   const read = readPart((await containedSurfaces(pool, await currentRow(objectid))) ?? []);
+  if (!read.ok) throw new Error(`${objectid}: ${JSON.stringify(read.problems)}`);
+  return read.part;
+}
+
+/** As `shapeOf`, with the openings in its walls, which a new shape carries (ADR-0024). */
+async function shapeWithOpenings(objectid: string) {
+  const row = await currentRow(objectid);
+  const shell = await featureShell(pool, row);
+  if (shell === undefined) throw new Error(`${objectid} has no shell`);
+  const standing = standingOpenings(shell);
+  if (!standing.ok) throw new Error(`${objectid}: ${JSON.stringify(standing.problems)}`);
+  const read = readPart((await containedSurfaces(pool, row)) ?? [], {}, standing.openings);
   if (!read.ok) throw new Error(`${objectid}: ${JSON.stringify(read.problems)}`);
   return read.part;
 }
