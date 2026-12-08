@@ -556,3 +556,18 @@ trainee redrew; the tutorial's step 6 places them with the tool and `check.sql` 
 measures them from the wall's left end.
 
 Exit: as in the table above, on the case's court.
+
+### R9 — Textures and photos aligned to facades
+
+Status: decision proposed (ADR-0025, 2026-12-09), waiting for the maintainer. R6 already
+lays a facade photo on a wall by matching points and keeps it as a reference (ADR-0022); R9
+makes it a CityGML texture, written by a change set with the photo's source: the photo
+rectified to the wall's plane and mapped by coordinates per vertex, stored in the database,
+on every geometry of the wall in that plane, LoD 3 and openings included. Because the
+coordinates are an affine function of the plane, a commit that reshapes the wall, cuts an
+opening or splits the building recomputes them, so the texture stays aligned; the exchange
+check reads it back from CityGML and CityJSON.
+
+Exit: as in the table above, on the case's court: a photo of the part's gable end, to be
+added to the case's survey, lies on the wall, matches the door and window placed in R8, and
+still does after the roof correction and an export read back.
