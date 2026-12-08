@@ -73,6 +73,18 @@ describe("fromCityDbMetadata on the reference database", () => {
     });
   });
 
+  it("keeps a typed part without a join in its owner's row, and one with a join below it", () => {
+    const r = registry();
+    const part = (type: string, name: string) =>
+      effectiveType(r, type)?.properties.find((p) => p.name === name);
+    expect(part("core:ExternalReference", "targetResource")).toMatchObject({
+      type: "core:URI",
+      inline: true,
+    });
+    expect(part("con:Height", "value")).not.toHaveProperty("inline");
+    expect(part("core:ExternalReference", "informationSystem")).not.toHaveProperty("inline");
+  });
+
   it("loads the codelists shipped with 3DCityDB, keyed by URL", () => {
     const url = "http://www.sig3d.org/codelists/standard/building/2.0/_AbstractBuilding_class.xml";
     expect(registry().codelists.get(url)?.types).toEqual(["bldg:BuildingClassValue"]);

@@ -108,6 +108,8 @@ export {
   OBJECTID_CODE_SPACE,
   toVersioning,
   VERSIONING_NAMESPACE,
+  type VersionExport,
   type VersioningCommit,
+  versionExports,
   versionSuffixes,
 } from "./versioning.ts";

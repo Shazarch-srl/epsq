@@ -473,3 +473,40 @@ what it understood, and shows it.
    its file cited (step 11).
 
 Exit: as in the table above, starting from a DTM file as the agency publishes it.
+
+### R7 — Reuse by other tools and data exchange
+
+Status: built 2026-12-08 (ADR-0023). EPSq writes to 3DCityDB as citydb-tool does
+(ADR-0012), so any client of the database reads an edit as soon as it is committed; the
+tutorial's step 6 does it with `psql`. What was missing was proof that the model leaves EPSq
+and comes back the same, history included. On a copy of the case database, the history export
+of ADR-0015 gave the court's earlier version the part with the new gable roof, and a filtered
+export could not be imported at all.
+
+`pnpm exchange` (and `pnpm case:export`) now exports the history as CityGML 3.0 Versioning,
+one citydb-tool export per Version, and the current model as CityJSON; imports each into a new,
+empty 3DCityDB; and compares them with the source fact by fact. Berlin's tile after the case's
+commits reads back the same, 765 versions and 95,625 facts, in 43 s; so does a database where
+every domain operation was committed (`--edits`), 13 versions. The first run found that EPSq
+wrote an external reference's target as a nested row that citydb-tool ignores; the registry now
+reads where 3DCityDB's mapping keeps such parts, and EPSq writes and reads them there. CityJSON
+keeps less (external references, terrain intersection curves, unit URNs, vertices to 1 mm): the
+check lists what, without failing (`docs/architecture/data-reliability.md`).
+
+1. **Each version with its own parts**: the Versioning export joins one citydb-tool export per
+   Version (`--validity-at`), so a part edited later keeps its earlier geometry in the earlier
+   version; every renamed feature, parts included, keeps its objectid as `gml:identifier`; no
+   empty transactions (ADR-0023).
+2. **Export and read back**: one command exports the history as CityGML 3.0 Versioning and the
+   current model as CityJSON with citydb-tool, imports each into a new, empty 3DCityDB and
+   compares it with the source, fact by fact, for every version; it lists what differs.
+3. **Every editing function**: the same check on a database where each domain operation
+   (create, set a property, reshape, split, merge, add building parts) and each tool's classes
+   are committed through the editing API. Each new operation joins it as it lands.
+4. **The case's step**: the court exported and read back, its part showing the stepped roof in
+   the first version and the gable in the second; the tutorial's step 7 (`pnpm case:export`).
+
+CityJSON comes from citydb-tool, current model only: CityJSON 2.0 has no versioning. A writer
+of EPSq's own waits for a format citydb-tool does not write.
+
+Exit: as in the table above, on the case and on every editing function.

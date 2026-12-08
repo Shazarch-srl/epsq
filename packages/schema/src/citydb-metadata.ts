@@ -103,7 +103,7 @@ export function fromCityDbMetadata(metadata: CityDbMetadata): RegistryBuild {
   const types: TypeDef[] = metadata.dataTypes.map((row) => {
     const name = typeNames.get(row.id) as string;
     const mapping = parser.object(row.schema, name);
-    const properties = parser.properties(mapping.properties, name);
+    const properties = parser.properties(mapping.properties, name, true);
     const value = parser.optionalObject(mapping.value);
     const join = parser.optionalObject(mapping.join);
     const valueIndex = value?.property;
@@ -173,7 +173,8 @@ function mappingParser(aliasByUri: ReadonlyMap<string, string>, problems: string
   const string = (value: unknown): string | undefined =>
     typeof value === "string" ? value : undefined;
 
-  const properties = (value: unknown, owner: string): PropertyDef[] => {
+  /** A data type's (`ofType`) part with a type and no join is kept in its owner's row. */
+  const properties = (value: unknown, owner: string, ofType = false): PropertyDef[] => {
     if (value === undefined) return [];
     if (!Array.isArray(value)) {
       problems.push(`${owner}: properties is not an array`);
@@ -194,6 +195,10 @@ function mappingParser(aliasByUri: ReadonlyMap<string, string>, problems: string
         namespace: namespace ?? "?",
         type: string(p.type) ?? string(inline?.type),
         column: string(inline?.column),
+        inline:
+          ofType && typeof p.type === "string" && p.join === undefined
+            ? (true as const)
+            : undefined,
         parent: typeof p.parent === "number" ? string(raw[p.parent]?.name) : undefined,
         target: string(p.target),
         relationType: relation === "contains" || relation === "relates" ? relation : undefined,

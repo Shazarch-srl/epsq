@@ -4,7 +4,7 @@ A guided assignment on a real model. You take a survey of the Littenstraße cour
 bring the city model up to date with it: corrections to existing buildings, a roof redrawn,
 and a new annex drawn from tape measurements. You find features, edit them, draw with
 precise tools, deal with what validation says, commit, decide between your proposal and a
-colleague's, and check the result from outside EPSq. About 45 minutes; no CityGML knowledge is needed beyond knowing what a building is.
+colleague's, check the result from outside EPSq and export it. About 50 minutes; no CityGML knowledge is needed beyond knowing what a building is.
 
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
@@ -217,6 +217,32 @@ pnpm case:check
 
 Every step should read "done". If one does not, its line says what is missing.
 
+## 7. Export the model and read it back
+
+The model is not locked in EPSq: it leaves with its history as CityGML 3.0, written by
+citydb-tool, 3DCityDB's own exporter, and comes back the same.
+
+```bash
+pnpm case:export
+```
+
+It exports the case's database twice: its history as CityGML 3.0 Versioning, one Version for
+the tile as imported and one for each of your commits, and the current model as CityJSON. It
+imports each file into a new, empty 3DCityDB and compares it with the case's, fact by fact.
+In under a minute it reads "History as CityGML 3.0 Versioning (history.gml): … versions, …
+facts, all read back the same."
+
+Open `.cache/exchange/epsq-case/history.gml` and search for `DEBE3DHRvSUoxIfN`. The part is
+there twice: as `DEBE3DHRvSUoxIfN_t1` inside `DEBE01YYK000019h_t1`, the court as the tile had
+it, with its stepped roof; and as `DEBE3DHRvSUoxIfN` inside the current court, with the gable.
+The renamed one keeps its objectid as `gml:identifier`. At the end of the file, each `vers:Version` lists
+the versions that belong together, and each `vers:VersionTransition` names your change set's
+intent and what it replaced.
+
+CityJSON keeps no history and less than CityGML: the command lists, by property, what did not
+come back the same, such as the external references Berlin gives every building, without
+calling it a failure.
+
 ## Start again
 
 To do the assignment again from the beginning, remove the case's stack and database, then
@@ -234,5 +260,5 @@ roof keeping the part's identity, put the official terrain under the model, drew
 from tape measurements, recorded where the
 changes came from, answered validation, committed, compared a colleague's draft with what
 was committed since and decided with the survey, and read the result in the history and
-from another client. That is the daily work of keeping a city model current. The case grows
-with EPSq: later steps will export the result.
+from another client, and exported it with its history and read it back. That is the daily
+work of keeping a city model current.

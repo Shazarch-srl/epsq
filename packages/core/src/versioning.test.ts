@@ -5,6 +5,7 @@ import {
   toVersioning,
   VERSIONING_NAMESPACE,
   type VersioningCommit,
+  versionExports,
   versionSuffixes,
 } from "./versioning.ts";
 
@@ -37,35 +38,39 @@ const commits: VersioningCommit[] = [
 ];
 
 /**
- * A building version as citydb-tool writes it: a part, and a reference to it. A part is written
- * once, by the first version exported; later versions only reference it.
+ * A building version as citydb-tool writes it, exported at a time it was valid: with its own
+ * roof surface and polygon, and references to them and to another feature.
  */
-const building = (
-  objectid: string,
-  created: string,
-  ended?: string,
-  partWritten = false,
-) => `  <cityObjectMember>
+const building = (objectid: string, created: string, ended?: string, related = "elsewhere") =>
+  `  <cityObjectMember>
     <bldg:Building gml:id="${objectid}">
       <gml:name>${objectid}</gml:name>
       <creationDate>${created.replace(".000Z", "Z")}</creationDate>${ended === undefined ? "" : `\n      <terminationDate>${ended}</terminationDate>`}
-      <boundary xlink:href="#R-${objectid}"/>${
-        partWritten
-          ? ""
-          : `
+      <boundary xlink:href="#R-${objectid}"/>
       <boundary>
         <con:RoofSurface gml:id="R-${objectid}"><gml:Polygon gml:id="P-${objectid}"/></con:RoofSurface>
-      </boundary>`
-      }
-      <relatedTo xlink:href="#elsewhere"/>
+      </boundary>
+      <relatedTo xlink:href="#${related}"/>
     </bldg:Building>
   </cityObjectMember>
 `;
 
-const document = `<?xml version="1.0"?>
+const model = (members: string) => `<?xml version="1.0"?>
 <CityModel xmlns="http://www.opengis.net/citygml/3.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/citygml/3.0 core.xsd">
-${building("B1", T0, T1)}${building("B1", T2, undefined, true)}${building("B1", T1, T2, true)}${building("B2", T0, T2)}${building("N1", T1)}</CityModel>
+${members}</CityModel>
 `;
+
+/** The exports `versionExports(commits)` asks for, as citydb-tool writes them. */
+const exports = [
+  { at: "2026-12-03T18:35:48.233Z", xml: model(building("B1", T0, T1) + building("B2", T0, T2)) },
+  { at: T1, xml: model(building("B1", T1, T2) + building("N1", T1, undefined, "B2")) },
+  { at: T2, xml: model(building("B1", T2)) },
+  {
+    xml: `<?xml version="1.0"?>
+<CityModel xmlns="http://www.opengis.net/citygml/3.0" xmlns:gml="http://www.opengis.net/gml/3.2"/>
+`,
+  },
+];
 
 const ids = (xml: string) => [...xml.matchAll(/gml:id="([^"]*)"/g)].map((m) => m[1]);
 const hrefs = (xml: string) => [...xml.matchAll(/xlink:href="#([^"]*)"/g)].map((m) => m[1]);
@@ -98,25 +103,43 @@ describe("versionSuffixes", () => {
   });
 });
 
+describe("versionExports", () => {
+  it("exports the imported data just before the first commit, then what each commit created", () => {
+    expect(versionExports(commits)).toEqual([
+      { at: "2026-12-03T18:35:48.233Z" },
+      { at: T1, createdAfter: "2026-12-03T18:35:48.233Z" },
+      { at: T2, createdAfter: T1 },
+      { createdAfter: T2 },
+    ]);
+  });
+
+  it("exports the current data when nothing was committed", () => {
+    expect(versionExports([])).toEqual([{}]);
+  });
+});
+
 describe("toVersioning", () => {
-  const out = toVersioning(document, rows, commits);
+  const out = toVersioning(exports, rows, commits);
 
   it("gives every version, and every part of it, an id of its own", () => {
     const all = ids(out);
     expect(new Set(all).size).toBe(all.length);
     expect(all).toEqual(
-      expect.arrayContaining(["B1_t1", "R-B1_t1", "P-B1_t1", "B1_t2", "B1", "B2_t1", "R-B2_t1"]),
+      expect.arrayContaining(["B1_t1", "R-B1_t1", "P-B1_t1", "B1_t2", "R-B1_t2", "B1", "R-B1"]),
     );
-    expect(all).toEqual(expect.arrayContaining(["N1", "R-N1", "P-N1"]));
+    expect(all).toEqual(expect.arrayContaining(["B2_t1", "R-B2_t1", "N1", "R-N1", "P-N1"]));
   });
 
-  it("resolves every local reference, and leaves references to other features alone", () => {
+  it("gives each version its own parts", () => {
+    expect(element(out, "B1_t1")).toContain('<boundary xlink:href="#R-B1_t1"/>');
+    expect(element(out, "B1_t2")).toContain('<boundary xlink:href="#R-B1_t2"/>');
+    expect(element(out, "B1")).toContain('<boundary xlink:href="#R-B1"/>');
+  });
+
+  it("points a reference to another feature at its version valid when exported", () => {
+    expect(element(out, "N1")).toContain('<relatedTo xlink:href="#B2_t1"/>');
     const defined = new Set(ids(out));
     expect(new Set(hrefs(out).filter((h) => !defined.has(h)))).toEqual(new Set(["elsewhere"]));
-    expect(element(out, "B1_t1")).toContain('<boundary xlink:href="#R-B1_t1"/>');
-    // Later versions reference the part where citydb-tool wrote it.
-    expect(element(out, "B1_t2")).toContain('<boundary xlink:href="#R-B1_t1"/>');
-    expect(element(out, "B1")).toContain('<boundary xlink:href="#R-B1_t1"/>');
   });
 
   it("tells apart versions created at the same time by when they ended", () => {
@@ -124,15 +147,15 @@ describe("toVersioning", () => {
       { id: 1, objectid: "B2", creationDate: T0, terminationDate: T1 },
       { id: 2, objectid: "B2", creationDate: T0 },
     ];
-    const twice = document.replace(
-      building("B2", T0, T2),
-      building("B2", T0, T1) + building("B2", T0),
+    const out = toVersioning(
+      [{ at: T0, xml: model(building("B2", T0, T1)) }, { xml: model(building("B2", T0)) }],
+      twins,
+      [],
     );
-    const out = toVersioning(twice, twins, []);
     expect(ids(out).filter((id) => id?.startsWith("B2"))).toEqual(["B2_t1", "B2"]);
   });
 
-  it("shares the objectid as gml:identifier, before the names", () => {
+  it("shares the objectid as gml:identifier, before the names, parts included", () => {
     for (const id of ["B1_t1", "B1_t2", "B1"]) {
       expect(element(out, id)).toMatch(
         new RegExp(
@@ -140,7 +163,11 @@ describe("toVersioning", () => {
         ),
       );
     }
-    expect(out.match(/<gml:identifier/g)).toHaveLength(5);
+    expect(element(out, "R-B1_t1")).toMatch(
+      /^gml:id="R-B1_t1">\s*<gml:identifier codeSpace="urn:epsq:objectid">R-B1<\/gml:identifier>\s*<gml:Polygon gml:id="P-B1_t1"\/>$/,
+    );
+    // Five versions of top-level features and three renamed parts; geometries get none.
+    expect(out.match(/<gml:identifier/g)).toHaveLength(8);
   });
 
   it("makes a Version of the imported data and one per commit, in commit order", () => {
@@ -181,23 +208,33 @@ describe("toVersioning", () => {
     );
   });
 
-  it("references only the versions the export holds", () => {
-    const partial = toVersioning(document.replace(building("N1", T1), ""), rows, commits);
-    expect(hrefs(element(partial, "version-c1"))).toEqual(["B1_t2", "B2_t1"]);
-    expect(element(partial, "transition-c1")).toMatch(
-      /<vers:type>insert<\/vers:type>\s*<\/vers:Transaction>/,
+  it("references only the versions the export holds, and leaves out empty transactions", () => {
+    const partial = toVersioning(
+      exports.map((e) => ({ ...e, xml: e.xml.replace(building("N1", T1, undefined, "B2"), "") })),
+      rows,
+      commits,
     );
+    expect(hrefs(element(partial, "version-c1"))).toEqual(["B1_t2", "B2_t1"]);
+    expect(element(partial, "transition-c1")).not.toContain("<vers:type>insert");
+    expect(element(partial, "transition-c1").match(/<vers:Transaction>/g)).toHaveLength(1);
   });
 
   it("uses the CityModel's prefix for core members", () => {
-    const prefixed = document
-      .replace(/<CityModel xmlns=/, "<core:CityModel xmlns:core=")
-      .replace("</CityModel>", "</core:CityModel>")
-      .replace(/cityObjectMember>/g, "core:cityObjectMember>")
-      .replace(
-        /<creationDate>([^<]*)<\/creationDate>/g,
-        "<core:creationDate>$1</core:creationDate>",
-      );
+    const prefixed = exports.map((e) => ({
+      ...e,
+      xml: e.xml
+        .replace(/<CityModel xmlns=/, "<core:CityModel xmlns:core=")
+        .replace("</CityModel>", "</core:CityModel>")
+        .replace(/cityObjectMember>/g, "core:cityObjectMember>")
+        .replace(
+          /<creationDate>([^<]*)<\/creationDate>/g,
+          "<core:creationDate>$1</core:creationDate>",
+        )
+        .replace(
+          /<terminationDate>([^<]*)<\/terminationDate>/g,
+          "<core:terminationDate>$1</core:terminationDate>",
+        ),
+    }));
     const out = toVersioning(prefixed, rows, commits);
     expect(ids(out)).toContain("B1_t1");
     expect(out).toContain("<core:versionMember>");
@@ -205,8 +242,20 @@ describe("toVersioning", () => {
   });
 
   it("makes the current data the only Version when nothing was committed", () => {
-    const out = toVersioning(document, rows, []);
+    const current = [{ xml: model(building("B1", T2) + building("N1", T1)) }];
+    const out = toVersioning(current, rows, []);
     expect(hrefs(element(out, "version-initial"))).toEqual(["B1", "N1"]);
     expect(out).not.toContain("VersionTransition");
+  });
+
+  it("holds every export's members when the first export is empty", () => {
+    const out = toVersioning(
+      [exports[3] ?? { xml: "" }, { xml: model(building("N1", T1)) }],
+      rows,
+      [],
+    );
+    expect(out).toMatch(/<CityModel [^>]*xmlns:vers="[^"]*">\n {2}<cityObjectMember>/);
+    expect(ids(out)).toContain("N1");
+    expect(out.trimEnd().endsWith("</versionMember>\n</CityModel>")).toBe(true);
   });
 });

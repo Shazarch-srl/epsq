@@ -71,6 +71,22 @@ describe("toPropertyRows", () => {
     ]);
   });
 
+  it("keeps a part without a join in its owner's row, as citydb-tool does", () => {
+    const { rows, problems } = rowsFor("core:externalReference", {
+      type: "core:ExternalReference",
+      qualifiers: { informationSystem: "https://alkis.example" },
+      children: [{ name: "core:targetResource", type: "core:URI", value: "urn:cadastre:4711" }],
+    });
+    expect(problems).toEqual([]);
+    expect(rows).toEqual({
+      namespace: "core",
+      name: "externalReference",
+      type: "core:ExternalReference",
+      columns: { val_uri: "urn:cadastre:4711", val_codespace: "https://alkis.example" },
+      children: [],
+    });
+  });
+
   it("requires the main part of a complex type", () => {
     expect(
       codes(

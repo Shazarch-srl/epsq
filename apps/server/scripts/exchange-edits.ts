@@ -1,0 +1,324 @@
+/**
+ * Commits each editing function through the editing API, as the editor sends it, into the
+ * connected database (PG* environment variables): a new, empty 3DCityDB that exchange.sh then
+ * exports and reads back (ADR-0023). A new domain operation joins it in the change that adds
+ * it. `node apps/server/scripts/exchange-edits.ts`
+ */
+import { randomUUID } from "node:crypto";
+import {
+  groupOperations,
+  MERGE,
+  type NewFeature,
+  type PropertyInput,
+  ROOF_CORRECTION,
+  SPLIT,
+} from "@epsq/core";
+import { buildingPartsSource, containedSurfaces, loadRegistry } from "@epsq/db";
+import {
+  buildArea,
+  buildBuilding,
+  buildBuildingPart,
+  buildObject,
+  buildTree,
+  correctRoof,
+  extendBuilding,
+  KEPT_BY_CONTINUING,
+  mergeParts,
+  type Roof,
+  readPart,
+  splitPart,
+  toFootprint,
+} from "@epsq/geometry";
+import { NO_PROFILE } from "@epsq/validation";
+import pg from "pg";
+import { createEditing, type Editing } from "../src/editing.ts";
+import { poolTransact } from "../src/transaction.ts";
+
+const PERSON = "Exchange check";
+/** Where the synthetic features stand, in the database's CRS; Berlin's in EPSG:25833. */
+const [X, Y, GROUND] = [390000, 5820000, 34];
+const HOUSE = "exchange-house";
+const PIECE = "exchange-house-east";
+const TERRACE = "exchange-terrace";
+const HALL = "exchange-hall";
+
+const pool = new pg.Pool();
+try {
+  const editing = createEditing({
+    registry: await loadRegistry(pool),
+    profile: NO_PROFILE,
+    transact: poolTransact(pool),
+    newId: randomUUID,
+    now: () => new Date(),
+  });
+  await editAll(editing);
+} finally {
+  await pool.end();
+}
+
+/** One change set per editing function, each sourced and committed. */
+async function editAll(editing: Editing) {
+  const source = must(
+    await editing.createSource(PERSON, {
+      kind: "manual",
+      title: "Exchange check: every editing function on synthetic features",
+    }),
+  );
+  const commit = async (intent: string, operations: { name: string; params: unknown }[]) => {
+    const { id } = must(await editing.create(PERSON, intent)).changeSet;
+    must(await editing.addSource(PERSON, id, source.id));
+    must(await editing.appendAll(PERSON, id, operations));
+    const validated = must(await editing.validate(PERSON, id));
+    if (validated.changeSet.status !== "validated") {
+      throw new Error(`${intent}: ${JSON.stringify(validated.findings)}`);
+    }
+    must(await editing.commit(PERSON, id));
+    console.log(`Committed "${intent}"`);
+  };
+  const create = (feature: NewFeature) => ({ name: "create-feature", params: { feature } });
+  const set = (objectid: string, property: string, values: PropertyInput[]) => ({
+    name: "set-property",
+    params: { objectids: [objectid], property, values },
+  });
+  let ids = 0;
+  const newId = () => `exchange-${++ids}`;
+  const flat: Roof = { type: "flat" };
+
+  // A gable-roofed house, a terrace of two parts, a hall, a tree, a bench and a land use area.
+  const terrace: NewFeature = {
+    objectid: TERRACE,
+    className: "bldg:Building",
+    geometries: [],
+    children: [
+      { property: "bldg:buildingPart", feature: part(`${TERRACE}-west`, 30, 0, 10, 8, 6) },
+      { property: "bldg:buildingPart", feature: part(`${TERRACE}-east`, 40, 0, 10, 8, 6) },
+    ],
+  };
+  await commit("Create a house, a terrace, a hall, a tree, a bench and an area", [
+    create(building(HOUSE, 0, 0, 20, 10, 6, { type: "gable", ridgeHeight: 9 })),
+    create(terrace),
+    create(building(HALL, 60, 0, 12, 12, 8, flat)),
+    create(
+      tool(
+        buildTree({
+          objectid: "exchange-tree",
+          at: [X - 6, Y + 5, GROUND],
+          height: 12,
+          trunkDiameter: 0.5,
+          crownDiameter: 8,
+          crown: "round",
+        }),
+      ),
+    ),
+    create(
+      tool(
+        buildObject({
+          objectid: "exchange-bench",
+          className: "frn:CityFurniture",
+          at: [X + 5, Y - 4, GROUND],
+          shape: { kind: "box", width: 1.8, depth: 0.6, height: 0.45, rotation: 30 },
+        }),
+      ),
+    ),
+    create(
+      tool(
+        buildArea({
+          objectid: "exchange-square",
+          className: "luse:LandUse",
+          outline: footprint(-10, -10, 90, 30),
+          height: GROUND,
+          lod: 1,
+        }),
+      ),
+    ),
+    set(HOUSE, "core:name", [{ type: "core:Code", value: "Exchange house" }]),
+  ]);
+
+  await commit("Set and remove attributes", [
+    set(HOUSE, "bldg:function", [{ type: "core:Code", value: "31001_1000" }]),
+    set(HOUSE, "bldg:storeysAboveGround", [{ type: "core:Integer", value: 2 }]),
+    set(HOUSE, "con:height", [
+      {
+        type: "con:Height",
+        children: [
+          { name: "con:highReference", type: "core:Code", value: "highestRoofEdge" },
+          { name: "con:lowReference", type: "core:Code", value: "lowestGroundPoint" },
+          { name: "con:status", type: "core:String", value: "measured" },
+          { name: "con:value", type: "core:Measure", value: 9, qualifiers: { uom: "m" } },
+        ],
+      },
+    ]),
+    set(HOUSE, "core:externalReference", [
+      {
+        type: "core:ExternalReference",
+        children: [{ name: "core:targetResource", type: "core:URI", value: "urn:cadastre:4711" }],
+      },
+    ]),
+    set(HOUSE, "core:name", []),
+  ]);
+
+  const house = correctRoof({
+    objectid: HOUSE,
+    className: "bldg:Building",
+    part: await shapeOf(HOUSE),
+    eavesHeight: 5,
+    roof: { type: "hip", ridgeHeight: 10 },
+    newId,
+  });
+  await commit("Correct the house's roof", [
+    {
+      name: "reshape-feature",
+      params: {
+        feature: tool(house),
+        generator: { ...ROOF_CORRECTION, inputs: { roof: "hip", eaves: 5, ridge: 10 } },
+      },
+    },
+  ]);
+
+  const cut = splitPart({
+    objectid: HOUSE,
+    className: "bldg:Building",
+    part: await shapeOf(HOUSE),
+    cut: [
+      [X + 12, Y - 2],
+      [X + 12, Y + 12],
+    ],
+    continuing: "left",
+    roofs: { left: { eavesHeight: 6, roof: flat }, right: { eavesHeight: 4, roof: flat } },
+    newObjectid: PIECE,
+    newId,
+  });
+  if (!cut.ok) throw new Error(JSON.stringify(cut.problems));
+  await commit("Split the house", [
+    {
+      name: "split-feature",
+      params: {
+        feature: cut.continuing,
+        pieces: [cut.created],
+        notInherited: [...KEPT_BY_CONTINUING],
+        generator: { ...SPLIT, inputs: { continuing: "left" } },
+      },
+    },
+  ]);
+
+  const joined = mergeParts({
+    objectid: `${TERRACE}-west`,
+    className: "bldg:BuildingPart",
+    part: await shapeOf(`${TERRACE}-west`),
+    merged: [await shapeOf(`${TERRACE}-east`)],
+    eavesHeight: 6,
+    roof: flat,
+    newId,
+  });
+  await commit("Merge the terrace's parts", [
+    {
+      name: "merge-features",
+      params: {
+        feature: tool(joined),
+        merged: [`${TERRACE}-east`],
+        generator: { ...MERGE, inputs: { continuing: `${TERRACE}-west` } },
+      },
+    },
+  ]);
+
+  const version = await currentRow(HALL);
+  const snapshot = await buildingPartsSource(pool, version);
+  if (!snapshot.ok) throw new Error(snapshot.problem);
+  const parts = [part(`${HALL}-annex`, 72, 2, 6, 8, 4)];
+  const extended = extendBuilding(snapshot.snapshot, parts, true);
+  if (!extended.ok) throw new Error(extended.problem);
+  await commit("Add a part to the hall", [
+    {
+      name: "add-building-parts",
+      params: { feature: extended.feature, baseVersion: version, parts, virtual: true },
+    },
+  ]);
+
+  await commit(
+    "Group the house and its tree",
+    groupOperations({
+      objectid: "exchange-group",
+      name: "House and tree",
+      members: [HOUSE, "exchange-tree"],
+    }).map((o) => ({ name: o.name, params: o.params })),
+  );
+}
+
+/** A rectangle `w` × `d` m at (`dx`, `dy`) m from the origin. */
+function footprint(dx: number, dy: number, w: number, d: number) {
+  const [x, y] = [X + dx, Y + dy];
+  const made = toFootprint([
+    [x, y],
+    [x + w, y],
+    [x + w, y + d],
+    [x, y + d],
+  ]);
+  if (!made.ok) throw new Error(JSON.stringify(made.problems));
+  return made.footprint;
+}
+
+function building(
+  objectid: string,
+  dx: number,
+  dy: number,
+  w: number,
+  d: number,
+  eaves: number,
+  roof: Roof,
+): NewFeature {
+  const built = buildBuilding({
+    objectid,
+    footprint: footprint(dx, dy, w, d),
+    baseHeight: GROUND,
+    eavesHeight: eaves,
+    lod: 2,
+    roof,
+  });
+  if (!built.ok) throw new Error(JSON.stringify(built.problems));
+  return { ...built.feature, className: "bldg:Building" };
+}
+
+function part(objectid: string, dx: number, dy: number, w: number, d: number, h: number) {
+  const built = buildBuildingPart({
+    objectid,
+    footprint: footprint(dx, dy, w, d),
+    baseHeight: GROUND,
+    eavesHeight: h,
+    roof: { type: "flat" },
+  });
+  if (!built.ok) throw new Error(JSON.stringify(built.problems));
+  return built.feature;
+}
+
+async function currentRow(objectid: string): Promise<number> {
+  const { rows } = await pool.query<{ id: string }>(
+    "select id::text from citydb.feature where objectid = $1 and termination_date is null",
+    [objectid],
+  );
+  const id = rows[0]?.id;
+  if (id === undefined) throw new Error(`${objectid} has no current version`);
+  return Number(id);
+}
+
+/** What the geometry tools read of a feature's current version. */
+async function shapeOf(objectid: string) {
+  const read = readPart((await containedSurfaces(pool, await currentRow(objectid))) ?? []);
+  if (!read.ok) throw new Error(`${objectid}: ${JSON.stringify(read.problems)}`);
+  return read.part;
+}
+
+/** The editing API's value, or a thrown error: this script stops at the first refusal. */
+function must<T>(outcome: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (!outcome.ok) throw new Error(JSON.stringify(outcome.error));
+  return outcome.value;
+}
+
+/** A geometry tool's feature, or a thrown error. */
+function tool(
+  made:
+    | { readonly ok: true; readonly feature: NewFeature }
+    | { readonly ok: false; readonly problems?: unknown; readonly problem?: unknown },
+): NewFeature {
+  if (!made.ok) throw new Error(JSON.stringify(made.problems ?? made.problem));
+  return made.feature;
+}

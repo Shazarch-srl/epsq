@@ -9,3 +9,4 @@ __pycache__/
 spikes/renderer/tiles/
 cases/*/.cache/
 .env.dev
+/.cache/

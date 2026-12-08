@@ -15,6 +15,11 @@ export interface PropertyDef {
   readonly type?: string;
   /** Column of the owning table when the value is stored inline. */
   readonly column?: string;
+  /**
+   * A part of a data type kept in its owner's own row, in the columns of its type: the mapping
+   * gives it a type and no join (`targetResource` of `core:ExternalReference`, in `val_uri`).
+   */
+  readonly inline?: true;
   /** Name of the sibling property this one qualifies (e.g. the code space of an identifier). */
   readonly parent?: string;
   /** Target class for feature properties. */

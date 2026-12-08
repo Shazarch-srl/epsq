@@ -4,10 +4,10 @@
  * versions current after it, reached from the previous one by a `vers:VersionTransition` whose
  * transactions come from the ledger (ADR-0015). Imported data is the first Version.
  *
- * citydb-tool writes every version of a feature with the same `gml:id`, so versions get ids of
- * their own: the current version keeps its objectid, a terminated one becomes `objectid_tN`
- * (N its rank in creation order), and so do the ids of its parts; `gml:identifier` stays the
- * objectid, shared by all versions.
+ * The document is joined from one citydb-tool export per Version, so each version carries its
+ * own parts (ADR-0023). Versions get ids of their own: the current version keeps its objectid,
+ * a terminated one becomes `objectid_tN` (N its rank in creation order), and so do the ids of
+ * its parts; `gml:identifier` keeps the objectid of every renamed feature.
  */
 
 /** One row of a top-level feature: one version of it. */
@@ -48,9 +48,45 @@ export function versionSuffixes(rows: readonly FeatureVersionRow[]): Map<number,
   return suffixes;
 }
 
-/** Rewrites a citydb-tool CityGML 3.0 export of all versions (`--validity=all`) as Versioning. */
+/**
+ * One citydb-tool CityGML 3.0 export: the top-level feature versions valid at `at` (now when
+ * undefined) and created after `createdAfter`, each written with its own parts (ADR-0023).
+ */
+export interface VersionExport {
+  readonly at?: string;
+  readonly createdAfter?: string;
+}
+
+/**
+ * The exports a Versioning document is made of, oldest first: the imported data just before
+ * the first commit, what each commit created, and what was created since the last one.
+ */
+export function versionExports(commits: readonly VersioningCommit[]): VersionExport[] {
+  const times = commits.map((c) => time(c.committedAt)).sort((a, b) => a - b);
+  const first = times[0];
+  if (first === undefined) return [{}];
+  const iso = (t: number) => new Date(t).toISOString();
+  const before = first - 1;
+  return [
+    { at: iso(before) },
+    ...times.map((t, i) => ({ at: iso(t), createdAfter: iso(times[i - 1] ?? before) })),
+    { createdAfter: iso(times[times.length - 1] ?? before) },
+  ];
+}
+
+/** A block as written, with the ids it defines and when its version was exported. */
+interface Written {
+  readonly block: string;
+  readonly at: number;
+  readonly defined: ReadonlySet<string>;
+}
+
+/**
+ * Joins citydb-tool's exports, made as `versionExports` says and given in its order, into one
+ * CityGML 3.0 Versioning document (ADR-0015, ADR-0023).
+ */
 export function toVersioning(
-  xml: string,
+  exports: readonly { readonly at?: string; readonly xml: string }[],
   rows: readonly FeatureVersionRow[],
   commits: readonly VersioningCommit[],
 ): string {
@@ -61,29 +97,54 @@ export function toVersioning(
   const byVersion = new Map(
     rows.map((r) => [key(r.objectid, r.creationDate, r.terminationDate), r]),
   );
-  /** Ids a block renamed, by their name in the export. */
-  const renamed = new Map<string, string>();
+  /** Where each id the exports define was written: under its new id, by a version valid then. */
+  const copies = new Map<string, { id: string; from: number; to: number }[]>();
 
-  const rewritten = xml.replace(MEMBER, (block: string) => {
-    const top = /\bgml:id="([^"]*)"/.exec(block);
-    const life =
-      /<(?:\w+:)?creationDate>([^<]*)<\/(?:\w+:)?creationDate>\s*(?:<(?:\w+:)?terminationDate>([^<]*)<)?/.exec(
-        block,
-      );
-    if (top?.[1] === undefined || life?.[1] === undefined) return block;
-    const row = byVersion.get(key(fromXml(top[1]), life[1], life[2]));
-    if (row === undefined) return block;
-    return withIdentifier(withSuffix(block, suffixes.get(row.id) ?? "", renamed), row.objectid);
-  });
+  const written: Written[] = exports.flatMap(({ at, xml }) =>
+    (xml.match(MEMBER) ?? []).map((block) => {
+      const defined = new Set([...block.matchAll(/\bgml:id="([^"]*)"/g)].map((m) => m[1] ?? ""));
+      const top = /\bgml:id="([^"]*)"/.exec(block);
+      const life =
+        /<(?:\w+:)?creationDate>([^<]*)<\/(?:\w+:)?creationDate>\s*(?:<(?:\w+:)?terminationDate>([^<]*)<)?/.exec(
+          block,
+        );
+      const row =
+        top?.[1] === undefined || life?.[1] === undefined
+          ? undefined
+          : byVersion.get(key(fromXml(top[1]), life[1], life[2]));
+      const suffix = row === undefined ? "" : (suffixes.get(row.id) ?? "");
+      for (const id of defined) {
+        copies.set(id, [
+          ...(copies.get(id) ?? []),
+          {
+            id: `${id}${suffix}`,
+            from: row === undefined ? -Infinity : time(row.creationDate),
+            to: row?.terminationDate === undefined ? Infinity : time(row.terminationDate),
+          },
+        ]);
+      }
+      const renamed = withSuffix(block, suffix, defined);
+      return {
+        block: row === undefined ? renamed : withIdentifier(renamed, row.objectid),
+        at: at === undefined ? Infinity : time(at),
+        defined,
+      };
+    }),
+  );
 
-  // citydb-tool writes a part once, in the first version that has it, and later versions
-  // reference it there: such references follow the part to its new id.
-  const present = new Set([...rewritten.matchAll(/\bgml:id="([^"]*)"/g)].map((m) => m[1]));
-  const resolved = rewritten.replace(REFERENCE, (whole, lead: string, id: string) => {
-    const target = renamed.get(id);
-    return present.has(id) || target === undefined ? whole : `${lead}#${target}`;
-  });
-  return withMembers(resolved, (core) =>
+  // A reference to another feature, or to its part, goes to the version valid at the export.
+  const blocks = written.map(({ block, at, defined }) =>
+    block.replace(REFERENCE, (whole, lead: string, id: string) => {
+      if (defined.has(id)) return whole;
+      const found = copies.get(id);
+      const copy = found?.find((c) => c.from <= at && at < c.to) ?? found?.[0];
+      return copy === undefined ? whole : `${lead}#${copy.id}`;
+    }),
+  );
+  const present = new Set(
+    blocks.flatMap((b) => [...b.matchAll(/\bgml:id="([^"]*)"/g)].map((m) => m[1])),
+  );
+  return assembled(exports[0]?.xml ?? "", blocks, (core) =>
     versioningMembers(rows, commits, core, (row) => {
       const id = gmlId(row);
       return present.has(toXml(id)) ? id : undefined;
@@ -95,18 +156,25 @@ const MEMBER = /<((?:\w+:)?cityObjectMember)\b[^>]*>[\s\S]*?<\/\1>/g;
 /** A local reference, `#id`, as an attribute value (xlink:href, uri) or as text. */
 const REFERENCE = /(="|>)#([^"<]*)(?=["<])/g;
 
-/** Suffixes every id the block defines, and the block's references to them. */
-function withSuffix(block: string, suffix: string, renamed: Map<string, string>): string {
+/**
+ * Suffixes every id the block defines and its references to them. Each feature renamed, parts
+ * included, keeps its id as `gml:identifier`, so a read back still knows it (ADR-0023).
+ */
+function withSuffix(block: string, suffix: string, defined: ReadonlySet<string>): string {
   if (suffix === "") return block;
-  const defined = new Set([...block.matchAll(/\bgml:id="([^"]*)"/g)].map((m) => m[1]));
-  return block
-    .replace(/\bgml:id="([^"]*)"/g, (_, id: string) => {
-      if (!renamed.has(id)) renamed.set(id, `${id}${suffix}`);
-      return `gml:id="${id}${suffix}"`;
-    })
+  const renamed = block
+    .replace(/\bgml:id="([^"]*)"/g, (_, id: string) => `gml:id="${id}${suffix}"`)
     .replace(REFERENCE, (whole, lead: string, id: string) =>
       defined.has(id) ? `${lead}#${id}${suffix}` : whole,
     );
+  // Every element with an id that is not GML's own (a geometry) is a feature or an object
+  // GML lets carry an identifier; from the last, so earlier offsets hold.
+  const tags = [...renamed.matchAll(/<(?!gml:)[\w.:-]+\b[^>]*?\bgml:id="([^"]*)"[^>]*>/g)];
+  return tags.reduceRight((out, tag) => {
+    const end = (tag.index ?? 0) + tag[0].length;
+    const id = (tag[1] ?? "").slice(0, -suffix.length);
+    return out.slice(0, end) + identifierAfter(out.slice(end), id);
+  }, renamed);
 }
 
 /** Adds `gml:identifier` to the block's feature where GML puts it: after the description. */
@@ -114,15 +182,20 @@ function withIdentifier(block: string, objectid: string): string {
   const feature = /<[^>]*\bgml:id="[^"]*"[^>]*>/.exec(block);
   if (feature === null) return block;
   const start = feature.index + feature[0].length;
+  return block.slice(0, start) + identifierAfter(block.slice(start), toXml(objectid));
+}
+
+/** `rest` starts after an element's start tag; puts the identifier after its description. */
+function identifierAfter(rest: string, objectid: string): string {
   const description =
     /^\s*(?:<gml:description\b[^>]*?(?:\/>|>[\s\S]*?<\/gml:description>))?\s*(?:<gml:descriptionReference\b[^>]*\/>)?/.exec(
-      block.slice(start),
+      rest,
     )?.[0] ?? "";
-  const at = start + description.trimEnd().length;
-  if (/^\s*<gml:identifier\b/.test(block.slice(at))) return block;
-  const indent = /^\s*/.exec(block.slice(start))?.[0] ?? "";
-  const identifier = `<gml:identifier codeSpace="${OBJECTID_CODE_SPACE}">${toXml(objectid)}</gml:identifier>`;
-  return block.slice(0, at) + indent + identifier + block.slice(at);
+  const at = description.trimEnd().length;
+  if (/^\s*<gml:identifier\b/.test(rest.slice(at))) return rest;
+  const indent = /^\s*/.exec(rest)?.[0] ?? "";
+  const identifier = `<gml:identifier codeSpace="${OBJECTID_CODE_SPACE}">${objectid}</gml:identifier>`;
+  return rest.slice(0, at) + indent + identifier + rest.slice(at);
 }
 
 /** The rows valid just after `t`, or just before it. */
@@ -178,11 +251,13 @@ function versioningMembers(
       // Rows of parts are not in `rows`: they change with their feature.
       if (old === undefined && next === undefined) return [];
       const type = old === undefined ? "insert" : next === undefined ? "delete" : "replace";
+      const features = reference("oldFeature", old) + reference("newFeature", next);
+      // A transaction on features the export left out says nothing, and citydb-tool fails on it.
+      if (features === "") return [];
       return [
         "\n      <vers:transaction>\n        <vers:Transaction>" +
           `\n          <vers:type>${type}</vers:type>` +
-          reference("oldFeature", old) +
-          reference("newFeature", next) +
+          features +
           "\n        </vers:Transaction>\n      </vers:transaction>",
       ];
     });
@@ -200,11 +275,19 @@ function versioningMembers(
   return members;
 }
 
-/** Appends the members to the CityModel and declares the Versioning namespace and schema. */
-function withMembers(xml: string, members: (core: string) => readonly string[]): string {
-  const root = /<((\w+:)?CityModel)\b([^>]*)>/.exec(xml);
-  const end = root === null ? -1 : xml.lastIndexOf(`</${root[1]}>`);
-  if (root === null || end < 0) return xml;
+/**
+ * The first export's CityModel holding the blocks where its own members were, then the
+ * Versioning members; declares the Versioning namespace and schema.
+ */
+function assembled(
+  frame: string,
+  blocks: readonly string[],
+  members: (core: string) => readonly string[],
+): string {
+  const root = /<((\w+:)?CityModel)\b([^>]*?)(\/?)>/.exec(frame);
+  const name = root?.[1];
+  if (root === null || name === undefined) return frame;
+  const [tag, , prefix = "", , closed] = root;
   let attributes = root[3] ?? "";
   if (!attributes.includes(`"${VERSIONING_NAMESPACE}"`)) {
     attributes = attributes.replace(
@@ -214,14 +297,23 @@ function withMembers(xml: string, members: (core: string) => readonly string[]):
     );
     attributes += ` xmlns:vers="${VERSIONING_NAMESPACE}"`;
   }
+  const open = root.index + tag.length;
+  const end = closed === "/" ? open : frame.lastIndexOf(`</${name}>`);
+  const inner = frame.slice(open, end);
+  // Members come first in a CityModel, before appearances and Versioning members.
+  const first = inner.search(/\n?[ \t]*<(?:\w+:)?cityObjectMember\b/);
+  const rest = inner.replace(new RegExp(`\\n?[ \\t]*${MEMBER.source}`, "g"), "");
+  const at = first < 0 ? rest.trimEnd().length : first;
+  const lines = (items: readonly string[]) => items.map((item) => `\n  ${item}`).join("");
   return (
-    xml.slice(0, root.index) +
-    `<${root[1]}${attributes}>` +
-    xml.slice(root.index + root[0].length, end) +
-    members(root[2] ?? "")
-      .map((m) => `  ${m}\n`)
-      .join("") +
-    xml.slice(end)
+    frame.slice(0, root.index) +
+    `<${name}${attributes}>` +
+    rest.slice(0, at) +
+    lines(blocks) +
+    rest.slice(at).trimEnd() +
+    lines(members(prefix)) +
+    `\n</${name}>` +
+    frame.slice(closed === "/" ? open : end + name.length + 3)
   );
 }
 

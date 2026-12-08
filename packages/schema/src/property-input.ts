@@ -189,7 +189,11 @@ function build(
       });
       return [];
     }
-    return [build(registry, childDef, child, `${path}/${child.name}`, problems)];
+    const rows = build(registry, childDef, child, `${path}/${child.name}`, problems);
+    if (childDef.inline === undefined) return [rows];
+    // Kept in this row, as 3DCityDB's mapping and citydb-tool have it.
+    Object.assign(columns, rows.columns);
+    return [];
   });
   if (type.valueProperty !== undefined) {
     const main = type.properties.find((p) => p.name === type.valueProperty);

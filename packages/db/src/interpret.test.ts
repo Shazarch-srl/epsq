@@ -120,6 +120,34 @@ describe("interpretProperties", () => {
     });
   });
 
+  it("reads a part kept in its owner's row, as citydb-tool imports an external reference", () => {
+    const [reference] = interpretProperties(
+      registry(),
+      "bldg:Building",
+      [
+        {
+          ...empty,
+          id: 20,
+          namespace: "core",
+          name: "externalReference",
+          type_name: "core:ExternalReference",
+          val_uri: "DEBE01YYK000019h",
+          val_codespace: "http://repository.gdi-de.org/schemas/adv/citygml/fdv/art.htm#_9100",
+        },
+      ],
+      new Map(),
+    );
+    expect(reference?.qualifiers).toEqual([
+      {
+        name: "informationSystem",
+        value: "http://repository.gdi-de.org/schemas/adv/citygml/fdv/art.htm#_9100",
+      },
+    ]);
+    expect(reference?.children).toMatchObject([
+      { name: "core:targetResource", type: "core:URI", value: "DEBE01YYK000019h", children: [] },
+    ]);
+  });
+
   it("defines codes whose code space is a registered codelist", () => {
     expect(byName("bldg:function")).toMatchObject({
       value: "1000",

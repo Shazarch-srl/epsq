@@ -69,12 +69,41 @@ export function interpretProperties(
       ...(definition === undefined ? {} : { definition }),
       qualifiers,
       ...(reference === undefined ? {} : { reference }),
-      children: (byParent.get(row.id) ?? []).map((child) => build(child, type?.properties ?? [])),
+      children: [
+        ...(type?.properties ?? []).flatMap((part) => inlinePart(registry, row, part)),
+        ...(byParent.get(row.id) ?? []).map((child) => build(child, type?.properties ?? [])),
+      ],
     };
   };
 
   const classProperties = effectiveProperties(registry, className) ?? [];
   return (byParent.get(null) ?? []).map((row) => build(row, classProperties));
+}
+
+/** A part kept in its owner's row (`PropertyDef.inline`), read from that row's columns. */
+function inlinePart(registry: Registry, row: PropertyRow, part: PropertyDef): PropertyValue[] {
+  const type =
+    part.inline && part.type !== undefined ? effectiveType(registry, part.type) : undefined;
+  const value =
+    type?.valueColumn === undefined ? undefined : display(row[asColumn(type.valueColumn)]);
+  if (type === undefined || value === undefined) return [];
+  const qualifiers = type.properties.flatMap((q) => {
+    const qualifier = q.column === undefined ? undefined : display(row[asColumn(q.column)]);
+    return q.column === type.valueColumn || qualifier === undefined
+      ? []
+      : [{ name: q.name, value: String(qualifier) }];
+  });
+  return [
+    {
+      id: row.id,
+      name: `${part.namespace}:${part.name}`,
+      type: type.name,
+      ...(part.description === undefined ? {} : { description: part.description }),
+      value,
+      qualifiers,
+      children: [],
+    },
+  ];
 }
 
 function referenceOf(

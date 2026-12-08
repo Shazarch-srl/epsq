@@ -1,6 +1,6 @@
 # ADR-0015: Export history as CityGML 3.0 Versioning, renaming past versions
 
-- Status: Proposed
+- Status: Proposed; its export of parts is revised by ADR-0023
 - Date: 2026-12-04
 
 ## Context
@@ -27,8 +27,8 @@ Only top-level features carry `core:creationDate` and `core:terminationDate`.
 
 ## Decision
 
-EPSq post-processes citydb-tool's export (`@epsq/core` `toVersioning`; command
-`pnpm --filter @epsq/db versioning <in> <out>`):
+EPSq post-processes citydb-tool's export (`@epsq/core` `toVersioning`; since ADR-0023 one
+export per Version, joined by `pnpm exchange`):
 
 - **Ids.**
   - The current version of a feature keeps `gml:id` = objectid, as in a normal export.

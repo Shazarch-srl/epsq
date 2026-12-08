@@ -42,6 +42,7 @@ pnpm format                       # apply formatting
 pnpm docker:dev                   # full dev stack in Docker (db, migrate, server, web) — .env.dev
 pnpm db:migrate                   # apply pending migrations to the dev database
 pnpm dev:web | pnpm dev:server    # run an app on the host instead
+pnpm exchange --edits             # every editing function exported and read back (ADR-0023)
 ```
 
 `compose-dev.yaml` + `.env.dev` (copied from `.env.dev.example`) are for development; `compose.yaml` + `.env` are production.

@@ -126,19 +126,51 @@ editor's History tab) answers W3C PROV-JSON (PROV-DM; PROV-JSON, W3C Member Subm
 
 ## Versioning export
 
-History leaves EPSq as CityGML 3.0 Versioning too (OGC 20-010, Versioning; ADR-0015).
-Export every version with citydb-tool, then add the Versions from the ledger:
+History leaves EPSq as CityGML 3.0 Versioning too (OGC 20-010, Versioning; ADR-0015,
+ADR-0023). `pnpm exchange` (the dev stack) or `pnpm case:export` (the case's) makes it with
+citydb-tool, one export per Version, and reads it back:
 
 ```bash
-citydb export citygml --validity=all -o all.gml …
-pnpm --filter @epsq/db versioning all.gml versioned.gml   # PG* variables name the database
+pnpm exchange                    # the whole database
+pnpm exchange DEBE01YYK000019h   # only these features, with their history
+pnpm exchange --edits            # every editing function, committed into a new database
 ```
 
-- Imported data is the first `vers:Version`. Each committed change set adds a Version, with the
-  top-level feature versions current after it, and a `vers:VersionTransition` from the previous
-  Version: `historicalSuccession`, reason = intent, one transaction per feature it changed.
+- Imported data is the first `vers:Version`, exported as it was just before the first commit.
+  Each committed change set adds a Version, exported at its commit time: the top-level
+  feature versions current after it, each with its own parts. A `vers:VersionTransition`
+  leads to it from the previous Version: `historicalSuccession`, reason = intent, one
+  transaction per feature it changed.
 - The current version keeps `gml:id` = objectid. A terminated one becomes `objectid_tN`, with
-  its parts. All versions share `gml:identifier` = objectid.
+  its parts, and every feature renamed keeps its objectid as `gml:identifier`.
+- The files go to `.cache/exchange/<stack>/`: `history.gml` (Versioning), `current.json`
+  (CityJSON 2.0, current versions only).
+
+## Read back
+
+`exchange.sh` imports each file into a new, empty 3DCityDB on the same server and compares it
+with the source, fact by fact (`packages/db/scripts/fingerprint.sql`): for every top-level
+version, its identity, lifespan, classes, properties and geometry (polygons in any order, to
+0.1 mm). It lists what differs by property and exits 1 if the history does. Checked on
+2026-12-08:
+
+- Berlin's tile after the case's commits: 765 versions and 95,625 facts read back the same,
+  in 43 s.
+- Every editing function (`apps/server/scripts/exchange-edits.ts`): 13 versions read back
+  the same.
+- citydb-tool 1.4.1 cannot import an `insert` or a `delete` transaction (it expects an old
+  and a new feature), and 3DCityDB keeps no transitions: the read back leaves them out of the
+  file it imports. Parts read back get the import time as creation date and no termination.
+- CityJSON keeps less, and the check lists it without failing: external references and
+  terrain intersection curves are dropped; a measure's unit comes back as `m` where the
+  source had a URN (`urn:adv:uom:m`); a date attribute comes back as a timestamp;
+  `highestRoofEdge` comes back as `topOfConstruction`; and vertices on a 1 mm grid, some
+  truncated rather than rounded, so about one surface in a hundred moves by 1 mm.
+
+The first run found that EPSq wrote an external reference's `targetResource` as a nested row,
+which citydb-tool does not read. 3DCityDB's mapping keeps a data type's part that has a type
+and no `join` in its owner's row (`val_uri` here); the registry now says so
+(`PropertyDef.inline`), and EPSq writes and reads such parts there.
 
 ## Import and bulk loads
 

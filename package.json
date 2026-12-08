@@ -22,7 +22,9 @@
     "case:up": "docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case up --build",
     "case:down": "docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down",
     "case:load": "sh cases/berlin-mitte/load.sh",
-    "case:check": "sh cases/berlin-mitte/check.sh"
+    "case:check": "sh cases/berlin-mitte/check.sh",
+    "case:export": "sh packages/db/scripts/exchange.sh epsq-case .env.case",
+    "exchange": "sh packages/db/scripts/exchange.sh epsq-dev .env.dev"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
