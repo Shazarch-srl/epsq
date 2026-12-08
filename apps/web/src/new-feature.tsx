@@ -27,6 +27,7 @@ import {
   buildObject,
   buildTree,
   extendBuilding,
+  FILLING_PROPERTY,
   type Footprint,
   type FootprintProblem,
   isRectangle,
@@ -785,14 +786,19 @@ export function planCenter(tree: NewFeature): readonly [number, number] | undefi
 
 /** The polygons to draw for a tree: its parts' surfaces, or its own geometry when it has none. */
 function drawnSurfaces(tree: NewFeature): { className: string; polygon: Polygon }[] {
-  const parts = tree.children.flatMap((c) => drawnSurfaces(c.feature));
-  if (parts.length > 0) return parts;
-  return tree.geometries.flatMap((g) =>
-    g.geometry.polygons.map((p) => ({
-      className: tree.className,
-      polygon: p,
-    })),
+  // A wall's openings fill holes in it: both are drawn (ADR-0024).
+  const fillings = tree.children.filter((c) => c.property === FILLING_PROPERTY);
+  const own = tree.geometries.flatMap((g) =>
+    g.geometry.polygons.map((p) => ({ className: tree.className, polygon: p })),
   );
+  const parts = tree.children
+    .filter((c) => c.property !== FILLING_PROPERTY)
+    .flatMap((c) => drawnSurfaces(c.feature));
+  // A solid repeats its boundary surfaces: they are drawn instead.
+  return [
+    ...(parts.length > 0 ? parts : own),
+    ...fillings.flatMap((c) => drawnSurfaces(c.feature)),
+  ];
 }
 
 export const ROOFS: readonly {

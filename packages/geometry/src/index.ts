@@ -96,6 +96,28 @@ export {
   treeAttributes,
 } from "./objects.ts";
 export {
+  FILLING_PROPERTY,
+  inWall,
+  OPENING_CLASS,
+  type Opening,
+  type OpeningKind,
+  type OpeningProblem,
+  type OpeningsInput,
+  onWall,
+  openingCorners,
+  pendingShell,
+  readOpenings,
+  rectangleBetween,
+  type Shell3,
+  type ShellSurface3,
+  shapeOpenings,
+  snapInWall,
+  WALL_CLASS,
+  type WallFrame,
+  wallAt,
+  wallFrame,
+} from "./openings.ts";
+export {
   newellNormal,
   openRing,
   type Polygon,

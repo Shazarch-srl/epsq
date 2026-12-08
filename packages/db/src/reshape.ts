@@ -62,7 +62,9 @@ export async function applyReshapes(
       const message = `A reshape keeps the class: ${tree.objectid} is a ${own[0]?.class_name}.`;
       return { code: "invalid-creation", objectid: tree.objectid, message };
     }
-    await dropProperties(tx, copyId, [...new Set(tree.geometries.map((g) => g.property))]);
+    await dropProperties(tx, copyId, [
+      ...new Set([...tree.geometries.map((g) => g.property), ...(tree.emptied ?? [])]),
+    ]);
     await insertGeometries(tx, registry, ids, copyId, tree);
 
     const { rows: current } = await tx.query<{ property: string; id: string; objectid: string }>(
@@ -74,7 +76,7 @@ export async function applyReshapes(
         order by p.id`,
       [copyId],
     );
-    const used = new Set(tree.children.map((c) => c.property));
+    const used = new Set([...tree.children.map((c) => c.property), ...(tree.emptied ?? [])]);
     const listed = new Set(tree.children.map((c) => c.feature.objectid));
     const left = current.filter((c) => used.has(c.property) && !listed.has(c.objectid));
     removed.push(
@@ -114,13 +116,17 @@ export async function applyReshapes(
   return { ok: true, removed, created };
 }
 
-/** Remove a copy's top-level properties of these names, with the geometry they hold. */
+/**
+ * Remove a copy's top-level properties of these names that hold no feature, with the geometry
+ * they hold; contained features end as the tree says.
+ */
 async function dropProperties(tx: Queryable, featureId: string, names: readonly string[]) {
   if (names.length === 0) return;
   const { rows } = await tx.query<{ id: string; geometry: string | null }>(
     `select p.id::text, p.val_geometry_id::text as geometry
        from citydb.property p join citydb.namespace n on n.id = p.namespace_id
-      where p.feature_id = $1 and p.parent_id is null and n.alias || ':' || p.name = any($2)`,
+      where p.feature_id = $1 and p.parent_id is null and p.val_feature_id is null
+        and n.alias || ':' || p.name = any($2)`,
     [featureId, names],
   );
   const geometries = rows.flatMap((r) => (r.geometry === null ? [] : [r.geometry]));

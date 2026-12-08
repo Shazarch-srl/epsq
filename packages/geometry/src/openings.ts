@@ -1,0 +1,682 @@
+/**
+ * Openings in walls (R8, ADR-0024): windows and doors as filling surfaces of a wall, in an
+ * LoD 3 shell copied from the feature's LoD 2 shell. The LoD 2 shell stays as surveyed; the
+ * LoD 3 one has, for each opening, a hole in its wall (or a notch where the opening stands on
+ * the wall's base) sealed by a `con:WindowSurface` or `con:DoorSurface` under the wall's
+ * `con:fillingSurface`, so the LoD 3 solid stays closed.
+ *
+ * CityGML 3.0 (OGC 20-010): §8.2.1.11 boundary surfaces; Construction module,
+ * AbstractConstructionSurface.fillingSurface, WindowSurface, DoorSurface. citydb-tool reads
+ * CityGML 2.0's `bldg:opening` the same way.
+ */
+import type { NewFeature, NewPolygon } from "./feature-tree.ts";
+import { MIN_EDGE, type Vec2 } from "./footprint.ts";
+import { newellNormal, openRing, type Polygon, type Vec3 } from "./planarity.ts";
+
+export const OPENING_CLASS = { window: "con:WindowSurface", door: "con:DoorSurface" } as const;
+export type OpeningKind = keyof typeof OPENING_CLASS;
+export const FILLING_PROPERTY = "con:fillingSurface";
+export const WALL_CLASS = "con:WallSurface";
+const BOUNDARY = "core:boundary";
+const LOD3_SOLID = "core:lod3Solid";
+const LOD3_SURFACE = "core:lod3MultiSurface";
+
+/** A boundary surface as the opening tool reads it, with its openings. */
+export interface ShellSurface3 {
+  readonly objectid: string;
+  readonly className: string;
+  readonly lod2: readonly Polygon[];
+  /** Empty while the feature has no LoD 3 shell. */
+  readonly lod3: readonly Polygon[];
+  /** Its filling surfaces, each with its LoD 3 polygons. */
+  readonly fillings: readonly {
+    readonly objectid: string;
+    readonly className: string;
+    readonly polygons: readonly Polygon[];
+  }[];
+}
+
+/** A building or building part's shell as the opening tool reads it. */
+export interface Shell3 {
+  /** The feature has an LoD 2 solid, so its LoD 3 shell gets one too. */
+  readonly solid: boolean;
+  readonly surfaces: readonly ShellSurface3[];
+}
+
+/**
+ * A rectangular opening in its wall's plane, seen from outside: `offset` from the wall's left
+ * end to the opening's left side, `sill` from the wall's lowest point to the opening's bottom
+ * (0: it stands on the wall's base), in metres.
+ */
+export interface Opening {
+  readonly objectid: string;
+  readonly kind: OpeningKind;
+  readonly offset: number;
+  readonly sill: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type OpeningProblem = {
+  readonly code:
+    | "wall"
+    | "lod3"
+    | "not-rectangle"
+    | "size"
+    | "outside"
+    | "base"
+    | "overlap"
+    | "other-wall";
+  readonly message: string;
+  readonly objectid?: string;
+};
+
+type Problems = { readonly ok: false; readonly problems: OpeningProblem[] };
+
+/**
+ * A wall's plane: `x` along it to the right seen from outside, `y` up it, `normal` outwards
+ * (the side its exterior ring turns anticlockwise to). Coordinates are relative to `origin`,
+ * the wall's left end at its lowest point, to keep precision with large CRS coordinates.
+ */
+export interface WallFrame {
+  readonly origin: Vec3;
+  readonly x: Vec3;
+  readonly y: Vec3;
+  readonly normal: Vec3;
+  /** The wall's length and height in its plane (m). */
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Walls tilted further than this from the vertical take no openings (sin 2°). */
+const VERTICAL = Math.sin((2 * Math.PI) / 180);
+/** How far (m) a stored corner may be from where the frame puts it. */
+const SAME = 0.001;
+
+/** The frame of a wall made of one polygon, or why it takes no openings. */
+export function wallFrame(
+  surface: Pick<ShellSurface3, "objectid" | "className" | "lod2">,
+): { readonly ok: true; readonly frame: WallFrame; readonly polygon: Polygon } | Problems {
+  const wall = (message: string): Problems => ({
+    ok: false,
+    problems: [{ code: "wall", message, objectid: surface.objectid }],
+  });
+  const [polygon, ...more] = surface.lod2;
+  if (surface.className !== WALL_CLASS) return wall("Openings go in wall surfaces.");
+  if (polygon === undefined || more.length > 0) {
+    return wall("Openings go in walls made of one polygon.");
+  }
+  const ring = openRing(polygon.exterior);
+  const n = newellNormal(ring);
+  const size = Math.hypot(...n);
+  if (size === 0) return wall("This wall has no area.");
+  const normal = scale(n, 1 / size);
+  if (Math.abs(normal[2]) > VERTICAL) return wall("Openings go in vertical walls.");
+  const x = unit([-normal[1], normal[0], 0]);
+  const y = cross(normal, x);
+  const [first] = ring as [Vec3];
+  const local = ring.map((p) => [dot(sub(p, first), x), dot(sub(p, first), y)] as const);
+  const depth = ring.reduce((s, p) => s + dot(sub(p, first), normal), 0) / ring.length;
+  const [minX, minY] = [Math.min(...local.map((p) => p[0])), Math.min(...local.map((p) => p[1]))];
+  const origin = add(first, add(scale(x, minX), add(scale(y, minY), scale(normal, depth))));
+  return {
+    ok: true,
+    polygon,
+    frame: {
+      origin,
+      x,
+      y,
+      normal,
+      width: Math.max(...local.map((p) => p[0])) - minX,
+      height: Math.max(...local.map((p) => p[1])) - minY,
+    },
+  };
+}
+
+/** A point of the wall's plane in the database CRS. */
+export const onWall = (frame: WallFrame, [u, v]: Vec2): Vec3 =>
+  add(frame.origin, add(scale(frame.x, u), scale(frame.y, v)));
+
+/** A point's place in the wall's plane, and its distance in front of it. */
+export function inWall(frame: WallFrame, p: Vec3): { readonly at: Vec2; readonly depth: number } {
+  const d = sub(p, frame.origin);
+  return { at: [dot(d, frame.x), dot(d, frame.y)], depth: dot(d, frame.normal) };
+}
+
+/** The opening's corners in its wall's plane, anticlockwise from the bottom left. */
+export function openingCorners(o: Pick<Opening, "offset" | "sill" | "width" | "height">): Vec2[] {
+  const [x0, y0, x1, y1] = [o.offset, o.sill, o.offset + o.width, o.sill + o.height];
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+}
+
+/**
+ * The openings of each wall, read from the LoD 3 shell; empty when there is none. Refused
+ * when the LoD 3 shell is not the LoD 2 one with openings (made elsewhere, in more detail) or
+ * an opening is not a rectangle in its wall: the tool would lose that detail.
+ */
+export function readOpenings(
+  shell: Shell3,
+): { readonly ok: true; readonly openings: ReadonlyMap<string, Opening[]> } | Problems {
+  const lod3 = (message: string, objectid?: string): Problems => ({
+    ok: false,
+    problems: [{ code: "lod3", message, ...(objectid === undefined ? {} : { objectid }) }],
+  });
+  const openings = new Map<string, Opening[]>();
+  if (shell.surfaces.every((s) => s.lod3.length === 0 && s.fillings.length === 0)) {
+    return { ok: true, openings };
+  }
+  for (const s of shell.surfaces) {
+    if (s.lod3.length !== s.lod2.length) {
+      return lod3(
+        "Its LoD 3 shell has more detail than LoD 2: edit it where it was made.",
+        s.objectid,
+      );
+    }
+    if (s.fillings.length === 0) continue;
+    const framed = wallFrame(s);
+    if (!framed.ok) return lod3("It has openings in a surface EPSq cannot edit.", s.objectid);
+    const list: Opening[] = [];
+    for (const f of s.fillings) {
+      const kind = (Object.keys(OPENING_CLASS) as OpeningKind[]).find(
+        (k) => OPENING_CLASS[k] === f.className,
+      );
+      const rectangle =
+        f.polygons.length === 1 ? rectangleOf(framed.frame, f.polygons[0]) : undefined;
+      if (kind === undefined || rectangle === undefined) {
+        return {
+          ok: false,
+          problems: [
+            {
+              code: "not-rectangle",
+              message: "It has an opening that is not a rectangle in its wall.",
+              objectid: f.objectid,
+            },
+          ],
+        };
+      }
+      list.push({ objectid: f.objectid, kind, ...rectangle });
+    }
+    openings.set(s.objectid, list);
+  }
+  return { ok: true, openings };
+}
+
+/** The rectangle a polygon is in the wall's plane, or undefined. */
+function rectangleOf(frame: WallFrame, polygon: Polygon | undefined) {
+  if (polygon === undefined || (polygon.interiors?.length ?? 0) > 0) return undefined;
+  const ring = openRing(polygon.exterior).map((p) => inWall(frame, p));
+  if (ring.length !== 4 || ring.some((p) => Math.abs(p.depth) > 10 * SAME)) return undefined;
+  const xs = ring.map((p) => p.at[0]);
+  const ys = ring.map((p) => p.at[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const corners: Vec2[] = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const found = corners.every((c) =>
+    ring.some((p) => Math.abs(p.at[0] - c[0]) <= SAME && Math.abs(p.at[1] - c[1]) <= SAME),
+  );
+  return found
+    ? { offset: x0, sill: Math.abs(y0) <= SAME ? 0 : y0, width: x1 - x0, height: y1 - y0 }
+    : undefined;
+}
+
+export interface OpeningsInput {
+  readonly objectid: string;
+  readonly className: string;
+  readonly shell: Shell3;
+  /** Every opening the feature will have, by wall objectid. */
+  readonly openings: ReadonlyMap<string, readonly Opening[]>;
+  /** A fresh id for each geometry and polygon: ids are new in every version. */
+  readonly newId: () => string;
+}
+
+/**
+ * The feature's new tree: its LoD 3 shell, the LoD 2 shell copied with the openings cut into
+ * their walls and sealed by their filling surfaces, and the LoD 3 solid when it has an LoD 2
+ * one. Only LoD 3 properties are named, so the reshape keeps LoD 2 as it is; openings left out
+ * end, a wall's last one through `emptied`.
+ */
+export function shapeOpenings(
+  input: OpeningsInput,
+): { readonly ok: true; readonly feature: NewFeature } | Problems {
+  const { shell, openings, newId } = input;
+  if ([...openings.values()].every((list) => list.length === 0)) return withoutLod3(input);
+  const problems: OpeningProblem[] = [];
+  const walls = new Set(shell.surfaces.map((s) => s.objectid));
+  const hostOf = new Map(
+    shell.surfaces.flatMap((s) => s.fillings.map((f) => [f.objectid, s.objectid] as const)),
+  );
+  const seen = new Set<string>();
+  for (const [wall, list] of openings) {
+    if (!walls.has(wall)) {
+      problems.push({
+        code: "wall",
+        message: "This wall is not part of the feature.",
+        objectid: wall,
+      });
+    }
+    for (const o of list) {
+      // An opening keeps its objectid only in its own wall: moving it to another is a new one.
+      const host = hostOf.get(o.objectid);
+      if (seen.has(o.objectid) || (host !== undefined && host !== wall)) {
+        const message = "An opening stays in its wall; add a new one to the other wall.";
+        problems.push({ code: "other-wall", message, objectid: o.objectid });
+      }
+      seen.add(o.objectid);
+    }
+  }
+  const cuts = new Map(
+    shell.surfaces.flatMap((s) => {
+      const own = openings.get(s.objectid) ?? [];
+      if (own.length === 0) return [];
+      const cut = cutOpenings(s, own);
+      if (!cut.ok) problems.push(...cut.problems);
+      return cut.ok ? [[s.objectid, { own, ...cut }] as const] : [];
+    }),
+  );
+  const base = [...cuts.values()].flatMap((c) => c.base);
+  const lod3 = (p: Omit<NewPolygon, "objectid">): NewPolygon => ({
+    objectid: newId(),
+    exterior: base.length === 0 ? p.exterior : withPoints(p.exterior, base),
+    ...(p.interiors === undefined || p.interiors.length === 0 ? {} : { interiors: p.interiors }),
+  });
+  const solid: NewPolygon[] = [];
+  const children = shell.surfaces.map((s): NewFeature["children"][number] => {
+    const cut = cuts.get(s.objectid);
+    const polygons = cut === undefined ? s.lod2.map(lod3) : [lod3(cut.wall)];
+    const fillings = (cut?.own ?? []).map((o, i) => {
+      const polygon: NewPolygon = { exterior: cut?.fillings[i] as Vec3[], objectid: newId() };
+      solid.push(polygon);
+      const feature = lod3Feature(o.objectid, OPENING_CLASS[o.kind], [polygon], newId);
+      return { property: FILLING_PROPERTY, feature };
+    });
+    solid.push(...polygons);
+    const emptied = fillings.length === 0 && s.fillings.length > 0 ? [FILLING_PROPERTY] : [];
+    return {
+      property: BOUNDARY,
+      feature: {
+        ...lod3Feature(s.objectid, s.className, polygons, newId),
+        children: fillings,
+        ...(emptied.length === 0 ? {} : { emptied }),
+      },
+    };
+  });
+  if (problems.length > 0) return { ok: false, problems };
+  return {
+    ok: true,
+    feature: {
+      objectid: input.objectid,
+      className: input.className,
+      geometries: shell.solid
+        ? [
+            {
+              property: LOD3_SOLID,
+              lod: "3",
+              geometry: {
+                type: "Solid",
+                objectid: newId(),
+                shellObjectid: newId(),
+                polygons: solid,
+              },
+            },
+          ]
+        : [],
+      children,
+    },
+  };
+}
+
+/**
+ * The tree that ends a feature's LoD 3 shell and openings: LoD 3 exists to hold openings, so
+ * without them the feature goes back to its LoD 2 shell alone.
+ */
+function withoutLod3({ objectid, className, shell }: OpeningsInput): {
+  readonly ok: true;
+  readonly feature: NewFeature;
+} {
+  return {
+    ok: true,
+    feature: {
+      objectid,
+      className,
+      geometries: [],
+      children: shell.surfaces.map((s) => ({
+        property: BOUNDARY,
+        feature: {
+          objectid: s.objectid,
+          className: s.className,
+          geometries: [],
+          children: [],
+          emptied: [LOD3_SURFACE, ...(s.fillings.length > 0 ? [FILLING_PROPERTY] : [])],
+        },
+      })),
+      ...(shell.solid ? { emptied: [LOD3_SOLID] } : {}),
+    },
+  };
+}
+
+function lod3Feature(
+  objectid: string,
+  className: string,
+  polygons: readonly NewPolygon[],
+  newId: () => string,
+): NewFeature {
+  return {
+    objectid,
+    className,
+    geometries:
+      polygons.length === 0
+        ? []
+        : [
+            {
+              property: LOD3_SURFACE,
+              lod: "3",
+              geometry: { type: "MultiSurface", objectid: newId(), polygons },
+            },
+          ],
+    children: [],
+  };
+}
+
+/**
+ * The wall's polygon with its openings cut, and each opening's ring, or why they do not fit:
+ * each keeps 1 cm from the wall's outline, its holes and the other openings, except an opening
+ * standing on the wall's base, which becomes a notch in a level stretch of it.
+ */
+function cutOpenings(
+  surface: ShellSurface3,
+  openings: readonly Opening[],
+):
+  | {
+      readonly ok: true;
+      readonly wall: Omit<NewPolygon, "objectid">;
+      readonly fillings: Vec3[][];
+      /** The base corners of notches, which the surfaces sharing the base edge take too. */
+      readonly base: Vec3[];
+    }
+  | Problems {
+  const framed = wallFrame(surface);
+  if (!framed.ok) return framed;
+  const { frame, polygon } = framed;
+  const problems: OpeningProblem[] = [];
+  const problem = (o: Opening, code: OpeningProblem["code"], message: string) =>
+    problems.push({ code, message, objectid: o.objectid });
+  const flat = (ring: readonly Vec3[]) => openRing(ring).map((p) => inWall(frame, p).at);
+  const exterior = flat(polygon.exterior);
+  const holes = (polygon.interiors ?? []).map(flat);
+  const notches = new Map<number, Opening[]>();
+
+  for (const [i, o] of openings.entries()) {
+    const corners = openingCorners(o);
+    if (!(o.width >= MIN_EDGE && o.height >= MIN_EDGE)) {
+      problem(o, "size", "An opening is at least 1 cm wide and high.");
+      continue;
+    }
+    if (o.sill !== 0 && !(o.sill >= MIN_EDGE)) {
+      problem(o, "base", "An opening stands on the wall's base or keeps 1 cm above it.");
+      continue;
+    }
+    let skip = -1;
+    if (o.sill === 0) {
+      skip = exterior.findIndex((a, j) => {
+        const b = exterior[(j + 1) % exterior.length] as Vec2;
+        return (
+          Math.abs(a[1]) <= SAME &&
+          Math.abs(b[1]) <= SAME &&
+          a[0] <= o.offset - MIN_EDGE &&
+          b[0] >= o.offset + o.width + MIN_EDGE
+        );
+      });
+      if (skip < 0) {
+        problem(
+          o,
+          "base",
+          "A door stands on a level stretch of the wall's base, 1 cm from its ends.",
+        );
+        continue;
+      }
+      notches.set(skip, [...(notches.get(skip) ?? []), o]);
+    }
+    const sides = edges(corners).filter((_, k) => !(skip >= 0 && k === 0));
+    const outline = edges(exterior).filter((_, k) => k !== skip);
+    const inside = corners.slice(skip >= 0 ? 2 : 0).every((c) => contains(exterior, c));
+    if (!inside || tooClose(sides, outline)) {
+      problem(o, "outside", "The opening keeps 1 cm inside the wall's outline.");
+      continue;
+    }
+    if (
+      holes.some(
+        (h) =>
+          tooClose(sides, edges(h)) ||
+          h.some((p) => contains(corners, p)) ||
+          corners.some((c) => contains(h, c)),
+      )
+    ) {
+      problem(o, "overlap", "The opening keeps 1 cm from the wall's holes.");
+      continue;
+    }
+    const other = openings.slice(0, i).find((p) => !apart(o, p));
+    if (other !== undefined) {
+      problem(o, "overlap", `The opening keeps 1 cm from ${other.objectid}.`);
+    }
+  }
+  if (problems.length > 0) return { ok: false, problems };
+
+  const to3 = (p: Vec2) => onWall(frame, p);
+  const outer = openRing(polygon.exterior);
+  // A notch's base corners lie on the stored base edge itself, so the surface below the wall
+  // (the ground) can take the same points and the shell stays closed.
+  const base = new Map<string, [Vec3, Vec3]>();
+  for (const [j, cuts] of notches) {
+    const [a, b] = [outer[j] as Vec3, outer[(j + 1) % outer.length] as Vec3];
+    const [ua, ub] = [exterior[j] as Vec2, exterior[(j + 1) % exterior.length] as Vec2];
+    const at = (u: number) => lerp(a, b, (u - ua[0]) / (ub[0] - ua[0]));
+    for (const o of cuts) base.set(o.objectid, [at(o.offset), at(o.offset + o.width)]);
+  }
+  const corners3 = (o: Opening): Vec3[] => {
+    const [p0, p1, p2, p3] = openingCorners(o).map(to3) as [Vec3, Vec3, Vec3, Vec3];
+    const [b0, b1] = base.get(o.objectid) ?? [p0, p1];
+    return [b0, b1, p2, p3];
+  };
+  const ring: Vec3[] = [];
+  for (const [j, p] of outer.entries()) {
+    ring.push(p);
+    const cuts = [...(notches.get(j) ?? [])].sort((a, b) => a.offset - b.offset);
+    for (const o of cuts) {
+      const [b0, b1, top1, top0] = corners3(o) as [Vec3, Vec3, Vec3, Vec3];
+      ring.push(b0, top0, top1, b1);
+    }
+  }
+  const closed = (r: readonly Vec3[]) => [...r, r[0] as Vec3];
+  const windows = openings.filter((o) => o.sill > 0);
+  return {
+    ok: true,
+    wall: {
+      exterior: closed(ring),
+      interiors: [
+        ...(polygon.interiors ?? []),
+        // Holes turn the other way from the exterior.
+        ...windows.map((o) => closed(corners3(o).reverse())),
+      ],
+    },
+    fillings: openings.map((o) => closed(corners3(o))),
+    base: [...base.values()].flat(),
+  };
+}
+
+/** The ring with each point that lies inside one of its edges (within 1 mm) inserted there. */
+function withPoints(ring: readonly Vec3[], points: readonly Vec3[]): Vec3[] {
+  const open = openRing(ring);
+  const out: Vec3[] = [];
+  for (const [i, a] of open.entries()) {
+    out.push(a);
+    const b = open[(i + 1) % open.length] as Vec3;
+    const d = sub(b, a);
+    const length2 = dot(d, d);
+    if (length2 === 0) continue;
+    const inside = points
+      .map((p) => ({ p, t: dot(sub(p, a), d) / length2 }))
+      .filter(({ p, t }) => t > 0 && t < 1 && Math.hypot(...sub(p, lerp(a, b, t))) <= SAME)
+      .filter(({ p }) => Math.hypot(...sub(p, a)) > SAME && Math.hypot(...sub(p, b)) > SAME)
+      .sort((x, y) => x.t - y.t);
+    out.push(...inside.map(({ p }) => p));
+  }
+  return [...out, out[0] as Vec3];
+}
+
+const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => add(a, scale(sub(b, a), t));
+
+/** Whether two openings keep 1 cm apart. */
+const apart = (a: Opening, b: Opening) =>
+  a.offset + a.width + MIN_EDGE <= b.offset ||
+  b.offset + b.width + MIN_EDGE <= a.offset ||
+  a.sill + a.height + MIN_EDGE <= b.sill ||
+  b.sill + b.height + MIN_EDGE <= a.sill;
+
+type Segment2 = readonly [Vec2, Vec2];
+
+const edges = (ring: readonly Vec2[]): Segment2[] =>
+  ring.map((p, i) => [p, ring[(i + 1) % ring.length] as Vec2]);
+
+const tooClose = (a: readonly Segment2[], b: readonly Segment2[]) =>
+  a.some((s) => b.some((t) => segmentDistance(s, t) < MIN_EDGE - 1e-9));
+
+/** Whether a point is inside a ring (even–odd). */
+function contains(ring: readonly Vec2[], [x, y]: Vec2): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i] as Vec2;
+    const [xj, yj] = ring[j] as Vec2;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function segmentDistance([a, b]: Segment2, [c, d]: Segment2): number {
+  if (crosses(a, b, c, d)) return 0;
+  return Math.min(toSegment(a, c, d), toSegment(b, c, d), toSegment(c, a, b), toSegment(d, a, b));
+}
+
+function toSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const side = (p: Vec2, q: Vec2, r: Vec2) =>
+    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const unit = (a: Vec3): Vec3 => scale(a, 1 / Math.hypot(...a));
+
+/**
+ * The shell as a pending `epsq openings` reshape of it leaves it: its LoD 3 polygons and
+ * openings instead of those committed, so a second opening in the same change set keeps the
+ * first.
+ */
+export function pendingShell(shell: Shell3, tree: NewFeature): Shell3 {
+  const polygonsOf = (f: NewFeature) => f.geometries.flatMap((g) => g.geometry.polygons);
+  return {
+    ...shell,
+    surfaces: shell.surfaces.map((s) => {
+      const pending = tree.children.find((c) => c.feature.objectid === s.objectid)?.feature;
+      if (pending === undefined) return s;
+      return {
+        ...s,
+        lod3: polygonsOf(pending),
+        fillings: pending.children.map(({ feature }) => ({
+          objectid: feature.objectid,
+          className: feature.className,
+          polygons: polygonsOf(feature),
+        })),
+      };
+    }),
+  };
+}
+
+/** How far (m) a point may stand off a wall's plane and still be on it. */
+const ON_WALL = 0.25;
+
+/** The wall of the shell a point lies on, and the point's place in it; undefined if none. */
+export function wallAt(
+  shell: Shell3,
+  p: Vec3,
+): { readonly wall: string; readonly frame: WallFrame; readonly at: Vec2 } | undefined {
+  let best: { wall: string; frame: WallFrame; at: Vec2; depth: number } | undefined;
+  for (const s of shell.surfaces) {
+    const framed = wallFrame(s);
+    if (!framed.ok) continue;
+    const { at, depth } = inWall(framed.frame, p);
+    const inside =
+      at[0] >= -ON_WALL &&
+      at[0] <= framed.frame.width + ON_WALL &&
+      at[1] >= -ON_WALL &&
+      at[1] <= framed.frame.height + ON_WALL;
+    if (inside && Math.abs(depth) <= ON_WALL && Math.abs(depth) < (best?.depth ?? ON_WALL + 1)) {
+      best = { wall: s.objectid, frame: framed.frame, at, depth: Math.abs(depth) };
+    }
+  }
+  return best === undefined ? undefined : { wall: best.wall, frame: best.frame, at: best.at };
+}
+
+/**
+ * A point in a wall moved onto the nearest line within `tolerance` (m) along each axis: the
+ * wall's ends and base, and the sides, sills and heads of its other openings; else to the
+ * centimetre. `snapped` says which axes found a line.
+ */
+export function snapInWall(
+  [u, v]: Vec2,
+  frame: Pick<WallFrame, "width" | "height">,
+  others: readonly Pick<Opening, "offset" | "sill" | "width" | "height">[],
+  tolerance: number,
+): { readonly at: Vec2; readonly snapped: readonly [boolean, boolean] } {
+  const xs = [0, frame.width, ...others.flatMap((o) => [o.offset, o.offset + o.width])];
+  const ys = [0, frame.height, ...others.flatMap((o) => [o.sill, o.sill + o.height])];
+  const nearest = (value: number, lines: readonly number[]) => {
+    const line = lines.reduce(
+      (best, l) => (Math.abs(l - value) < Math.abs(best - value) ? l : best),
+      Number.POSITIVE_INFINITY,
+    );
+    return Math.abs(line - value) <= tolerance ? line : undefined;
+  };
+  const [x, y] = [nearest(u, xs), nearest(v, ys)];
+  const cm = (value: number) => Math.round(value * 100) / 100;
+  return { at: [x ?? cm(u), y ?? cm(v)], snapped: [x !== undefined, y !== undefined] };
+}
+
+/** The rectangle two opposite corners in a wall give. */
+export function rectangleBetween(
+  a: Vec2,
+  b: Vec2,
+): Pick<Opening, "offset" | "sill" | "width" | "height"> {
+  const [x0, x1, y0, y1] = [
+    Math.min(a[0], b[0]),
+    Math.max(a[0], b[0]),
+    Math.min(a[1], b[1]),
+    Math.max(a[1], b[1]),
+  ];
+  return { offset: x0, sill: Math.max(0, y0), width: x1 - x0, height: y1 - Math.max(0, y0) };
+}

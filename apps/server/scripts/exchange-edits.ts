@@ -9,11 +9,12 @@ import {
   groupOperations,
   MERGE,
   type NewFeature,
+  OPENINGS,
   type PropertyInput,
   ROOF_CORRECTION,
   SPLIT,
 } from "@epsq/core";
-import { buildingPartsSource, containedSurfaces, loadRegistry } from "@epsq/db";
+import { buildingPartsSource, containedSurfaces, featureShell, loadRegistry } from "@epsq/db";
 import {
   buildArea,
   buildBuilding,
@@ -24,8 +25,10 @@ import {
   extendBuilding,
   KEPT_BY_CONTINUING,
   mergeParts,
+  type Opening,
   type Roof,
   readPart,
+  shapeOpenings,
   splitPart,
   toFootprint,
 } from "@epsq/geometry";
@@ -41,6 +44,7 @@ const HOUSE = "exchange-house";
 const PIECE = "exchange-house-east";
 const TERRACE = "exchange-terrace";
 const HALL = "exchange-hall";
+const SHOP = "exchange-shop";
 
 const pool = new pg.Pool();
 try {
@@ -84,7 +88,8 @@ async function editAll(editing: Editing) {
   const newId = () => `exchange-${++ids}`;
   const flat: Roof = { type: "flat" };
 
-  // A gable-roofed house, a terrace of two parts, a hall, a tree, a bench and a land use area.
+  // A gable-roofed house, a terrace of two parts, a hall, a shop, a tree, a bench and a land use
+  // area.
   const terrace: NewFeature = {
     objectid: TERRACE,
     className: "bldg:Building",
@@ -94,10 +99,11 @@ async function editAll(editing: Editing) {
       { property: "bldg:buildingPart", feature: part(`${TERRACE}-east`, 40, 0, 10, 8, 6) },
     ],
   };
-  await commit("Create a house, a terrace, a hall, a tree, a bench and an area", [
+  await commit("Create a house, a terrace, a hall, a shop, a tree, a bench and an area", [
     create(building(HOUSE, 0, 0, 20, 10, 6, { type: "gable", ridgeHeight: 9 })),
     create(terrace),
     create(building(HALL, 60, 0, 12, 12, 8, flat)),
+    create(building(SHOP, 90, 0, 12, 8, 6, flat)),
     create(
       tool(
         buildTree({
@@ -232,6 +238,48 @@ async function editAll(editing: Editing) {
       name: "add-building-parts",
       params: { feature: extended.feature, baseVersion: version, parts, virtual: true },
     },
+  ]);
+
+  // Openings in the shop's south wall (ADR-0024): placed, one moved, one removed.
+  const opened = async (openings: Opening[], inputs: Record<string, unknown>) => {
+    const shell = await featureShell(pool, await currentRow(SHOP));
+    if (shell === undefined) throw new Error(`${SHOP} has no shell`);
+    const shaped = shapeOpenings({
+      objectid: SHOP,
+      className: "bldg:Building",
+      shell,
+      openings: new Map([[`${SHOP}-wall-1`, openings]]),
+      newId,
+    });
+    return {
+      name: "reshape-feature",
+      params: { feature: tool(shaped), generator: { ...OPENINGS, inputs } },
+    };
+  };
+  const door: Opening = {
+    objectid: `${SHOP}-door`,
+    kind: "door",
+    offset: 2,
+    sill: 0,
+    width: 1.2,
+    height: 2.2,
+  };
+  const pane: Opening = {
+    objectid: `${SHOP}-window`,
+    kind: "window",
+    offset: 5,
+    sill: 1,
+    width: 2,
+    height: 1.5,
+  };
+  await commit("Put a door and a window in the shop", [
+    await opened([door, pane], { opening: pane.objectid }),
+  ]);
+  await commit("Move the shop's window", [
+    await opened([door, { ...pane, offset: 8 }], { opening: pane.objectid }),
+  ]);
+  await commit("Take the shop's door out", [
+    await opened([{ ...pane, offset: 8 }], { removed: door.objectid }),
   ]);
 
   await commit(

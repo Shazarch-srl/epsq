@@ -2838,3 +2838,23 @@ code {
 .member-link {
   max-width: 100%;
 }
+
+/* The opening tool's list (R8): one row per window or door, its actions at the end. */
+.opening-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.opening-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.opening-text {
+  flex: 1;
+  min-width: 0;
+}

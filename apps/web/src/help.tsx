@@ -89,6 +89,11 @@ const TOPICS = [
     text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference, not a texture of the model; the points can be matched again later.",
   },
   {
+    id: "openings",
+    term: "Windows and doors",
+    text: "Openings in a wall, in LoD 3. Select a building, a building part or one of its walls and press O, then click two opposite corners on a wall; corners snap to the wall's ends and base and to other openings, and the sizes can be typed. An opening standing on the base is a door. The first opening gives the building or part an LoD 3 copy of its shell with a hole where the opening goes; its LoD 2 shell stays as surveyed, and removing the last opening removes the copy. A facade image laid on the wall is a reference to place them by. Edit moves or resizes an opening and keeps its identity.",
+  },
+  {
     id: "crs",
     term: "CRS",
     text: "Coordinate reference system: how coordinates map to places on Earth, named by an EPSG code such as 25833 (ETRS89 / UTM zone 33N). A vertical datum says what heights are measured from, such as 7837 (DHHN2016 heights).",

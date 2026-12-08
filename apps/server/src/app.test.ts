@@ -82,6 +82,7 @@ const store: ReadStore = {
   },
   getFeature: async (id) => (id === 7 ? thing : undefined),
   surfaces: async (id) => (id === 7 ? [wall] : undefined),
+  shell: async () => undefined,
   buildingParts: async () => ({ ok: false, problem: "Choose a building." }),
   selectFeatures: async (query) => {
     calls.push(query);

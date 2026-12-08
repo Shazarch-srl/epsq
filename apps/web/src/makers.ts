@@ -15,8 +15,8 @@ import {
 } from "@epsq/geometry";
 import { objectFields, type Shape, treeFields } from "./tool-inputs.ts";
 
-/** One tool: what it makes, how it is drawn (`kind`) and its single-key shortcut. */
-export type Maker = { readonly key: string } & (
+/** One tool: what it makes, how it is drawn (`kind`) and its single-key shortcut, if any. */
+export type Maker = { readonly key?: string } & (
   | { readonly kind: "building"; readonly className: typeof BUILDING_CLASS }
   | { readonly kind: "area"; readonly className: AreaClass }
   | { readonly kind: "tree"; readonly className: typeof TREE_CLASS }
@@ -27,8 +27,13 @@ export type Maker = { readonly key: string } & (
 const AREA_KEYS = ["l", "g", "w", "q", "r"] as const satisfies {
   length: (typeof AREA_CLASSES)["length"];
 };
-/** Keys of the object tools, in the order of `OBJECT_CLASSES`: furniture, other object. */
-const OBJECT_KEYS = ["u", "o"] as const satisfies { length: (typeof OBJECT_CLASSES)["length"] };
+/**
+ * Keys of the object tools, in the order of `OBJECT_CLASSES`: furniture, other object. Every
+ * letter is taken; O went to windows and doors (R8), used more often than other objects.
+ */
+const OBJECT_KEYS = ["u", undefined] as const satisfies {
+  length: (typeof OBJECT_CLASSES)["length"];
+};
 
 export const MAKERS: readonly Maker[] = [
   { kind: "building", className: BUILDING_CLASS, key: "b" },
@@ -38,11 +43,10 @@ export const MAKERS: readonly Maker[] = [
     key: AREA_KEYS[i] as string,
   })),
   { kind: "tree", className: TREE_CLASS, key: "e" },
-  ...OBJECT_CLASSES.map((className, i) => ({
-    kind: "object" as const,
-    className,
-    key: OBJECT_KEYS[i] as string,
-  })),
+  ...OBJECT_CLASSES.map((className, i) => {
+    const key = OBJECT_KEYS[i];
+    return { kind: "object" as const, className, ...(key === undefined ? {} : { key }) };
+  }),
 ];
 
 /** The tool that makes `className` with the tool `kind`, if the catalogue has one. */

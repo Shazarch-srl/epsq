@@ -40,6 +40,12 @@ export interface NewFeature {
     readonly property: string;
     readonly feature: NewFeature;
   }[];
+  /**
+   * In a reshape (ADR-0017): properties whose values all end, though the tree gives none, e.g.
+   * a wall's last opening removed, or the LoD 3 shell of a feature left without openings
+   * (ADR-0024).
+   */
+  readonly emptied?: readonly string[];
 }
 
 /**
@@ -49,5 +55,6 @@ export interface NewFeature {
 export interface GeometryTree {
   readonly objectid: string;
   readonly geometries: readonly { readonly geometry: NewGeometry }[];
-  readonly children: readonly { readonly feature: GeometryTree }[];
+  /** `property` is the qualified property holding the child, e.g. `con:fillingSurface`. */
+  readonly children: readonly { readonly property?: string; readonly feature: GeometryTree }[];
 }

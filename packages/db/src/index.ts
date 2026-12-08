@@ -21,6 +21,7 @@ export {
   countByClass,
   countMissing,
   countOutsideLists,
+  featureShell,
   findFeatures,
   getFeature,
   listFeatures,

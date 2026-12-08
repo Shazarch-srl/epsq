@@ -2,13 +2,20 @@
  * The geometry rules on a feature tree, a new one or one read back from the database, and how
  * a change set's findings are told from defects its features already had (roadmap R5).
  */
-import { analyseShell, type GeometryTree, type NewPolygon, type Vec3 } from "@epsq/geometry";
+import {
+  analyseShell,
+  FILLING_PROPERTY,
+  type GeometryTree,
+  type NewPolygon,
+  type Vec3,
+} from "@epsq/geometry";
 import type { Finding } from "../rule.ts";
 import { foldedPolygon } from "./folded-polygon.ts";
 import { closedRing, footingOf, type GroundUnder, groundDefects } from "./ground-offset.ts";
 import { invalidRing } from "./invalid-ring.ts";
 import { invalidShell } from "./invalid-shell.ts";
 import { nonPlanarPolygon } from "./non-planar-polygon.ts";
+import { openingOutsideHost } from "./opening-outside-host.ts";
 
 /** Lines that show where a defect is, in the tree's CRS: rings closed, edges as two points. */
 export type DefectLines = readonly (readonly Vec3[])[];
@@ -32,6 +39,19 @@ export function geometryDefects(tree: GeometryTree): Defect[] {
 
 function defectsIn(feature: GeometryTree, seen: Set<string>): Defect[] {
   const defects = feature.children.flatMap((c) => defectsIn(c.feature, seen));
+  const hostPolygons = feature.geometries.flatMap((g) => g.geometry.polygons);
+  for (const { property, feature: opening } of feature.children) {
+    if (property !== FILLING_PROPERTY) continue;
+    const polygons = opening.geometries.flatMap((g) => g.geometry.polygons);
+    const subject = { objectid: opening.objectid, polygons, host: feature.objectid, hostPolygons };
+    defects.push(
+      ...openingOutsideHost.check(subject, openingOutsideHost.defaults).map((finding) => {
+        const polygon = polygons[Number(finding.details.polygonIndex)];
+        const at = polygon === undefined ? [] : rings(polygon);
+        return { finding, key: `${finding.ruleId} ${opening.objectid}`, at };
+      }),
+    );
+  }
   for (const { geometry } of feature.geometries) {
     const polygons = geometry.polygons.map((p) => ({ ...p, id: p.objectid }));
     const byId = new Map(polygons.map((p) => [p.id, p]));

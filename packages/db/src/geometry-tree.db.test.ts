@@ -34,6 +34,7 @@ describe.skipIf(!configured)("readGeometryTree on 3DCityDB", () => {
       geometries: [],
       children: [
         {
+          property: "core:boundary",
           feature: {
             objectid: "epsq-test-roof",
             geometries: [

@@ -83,6 +83,9 @@ export const MERGE = { tool: "epsq merge", version: "1" } as const;
 /** The split tool (ADR-0018); its inputs are the cut, which piece continues and their roofs. */
 export const SPLIT = { tool: "epsq split", version: "1" } as const;
 
+/** The opening tool (ADR-0024); its inputs are the wall and its openings. */
+export const OPENINGS = { tool: "epsq openings", version: "1" } as const;
+
 /** The roof tool (ADR-0017, rule B); its inputs are the roof, the eaves and the ridge. */
 export const ROOF_CORRECTION = { tool: "epsq roof correction", version: "1" } as const;
 
@@ -205,6 +208,13 @@ function featureProblem(
     if (typeof g.lod !== "string" || !/^[0-4]$/.test(g.lod)) return "lod must be 0 to 4.";
     const problem = geometryProblem(g.geometry, counts);
     if (problem !== undefined) return problem;
+  }
+  const { emptied } = value;
+  if (
+    emptied !== undefined &&
+    !(Array.isArray(emptied) && emptied.every((e) => typeof e === "string" && QUALIFIED.test(e)))
+  ) {
+    return "emptied must list qualified property names.";
   }
   for (const c of children as unknown[]) {
     if (!isRecord(c) || typeof c.property !== "string" || !QUALIFIED.test(c.property)) {

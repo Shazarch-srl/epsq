@@ -13,6 +13,7 @@ import {
   countMissing,
   countOutsideLists,
   facadeImageBytes,
+  featureShell,
   findFeatures,
   getFeature,
   groundAlongOutline,
@@ -150,6 +151,7 @@ const store: ReadStore = {
     return { ...feature, missing: await missingOf(pool, registry, profile, feature.objectid) };
   },
   surfaces: (id) => containedSurfaces(pool, id),
+  shell: (id) => featureShell(pool, id),
   buildingParts: (id) => buildingPartsSource(pool, id),
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),

@@ -28,6 +28,8 @@ export interface ClassFace {
   readonly icon?: string;
   /** What it is, in one plain sentence; the OGC definition stays the registry's. */
   readonly summary?: string;
+  /** How the 3D view shades it when not by which way it faces: openings look like glass. */
+  readonly tone?: "opening";
 }
 
 /** The face a class or property is shown with, every part resolved. */
@@ -38,6 +40,7 @@ export interface Face {
   /** The module's plain name, or the namespace alias when the module is not listed. */
   readonly module: string;
   readonly summary?: string;
+  readonly tone?: "opening";
 }
 
 /** OGC 20-010, CityGML 3.0 Conceptual Model, as published (checked 2026-12-04). */
@@ -201,10 +204,20 @@ const CLASSES: Readonly<Record<string, ClassFace>> = {
   "con:InteriorWallSurface": { label: "Interior wall", icon: "wall" },
   "con:FloorSurface": { label: "Floor", icon: "surface" },
   "con:CeilingSurface": { label: "Ceiling", icon: "surface" },
-  "con:Window": { icon: "window" },
-  "con:Door": { icon: "door" },
-  "con:WindowSurface": { label: "Window surface", icon: "window" },
-  "con:DoorSurface": { label: "Door surface", icon: "door" },
+  "con:Window": { icon: "window", tone: "opening" },
+  "con:Door": { icon: "door", tone: "opening" },
+  "con:WindowSurface": {
+    label: "Window",
+    icon: "window",
+    summary: "A window's surface, sealing an opening in a wall.",
+    tone: "opening",
+  },
+  "con:DoorSurface": {
+    label: "Door",
+    icon: "door",
+    summary: "A door's surface, sealing an opening in a wall.",
+    tone: "opening",
+  },
   "con:OtherConstruction": {
     summary: "A construction that is not a building, bridge or tunnel: a wall, a tower, a dam.",
     icon: "fence",
@@ -273,6 +286,7 @@ export function faceOf(className: string): Face {
     colour: module?.colour ?? NEUTRAL.colour,
     module: module?.name ?? aliasOf(className),
     ...(summary === undefined ? {} : { summary }),
+    ...(own?.tone === undefined ? {} : { tone: own.tone }),
   };
 }
 

@@ -17,7 +17,7 @@ import type {
   RequirementCount,
   SelectionQuery,
 } from "@epsq/db";
-import type { BuildingPartsSource } from "@epsq/geometry";
+import type { BuildingPartsSource, Shell3 } from "@epsq/geometry";
 import { encodeMeshBatch, type MeshBatch, type Vec2, type Vec3 } from "@epsq/geometry";
 import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
 import type { GeometryCheck, Profile } from "@epsq/validation";
@@ -65,6 +65,8 @@ export interface ReadStore {
   getFeature(id: number): Promise<FeatureDetail | undefined>;
   /** The surfaces a current feature contains, for the roof tool; undefined if not current. */
   surfaces(id: number): Promise<ContainedSurface[] | undefined>;
+  /** A current feature's shell with its openings, for the opening tool; undefined if not current. */
+  shell(id: number): Promise<Shell3 | undefined>;
   buildingParts(id: number): Promise<BuildingPartsSource>;
   /** Attributes with values in the current features of a class (top-level ones without). */
   attributes(
@@ -360,6 +362,15 @@ export function createApp(deps: {
     return surfaces === undefined
       ? c.json({ error: "No current feature with this id." }, 404)
       : c.json(surfaces);
+  });
+
+  app.get("/features/:id/shell", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "Invalid feature id." }, 400);
+    const shell = await store.shell(id);
+    return shell === undefined
+      ? c.json({ error: "No current feature with this id." }, 404)
+      : c.json(shell);
   });
 
   app.get("/features/:id/building-parts", async (c) => {

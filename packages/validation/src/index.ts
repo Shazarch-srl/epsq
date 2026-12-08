@@ -30,6 +30,7 @@ export {
 export { invalidRing } from "./geometry/invalid-ring.ts";
 export { invalidShell, type ShellSubject } from "./geometry/invalid-shell.ts";
 export { nonPlanarPolygon, type PolygonSubject } from "./geometry/non-planar-polygon.ts";
+export { type OpeningSubject, openingOutsideHost } from "./geometry/opening-outside-host.ts";
 export {
   checkGeometry,
   type Defect,

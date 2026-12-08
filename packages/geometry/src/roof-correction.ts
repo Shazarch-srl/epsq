@@ -33,8 +33,10 @@ export interface ExistingSurface {
   readonly objectid: string;
   /** Qualified class name, e.g. `con:WallSurface`. */
   readonly className: string;
-  /** Exterior rings of its polygons, in the database CRS. */
+  /** Exterior rings of its polygons below LoD 3, in the database CRS. */
   readonly rings: readonly (readonly Vec3[])[];
+  /** It also has an LoD 3 geometry or openings (ADR-0024). */
+  readonly lod3?: true;
 }
 
 /** What the roof tool reads from a feature's surfaces before correcting its roof. */
@@ -92,7 +94,9 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
   return { points: kept, joined: open.length - kept.length };
 }
 
-export type PartProblem = { readonly code: "ground"; readonly message: string } | FootprintProblem;
+export type PartProblem =
+  | { readonly code: "ground" | "lod3"; readonly message: string }
+  | FootprintProblem;
 
 const GROUND = CLASS_OF.ground;
 const ROOF = CLASS_OF.roof;
@@ -106,6 +110,11 @@ export function readPart(
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
+  if (surfaces.some((s) => s.lod3 === true)) {
+    // The tools rebuild LoD 2 only; its LoD 3 shell would be left as it was (ADR-0024).
+    const message = "It has openings: remove them before reshaping it.";
+    return { ok: false, problems: [{ code: "lod3", message }] };
+  }
   const grounds = surfaces.filter((s) => s.className === GROUND);
   const ground = grounds[0];
   const ring = ground?.rings[0];

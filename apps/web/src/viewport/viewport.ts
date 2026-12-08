@@ -11,6 +11,8 @@ export interface ViewportColors {
   readonly surface: string;
   /** Faces that point up, whatever their class. */
   readonly roof: string;
+  /** Windows and doors, whichever way they face (ADR-0024). */
+  readonly opening: string;
   /** Edges between model surfaces. */
   readonly edge: string;
   readonly grid: string;

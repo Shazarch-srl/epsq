@@ -22,6 +22,7 @@ export {
   type NewFeature,
   type NewGeometry,
   type NewPolygon,
+  OPENINGS,
   type ReshapeFeatureParams,
   type RevertCreationParams,
   ROOF_CORRECTION,

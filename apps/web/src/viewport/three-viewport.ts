@@ -1,4 +1,5 @@
 import { type MeshBatch, snap, type Vec3 } from "@epsq/geometry";
+import { faceOf } from "@epsq/schema";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
@@ -875,8 +876,14 @@ export function createThreeViewport(
           feature.parent < i &&
           all[feature.parent]?.objectid === selectedObjectid),
     );
+    const openings = openingClasses(draftBatch);
     draftBatch.featureIndex.forEach((index, vertex) => {
-      const color = highlighted[index] ? palette.selection : palette.draft;
+      // Openings keep their tone: the walls around them show the selection.
+      const color = openings[draftBatch?.classIndex[vertex] ?? 0]
+        ? palette.opening
+        : highlighted[index]
+          ? palette.selection
+          : palette.draft;
       array.set([color.r, color.g, color.b], vertex * 3);
     });
     attribute.needsUpdate = true;
@@ -934,13 +941,22 @@ export function createThreeViewport(
     invalidate();
   };
 
-  /** Walls and roofs in their own tones, by which way each face points. */
-  const baseColorsOf = (normals: Float32Array) => {
+  /**
+   * Walls and roofs in their own tones, by which way each face points; openings in theirs,
+   * as the presentation layer says (ADR-0016).
+   */
+  const baseColorsOf = (next: MeshBatch) => {
+    const { normals } = next;
     const out = new Float32Array(normals.length);
     const n = new THREE.Vector3();
+    const openings = openingClasses(next);
     for (let i = 0; i < normals.length; i += 3) {
       n.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
-      const c = n.dot(up) > ROOF_COSINE ? palette.roof : palette.surface;
+      const c = openings[next.classIndex[i / 3] ?? 0]
+        ? palette.opening
+        : n.dot(up) > ROOF_COSINE
+          ? palette.roof
+          : palette.surface;
       out.set([c.r, c.g, c.b], i);
     }
     return out;
@@ -958,7 +974,8 @@ export function createThreeViewport(
       camera,
     );
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, ground.position);
-    const shown = [mesh, ...terrainMeshes].filter((o) => o !== undefined);
+    // Drafts too: a feature shown as its preview is hidden from the model's mesh.
+    const shown = [mesh, drafts, ...terrainMeshes].filter((o) => o !== undefined);
     const hit =
       raycaster.intersectObjects(shown, false)[0]?.point ??
       raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ??
@@ -1645,7 +1662,7 @@ export function createThreeViewport(
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
-      baseColors = baseColorsOf(next.normals);
+      baseColors = baseColorsOf(next);
       geometry.setAttribute("color", new THREE.BufferAttribute(baseColors.slice(), 3));
       geometry.setIndex(
         new THREE.BufferAttribute(visibleIndices(next, hiddenClasses, replaced), 1),
@@ -2023,7 +2040,7 @@ export function createThreeViewport(
       applyPalette();
       paintDrafts();
       if (batch !== undefined) {
-        baseColors = baseColorsOf(batch.normals);
+        baseColors = baseColorsOf(batch);
         const attribute = mesh?.geometry.getAttribute("color");
         if (attribute instanceof THREE.BufferAttribute) {
           (attribute.array as Float32Array).set(baseColors);
@@ -2122,6 +2139,10 @@ type Snap = "corner" | "edge" | "close" | "square";
 /** A length as the panels show it: metres to the centimetre. */
 const metres = (m: number) => `${m.toFixed(2)} m`;
 
+/** Per class of the batch, whether it is shown as an opening. */
+const openingClasses = (batch: MeshBatch) =>
+  batch.classes.map((className) => faceOf(className).tone === "opening");
+
 function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
   const out = new Map<number, MarkSeverity>();
   if (marks.size === 0) return out;
@@ -2138,6 +2159,7 @@ function parse(colors: ViewportColors) {
     ground: new THREE.Color(colors.ground),
     surface: new THREE.Color(colors.surface),
     roof: new THREE.Color(colors.roof),
+    opening: new THREE.Color(colors.opening),
     edge: new THREE.Color(colors.edge),
     grid: new THREE.Color(colors.grid),
     hover: new THREE.Color(colors.hover),

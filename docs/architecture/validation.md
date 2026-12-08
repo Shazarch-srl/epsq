@@ -39,6 +39,15 @@ Planarity and folds are checked only on polygons whose rings are sound. Not chec
 shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
 (601).
 
+### Openings
+
+`geometry.opening-outside-host` (ADR-0024) checks that each window or door seals an opening of
+the wall it fills (`con:fillingSurface`): every corner of its polygons lies within 1 cm of the
+plane of one of the wall's polygons and within 1 mm of that polygon's outline or the edge of
+one of its holes. It runs wherever the geometry rules do and has no val3dity code: val3dity
+does not read which surface fills which. The holes themselves are checked as rings
+(`geometry.invalid-ring`); their placement inside the outline (201, 205–208) is not yet.
+
 ### Against the terrain
 
 Where a terrain layer lies under it (ADR-0021), `geometry.ground-offset` compares a feature's

@@ -93,7 +93,9 @@ interface NodeRow {
  * Each polygon belongs to the feature whose geometry it is. A feature's own geometry is drawn
  * only when it contains no feature with geometry: 3DCityDB stores a solid that xlinks its
  * surfaces as a full copy (a building's or a building part's `lod2Solid`), so drawing both
- * would double it. Features come depth first, so each one's vertices are contiguous.
+ * would double it. A feature is drawn at the highest level of detail it has (an LoD 3 shell
+ * with openings over its LoD 2 one, ADR-0024). Features come depth first, so each one's
+ * vertices are contiguous.
  */
 export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Promise<MeshBatch> {
   const { rows: origins } = await db.query<{ x: number; y: number; z: number }>(
@@ -163,7 +165,12 @@ function treeQuery(top: string, alive: string): string {
        join citydb.feature f on f.id = t.id and ${alive}
        join citydb.objectclass o on o.id = f.objectclass_id
        join citydb.namespace n on n.id = o.namespace_id
-       left join citydb.geometry_data g on g.feature_id = t.id
+       left join lateral (
+         select max(hp.val_lod) as lod from citydb.property hp
+          where hp.feature_id = t.id and hp.val_geometry_id is not null) top on true
+       left join citydb.property gp on gp.feature_id = t.id and gp.val_geometry_id is not null
+            and gp.val_lod is not distinct from top.lod
+       left join citydb.geometry_data g on g.id = gp.val_geometry_id
        left join lateral (
          select x.geom from st_dump(st_transform(g.geometry, 4978)) x
           where st_geometrytype(x.geom) = 'ST_Polygon') d on true

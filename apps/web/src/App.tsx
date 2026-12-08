@@ -27,6 +27,7 @@ import { MapLayerList, ServicePanel } from "./MapLayers.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { MergePanel, useMerger } from "./merge.tsx";
 import { NewFeaturePanel, useBuilder } from "./new-feature.tsx";
+import { OpeningsPanel, useOpener } from "./openings.tsx";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
@@ -86,6 +87,7 @@ function Editor() {
   const corrector = useRoofCorrector();
   const splitter = useSplitter();
   const merger = useMerger();
+  const opener = useOpener();
   const grouper = useGrouper(selectNew);
   const [draft, setDraft] = useState<{ readonly feature: NewFeature }>();
   /** Select a feature created in the change set and point the 3D view at it. */
@@ -172,6 +174,7 @@ function Editor() {
     corrector.target !== undefined ||
     splitter.target !== undefined ||
     merger.targets.length > 0 ||
+    opener.target !== undefined ||
     importer.panel !== undefined ||
     addingService ||
     needing !== undefined;
@@ -467,6 +470,7 @@ function Editor() {
           corrector={corrector}
           splitter={splitter}
           merger={merger}
+          opener={opener}
           grouper={grouper}
           members={group}
           draft={draft}
@@ -532,6 +536,8 @@ function Editor() {
               <SplitPanel splitter={splitter} />
             ) : merger.targets.length > 0 ? (
               <MergePanel merger={merger} />
+            ) : opener.target !== undefined ? (
+              <OpeningsPanel opener={opener} />
             ) : grouper.members.length > 0 ? (
               <GroupPanel grouper={grouper} />
             ) : group.length > 0 ? (

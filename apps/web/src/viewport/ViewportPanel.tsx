@@ -27,6 +27,7 @@ import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
 import { type Builder, planCenter, rectangleToggle, useDrafts } from "../new-feature.tsx";
+import type { Opener } from "../openings.tsx";
 import { useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
@@ -106,6 +107,7 @@ export function ViewportPanel(props: {
   readonly corrector: RoofCorrector;
   readonly splitter: Splitter;
   readonly merger: Merger;
+  readonly opener: Opener;
   readonly grouper: Grouper;
   /** The features selected together, with their row ids when the 3D view gave them. */
   readonly members: readonly Member[];
@@ -170,6 +172,8 @@ export function ViewportPanel(props: {
   builder.current = props.builder;
   const splitter = useRef(props.splitter);
   splitter.current = props.splitter;
+  const opener = useRef(props.opener);
+  opener.current = props.opener;
   const [load, setLoad] = useState<Load>({ status: "idle" });
   const lastLoaded = useRef<Load>({ status: "idle" });
   const locating = useRef<{ controller: AbortController; pending: boolean }>(undefined);
@@ -311,7 +315,9 @@ export function ViewportPanel(props: {
         pointer.next = point;
         void pointer.follow();
       },
-      onPointPick: (point) => onPoint.current?.(point),
+      // Openings take the point on the wall under the pointer, not on the ground.
+      onPointPick: (point) =>
+        opener.current.placing ? opener.current.addPoint(point) : onPoint.current?.(point),
       onPickMapFeature: (layer, index) => setIdentified({ layer, index }),
       onDrawPoint: (point) =>
         splitter.current.drawing
@@ -392,11 +398,12 @@ export function ViewportPanel(props: {
   const { stage, corners, built, objectid: buildingDraft } = props.builder;
   const drawing = stage === "drawing";
   const { drawing: cutting, cut } = props.splitter;
+  const { placing: opening, corners: openingCorners, preview: openingPreview } = props.opener;
   useEffect(() => {
     viewportRef.current?.setTool(
-      drawing || cutting ? "draw" : pointRequest !== undefined ? "point" : "select",
+      drawing || cutting ? "draw" : opening || pointRequest !== undefined ? "point" : "select",
     );
-  }, [drawing, cutting, pointRequest]);
+  }, [drawing, cutting, opening, pointRequest]);
   const { rectangle } = props.builder;
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
@@ -417,8 +424,9 @@ export function ViewportPanel(props: {
       ...joined,
       ...(stagedPreview === undefined ? [] : [stagedPreview]),
       ...(shaped === undefined ? [] : [shaped]),
+      ...(openingPreview === undefined ? [] : [openingPreview]),
     ],
-    [shaped, stagedPreview, pieces, joined],
+    [shaped, stagedPreview, pieces, joined, openingPreview],
   );
   const {
     batch: draftBatch,
@@ -437,10 +445,16 @@ export function ViewportPanel(props: {
     !shownDrafts.has(shaped?.objectid ?? buildingDraft);
   useEffect(() => {
     viewportRef.current?.showSketch(
-      drawing || keepOutline ? corners.map((c) => c.ecef) : cutting ? cut.map((c) => c.ecef) : [],
+      drawing || keepOutline
+        ? corners.map((c) => c.ecef)
+        : cutting
+          ? cut.map((c) => c.ecef)
+          : opening
+            ? openingCorners
+            : [],
       keepOutline && corners.length >= 3,
     );
-  }, [drawing, corners, cutting, cut, keepOutline]);
+  }, [drawing, corners, cutting, cut, opening, openingCorners, keepOutline]);
   const { selectedNew, group } = props;
   const [frameProblem, setFrameProblem] = useState<{
     readonly group: ReadonlySet<string>;
@@ -505,11 +519,23 @@ export function ViewportPanel(props: {
         ...(corrector.preview !== undefined && shownDrafts.has(corrector.preview.objectid)
           ? [corrector.preview.objectid]
           : []),
+        ...(openingPreview !== undefined && shownDrafts.has(openingPreview.objectid)
+          ? [openingPreview.objectid]
+          : []),
         ...(pieces.every((piece) => shownDrafts.has(piece.objectid))
           ? pieces.slice(0, 1).map((p) => p.objectid)
           : []),
       ]),
-    [reshaped, buildingPreview, corrector.preview, pieces, joined, joining, shownDrafts],
+    [
+      reshaped,
+      buildingPreview,
+      corrector.preview,
+      openingPreview,
+      pieces,
+      joined,
+      joining,
+      shownDrafts,
+    ],
   );
   useEffect(() => {
     viewportRef.current?.hideReplaced(replaced);
@@ -981,11 +1007,13 @@ export function ViewportPanel(props: {
         ? "A split is under way"
         : props.merger.targets.length > 0
           ? "A merge is under way"
-          : feature === undefined || feature.id !== selectedId || group.size > 0
-            ? selectionHint
-            : feature.provenance.terminationDate !== undefined
-              ? "This is an earlier version"
-              : undefined);
+          : props.opener.target !== undefined
+            ? "Openings are being edited"
+            : feature === undefined || feature.id !== selectedId || group.size > 0
+              ? selectionHint
+              : feature.provenance.terminationDate !== undefined
+                ? "This is an earlier version"
+                : undefined);
   const startOnSelected = (purpose: string, tool: { start: (target: RoofTarget) => void }) => {
     if (feature === undefined) return;
     const target = { id: feature.id, objectid: feature.objectid, className: feature.className };
@@ -996,6 +1024,16 @@ export function ViewportPanel(props: {
     if (editing.canEdit) start();
     else props.onNeedChangeSet(purpose, start);
   };
+  const startOpenings = () => {
+    if (feature === undefined) return;
+    const selection = { id: feature.id, objectid: feature.objectid, className: feature.className };
+    const start = () => {
+      props.opener.start(selection, feature.ancestors);
+      canvasRef.current?.focus();
+    };
+    if (editing.canEdit) start();
+    else props.onNeedChangeSet("Windows and doors", start);
+  };
   const members = props.members;
   const mergeable =
     creating("a merge") ??
@@ -1005,13 +1043,15 @@ export function ViewportPanel(props: {
         ? "A split is under way"
         : props.merger.targets.length > 0
           ? "A merge is under way"
-          : members.length < 2
-            ? "Select two or more parts, or buildings, that touch (Shift+click)"
-            : members.some((m) => m.className !== members[0]?.className)
-              ? "Select features of one class"
-              : members.some((m) => m.id === undefined)
-                ? "Select them in the 3D view"
-                : undefined);
+          : props.opener.target !== undefined
+            ? "Openings are being edited"
+            : members.length < 2
+              ? "Select two or more parts, or buildings, that touch (Shift+click)"
+              : members.some((m) => m.className !== members[0]?.className)
+                ? "Select features of one class"
+                : members.some((m) => m.id === undefined)
+                  ? "Select them in the 3D view"
+                  : undefined);
   const startMerge = () => {
     const targets = members.flatMap((m) =>
       m.id === undefined ? [] : [{ id: m.id, objectid: m.objectid, className: m.className }],
@@ -1113,6 +1153,14 @@ export function ViewportPanel(props: {
         pressed: props.splitter.target !== undefined,
         unavailable: onSelected("a split"),
         run: () => startOnSelected("A split", props.splitter),
+      },
+      {
+        name: "Windows and doors in the walls of the selection",
+        icon: "window",
+        key: "o",
+        pressed: props.opener.target !== undefined,
+        unavailable: onSelected("openings", "Select a building, a building part or a wall first"),
+        run: startOpenings,
       },
       {
         name: "Merge the selected parts or buildings into one",
@@ -1225,18 +1273,22 @@ export function ViewportPanel(props: {
               ? { name: "Cancel the split", key: "Escape", run: props.splitter.cancel }
               : props.merger.targets.length > 0
                 ? { name: "Cancel the merge", key: "Escape", run: props.merger.cancel }
-                : container !== undefined
-                  ? {
-                      name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
-                      key: "Escape",
-                      run: () => props.onSelect(container.id),
-                    }
-                  : {
-                      name: "Clear the selection",
-                      key: "Escape",
-                      unavailable: nothingSelected,
-                      run: () => props.onSelect(undefined),
-                    };
+                : props.opener.draft !== undefined
+                  ? { name: "Leave the opening", key: "Escape", run: props.opener.discard }
+                  : props.opener.target !== undefined
+                    ? { name: "Close the openings tool", key: "Escape", run: props.opener.cancel }
+                    : container !== undefined
+                      ? {
+                          name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+                          key: "Escape",
+                          run: () => props.onSelect(container.id),
+                        }
+                      : {
+                          name: "Clear the selection",
+                          key: "Escape",
+                          unavailable: nothingSelected,
+                          run: () => props.onSelect(undefined),
+                        };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
   const guideCommand: Command = {
     name:
@@ -1692,6 +1744,7 @@ function tokenColors(): ViewportColors {
     terrain: token("--color-viewport-terrain"),
     surface: token("--color-viewport-surface"),
     roof: token("--color-viewport-roof"),
+    opening: token("--color-viewport-opening"),
     edge: token("--color-viewport-edge"),
     grid: token("--color-viewport-grid"),
     hover: token("--color-viewport-hover"),

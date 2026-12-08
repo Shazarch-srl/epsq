@@ -510,3 +510,36 @@ CityJSON comes from citydb-tool, current model only: CityJSON 2.0 has no version
 of EPSq's own waits for a format citydb-tool does not write.
 
 Exit: as in the table above, on the case and on every editing function.
+
+### R8 — Windows and openings (LoD 3)
+
+Status: built 2026-12-08 (ADR-0024), except the case's step. CityGML 3.0 lets a wall's
+`con:fillingSurface` hold a `con:WindowSurface` or `con:DoorSurface`, in LoD 2 as in LoD 3;
+CityGML 2.0 and Berlin's LoD 2 profile allow openings only from LoD 3. The maintainer chose an
+LoD 3 shell beside the surveyed LoD 2 one: the first opening copies the feature's boundary
+surfaces to LoD 3, cuts a hole (or, at the base, a notch) in the host wall and seals it with
+the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey unchanged.
+
+1. **Pick the wall, place and size**: **Windows and doors** (O) on a building, a building part
+   or a wall; two clicks on a wall give opposite corners, snapped to the wall's ends and base
+   and to other openings, and the sizes can be typed (from the left, above the base, width,
+   height). An opening on the base is a door. The preview draws the wall with its hole and the
+   opening in its own tone.
+2. **Correct it later**: the list of openings edits (moves, resizes, turns a window into a
+   door) or removes each; an edited opening keeps its objectid, a wall's last opening removed
+   ends its filling, and the last one of the feature ends its LoD 3 shell. One reshape per
+   feature in a change set, updated by each step; taking out the only opening it added takes
+   the reshape back.
+3. **Check it**: `geometry.opening-outside-host` finds an opening that does not seal its hole;
+   the geometry rules check the LoD 3 shell like any other. A facade image (R6) laid on the
+   wall is the reference to place them by; not yet tried together.
+4. **Consistent in the database and the export**: tested on 3DCityDB (placed, read back, moved,
+   removed) and in the exchange check (placed, moved, one removed): the history reads back the
+   same as CityGML 3.0. CityJSON keeps the LoD 3 solid but citydb-tool reads it back without the
+   openings (`docs/architecture/data-reliability.md`).
+
+Roof correction, split and merge rebuild LoD 2 only and refuse a feature with openings for now;
+openings in roofs, non-rectangular openings and LoD 3 made elsewhere wait for a case that needs
+them. Still to do: the case's step (a door and a window on the court) and the tutorial.
+
+Exit: as in the table above, on the case's court.

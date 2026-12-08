@@ -65,7 +65,7 @@ every addition passes the checklist at the end of this file.
   visible at a glance. Classes read in plain words, CityGML names on demand.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
   V select, B new building, J add a part to a building, L/G/W/Q/R new land use, plant cover, water, square, road,
-  E new tree, U new city furniture, O new other object, C correct the roof, S split, M merge,
+  E new tree, U new city furniture, O windows and doors, C correct the roof, S split, M merge,
   K group, I import, F frame selection, A show all, T top view, Y the shape before the change, D view appearance, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help. One key, one command: the app reports a key claimed

@@ -106,6 +106,8 @@ export function checkTree(registry: Registry, feature: NewFeature): CreationErro
     const problem = checkTree(registry, c.feature);
     if (problem !== undefined) return problem;
   }
+  const unknown = (feature.emptied ?? []).find((e) => find(declared, e) === undefined);
+  if (unknown !== undefined) return invalid(`${feature.className} has no property ${unknown}.`);
   return undefined;
 }
 

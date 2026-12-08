@@ -6,6 +6,7 @@
 import {
   containedSurfaces,
   countByClass,
+  featureShell,
   getFeature,
   listFeatures,
   loadRegistry,
@@ -172,6 +173,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       profile: NO_PROFILE,
       getFeature: (id) => getFeature(tx, registry, id),
       surfaces: (id) => containedSurfaces(tx, id),
+      shell: (id) => featureShell(tx, id),
     } as Partial<ReadStore> as ReadStore;
     let suffix = 0;
     const app = createApp({
@@ -311,6 +313,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       profile: NO_PROFILE,
       getFeature: (id) => getFeature(tx, registry, id),
       surfaces: (id) => containedSurfaces(tx, id),
+      shell: (id) => featureShell(tx, id),
     } as Partial<ReadStore> as ReadStore;
     const app = createApp({
       version: "test",

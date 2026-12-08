@@ -9,6 +9,7 @@ import type { Queryable } from "./queryable.ts";
 interface Row {
   readonly id: string;
   readonly parent: string | null;
+  readonly property: string | null;
   readonly objectid: string;
   readonly solid: boolean | null;
   /** 3DCityDB's geometry_properties: the geometry's objectId and its polygons' by index. */
@@ -35,15 +36,16 @@ export async function readGeometryTree(
   objectid: string,
 ): Promise<GeometryTree | undefined> {
   const { rows } = await db.query<Row>(
-    `with recursive tree (id, parent) as (
-       select f.id, null::bigint from citydb.feature f
+    `with recursive tree (id, parent, property) as (
+       select f.id, null::bigint, null::text from citydb.feature f
         where f.objectid = $1 and f.termination_date is null
        union all
-       select p.val_feature_id, t.id
+       select p.val_feature_id, t.id, n.alias || ':' || p.name
          from tree t join citydb.property p on p.feature_id = t.id
+         join citydb.namespace n on n.id = p.namespace_id
          join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null
         where p.val_relation_type = 1)
-     select t.id::text, t.parent::text, f.objectid,
+     select t.id::text, t.parent::text, t.property, f.objectid,
             st_geometrytype(g.geometry) = 'ST_PolyhedralSurface' as solid,
             g.geometry_properties as properties,
             (select json_agg(st_asgeojson(d.geom)::json order by d.path)
@@ -58,12 +60,12 @@ export async function readGeometryTree(
   );
   const nodes = new Map<
     string,
-    { objectid: string; parent: string | null; geometries: NewGeometry[] }
+    { objectid: string; parent: string | null; property: string | null; geometries: NewGeometry[] }
   >();
   for (const row of rows) {
     let node = nodes.get(row.id);
     if (node === undefined) {
-      node = { objectid: row.objectid, parent: row.parent, geometries: [] };
+      node = { objectid: row.objectid, parent: row.parent, property: row.property, geometries: [] };
       nodes.set(row.id, node);
     }
     if (row.polygons !== null) node.geometries.push(geometryOf(row, node.geometries.length));
@@ -76,7 +78,10 @@ export async function readGeometryTree(
       geometries: node.geometries.map((geometry) => ({ geometry })),
       children: [...nodes]
         .filter(([, n]) => n.parent === id)
-        .map(([child]) => ({ feature: build(child) })),
+        .map(([child, n]) => ({
+          ...(n.property === null ? {} : { property: n.property }),
+          feature: build(child),
+        })),
     };
   };
   const root = [...nodes].find(([, n]) => n.parent === null);

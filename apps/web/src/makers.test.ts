@@ -6,11 +6,11 @@ import { DEFAULT_SHAPE } from "./tool-inputs.ts";
  * Keys the 3D view and the panels already use (ViewportPanel, ModelTree, layout), and the
  * rectangle and guides while drawing (new-feature, ViewportPanel).
  */
-const TAKEN = ["j", "h", "v", "i", "f", "a", "t", "n", "x", "p", "c", "s", "m", "?", "/", "[", "]"];
+const TAKEN = [..."jhviftanxpcsmko", ...["?", "/", "[", "]"]];
 
 describe("MAKERS", () => {
   it("gives every tool its own key, clear of the other tools' keys", () => {
-    const keys = MAKERS.map((m) => m.key);
+    const keys = MAKERS.flatMap((m) => (m.key === undefined ? [] : [m.key]));
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.filter((k) => TAKEN.includes(k))).toEqual([]);
   });

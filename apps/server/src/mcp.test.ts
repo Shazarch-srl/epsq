@@ -29,6 +29,7 @@ const store = {
     };
   },
   surfaces: async () => undefined,
+  shell: async () => undefined,
 } as Partial<ReadStore> as ReadStore;
 
 /** The parts of JSON-RPC answers these tests read. */
