@@ -24,6 +24,8 @@ export interface ViewportColors {
   readonly info: string;
   /** Features not in the database yet: being drawn or created in the open change set. */
   readonly draft: string;
+  /** Existing corners and edges projected onto the drawing plane. */
+  readonly snapTarget: string;
   /** A shape as it was before a change, outlined over the proposal (roadmap R4). */
   readonly before: string;
   /** Vector map layers' lines and points (ADR-0022). */
@@ -61,6 +63,9 @@ export interface PointerRay extends Ray {
   readonly snap: number;
 }
 
+/** Where the guides currently lie in the view. */
+export type GuideCoverage = "terrain" | "mixed" | "plane";
+
 export interface ViewportCallbacks {
   /** The feature under a click, or undefined for empty space; `add` when Shift was held. */
   readonly onPick: (feature: PickedFeature | undefined, add: boolean) => void;
@@ -82,8 +87,11 @@ export interface ViewportCallbacks {
   readonly onHeading: (heading: number) => void;
   /** Context tiles are loading or have settled. */
   readonly onContextLoading?: (loading: boolean) => void;
-  /** The point under the resting pointer, on a feature or the ground (Earth-centred). */
-  readonly onPointer: (point: Vec3 | undefined) => void;
+  /** The pointer hit, or the proposed vertex when drawing (Earth-centred). */
+  readonly onPointer: (point: Vec3 | undefined, drawing?: boolean) => void;
+  /** The fixed drawing-plane reference, Earth-centred, until the drawing ends or is reset. */
+  readonly onDrawingPlane?: (point: Vec3 | undefined) => void;
+  readonly onGuideCoverage?: (coverage: GuideCoverage | undefined) => void;
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
   readonly onDrawPoint: (point: Vec3) => void;
   /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred), and the line of sight there. */

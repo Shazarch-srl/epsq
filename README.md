@@ -33,6 +33,10 @@ LoD 2 buildings, a survey to bring into it, and a guided assignment, in a stack 
 (`pnpm case:load`, `pnpm case:up`). Start at
 [docs/tutorial/berlin-mitte.md](docs/tutorial/berlin-mitte.md).
 
+When drawing a footprint, use P to add an alignment guide at a measured offset. Guides
+follow visible terrain and show where a snapped corner will land on the drawing plane.
+[See an example on the Berlin Mitte DGM1](docs/images/05-draw-from-survey.webp).
+
 ## Repository
 
 `packages/` pure libraries (schema registry, geometry, domain core, validation, db access) ·

@@ -29,7 +29,7 @@ import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS, type Maker } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
-import type { Builder } from "../new-feature.tsx";
+import { type Builder, transform } from "../new-feature.tsx";
 import type { Opener } from "../openings.tsx";
 import { useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
@@ -42,6 +42,7 @@ import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { useTerrainView } from "./terrain-view.ts";
 import { createThreeViewport } from "./three-viewport.ts";
 import type {
+  GuideCoverage,
   MarkSeverity,
   PickedFeature,
   PointerMode,
@@ -168,6 +169,8 @@ export function ViewportPanel(props: {
   const onSelectMany = useRef(props.onSelectMany);
   onSelectMany.current = props.onSelectMany;
   const [hover, setHover] = useState<{ feature: PickedFeature; x: number; y: number }>();
+  const [drawingPlane, setDrawingPlane] = useState<number | "fixed" | "unavailable">();
+  const [guideCoverage, setGuideCoverage] = useState<GuideCoverage>();
   const [mode, setMode] = useState<PointerMode>("navigate");
   const [lastMade, setLastMade] = useState<Maker>(MAKERS[0] as Maker);
   const onStatus = useRef(props.onStatus);
@@ -257,11 +260,12 @@ export function ViewportPanel(props: {
     const canvas = canvasRef.current;
     if (canvas === null) return;
     const initial = new AbortController();
+    let planeRead: AbortController | undefined;
     let endContext: (() => void) | undefined;
     // The pointer's coordinates come from the server (PostGIS); one request at a time, and
     // only the latest point counts.
     const pointer = {
-      next: null as Vec3 | undefined | null,
+      next: null as { at: Vec3; drawing: boolean } | undefined | null,
       busy: false,
       async follow() {
         if (pointer.busy || pointer.next === null) return;
@@ -274,12 +278,12 @@ export function ViewportPanel(props: {
         pointer.busy = true;
         const sent = await send<{ points: Vec3[]; srid: number }>("POST", "/transform", {
           to: "database",
-          points: [point],
+          points: [point.at],
         });
         pointer.busy = false;
         const at = sent.ok ? sent.data.points[0] : undefined;
         if (sent.ok && at !== undefined && pointer.next === null) {
-          onStatus.current({ pointer: { at, srid: sent.data.srid } });
+          onStatus.current({ pointer: { at, srid: sent.data.srid, drawing: point.drawing } });
         }
         void pointer.follow();
       },
@@ -315,10 +319,25 @@ export function ViewportPanel(props: {
         endContext?.();
         endContext = loading ? begin("Loading context tiles") : undefined;
       },
-      onPointer: (point) => {
-        pointer.next = point;
+      onPointer: (point, drawing = false) => {
+        pointer.next = point === undefined ? undefined : { at: point, drawing };
         void pointer.follow();
       },
+      onDrawingPlane: (point) => {
+        planeRead?.abort();
+        setDrawingPlane(point === undefined ? undefined : "fixed");
+        if (point === undefined) return;
+        const request = new AbortController();
+        planeRead = request;
+        const end = begin("Reading the drawing plane’s elevation");
+        void transform([point], "database", request.signal)
+          .then((points) => {
+            const at = points?.[0];
+            if (!request.signal.aborted) setDrawingPlane(at === undefined ? "unavailable" : at[2]);
+          })
+          .finally(end);
+      },
+      onGuideCoverage: setGuideCoverage,
       // Openings take the point on the wall under the pointer, not on the ground.
       onPointPick: (point, ray) =>
         opener.current.placing ? opener.current.pick(ray) : onPoint.current?.(point),
@@ -368,6 +387,7 @@ export function ViewportPanel(props: {
 
     return () => {
       initial.abort();
+      planeRead?.abort();
       endStartingArea();
       endContext?.();
       abort.current?.abort();
@@ -1296,7 +1316,7 @@ export function ViewportPanel(props: {
               : drawing && isPointKind(props.builder.maker.kind)
                 ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
                 : drawing
-                  ? "3D view, drawing an outline. Click the ground to put down corners; they snap to building corners and facades. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
+                  ? "3D view, drawing an outline. Dots and dashed lines show nearby corners and edges you can snap to at the drawing height. Click the ground to put down corners. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
                   : mode === "select"
                     ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
                     : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
@@ -1323,6 +1343,8 @@ export function ViewportPanel(props: {
           typed={typed}
           guides={guides}
           guideMissed={guideMissed}
+          drawingPlane={drawingPlane}
+          guideCoverage={guideCoverage}
         />
       )}
       <div className="viewport-status-stack">
@@ -1537,8 +1559,10 @@ function ToolStrip(props: {
   readonly typed: string;
   readonly guides: number;
   readonly guideMissed: boolean;
+  readonly drawingPlane: number | "fixed" | "unavailable" | undefined;
+  readonly guideCoverage: GuideCoverage | undefined;
 }) {
-  const { builder, typed, guides } = props;
+  const { builder, typed, guides, drawingPlane, guideCoverage } = props;
   const count = builder.corners.length;
   const point = isPointKind(builder.maker.kind);
   const outline = builder.maker.kind === "building" ? "footprint" : "outline";
@@ -1554,7 +1578,7 @@ function ToolStrip(props: {
           : builder.rectangle && count === 2
             ? "Click or type the depth on the pointer's side · X draws freely · Esc cancels"
             : count === 0
-              ? "Click the first corner on the ground; it snaps to building corners and facades · Esc cancels"
+              ? "Click the first corner · snap to dots, dashed edges or guides · Esc cancels"
               : count === 1
                 ? "Shift runs along the nearest facade · type a length · Backspace removes the last · Esc cancels"
                 : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
@@ -1577,6 +1601,17 @@ function ToolStrip(props: {
       <p className="muted" aria-live="polite">
         {hint}
       </p>
+      {builder.stage === "drawing" && !point && drawingPlane !== undefined && (
+        <p className="muted" aria-live="polite">
+          {typeof drawingPlane === "number"
+            ? `Drawing plane ${metres(drawingPlane)}`
+            : "Drawing plane fixed"}
+          {drawingPlane === "unavailable" && " · elevation unavailable"}
+          {guideCoverage === "terrain" && " · Guides on terrain"}
+          {guideCoverage === "mixed" && " · Guides follow the terrain where available"}
+          {guideCoverage === "plane" && " · Guides on the drawing plane"}
+        </p>
+      )}
       {problems.length > 0 && (
         <ul className="bar-problem" role="alert">
           {problems.map((p) => (
@@ -1674,6 +1709,7 @@ function tokenColors(): ViewportColors {
     warning: token("--color-warning"),
     info: token("--color-info"),
     draft: token("--color-draft"),
+    snapTarget: token("--color-text"),
     before: token("--color-before"),
     reference: token("--color-viewport-reference"),
   };
@@ -1739,6 +1775,8 @@ function savedAppearance(): ViewAppearance {
 /** What a tool makes, in lower case: "tree or plant". */
 const makerLabel = (maker: Maker) => faceOf(maker.className).label.toLowerCase();
 
+const metres = (n: number) => `${n.toFixed(2)} m`;
+
 /** Heights at a clicked point side by side, with their datums: which one is off (R6 step 6). */
 function HeightsCard(props: {
   readonly heights: { readonly reading?: HeightsHere; readonly problem?: string };
@@ -1746,7 +1784,6 @@ function HeightsCard(props: {
   readonly onClose: () => void;
 }) {
   const { reading, problem } = props.heights;
-  const metres = (n: number) => `${n.toFixed(2)} m`;
   const offset = (n: number) => {
     // Rounded first, so that a few millimetres below read +0.00, not −0.00.
     const cm = Math.round(n * 100);

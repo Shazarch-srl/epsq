@@ -111,6 +111,13 @@ every addition passes the checklist at the end of this file.
   on the drawing itself; the inspector holds only what is being made. Precision never needs
   pixel hunting: Shift for right angles, a typed length for the next edge, a rectangle
   from a side (X), guides at a typed distance (P), a top view (T).
+  When drawing on the ground, show nearby snap targets as small round dots and thin dashed
+  edges projected onto the drawing plane. Smooth their edges and space the dashes in screen
+  pixels so they read clearly in perspective. Overlapping edges in the same direction share
+  the dash pattern. The first corner or guide fixes the drawing plane. Show its elevation
+  separately from the proposed base. Guides follow visible terrain with flat spans in gaps.
+  Pick the visible guide in screen space, show its point on the drawing plane, and connect
+  the two marks where perspective separates them. Place the corner exactly where it previews.
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.

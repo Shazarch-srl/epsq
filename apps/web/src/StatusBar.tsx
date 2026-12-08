@@ -6,8 +6,10 @@ export interface ViewStatus {
   readonly area?: string | undefined;
   /** The area loaded and shown: its Earth-centred centre and half-side in metres. */
   readonly shown?: { readonly centre: Vec3; readonly radius: number } | undefined;
-  /** The point under the pointer, in the database CRS. */
-  readonly pointer?: { readonly at: Vec3; readonly srid: number } | undefined;
+  /** The pointer hit or the proposed vertex, in the database CRS. */
+  readonly pointer?:
+    | { readonly at: Vec3; readonly srid: number; readonly drawing?: boolean }
+    | undefined;
 }
 
 const metres = (n: number) =>
@@ -30,7 +32,14 @@ export function StatusBar(props: {
         {props.selected === undefined ? "Nothing selected" : `Selected: ${props.selected}`}
       </span>
       {pointer !== undefined && (
-        <span className="status-pointer" title="The point under the pointer, in the database CRS">
+        <span
+          className="status-pointer"
+          title={
+            pointer.drawing
+              ? "The proposed vertex, in the database CRS"
+              : "The point under the pointer, in the database CRS"
+          }
+        >
           x {metres(pointer.at[0])} · y {metres(pointer.at[1])} · z {metres(pointer.at[2])} · EPSG:
           {pointer.srid}
         </span>

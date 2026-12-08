@@ -170,13 +170,16 @@ Then draw the annex:
 1. Find the courtyard: search `Landgericht` again and pick the other building of that name,
    **DEBE01YYK000017e**, and choose **Top view** in the tool bar. Zoom in on its long
    courtyard, the large one at its southern end.
-2. Choose **New building** in the tool bar (or press B), then put down two guides, lines the
-   corners will snap to:
+2. Choose **New building** in the tool bar (or press B). As you point near a wall, dots and
+   short dashes show where its corners and edges snap on the drawing plane. Put down two
+   guides for the annex:
    - Point inside the courtyard near its south facade, type `5.7` and press P. A dashed line
-     appears 5.7 m from the facade, on the side of the pointer.
+     appears 5.7 m from the facade in plan, on the side of the pointer. It follows the
+     visible terrain. The first guide fixes the plane on which the footprint is drawn.
    - Point inside the courtyard near its west wall, type `22.7` and press P.
-3. Point where the two guides cross: the pointer snaps to the crossing. Click to put down the
-   annex's south-west corner.
+3. Point where the two guides cross. The snap mark shows where the corner will go on the
+   drawing plane. In an oblique view a short dashed line connects it to the guide when the
+   two marks are apart. Click to put down the annex's south-west corner.
 4. Point along the first guide, towards the east, type `12` and press Enter: the second corner
    goes 12 m along the guide. The bar under the 3D view shows each length as you type it.
 5. Press X for a rectangle, point north into the courtyard, type `6` and press Enter. The

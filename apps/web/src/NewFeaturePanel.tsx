@@ -65,11 +65,11 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
   return (
     <>
       <p className="muted">
-        Click the corners of the {props.outline} on the ground, in order; they snap to the corners
-        and facades of nearby buildings, and with Shift the first edge runs along the nearest
-        facade. For a rectangle, two corners give a side and a click or a typed depth the rest. P
-        adds a guide along the facade at the pointer, or parallel to it after a typed distance;
-        corners snap to guides. The bar over the 3D view shows each step and its keys.
+        Click the corners of the {props.outline} in order. Dots and dashed lines show nearby snap
+        targets. P adds a guide along the edge at the pointer. Type a distance first for a parallel
+        guide. Guides follow visible terrain and mark where the corner will land on the drawing
+        plane. Shift aligns the first edge with the nearest facade. Press X to draw a rectangle from
+        one side and a depth.
       </p>
       <label className="checkbox" title={rectangle.unavailable}>
         <input
@@ -217,7 +217,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
           </fieldset>
           <Metres
             label="Ground height"
-            hint="Height of the terrain under the building."
+            hint="Elevation of the building’s base. Where terrain covers the outline, its lowest height is suggested."
             value={shape.base}
             onChange={(base) => builder.setShape({ base })}
           />

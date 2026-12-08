@@ -10,6 +10,7 @@ import {
   rectangleFrom,
   segmentNear,
   snapToGuides,
+  snapTracesNear,
   squareTo,
 } from "./sketch.ts";
 
@@ -194,6 +195,41 @@ describe("segmentNear", () => {
     expect(segmentNear([5, 2], [street, side], 5)).toBe(street);
     expect(segmentNear([19, 6], [street, side], 5)).toBe(side);
     expect(segmentNear([5, 9], [street, side], 5)).toBeUndefined();
+  });
+});
+
+describe("snapTracesNear", () => {
+  const street = [
+    [-20, 0],
+    [20, 0],
+  ] as const;
+  const side = [
+    [20, 0],
+    [20, 15],
+  ] as const;
+
+  it("keeps nearby corners and edges, including edges whose endpoints are further away", () => {
+    expect(
+      snapTracesNear([0, 1], 3, {
+        corners: [
+          [1, 0],
+          [20, 0],
+        ],
+        edges: [street, side],
+      }),
+    ).toEqual({ corners: [[1, 0]], edges: [street] });
+  });
+
+  it("draws coincident corners and a facade shared by two triangles only once", () => {
+    expect(
+      snapTracesNear([0, 1], 3, {
+        corners: [
+          [1, 0],
+          [1, 0],
+        ],
+        edges: [street, [street[1], street[0]]],
+      }),
+    ).toEqual({ corners: [[1, 0]], edges: [[street[1], street[0]]] });
   });
 });
 

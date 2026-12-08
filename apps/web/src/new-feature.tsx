@@ -152,10 +152,12 @@ export function useBuilder(
   const [shape, setShapeState] = useState<Shape>(DEFAULT_SHAPE);
   const [ground, setGround] = useState<GroundReading>();
   const groundRun = useRef(0);
+  const editedBase = useRef(false);
   /** The terrain under what was drawn: suggests the ground, unless no layer covers it. */
   const readGround = useCallback(
     async (points: readonly Vec2[]) => {
       const run = ++groundRun.current;
+      editedBase.current = false;
       setGround(undefined);
       const sent = await track("Reading the ground from the terrain", () =>
         send<GroundReading | null>("POST", "/terrains/ground", { points }),
@@ -163,7 +165,7 @@ export function useBuilder(
       if (run !== groundRun.current || !sent.ok || sent.data === null) return;
       const reading = sent.data;
       setGround(reading);
-      setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
+      if (!editedBase.current) setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
     },
     [track],
   );
@@ -465,6 +467,7 @@ export function useBuilder(
       setRectangleState(on);
     },
     setShape(patch) {
+      if (patch.base !== undefined) editedBase.current = true;
       setShapeState((s) => ({ ...s, ...patch }));
     },
     async add() {

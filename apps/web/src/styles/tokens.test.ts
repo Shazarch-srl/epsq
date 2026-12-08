@@ -58,6 +58,10 @@ const PAIRS: [string, string, number][] = [
   ["draft", "viewport-background", 3],
   ["before", "viewport-background", 3],
   ["before", "viewport-surface", 3],
+  // Snap targets projected over the drawing plane and the model.
+  ["text", "viewport-ground", 3],
+  ["text", "viewport-surface", 3],
+  ["text", "viewport-terrain", 3],
   // Vector map layers over the 3D view's sky, ground and terrain.
   ["viewport-reference", "viewport-background", 3],
   ["viewport-reference", "viewport-ground", 3],

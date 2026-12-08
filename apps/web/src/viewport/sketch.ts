@@ -121,6 +121,31 @@ export function segmentNear(
   return best?.segment;
 }
 
+/** Keep the nearby plan snap targets, drawing coincident corners and edges only once. */
+export function snapTracesNear(
+  at: PlanPoint,
+  radius: number,
+  targets: { readonly corners: readonly PlanPoint[]; readonly edges: readonly PlanSegment[] },
+): { corners: PlanPoint[]; edges: PlanSegment[] } {
+  const corners = new Map<string, PlanPoint>();
+  const edges = new Map<string, PlanSegment>();
+  for (const p of targets.corners) {
+    if (Math.hypot(p[0] - at[0], p[1] - at[1]) <= radius) corners.set(p.join(","), p);
+  }
+  for (const edge of targets.edges) {
+    if (distanceToSegment(at, edge) <= radius) {
+      edges.set(
+        edge
+          .map((p) => p.join(","))
+          .sort()
+          .join("/"),
+        edge,
+      );
+    }
+  }
+  return { corners: [...corners.values()], edges: [...edges.values()] };
+}
+
 /**
  * The direction (unit vector) of the facade nearest `point` within `radius` metres, for the
  * first edge to run along the street front; undefined when none is that near.
