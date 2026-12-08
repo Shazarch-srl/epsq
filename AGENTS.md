@@ -84,6 +84,42 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
   the last usable content or the current sketch visible until its replacement is ready,
   and handle success, failure and cancellation. See the States section of the UX guidelines.
 
+## Keeping the code clean
+
+The project grows one feature at a time. It stays workable only if every change leaves the
+code it touches at least as clear as it found it.
+
+- **One place for each behaviour.** Domain behaviour lives once, in a package, and every
+  entry point (editor tool, HTTP handler, MCP tool, script) calls it, so the editor and the
+  LLM tools cannot drift apart. Before writing logic in an app, look for it in the packages.
+  If your change would make a second copy, move the first one into the package and reuse it.
+- **Extend before adding.** Search for the concept (a helper, a type, a message, a hook)
+  before writing a new one. Prefer extending what exists to a parallel path that does almost
+  the same thing.
+- **Small, focused units.** A function does one thing you can name without "and"; past about
+  60 lines it is usually two. A module holds one concept; past about 600 lines, or when it
+  mixes concerns (state, geometry, layout, network), split it along the concern in the same
+  change or list the split under Follow-ups. The largest files (`three-viewport.ts`,
+  `ViewportPanel.tsx`, `Inspector.tsx`, `new-feature.tsx`) do not grow: a new concern gets its
+  own module.
+- **Interfaces that are hard to misuse.** Exported functions take few parameters (an options
+  object past three), say what they return in their doc comment, and encode required data in
+  their types rather than in runtime checks. No boolean flag that switches a function between
+  two behaviours: write two functions. One name per concept across packages and UI code.
+- **No silent fallbacks.** Do not hide a state that cannot happen behind `?? default`, an
+  empty `catch` or a guessed value: make the types rule it out, or throw as a programmer
+  error. A state that can happen is handled on purpose, with a message a person can act on.
+- **State in one place.** In the editor, derive values from the state that owns them
+  (`useMemo`) instead of copying them into new state, and read the open change set through
+  the shared helpers in `@epsq/core` (`collectReshapes`, `collectSplits`…) instead of
+  scanning its operations again.
+- **Tests read as the specification.** A test name states one behaviour in plain words, and
+  the failing case has its own test. Build fixtures with the real tools when they exist, not
+  with hand-made trees that can drift from what the tools make.
+- **Finish by reading your diff.** Before `pnpm check`, read the whole diff as a reviewer
+  would: remove leftovers, unused exports and debug code, check names and comments, and make
+  sure the docs describe what the code now does.
+
 ## Documentation is part of the change
 
 - Update the docs your change makes untrue, in the same PR.
@@ -101,10 +137,11 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 
 ## Definition of done
 
-- [ ] `pnpm check` passes.
+- [ ] `pnpm check` passes, and you have read your own diff ("Keeping the code clean").
 - [ ] Invariants above still hold; tests cover new behaviour and its failure cases.
 - [ ] Docs, glossary and ADRs updated where affected.
-- [ ] UI changes: checked against `docs/ux/guidelines.md` (states, keyboard and shortcuts,
-      labels, icons, help, a11y), in light and dark themes.
+- [ ] UI changes: tried in the running editor and checked against `docs/ux/guidelines.md`
+      (clarity, states, keyboard and shortcuts, labels, icons, help, a11y), in light and
+      dark themes.
 - [ ] New or changed waits: checked with a slow response and with failure or cancellation.
 - [ ] PR description says what changed, why, how it was verified, and follow-ups.

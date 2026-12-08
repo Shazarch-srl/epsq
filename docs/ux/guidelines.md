@@ -115,6 +115,33 @@ every addition passes the checklist at the end of this file.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.
 
+## Clear and easy to use
+
+Each new tool makes the editor harder to learn unless it works like the others. These rules
+keep every tool understandable at first sight.
+
+- **One task, one path.** A tool opens on its first step, says in one sentence what to do
+  next, and has one primary action: **Add to change set**, or **Update in change set** when
+  it replaces a change. Cancel and Esc leave it without a trace.
+- **Start from what is there.** Fields open filled with what the tool read (the current
+  heights, roof, wall), so the common change is one edit. Nothing asks for a value the editor
+  already knows.
+- **Few choices up front.** The first view of a tool shows only what the common case needs,
+  about five fields at most. Each new field, option or button must show that no default
+  could decide it; the rest is nested ("Simple first, depth nested").
+- **Disabled says why.** A disabled tool, action or field shows the reason beside it or on
+  hover, and what makes it available ("Finish the openings first").
+- **Problems name the thing and the way out.** "A door no longer fits in its wall: move or
+  remove it first", not "Invalid geometry". Each problem appears once, next to the field or
+  on the drawing it concerns.
+- **Same word, same place.** An action, a field or a concept has one label across tools,
+  panels, help and messages, as the glossary names it, and the same action sits in the same
+  place in every tool.
+- **See it before it counts.** Every change is previewed in the 3D view as it will be stored,
+  at its level of detail, with the measures that matter beside it.
+- **No hidden modes.** What is active (tool, step, selection level, open change set) is
+  visible on screen. A key never does something different without the screen showing why.
+
 ## Interaction rules
 
 1. **Class first.** Creation starts by choosing what you make ("Building · LoD2"), then the
@@ -224,3 +251,7 @@ every control, viewport actions also available from the tree and inspector.
 - Will a new user understand it without docs? If not, what label or empty state fixes that?
 - Does it look and behave like the rest: same icon set, tool bar place, shortcut shown,
   help one click away, advanced parts nested?
+- Can a newcomer finish the task from the tool's first view, without opening the help?
+- Does every disabled control, empty state and problem say what to do next?
+- Has it been tried in the running editor: with the keyboard only, in light and dark, and
+  with a slow and a failing response?
