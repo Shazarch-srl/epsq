@@ -14,8 +14,8 @@ import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { writeCommit } from "./commit.ts";
-import { containedSurfaces } from "./features.ts";
 import { loadRegistry } from "./metadata.ts";
+import { containedSurfaces } from "./surfaces.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const created = new Date("2026-12-06T10:00:00Z");

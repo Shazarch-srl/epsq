@@ -19,10 +19,10 @@ import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { writeCommit } from "./commit.ts";
-import { containedSurfaces, featureShell } from "./features.ts";
 import { readGeometryTree } from "./geometry-tree.ts";
 import { featureHistory } from "./history.ts";
 import { loadRegistry } from "./metadata.ts";
+import { containedSurfaces, featureShell } from "./surfaces.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const PERSON = "00000000-0000-0000-0000-00000000e1a0";

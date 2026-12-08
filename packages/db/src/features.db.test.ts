@@ -7,18 +7,12 @@ import { type FeatureQuery, MAX_OBJECTIDS } from "@epsq/core";
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { attributesOf } from "./attributes.ts";
 import { registerCodelist } from "./codelists.ts";
-import {
-  attributesOf,
-  countMissing,
-  countOutsideLists,
-  findFeatures,
-  listFeatures,
-  partsAround,
-  propertyNamesOf,
-  selectFeatures,
-} from "./features.ts";
+import { listFeatures, partsAround, propertyNamesOf } from "./features.ts";
+import { findFeatures, selectFeatures } from "./find-features.ts";
 import { loadRegistry } from "./metadata.ts";
+import { countMissing, countOutsideLists } from "./requirements.ts";
 import { seedBuilding } from "./test-support.ts";
 
 const configured = process.env.PGHOST !== undefined;

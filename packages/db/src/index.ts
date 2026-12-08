@@ -1,4 +1,8 @@
 export { type Access, decideAccess, probeAccess } from "./access.ts";
+export {
+  type AttributeInUse,
+  attributesOf,
+} from "./attributes.ts";
 export { buildingPartsPlan, buildingPartsSource } from "./building-parts.ts";
 export { type CodelistInput, registerCodelist } from "./codelists.ts";
 export {
@@ -10,27 +14,16 @@ export {
 } from "./commit.ts";
 export { compareChangeSet } from "./compare.ts";
 export {
-  type AttributeInUse,
-  attributesOf,
-  type CodeListCount,
   type ContainedRow,
-  type ContainedSurface,
   CURRENT,
   classesOf,
-  containedSurfaces,
   countByClass,
-  countMissing,
-  countOutsideLists,
-  featureShell,
-  findFeatures,
   getFeature,
   listFeatures,
   partsAround,
   propertyNamesOf,
-  type RequirementCount,
-  type SelectionQuery,
-  selectFeatures,
 } from "./features.ts";
+export { findFeatures, type SelectionQuery, selectFeatures } from "./find-features.ts";
 export { readGeometryTree } from "./geometry-tree.ts";
 export { featureHistory, withChanges } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
@@ -92,6 +85,13 @@ export { loadRegistry, readMetadata } from "./metadata.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
+export {
+  type CodeListCount,
+  countMissing,
+  countOutsideLists,
+  type RequirementCount,
+} from "./requirements.ts";
+export { type ContainedSurface, containedSurfaces, featureShell } from "./surfaces.ts";
 export {
   addTerrain,
   type GroundReading,

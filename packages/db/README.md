@@ -9,9 +9,12 @@ Database access for 3DCityDB v5 and the `epsq` ledger schema.
 - `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.
 - `src/access.ts` — what the connecting role may do: edit, or read with or without the ledger.
 - `src/features.ts` — read-only queries on current feature versions (`termination_date is
-  null`): counts by class, lists, find, attributes in use, completeness, one feature with
-  properties, references and provenance. Each uses an index 3DCityDB provides; none reads every
-  feature for a page. `src/scale.db.test.ts` checks it with a million synthetic buildings in a
+  null`) and the SQL fragments the other readers share: counts by class, lists, one feature
+  with properties, references and provenance. Beside it, `src/find-features.ts` finds and
+  selects, `src/requirements.ts` counts what the profile asks (completeness),
+  `src/attributes.ts` lists the attributes in use and `src/surfaces.ts` reads one feature's
+  surfaces and shell. Each uses an index 3DCityDB provides; none reads every feature for a
+  page. `src/scale.db.test.ts` checks them with a million synthetic buildings in a
   rolled-back transaction: `SCALE_N=1000000 pnpm test:db scale` (about 80 s).
 - `src/meshes.ts` — geometry of current top-level features in an area, as a mesh batch.
 - `src/interpret.ts` — pure: PROPERTY rows → display values via the registry.
