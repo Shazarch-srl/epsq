@@ -594,6 +594,7 @@ export function toolsFor(deps: McpDeps): Tool[] {
             : { id, className: feature.className };
         },
         surfaces: (id) => store.surfaces(id),
+        shell: (id) => store.shell(id),
         newId: deps.newId,
       };
       for (const [i, g] of list(args.groupMembers).entries()) {

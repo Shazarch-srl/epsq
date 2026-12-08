@@ -182,9 +182,7 @@ export function readOpenings(
     if (!framed.ok) return lod3("It has openings in a surface EPSq cannot edit.", s.objectid);
     const list: Opening[] = [];
     for (const f of s.fillings) {
-      const kind = (Object.keys(OPENING_CLASS) as OpeningKind[]).find(
-        (k) => OPENING_CLASS[k] === f.className,
-      );
+      const kind = kindOf(f.className);
       const rectangle =
         f.polygons.length === 1 ? rectangleOf(framed.frame, f.polygons[0]) : undefined;
       if (kind === undefined || rectangle === undefined) {
@@ -204,6 +202,178 @@ export function readOpenings(
     openings.set(s.objectid, list);
   }
   return { ok: true, openings };
+}
+
+/**
+ * An opening as it stands, for a tool that rebuilds the feature's shape: its wall now and its
+ * corners in the database CRS, so it can be found again in the new shape.
+ */
+export interface StandingOpening {
+  readonly objectid: string;
+  readonly kind: OpeningKind;
+  readonly wall: string;
+  readonly corners: readonly Vec3[];
+}
+
+/** The openings of a feature's stored shell, as they stand; refused as `readOpenings` refuses. */
+export function standingOpenings(
+  shell: Shell3,
+): { readonly ok: true; readonly openings: StandingOpening[] } | Problems {
+  const read = readOpenings(shell);
+  if (!read.ok) return read;
+  const openings: StandingOpening[] = [];
+  for (const s of shell.surfaces) {
+    const list = read.openings.get(s.objectid) ?? [];
+    const framed = list.length === 0 ? undefined : wallFrame(s);
+    if (framed?.ok !== true) continue;
+    for (const o of list) {
+      const corners = openingCorners(o).map((p) => onWall(framed.frame, p));
+      openings.push({ objectid: o.objectid, kind: o.kind, wall: s.objectid, corners });
+    }
+  }
+  return { ok: true, openings };
+}
+
+/**
+ * The openings a pending reshape gives a feature, as they stand; undefined when it leaves the
+ * LoD 3 shell as it is (a reshape of another tool), so the stored openings still stand.
+ */
+export function openingsOfTree(tree: NewFeature): StandingOpening[] | undefined {
+  const decides = tree.children.some(
+    ({ feature }) =>
+      feature.geometries.some((g) => g.lod === "3") || feature.emptied?.includes(LOD3_SURFACE),
+  );
+  if (!decides) return undefined;
+  return tree.children.flatMap(({ feature: wall }) =>
+    wall.children.flatMap(({ property, feature }) => {
+      const kind = kindOf(feature.className);
+      const polygon = feature.geometries[0]?.geometry.polygons[0];
+      if (property !== FILLING_PROPERTY || kind === undefined || polygon === undefined) return [];
+      const corners = openRing(polygon.exterior);
+      return [{ objectid: feature.objectid, kind, wall: wall.objectid, corners }];
+    }),
+  );
+}
+
+const kindOf = (className: string) =>
+  (Object.keys(OPENING_CLASS) as OpeningKind[]).find((k) => OPENING_CLASS[k] === className);
+
+/** A feature's new tree from a tool that rebuilds LoD 2, and whether it has an LoD 3 shell now. */
+export interface RebuiltTree {
+  readonly feature: NewFeature;
+  readonly lod3: boolean;
+}
+
+/**
+ * The rebuilt trees with the openings carried into them (ADR-0024). Each opening goes in the
+ * wall of the new shape whose plane holds it and whose stretch covers it, measured again from
+ * that wall's left end. In its own wall it keeps its objectid; in another (on a piece cut off,
+ * or on the outline a merged neighbour brought) it is a new opening, as that wall is new. A
+ * tree that had an LoD 3 shell and is left without openings ends it. Refused when an opening
+ * finds no wall or no longer fits in it.
+ */
+export function carryOpenings(
+  trees: readonly RebuiltTree[],
+  openings: readonly StandingOpening[],
+  newId: () => string,
+): { readonly ok: true; readonly features: NewFeature[] } | Problems {
+  if (openings.length === 0 && trees.every((t) => !t.lod3)) {
+    return { ok: true, features: trees.map((t) => t.feature) };
+  }
+  const shells = trees.map((t) => shellOf(t.feature, openings));
+  const walls = shells.flatMap((shell, tree) =>
+    shell.surfaces.flatMap((s) => {
+      const framed = s.className === WALL_CLASS ? wallFrame(s) : undefined;
+      return framed?.ok === true ? [{ tree, wall: s.objectid, frame: framed.frame }] : [];
+    }),
+  );
+  const placed = trees.map(() => new Map<string, Opening[]>());
+  const problems: OpeningProblem[] = [];
+  for (const o of openings) {
+    const host = walls
+      .map((w) => ({ ...w, at: o.corners.map((p) => inWall(w.frame, p)) }))
+      .find((w) =>
+        w.at.every(
+          ({ at: [u, v], depth }) =>
+            Math.abs(depth) <= 10 * SAME && u >= -SAME && u <= w.frame.width + SAME && v >= -SAME,
+        ),
+      );
+    const byWall = host === undefined ? undefined : placed[host.tree];
+    if (host === undefined || byWall === undefined) {
+      const message = `A ${o.kind} would have no wall in the new shape: move or remove it first.`;
+      problems.push({ code: "wall", message, objectid: o.objectid });
+      continue;
+    }
+    const [us, vs] = [host.at.map((p) => p.at[0]), host.at.map((p) => p.at[1])];
+    const [offset, sill] = [Math.min(...us), Math.min(...vs)];
+    byWall.set(host.wall, [
+      ...(byWall.get(host.wall) ?? []),
+      {
+        objectid: host.wall === o.wall ? o.objectid : newId(),
+        kind: o.kind,
+        offset,
+        sill: sill <= SAME ? 0 : sill,
+        width: Math.max(...us) - offset,
+        height: Math.max(...vs) - sill,
+      },
+    ]);
+  }
+  if (problems.length > 0) return { ok: false, problems };
+  const features: NewFeature[] = [];
+  for (const [i, { feature, lod3 }] of trees.entries()) {
+    const byWall = placed[i] ?? new Map<string, Opening[]>();
+    const shell = shells[i];
+    if (shell === undefined || (!lod3 && byWall.size === 0)) {
+      features.push(feature);
+      continue;
+    }
+    const { objectid, className } = feature;
+    const shaped = shapeOpenings({ objectid, className, shell, openings: byWall, newId });
+    if (shaped.ok) features.push(joinTrees(feature, shaped.feature));
+    else {
+      const kinds = new Map([...byWall.values()].flat().map((o) => [o.objectid, o.kind]));
+      const fits = (p: OpeningProblem) =>
+        `A ${kinds.get(p.objectid ?? "") ?? "opening"} no longer fits in its wall: move or remove it first.`;
+      problems.push(
+        ...shaped.problems.map((p) => (p.code === "outside" ? { ...p, message: fits(p) } : p)),
+      );
+    }
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, features };
+}
+
+/** A rebuilt tree read as the opening tool reads a shell; walls kept list their openings now. */
+function shellOf(feature: NewFeature, openings: readonly StandingOpening[]): Shell3 {
+  return {
+    solid: feature.geometries.some((g) => g.geometry.type === "Solid"),
+    surfaces: feature.children.map(({ feature: s }) => ({
+      objectid: s.objectid,
+      className: s.className,
+      lod2: s.geometries.flatMap((g) => g.geometry.polygons),
+      lod3: [],
+      fillings: openings
+        .filter((o) => o.wall === s.objectid)
+        .map((o) => ({ objectid: o.objectid, className: OPENING_CLASS[o.kind], polygons: [] })),
+    })),
+  };
+}
+
+/** One tree naming what both name: geometries, contained features and emptied properties. */
+function joinTrees(a: NewFeature, b: NewFeature): NewFeature {
+  const emptied = [...new Set([...(a.emptied ?? []), ...(b.emptied ?? [])])];
+  const inA = new Set(a.children.map((c) => c.feature.objectid));
+  return {
+    ...a,
+    geometries: [...a.geometries, ...b.geometries],
+    children: [
+      ...a.children.map((c) => {
+        const other = b.children.find((d) => d.feature.objectid === c.feature.objectid);
+        return other === undefined ? c : { ...c, feature: joinTrees(c.feature, other.feature) };
+      }),
+      ...b.children.filter((d) => !inA.has(d.feature.objectid)),
+    ],
+    ...(emptied.length === 0 ? {} : { emptied }),
+  };
 }
 
 /** The rectangle a polygon is in the wall's plane, or undefined. */

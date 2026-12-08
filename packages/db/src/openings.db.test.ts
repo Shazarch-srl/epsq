@@ -6,10 +6,13 @@
 import type { NewFeature } from "@epsq/core";
 import {
   buildBuilding,
+  correctRoof,
   type Opening,
   readOpenings,
   readPart,
   shapeOpenings,
+  splitPart,
+  standingOpenings,
   toFootprint,
 } from "@epsq/geometry";
 import type { Registry } from "@epsq/schema";
@@ -138,6 +141,16 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
     if (openings?.ok !== true) throw new Error(JSON.stringify(openings));
     return openings.openings.get(SOUTH) ?? [];
   };
+  /** What the reshaping tools read of the current building, with its openings as they stand. */
+  const readCurrent = async () => {
+    const id = await currentId();
+    const shell = await featureShell(tx, id);
+    const standing = shell === undefined ? undefined : standingOpenings(shell);
+    if (standing?.ok !== true) throw new Error(JSON.stringify(standing));
+    const part = readPart((await containedSurfaces(tx, id)) ?? [], {}, standing.openings);
+    if (!part.ok) throw new Error(JSON.stringify(part.problems));
+    return part.part;
+  };
   const lods = async () =>
     (
       await tx.query<{ lod: string; n: number }>(
@@ -174,11 +187,11 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
     for (const k of ["offset", "width", "height"] as const) {
       expect(back[1]?.[k]).toBeCloseTo(window1[k], 9);
     }
-    // The reshaping tools read LoD 2 and refuse a feature with openings.
+    // The reshaping tools read LoD 2, and know there is an LoD 3 shell to carry.
     const surfaces = await containedSurfaces(tx, await currentId());
     expect(surfaces?.every((s) => s.rings.length === 1)).toBe(true);
     const part = readPart(surfaces ?? []);
-    expect(part.ok ? [] : part.problems.map((p) => p.code)).toEqual(["lod3"]);
+    expect(part.ok && part.part.lod3).toBe(true);
     // The opening rule finds nothing in what is stored.
     const tree = await readGeometryTree(tx, ID);
     const wall = tree?.children.find((c) => c.feature.objectid === SOUTH);
@@ -210,5 +223,65 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
     ]);
     expect(await lods()).toEqual([{ lod: "2", n: 7 }]);
     expect(await read()).toEqual([]);
+  });
+
+  it("carries the openings through a new roof and a split, committed and read back", async () => {
+    const door8 = { ...door, offset: 8 };
+    const created = await commit(0, { creations: [building()] });
+    if (!created.ok) throw new Error(JSON.stringify(created.error));
+    const added = await commit(1, { reshapes: [await shape([window1, door8])] });
+    if (!added.ok) throw new Error(JSON.stringify(added.error));
+
+    const roofed = correctRoof({
+      objectid: ID,
+      className: "bldg:Building",
+      part: await readCurrent(),
+      eavesHeight: 6,
+      roof: { type: "gable", ridgeHeight: 9 },
+      newId,
+    });
+    if (!roofed.ok) throw new Error(JSON.stringify(roofed.problems));
+    const corrected = await commit(2, { reshapes: [roofed.feature] });
+    if (!corrected.ok) throw new Error(JSON.stringify(corrected.error));
+    expect([...corrected.terminated]).not.toContain(window1.objectid);
+    const kept = await read();
+    expect(kept.map((o) => [o.objectid, o.sill])).toEqual([
+      [window1.objectid, 1],
+      [door.objectid, 0],
+    ]);
+    expect(kept[1]?.offset).toBeCloseTo(8, 9);
+
+    // Cut at 6 m: the window stays with the building, the door goes with the piece as a new one.
+    const [x, y] = [390000, 5820000];
+    const flat = { eavesHeight: 6, roof: { type: "flat" } } as const;
+    const split = splitPart({
+      objectid: ID,
+      className: "bldg:Building",
+      part: await readCurrent(),
+      cut: [
+        [x + 6, y - 1],
+        [x + 6, y + 9],
+      ],
+      continuing: "left",
+      roofs: { left: flat, right: flat },
+      newObjectid: `${ID}-piece`,
+      newId,
+    });
+    if (!split.ok) throw new Error(JSON.stringify(split.problems));
+    const done = await commit(3, {
+      splits: [{ feature: split.continuing, pieces: [split.created], notInherited: [] }],
+    });
+    if (!done.ok) throw new Error(JSON.stringify(done.error));
+    expect(done.terminated).toContain(door.objectid);
+    expect((await read()).map((o) => o.objectid)).toEqual([window1.objectid]);
+    const { rows } = await tx.query<{ id: string }>(
+      "select id::text from citydb.feature where objectid = $1 and termination_date is null",
+      [`${ID}-piece`],
+    );
+    const pieceShell = await featureShell(tx, Number(rows[0]?.id));
+    const pieceOpenings = pieceShell === undefined ? undefined : readOpenings(pieceShell);
+    const doors = pieceOpenings?.ok === true ? [...pieceOpenings.openings.values()].flat() : [];
+    expect(doors.map((o) => [o.kind, Math.round(o.offset * 1e6) / 1e6])).toEqual([["door", 2]]);
+    expect(done.created.map((c) => c.objectid)).toContain(doors[0]?.objectid);
   });
 });

@@ -20,7 +20,13 @@ import {
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from "./footprint.ts";
-import { type ExistingSurface, type PartShape, sharedBoundaryProblem } from "./roof-correction.ts";
+import type { OpeningProblem } from "./openings.ts";
+import {
+  type ExistingSurface,
+  type PartShape,
+  sharedBoundaryProblem,
+  withOpenings,
+} from "./roof-correction.ts";
 
 export { CLOSURE_CLASS } from "./building.ts";
 
@@ -158,7 +164,7 @@ export function splitPart(
   input: PartSplit,
 ):
   | { readonly ok: true; readonly continuing: NewFeature; readonly created: NewFeature }
-  | { readonly ok: false; readonly problems: (CutProblem | BuildingProblem)[] } {
+  | { readonly ok: false; readonly problems: (CutProblem | BuildingProblem | OpeningProblem)[] } {
   if (input.part.sharedBoundary) return { ok: false, problems: [sharedBoundaryProblem] };
   const cut = cutFootprint(input.part.footprint, input.cut);
   if (!cut.ok) return cut;
@@ -179,7 +185,18 @@ export function splitPart(
       ],
     };
   }
-  return { ok: true, continuing: continuing.feature, created: created.feature };
+  // The part's openings go with the piece their wall stands on.
+  const carried = withOpenings(
+    [
+      { feature: continuing.feature, lod3: input.part.lod3 === true },
+      { feature: created.feature, lod3: false },
+    ],
+    [input.part],
+    input.newId,
+  );
+  if (!carried.ok) return carried;
+  const [kept = continuing.feature, cutOff = created.feature] = carried.features;
+  return { ok: true, continuing: kept, created: cutOff };
 }
 
 /** One piece's tree: on the continuing piece, kept surfaces carry their objectid. */

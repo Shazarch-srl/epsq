@@ -4,12 +4,7 @@
  * one `reshape-feature`. What stands on the footprint keeps its identity; the roof is new.
  */
 import { collectReshapes, type NewFeature, ROOF_CORRECTION } from "@epsq/core";
-import {
-  type BuildingProblem,
-  correctRoof,
-  type PartShape,
-  type ReadOptions,
-} from "@epsq/geometry";
+import { correctRoof, type PartShape, type ReadOptions } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
@@ -21,10 +16,10 @@ import {
   JoinCorners,
   Metres,
   RidgeChoice,
-  readSurfaces,
   ToolActions,
   ToolHeader,
   ToolProblems,
+  useSurfaceReader,
 } from "./tool-parts.tsx";
 
 /** The feature whose roof is corrected: its current row, objectid and class. */
@@ -66,6 +61,7 @@ const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 
 export function useRoofCorrector(): RoofCorrector {
   const editing = useEditing();
+  const readSurfaces = useSurfaceReader();
   const [target, setTarget] = useState<RoofTarget>();
   const [part, setPart] = useState<RoofCorrector["part"]>();
   usePendingActivity(
@@ -79,24 +75,27 @@ export function useRoofCorrector(): RoofCorrector {
     ridgeAcross: false,
   });
 
-  const start = useCallback((next: RoofTarget, options: ReadOptions = {}) => {
-    setTarget(next);
-    setPart({ status: "loading" });
-    void readSurfaces(next.id, options).then((read) => {
-      if (!read.ok) {
-        setPart({ status: "error", message: read.message, joinable: read.joinable });
-        return;
-      }
-      const { eavesHeight, ridgeHeight } = read.part;
-      setPart({ status: "ok", part: read.part });
-      setShapeState({
-        ridgeAcross: false,
-        roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
-        eaves: metres(eavesHeight),
-        ridge: metres(ridgeHeight),
+  const start = useCallback(
+    (next: RoofTarget, options: ReadOptions = {}) => {
+      setTarget(next);
+      setPart({ status: "loading" });
+      void readSurfaces(next, options).then((read) => {
+        if (!read.ok) {
+          setPart({ status: "error", message: read.message, joinable: read.joinable });
+          return;
+        }
+        const { eavesHeight, ridgeHeight } = read.part;
+        setPart({ status: "ok", part: read.part });
+        setShapeState({
+          ridgeAcross: false,
+          roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
+          eaves: metres(eavesHeight),
+          ridge: metres(ridgeHeight),
+        });
       });
-    });
-  }, []);
+    },
+    [readSurfaces],
+  );
 
   const built = useMemo((): RoofCorrector["built"] => {
     if (target === undefined || part?.status !== "ok") return undefined;
@@ -107,9 +106,7 @@ export function useRoofCorrector(): RoofCorrector {
       roof: roofOf(shape),
       newId: () => `epsq-${crypto.randomUUID()}`,
     });
-    return result.ok
-      ? result
-      : { ok: false, problems: result.problems.map((p: BuildingProblem) => p.message) };
+    return result.ok ? result : { ok: false, problems: result.problems.map((p) => p.message) };
   }, [target, part, shape]);
 
   const cancel = useCallback(() => {

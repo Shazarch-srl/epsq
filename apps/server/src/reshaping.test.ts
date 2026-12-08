@@ -1,4 +1,4 @@
-import type { ExistingSurface, Vec2 } from "@epsq/geometry";
+import type { ExistingSurface, Shell3, Vec2 } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
 import {
   parseRoof,
@@ -64,11 +64,47 @@ const FEATURES: Record<string, { id: number; className: string; surfaces: Existi
   },
 };
 
-function deps(): ReshapeDeps {
+/** A block with an LoD 3 shell and a window 2 m along its south wall, 1 m up. */
+const OPENED = block("opened", 0, 0, 20, 10).map((s) => ({ ...s, lod3: true as const }));
+const SHELL: Shell3 = {
+  solid: true,
+  surfaces: OPENED.map((s) => {
+    const polygons = s.rings.map((exterior) => ({ exterior }));
+    const window = {
+      objectid: "opened-window",
+      className: "con:WindowSurface",
+      polygons: [
+        {
+          exterior: [
+            [2, 0, 1],
+            [3.2, 0, 1],
+            [3.2, 0, 2.5],
+            [2, 0, 2.5],
+          ] as const,
+        },
+      ],
+    };
+    const fillings = s.objectid === "opened-wall-0" ? [window] : [];
+    return {
+      objectid: s.objectid,
+      className: s.className,
+      lod2: polygons,
+      lod3: polygons,
+      fillings,
+    };
+  }),
+};
+
+function deps(shell?: Shell3): ReshapeDeps {
   let n = 0;
+  const features: typeof FEATURES = {
+    ...FEATURES,
+    opened: { id: 6, className: "bldg:Building", surfaces: OPENED },
+  };
   return {
-    current: async (objectid) => FEATURES[objectid],
-    surfaces: async (id) => Object.values(FEATURES).find((f) => f.id === id)?.surfaces,
+    current: async (objectid) => features[objectid],
+    surfaces: async (id) => Object.values(features).find((f) => f.id === id)?.surfaces,
+    shell: async () => shell,
     newId: () => String(++n),
   };
 }
@@ -120,6 +156,15 @@ describe("proposed reshapes", () => {
     // A gable over 20 × 10 m: the ridge at 9 m runs along the long side.
     expect(JSON.stringify(proposed.operation.params)).toContain("[0,5,9]");
     expect(JSON.stringify(proposed.operation.params)).toContain("big-wall-0");
+  });
+
+  it("correct a roof carrying the openings, and refuse when they cannot be read", async () => {
+    const gable = { objectid: "opened", ...flat, roof: "gable", ridgeHeight: 9 };
+    const proposed = await proposedRoof(deps(SHELL), gable);
+    if (!proposed.ok) throw new Error(proposed.error);
+    expect(JSON.stringify(proposed.operation.params)).toContain('"objectid":"opened-window"');
+    expect(JSON.stringify(proposed.operation.params)).toContain("core:lod3Solid");
+    expect(errorOf(await proposedRoof(deps(), gable))).toContain("openings were not read");
   });
 
   it("join corners closer than 1 cm only when told to", async () => {

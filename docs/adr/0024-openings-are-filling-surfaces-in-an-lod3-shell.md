@@ -57,9 +57,14 @@ one, over LoD 3 on the host wall alone (an incomplete LoD 3) and over openings i
 5. **LoD 3 made elsewhere is left alone.** When a feature's LoD 3 shell has more polygons than
    its LoD 2 one, or an opening that is not a rectangle in its wall, the tool refuses it: it
    would lose that detail (Blender, ADR-0008, is the place for it).
-6. **The LoD 2 tools refuse features with openings for now.** Correcting the roof, splitting
-   and merging rebuild LoD 2 only and would leave the LoD 3 shell behind; they say to remove
-   the openings first. Carrying openings through them is a follow-up.
+6. **The LoD 2 tools carry openings into the new shape.** Correcting the roof, splitting and
+   merging rebuild LoD 2, then the LoD 3 shell from it: each opening goes in the wall of the
+   new shape whose plane holds it and whose stretch covers it, measured again from that wall's
+   left end. In its own wall it keeps its objectid; in another wall (on the piece a split cuts
+   off, or on the outline a merged neighbour brings) it is a new opening, as that wall is new.
+   An opening that would have no wall (a cut through it, its wall gone) or no longer fits (a
+   lower roof) stops the tool until it is moved or removed. The openings are read as they
+   stand, from a reshape pending in the change set if there is one.
 7. **Shown and checked.** The view draws each feature at the highest LoD it has. The rule
    `geometry.opening-outside-host` checks that each opening's corners lie in its host's plane,
    on the edge of the hole or notch it seals.
@@ -69,6 +74,4 @@ one, over LoD 3 on the host wall alone (an incomplete LoD 3) and over openings i
 - An LoD 3 model is complete and closed wherever there are openings, and LoD 2 clients and
   exports see the survey unchanged. Geometry is stored twice on those features.
 - Openings exported by citydb-tool are CityGML 2.0's openings too, so older tools read them.
-- Roof corrections, splits and merges of a feature with openings need its openings removed
-  first, until they carry them over.
 - Openings in roofs (skylights) and non-rectangular openings wait for a case that needs them.

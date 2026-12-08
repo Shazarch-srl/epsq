@@ -16,7 +16,9 @@ import {
   type ReadOptions,
   type Roof,
   readPart,
+  type Shell3,
   splitPart,
+  standingOpenings,
   type Vec2,
 } from "@epsq/geometry";
 
@@ -28,6 +30,8 @@ export type CurrentOf = (
 export interface ReshapeDeps {
   readonly current: CurrentOf;
   readonly surfaces: (id: number) => Promise<readonly ExistingSurface[] | undefined>;
+  /** Its shell with its openings, read when it has an LoD 3 shell (ADR-0024). */
+  readonly shell: (id: number) => Promise<Shell3 | undefined>;
   /** A fresh unique suffix for new objectids and ids. */
   readonly newId: () => string;
 }
@@ -86,7 +90,12 @@ async function readCurrent(
     return { ok: false, error: `There is no current feature ${objectid}.` };
   const surfaces = await deps.surfaces(current.id);
   if (surfaces === undefined) return { ok: false, error: `${objectid} is not current.` };
-  const read = readPart(surfaces, options);
+  // Its openings as committed: the new shape carries them.
+  const shell = surfaces.some((s) => s.lod3 === true) ? await deps.shell(current.id) : undefined;
+  const standing = shell === undefined ? undefined : standingOpenings(shell);
+  if (standing?.ok === false)
+    return { ok: false, error: `${objectid}: ${messages(standing.problems)}` };
+  const read = readPart(surfaces, options, standing?.openings);
   if (!read.ok) {
     const join = joinable(read.problems)
       ? " Ask the person whether to join them (joinCloseCorners: true)."

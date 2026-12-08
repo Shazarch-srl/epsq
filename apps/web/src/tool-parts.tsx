@@ -2,15 +2,20 @@
  * Parts every tool panel shares (docs/ux/guidelines.md, "Class first"): a header with the
  * class's face and the step, metre fields, presets, problems, and the actions that end a step.
  */
+import { collectReshapes } from "@epsq/core";
 import {
   type ExistingSurface,
   joinable,
+  openingsOfTree,
   type PartShape,
   type ReadOptions,
   readPart,
+  type Shell3,
+  type StandingOpening,
+  standingOpenings,
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useRef } from "react";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
 import { CityGmlName, Term } from "./help.tsx";
@@ -161,37 +166,62 @@ export function ToolProblems(props: { readonly problems: readonly string[] }) {
   if (props.problems.length === 0) return null;
   return (
     <ul className="bar-problem" role="alert">
-      {props.problems.map((p) => (
+      {[...new Set(props.problems)].map((p) => (
         <li key={p}>{p}</li>
       ))}
     </ul>
   );
 }
 
-/** What the reshaping tools read of a current feature, or why they cannot read it. */
-export async function readSurfaces(
-  id: number,
-  options: ReadOptions,
-): Promise<
+type SurfaceRead =
   | { readonly ok: true; readonly part: PartShape }
-  | { readonly ok: false; readonly message: string; readonly joinable: boolean }
-> {
-  const surfaces = await fetch(`/api/features/${id}/surfaces`)
-    .then(async (response) =>
-      response.ok ? ((await response.json()) as ExistingSurface[]) : undefined,
-    )
-    .catch(() => undefined);
-  if (surfaces === undefined)
-    return { ok: false, message: "Could not read its surfaces.", joinable: false };
-  const read = readPart(surfaces, options);
-  return read.ok
-    ? read
-    : {
-        ok: false,
-        message: read.problems.map((p) => p.message).join(" "),
-        joinable: joinable(read.problems),
-      };
+  | { readonly ok: false; readonly message: string; readonly joinable: boolean };
+
+/**
+ * What the reshaping tools read of a current feature, or why they cannot read it: its surfaces
+ * and its openings as they stand, those a reshape pending in the open change set gives it if
+ * there is one, so the new shape carries them (ADR-0024).
+ */
+export function useSurfaceReader() {
+  const { open } = useEditing();
+  const live = open?.changeSet.status === "draft" || open?.changeSet.status === "validated";
+  const operations = useRef(live ? open.changeSet.operations : undefined);
+  operations.current = live ? open.changeSet.operations : undefined;
+  return useCallback(
+    async (
+      target: { readonly id: number; readonly objectid: string },
+      options: ReadOptions,
+    ): Promise<SurfaceRead> => {
+      const fail = (message: string): SurfaceRead => ({ ok: false, message, joinable: false });
+      const surfaces = await fetchJson<ExistingSurface[]>(`/api/features/${target.id}/surfaces`);
+      if (surfaces === undefined) return fail("Could not read its surfaces.");
+      const pending = collectReshapes(operations.current ?? []).get(target.objectid);
+      let openings: readonly StandingOpening[] | undefined =
+        pending === undefined ? undefined : openingsOfTree(pending);
+      if (openings === undefined && surfaces.some((s) => s.lod3 === true)) {
+        const shell = await fetchJson<Shell3>(`/api/features/${target.id}/shell`);
+        if (shell === undefined) return fail("Could not read its openings.");
+        const standing = standingOpenings(shell);
+        if (!standing.ok) return fail(standing.problems.map((p) => p.message).join(" "));
+        openings = standing.openings;
+      }
+      const read = readPart(surfaces, options, openings);
+      return read.ok
+        ? read
+        : {
+            ok: false,
+            message: read.problems.map((p) => p.message).join(" "),
+            joinable: joinable(read.problems),
+          };
+    },
+    [],
+  );
 }
+
+const fetchJson = <T,>(url: string): Promise<T | undefined> =>
+  fetch(url)
+    .then(async (response) => (response.ok ? ((await response.json()) as T) : undefined))
+    .catch(() => undefined);
 
 /** The choice to join footprint corners closer than 1 cm, when only they stop a tool. */
 export function JoinCorners(props: { readonly onJoin: () => void }) {

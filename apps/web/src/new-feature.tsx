@@ -788,9 +788,11 @@ export function planCenter(tree: NewFeature): readonly [number, number] | undefi
 function drawnSurfaces(tree: NewFeature): { className: string; polygon: Polygon }[] {
   // A wall's openings fill holes in it: both are drawn (ADR-0024).
   const fillings = tree.children.filter((c) => c.property === FILLING_PROPERTY);
-  const own = tree.geometries.flatMap((g) =>
-    g.geometry.polygons.map((p) => ({ className: tree.className, polygon: p })),
-  );
+  // Drawn at the highest level of detail it has, as stored features are (ADR-0024).
+  const top = Math.max(...tree.geometries.map((g) => Number(g.lod)));
+  const own = tree.geometries
+    .filter((g) => Number(g.lod) === top)
+    .flatMap((g) => g.geometry.polygons.map((p) => ({ className: tree.className, polygon: p })));
   const parts = tree.children
     .filter((c) => c.property !== FILLING_PROPERTY)
     .flatMap((c) => drawnSurfaces(c.feature));

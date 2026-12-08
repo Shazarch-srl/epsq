@@ -548,10 +548,11 @@ the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey un
    same as CityGML 3.0. CityJSON keeps the LoD 3 solid but citydb-tool reads it back without the
    openings (`docs/architecture/data-reliability.md`).
 
-Roof correction, split and merge rebuild LoD 2 only and refuse a feature with openings for now;
-openings in roofs, non-rectangular openings and LoD 3 made elsewhere wait for a case that needs
-them. The Berlin case's survey adds a door and a window, taped in the gable end of the part
-whose roof the trainee redrew; the tutorial's step 6 places them with the tool and
-`check.sql` step 12 measures them from the wall's left end.
+Roof correction, split and merge carry the openings into the new shape, each in the wall that
+now holds it, and stop when one would lose its wall or no longer fit. Openings in roofs,
+non-rectangular openings and LoD 3 made elsewhere wait for a case that needs them. The Berlin
+case's survey adds a door and a window, taped in the gable end of the part whose roof the
+trainee redrew; the tutorial's step 6 places them with the tool and `check.sql` step 12
+measures them from the wall's left end.
 
 Exit: as in the table above, on the case's court.

@@ -26,10 +26,10 @@ import {
   JoinCorners,
   Metres,
   RidgeChoice,
-  readSurfaces,
   ToolActions,
   ToolHeader,
   ToolProblems,
+  useSurfaceReader,
 } from "./tool-parts.tsx";
 
 type Side = "left" | "right";
@@ -84,6 +84,7 @@ const NO_PREVIEWS: readonly NewFeature[] = [];
 
 export function useSplitter(): Splitter {
   const editing = useEditing();
+  const readSurfaces = useSurfaceReader();
   const track = useTrackActivity();
   const [target, setTarget] = useState<RoofTarget>();
   const [part, setPart] = useState<Splitter["part"]>();
@@ -101,28 +102,31 @@ export function useSplitter(): Splitter {
     target !== undefined && part?.status === "loading",
   );
 
-  const start = useCallback((next: RoofTarget, options: ReadOptions = {}) => {
-    setTarget(next);
-    setCut([]);
-    setNewObjectid(`epsq-${crypto.randomUUID()}`);
-    setPart({ status: "loading" });
-    void readSurfaces(next.id, options).then((read) => {
-      if (!read.ok) {
-        setPart({ status: "error", message: read.message, joinable: read.joinable });
-        return;
-      }
-      const { eavesHeight, ridgeHeight } = read.part;
-      setPart({ status: "ok", part: read.part });
-      // Both pieces start with the roof the part has now, as far as the tools can tell.
-      const now: RoofShape = {
-        roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
-        eaves: metres(eavesHeight),
-        ridge: metres(ridgeHeight),
-        ridgeAcross: false,
-      };
-      setRoofs({ left: now, right: now });
-    });
-  }, []);
+  const start = useCallback(
+    (next: RoofTarget, options: ReadOptions = {}) => {
+      setTarget(next);
+      setCut([]);
+      setNewObjectid(`epsq-${crypto.randomUUID()}`);
+      setPart({ status: "loading" });
+      void readSurfaces(next, options).then((read) => {
+        if (!read.ok) {
+          setPart({ status: "error", message: read.message, joinable: read.joinable });
+          return;
+        }
+        const { eavesHeight, ridgeHeight } = read.part;
+        setPart({ status: "ok", part: read.part });
+        // Both pieces start with the roof the part has now, as far as the tools can tell.
+        const now: RoofShape = {
+          roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
+          eaves: metres(eavesHeight),
+          ridge: metres(ridgeHeight),
+          ridgeAcross: false,
+        };
+        setRoofs({ left: now, right: now });
+      });
+    },
+    [readSurfaces],
+  );
 
   const pieces = useMemo((): Splitter["pieces"] => {
     const [a, b] = cut;

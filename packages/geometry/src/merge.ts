@@ -17,7 +17,13 @@ import {
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from "./footprint.ts";
-import { type ExistingSurface, type PartShape, sharedBoundaryProblem } from "./roof-correction.ts";
+import type { OpeningProblem } from "./openings.ts";
+import {
+  type ExistingSurface,
+  type PartShape,
+  sharedBoundaryProblem,
+  withOpenings,
+} from "./roof-correction.ts";
 
 /** How close (m) two corners, or a corner and an edge, must be to meet. */
 const MEET = 0.01;
@@ -157,7 +163,7 @@ export function mergeParts(
   input: PartMerge,
 ):
   | { readonly ok: true; readonly feature: NewFeature }
-  | { readonly ok: false; readonly problems: (MergeProblem | BuildingProblem)[] } {
+  | { readonly ok: false; readonly problems: (MergeProblem | BuildingProblem | OpeningProblem)[] } {
   const { part, merged, newId } = input;
   if (part.sharedBoundary || merged.some((p) => p.sharedBoundary)) {
     return { ok: false, problems: [sharedBoundaryProblem] };
@@ -210,17 +216,17 @@ export function mergeParts(
       else add(newId(), theirs?.className ?? CLASS_OF.wall, polygon);
     }
   }
-  return {
-    ok: true,
-    feature: lod2Tree(
-      { objectid: input.objectid, className: input.className },
-      { objectid: newId(), shellObjectid: newId() },
-      [...surfaces].map(([objectid, s]) => ({
-        objectid,
-        className: s.className,
-        multiSurfaceObjectid: newId(),
-        polygons: s.polygons,
-      })),
-    ),
-  };
+  const feature = lod2Tree(
+    { objectid: input.objectid, className: input.className },
+    { objectid: newId(), shellObjectid: newId() },
+    [...surfaces].map(([objectid, s]) => ({
+      objectid,
+      className: s.className,
+      multiSurfaceObjectid: newId(),
+      polygons: s.polygons,
+    })),
+  );
+  // The merged ones end with their LoD 3 shells; their openings come along in the new walls.
+  const carried = withOpenings([{ feature, lod3: part.lod3 === true }], [part, ...merged], newId);
+  return carried.ok ? { ok: true, feature: carried.features[0] ?? feature } : carried;
 }

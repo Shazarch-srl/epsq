@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { buildBuilding } from "./building.ts";
 import type { NewFeature } from "./feature-tree.ts";
 import { toFootprint, type Vec2 } from "./footprint.ts";
+import { mergeParts } from "./merge.ts";
 import {
   inWall,
   type Opening,
+  openingsOfTree,
   pendingShell,
   placeAround,
   rayInWall,
@@ -14,6 +16,7 @@ import {
   type Shell3,
   shapeOpenings,
   snapInWall,
+  standingOpenings,
   type WallView,
   wallFrame,
   wallUnderRay,
@@ -22,7 +25,9 @@ import {
 } from "./openings.ts";
 import { newellNormal, type Polygon, planarityDeviation, type Vec3 } from "./planarity.ts";
 import berlin from "./roof-correction.fixture.json" with { type: "json" };
+import { correctRoof, type ExistingSurface, type PartShape, readPart } from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
+import { type PartSplit, splitPart } from "./split.ts";
 
 const [X, Y, Z] = [390000, 5820000, 34];
 const HOUSE = { objectid: "house", className: "bldg:Building" };
@@ -429,5 +434,223 @@ describe("placing in the view", () => {
     const none = shaped({}, shellOf(house, pending)).feature;
     const after = readOpenings(pendingShell(shellOf(house, pending), none));
     expect(after.ok && after.openings.size).toBe(0);
+  });
+});
+
+/** A flat-roofed block 6 m high from x0 to x1 east of X, 8 m deep, as the building tool makes it. */
+function block(objectid: string, x0: number, x1: number): NewFeature {
+  const corners: Vec2[] = [
+    [x0, 0],
+    [x1, 0],
+    [x1, 8],
+    [x0, 8],
+  ];
+  const footprint = toFootprint(corners.map(([x, y]): Vec2 => [X + x, Y + y]));
+  if (!footprint.ok) throw new Error("footprint");
+  const roof = { type: "flat" } as const;
+  const built = buildBuilding({
+    objectid,
+    footprint: footprint.footprint,
+    baseHeight: Z,
+    eavesHeight: 6,
+    lod: 2,
+    roof,
+  });
+  if (!built.ok) throw new Error("building");
+  return built.feature;
+}
+
+/** The wall of a tree facing south, along y = Y. */
+const southOf = (tree: NewFeature) =>
+  tree.children.find(
+    ({ feature }) =>
+      feature.className === "con:WallSurface" &&
+      polygonsOf(feature, "2").every((p) => p.exterior.every((q) => q[1] === Y)),
+  )?.feature.objectid ?? "";
+
+/** What the reshaping tools read of a feature, with the openings its LoD 3 tree gives it. */
+function partOf(lod2: NewFeature, lod3?: NewFeature): PartShape {
+  const surfaces = lod2.children.map(
+    ({ feature }): ExistingSurface => ({
+      objectid: feature.objectid,
+      className: feature.className,
+      rings: polygonsOf(feature, "2").map((p) => p.exterior),
+      ...(lod3 === undefined ? {} : { lod3: true as const }),
+    }),
+  );
+  const standing = lod3 === undefined ? undefined : standingOpenings(shellOf(lod2, lod3));
+  if (standing?.ok === false) throw new Error(JSON.stringify(standing.problems));
+  const read = readPart(surfaces, {}, standing?.openings);
+  if (!read.ok) throw new Error(JSON.stringify(read.problems));
+  return read.part;
+}
+
+/** A tree's openings by wall, read back as the opening tool reads them, to the micrometre. */
+function openingsIn(tree: NewFeature) {
+  const read = readOpenings(shellOf(tree, tree));
+  if (!read.ok) throw new Error(JSON.stringify(read.problems));
+  const um = (v: number) => Math.round(v * 1e6) / 1e6;
+  return Object.fromEntries(
+    [...read.openings].map(([wall, list]) => [
+      wall,
+      list.map((o) => ({
+        ...o,
+        offset: um(o.offset),
+        sill: um(o.sill),
+        width: um(o.width),
+        height: um(o.height),
+      })),
+    ]),
+  );
+}
+
+const codes = (made: { ok: boolean; problems?: readonly { code: string }[] }) =>
+  made.ok ? [] : (made.problems ?? []).map((p) => p.code);
+
+describe("carrying openings through a rebuild (ADR-0024)", () => {
+  const door8: Opening = { ...door, offset: 8 };
+  const opened = shaped({ [south]: [window1, door8] }).feature;
+  const part = partOf(house, opened);
+  const gable = { type: "gable", ridgeHeight: 9 } as const;
+
+  it("reads the openings a pending reshape gives, or none it decides about", () => {
+    expect(openingsOfTree(opened)?.map((o) => [o.objectid, o.kind, o.wall])).toEqual([
+      ["w1", "window", south],
+      ["d1", "door", south],
+    ]);
+    expect(openingsOfTree(house)).toBeUndefined();
+  });
+
+  it("keeps each opening, its objectid and its place under a new roof, LoD 3 as sound as LoD 2", () => {
+    const made = correctRoof({ ...HOUSE, part, eavesHeight: 6, roof: gable, newId: counter() });
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    expect(made.feature.geometries.map((g) => g.property)).toEqual([
+      "core:lod2Solid",
+      "core:lod3Solid",
+    ]);
+    expect(openingsIn(made.feature)).toEqual({ [south]: [window1, door8] });
+    expect(soundness(polygonsOf(made.feature, "3"))).toEqual(sound);
+  });
+
+  it("refuses a roof an opening no longer fits under", () => {
+    const low = correctRoof({
+      ...HOUSE,
+      part,
+      eavesHeight: 2,
+      roof: { type: "flat" },
+      newId: counter(),
+    });
+    expect(codes(low)).toContain("outside");
+  });
+
+  it("refuses to rebuild a feature whose openings were not read", () => {
+    const { openings: _, ...unread } = part;
+    const made = correctRoof({
+      ...HOUSE,
+      part: unread,
+      eavesHeight: 6,
+      roof: gable,
+      newId: counter(),
+    });
+    expect(codes(made)).toEqual(["lod3"]);
+  });
+
+  it("ends the LoD 3 shell of a feature left without openings", () => {
+    const none = { ...part, openings: [] };
+    const made = correctRoof({
+      ...HOUSE,
+      part: none,
+      eavesHeight: 6,
+      roof: gable,
+      newId: counter(),
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    expect(made.feature.emptied).toEqual(["core:lod3Solid"]);
+    expect(polygonsOf(made.feature, "3")).toEqual([]);
+  });
+
+  const splitInput = (cutAt: number, continuing: "left" | "right"): PartSplit => ({
+    ...HOUSE,
+    part,
+    cut: [
+      [X + cutAt, Y - 1],
+      [X + cutAt, Y + 9],
+    ],
+    continuing,
+    roofs: {
+      left: { eavesHeight: 6, roof: { type: "flat" } },
+      right: { eavesHeight: 6, roof: { type: "flat" } },
+    },
+    newObjectid: "piece",
+    newId: counter(),
+  });
+  const split = (cutAt: number, continuing: "left" | "right") =>
+    splitPart(splitInput(cutAt, continuing));
+
+  it("gives each piece of a split the openings in its walls: new ones on the piece cut off", () => {
+    const made = split(6, "left");
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    expect(openingsIn(made.continuing)).toEqual({ [south]: [window1] });
+    const cutOff = openingsIn(made.created);
+    const [wall, list] = Object.entries(cutOff)[0] ?? [];
+    expect(wall).toBe(southOf(made.created));
+    expect(list).toEqual([{ ...door8, objectid: expect.not.stringMatching(/^d1$/), offset: 2 }]);
+    expect(soundness(polygonsOf(made.continuing, "3"))).toEqual(sound);
+    expect(soundness(polygonsOf(made.created, "3"))).toEqual(sound);
+  });
+
+  it("measures an opening again from the left end of the continuing piece's wall", () => {
+    const made = split(6, "right");
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    expect(openingsIn(made.continuing)).toEqual({ [south]: [{ ...door8, offset: 2 }] });
+    expect(
+      Object.values(openingsIn(made.created))
+        .flat()
+        .map((o) => o.offset),
+    ).toEqual([2]);
+  });
+
+  it("ends the LoD 3 shell of a piece whose openings all went with the other", () => {
+    const doorOnly = partOf(house, shaped({ [south]: [door8] }).feature);
+    const made = splitPart({ ...splitInput(6, "left"), part: doorOnly });
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    expect(made.continuing.emptied).toEqual(["core:lod3Solid"]);
+    const kept = made.continuing.children.find((c) => c.feature.objectid === south)?.feature;
+    expect(kept?.emptied).toEqual(["core:lod3MultiSurface", "con:fillingSurface"]);
+    expect(Object.keys(openingsIn(made.created))).toHaveLength(1);
+  });
+
+  it("refuses a cut through an opening", () => {
+    expect(codes(split(2.5, "left"))).toEqual(["wall"]);
+  });
+
+  it("carries a merged neighbour's openings into the continuing feature, as new ones", () => {
+    const annex = block("annex", 12, 20);
+    const annexSouth = southOf(annex);
+    const w2: Opening = { ...window1, objectid: "w2", offset: 3 };
+    const annexOpened = shapeOpenings({
+      objectid: "annex",
+      className: "bldg:Building",
+      shell: shellOf(annex),
+      openings: new Map([[annexSouth, [w2]]]),
+      newId: counter(),
+    });
+    if (!annexOpened.ok) throw new Error(JSON.stringify(annexOpened.problems));
+    const made = mergeParts({
+      ...HOUSE,
+      part,
+      merged: [partOf(annex, annexOpened.feature)],
+      eavesHeight: 6,
+      roof: { type: "flat" },
+      newId: counter(),
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made.problems));
+    const byWall = openingsIn(made.feature);
+    expect(byWall[south]).toEqual([window1, door8]);
+    const brought = Object.entries(byWall).filter(([wall]) => wall !== south);
+    expect(brought.map(([, list]) => list.map((o) => [o.objectid === "w2", o.offset]))).toEqual([
+      [[false, 3]],
+    ]);
+    expect(soundness(polygonsOf(made.feature, "3"))).toEqual(sound);
   });
 });

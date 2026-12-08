@@ -26,6 +26,12 @@ import {
   toFootprint,
   type Vec2,
 } from "./footprint.ts";
+import {
+  carryOpenings,
+  type OpeningProblem,
+  type RebuiltTree,
+  type StandingOpening,
+} from "./openings.ts";
 import type { Vec3 } from "./planarity.ts";
 
 /** A boundary surface of the feature as it is in the database. */
@@ -54,6 +60,10 @@ export interface PartShape {
   readonly sharedBoundary?: true;
   /** Corners dropped because they were closer than 1 cm to the one before (`joinCloseCorners`). */
   readonly joined: number;
+  /** It has an LoD 3 shell, which a rebuild redoes or ends (ADR-0024). */
+  readonly lod3?: true;
+  /** Its openings as they stand, when they were read; the rebuild carries them. */
+  readonly openings?: readonly StandingOpening[];
 }
 
 export interface ReadOptions {
@@ -94,27 +104,24 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
   return { points: kept, joined: open.length - kept.length };
 }
 
-export type PartProblem =
-  | { readonly code: "ground" | "lod3"; readonly message: string }
-  | FootprintProblem;
+export type PartProblem = { readonly code: "ground"; readonly message: string } | FootprintProblem;
 
 const GROUND = CLASS_OF.ground;
 const ROOF = CLASS_OF.roof;
 /** How far apart (m) a wall's corner and a footprint corner may be and still meet. */
 const SAME_POINT = 0.01;
 
-/** The footprint, heights and edge surfaces of a feature, or why its roof cannot be corrected. */
+/**
+ * The footprint, heights and edge surfaces of a feature, or why its roof cannot be corrected;
+ * `openings` are the ones it has as they stand, for the tools that rebuild it.
+ */
 export function readPart(
   surfaces: readonly ExistingSurface[],
   options: ReadOptions = {},
+  openings?: readonly StandingOpening[],
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
-  if (surfaces.some((s) => s.lod3 === true)) {
-    // The tools rebuild LoD 2 only; its LoD 3 shell would be left as it was (ADR-0024).
-    const message = "It has openings: remove them before reshaping it.";
-    return { ok: false, problems: [{ code: "lod3", message }] };
-  }
   const grounds = surfaces.filter((s) => s.className === GROUND);
   const ground = grounds[0];
   const ring = ground?.rings[0];
@@ -153,8 +160,32 @@ export function readPart(
         ? { sharedBoundary: true as const }
         : {}),
       joined: corners.joined,
+      ...(surfaces.some((s) => s.lod3 === true) ? { lod3: true as const } : {}),
+      ...(openings === undefined ? {} : { openings }),
     },
   };
+}
+
+/**
+ * The rebuilt trees with the parts' openings carried into them (ADR-0024); refused when a part
+ * has an LoD 3 shell whose openings were not read, as they would be lost.
+ */
+export function withOpenings(
+  trees: readonly RebuiltTree[],
+  parts: readonly PartShape[],
+  newId: () => string,
+):
+  | { readonly ok: true; readonly features: NewFeature[] }
+  | { readonly ok: false; readonly problems: OpeningProblem[] } {
+  if (parts.some((p) => p.lod3 === true && p.openings === undefined)) {
+    const message = "Its openings were not read, and the new shape would lose them.";
+    return { ok: false, problems: [{ code: "lod3", message }] };
+  }
+  return carryOpenings(
+    trees,
+    parts.flatMap((p) => p.openings ?? []),
+    newId,
+  );
 }
 
 /** The part tools cannot update the shared division from only one shell. */
@@ -194,7 +225,7 @@ export function correctRoof(
   input: RoofCorrection,
 ):
   | { readonly ok: true; readonly feature: NewFeature }
-  | { readonly ok: false; readonly problems: BuildingProblem[] } {
+  | { readonly ok: false; readonly problems: (BuildingProblem | OpeningProblem)[] } {
   const { part, newId } = input;
   if (part.sharedBoundary) return { ok: false, problems: [sharedBoundaryProblem] };
   const shell = buildShell({
@@ -230,17 +261,17 @@ export function correctRoof(
     if (kept === undefined) add(newId(), CLASS_OF[s.kind], polygon);
     else add(kept.objectid, kept.className, polygon);
   }
-  return {
-    ok: true,
-    feature: lod2Tree(
-      { objectid: input.objectid, className: input.className },
-      { objectid: newId(), shellObjectid: newId() },
-      [...surfaces].map(([objectid, s]) => ({
-        objectid,
-        className: s.className,
-        multiSurfaceObjectid: newId(),
-        polygons: s.polygons,
-      })),
-    ),
-  };
+  const feature = lod2Tree(
+    { objectid: input.objectid, className: input.className },
+    { objectid: newId(), shellObjectid: newId() },
+    [...surfaces].map(([objectid, s]) => ({
+      objectid,
+      className: s.className,
+      multiSurfaceObjectid: newId(),
+      polygons: s.polygons,
+    })),
+  );
+  const carried = withOpenings([{ feature, lod3: part.lod3 === true }], [part], newId);
+  // One tree in, one out.
+  return carried.ok ? { ok: true, feature: carried.features[0] ?? feature } : carried;
 }

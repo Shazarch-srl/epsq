@@ -17,10 +17,10 @@ import {
   JoinCorners,
   Metres,
   RidgeChoice,
-  readSurfaces,
   ToolActions,
   ToolHeader,
   ToolProblems,
+  useSurfaceReader,
 } from "./tool-parts.tsx";
 
 interface RoofShape {
@@ -60,6 +60,7 @@ const NO_TARGETS: readonly RoofTarget[] = [];
 
 export function useMerger(): Merger {
   const editing = useEditing();
+  const readSurfaces = useSurfaceReader();
   const [targets, setTargets] = useState<readonly RoofTarget[]>(NO_TARGETS);
   const [parts, setParts] = useState<Merger["parts"]>();
   usePendingActivity(
@@ -74,39 +75,42 @@ export function useMerger(): Merger {
     ridgeAcross: false,
   });
 
-  const start = useCallback((next: readonly RoofTarget[], options: ReadOptions = {}) => {
-    setTargets(next);
-    setParts({ status: "loading" });
-    void Promise.all(next.map((target) => readSurfaces(target.id, options))).then((reads) => {
-      const failed = reads.findIndex((r) => !r.ok);
-      const read = reads.flatMap((r) => (r.ok ? [r.part] : []));
-      if (failed >= 0 || read.length !== next.length) {
-        const bad = reads[failed];
-        setParts({
-          status: "error",
-          message: `${next[failed]?.objectid}: ${bad !== undefined && !bad.ok ? bad.message : ""}`,
-          joinable: bad !== undefined && !bad.ok && bad.joinable,
-        });
-        return;
-      }
-      setParts({ status: "ok", parts: read });
-      // The largest continues unless the person says otherwise (ADR-0018), with its roof.
-      const largest = read.reduce(
-        (best, p, i) => (p.footprint.area > (read[best]?.footprint.area ?? 0) ? i : best),
-        0,
-      );
-      const part = read[largest];
-      setContinuing(next[largest]?.objectid);
-      if (part !== undefined) {
-        setShapeState({
-          roof: part.ridgeHeight - part.eavesHeight < 0.1 ? "flat" : "gable",
-          eaves: metres(part.eavesHeight),
-          ridge: metres(part.ridgeHeight),
-          ridgeAcross: false,
-        });
-      }
-    });
-  }, []);
+  const start = useCallback(
+    (next: readonly RoofTarget[], options: ReadOptions = {}) => {
+      setTargets(next);
+      setParts({ status: "loading" });
+      void Promise.all(next.map((target) => readSurfaces(target, options))).then((reads) => {
+        const failed = reads.findIndex((r) => !r.ok);
+        const read = reads.flatMap((r) => (r.ok ? [r.part] : []));
+        if (failed >= 0 || read.length !== next.length) {
+          const bad = reads[failed];
+          setParts({
+            status: "error",
+            message: `${next[failed]?.objectid}: ${bad !== undefined && !bad.ok ? bad.message : ""}`,
+            joinable: bad !== undefined && !bad.ok && bad.joinable,
+          });
+          return;
+        }
+        setParts({ status: "ok", parts: read });
+        // The largest continues unless the person says otherwise (ADR-0018), with its roof.
+        const largest = read.reduce(
+          (best, p, i) => (p.footprint.area > (read[best]?.footprint.area ?? 0) ? i : best),
+          0,
+        );
+        const part = read[largest];
+        setContinuing(next[largest]?.objectid);
+        if (part !== undefined) {
+          setShapeState({
+            roof: part.ridgeHeight - part.eavesHeight < 0.1 ? "flat" : "gable",
+            eaves: metres(part.eavesHeight),
+            ridge: metres(part.ridgeHeight),
+            ridgeAcross: false,
+          });
+        }
+      });
+    },
+    [readSurfaces],
+  );
 
   const built = useMemo((): Merger["built"] => {
     if (parts?.status !== "ok" || continuing === undefined) return undefined;
