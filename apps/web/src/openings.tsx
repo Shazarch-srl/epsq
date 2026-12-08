@@ -111,6 +111,8 @@ export interface Opener {
   drawSize(): void;
   edit(objectid: string): void;
   setDraft(patch: Partial<OpeningDraft>): void;
+  /** Put the new opening in this wall, or "" to take the one clicked, and look at it. */
+  chooseWall(wall: string): void;
   /** Leave the opening under way; the tool stays open. */
   discard(): void;
   /** A click in the 3D view: a corner, or where an opening of known size goes. */
@@ -490,6 +492,12 @@ export function useOpener(): Opener {
     pick,
     sketchAt,
     wallToFace,
+    chooseWall: (wall) => {
+      cornerRef.current = undefined;
+      setCorner(undefined);
+      setDraftState((current) => (current === undefined ? current : { ...current, wall }));
+      if (wall !== "") setFaceRequests((n) => n + 1);
+    },
     face: () => setFaceRequests((n) => n + 1),
     discard: () => {
       setDraftState(undefined);
@@ -572,6 +580,32 @@ function repeatsOf(draft: OpeningDraft) {
 }
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
+const COMPASS = [
+  "north",
+  "north-east",
+  "east",
+  "south-east",
+  "south",
+  "south-west",
+  "west",
+  "north-west",
+];
+
+/**
+ * The way a wall faces, from its outward normal in the database CRS, whose x runs east and y
+ * north (projected CRSs, and longitude and latitude alike).
+ */
+const facing = (normal: Vec3) => {
+  const azimuth = (Math.atan2(normal[0], normal[1]) * 180) / Math.PI;
+  return COMPASS[Math.round((azimuth + 360) / 45) % 8];
+};
+
+/** A wall that takes openings, as the panel names and describes it. */
+interface NamedWall {
+  readonly objectid: string;
+  readonly name: string;
+  readonly description: string;
+}
 const kindLabel = (kind: OpeningKind) => classLabel(OPENING_CLASS[kind]);
 
 /** The tool's panel in the inspector column. */
@@ -582,9 +616,19 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
   const what = classLabel(target.className).toLowerCase();
   const walls =
     read?.status === "ok"
-      ? read.shell.surfaces.filter((s) => wallFrame(s).ok).map((s) => s.objectid)
+      ? read.shell.surfaces.flatMap((s) => {
+          const framed = wallFrame(s);
+          return framed.ok ? [{ objectid: s.objectid, frame: framed.frame }] : [];
+        })
       : [];
-  const wallName = (wall: string) => `Wall ${walls.indexOf(wall) + 1}`;
+  const named = walls.map(
+    ({ objectid, frame }, i): NamedWall => ({
+      objectid,
+      name: `Wall ${i + 1}`,
+      description: `faces ${facing(frame.normal)}, ${metres(frame.width)} m wide`,
+    }),
+  );
+  const wallName = (wall: string) => named.find((w) => w.objectid === wall)?.name ?? "A wall";
   const listed = openings?.ok === true ? [...openings.byWall].filter(([, l]) => l.length > 0) : [];
   return (
     <section className="new-building" aria-labelledby="openings-title">
@@ -654,7 +698,7 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
               </button>
             </div>
           ) : (
-            <OpeningForm opener={opener} draft={draft} wallName={wallName} />
+            <OpeningForm opener={opener} draft={draft} walls={named} wallName={wallName} />
           )}
         </>
       )}
@@ -672,6 +716,7 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
 function OpeningForm(props: {
   readonly opener: Opener;
   readonly draft: OpeningDraft;
+  readonly walls: readonly NamedWall[];
   readonly wallName: (wall: string) => string;
 }) {
   const { opener, draft } = props;
@@ -718,6 +763,28 @@ function OpeningForm(props: {
           </label>
         ))}
       </fieldset>
+      <div className="field">
+        <label htmlFor="opening-wall">
+          Wall{" "}
+          <span className="muted">
+            · {draft.isNew ? "Or point at it in the view." : "An opening stays in its wall."}
+          </span>
+        </label>
+        <select
+          id="opening-wall"
+          className="input"
+          value={draft.wall}
+          disabled={!draft.isNew}
+          onChange={(e) => opener.chooseWall(e.target.value)}
+        >
+          <option value="">The one you click</option>
+          {props.walls.map((w) => (
+            <option key={w.objectid} value={w.objectid}>
+              {w.name} · {w.description}
+            </option>
+          ))}
+        </select>
+      </div>
       <Metres
         label="From the left"
         hint="From the wall's left end to the opening's left side."

@@ -118,9 +118,19 @@ export interface FeatureVersionRecord {
     readonly properties: readonly string[];
     /** Who proposed its operations on this feature, when not only the committer. */
     readonly proposedBy: readonly Proposer[];
+    /** Features it created inside this version: a door, a new roof surface. */
+    readonly added: readonly ContainedFeature[];
+    /** Features it ended that were inside the version before. */
+    readonly removed: readonly ContainedFeature[];
   };
   /** What this version changed from the one before it; unset for the oldest version. */
   readonly changes?: readonly PropertyChange[];
+}
+
+/** A feature inside another, as a version's history names it. */
+export interface ContainedFeature {
+  readonly objectid: string;
+  readonly className: string;
 }
 
 /** An agent that proposed operations: a person, or a model working for one (ADR-0014). */

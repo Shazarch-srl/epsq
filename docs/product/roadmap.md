@@ -523,7 +523,8 @@ surfaces to LoD 3, cuts a hole (or, at the base, a notch) in the host wall and s
 the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey unchanged.
 
 1. **Pick the wall, place and size**: **Windows and doors** (O) on a building, a building part
-   or a wall; F looks at the wall straight on from outside, cutting away a building that stands
+   or a wall; the wall is chosen in the panel, by where it faces and how wide it is, or
+   pointed at, and F looks at it straight on from outside, cutting away a building that stands
    in front of it across a courtyard. Two clicks on a wall give opposite
    corners, the rectangle following the pointer with its width and height, snapped to the
    wall's ends and base and to other openings; the sizes can be typed (from the left, above the
@@ -537,7 +538,8 @@ the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey un
    door) or removes each; an edited opening keeps its objectid, a wall's last opening removed
    ends its filling, and the last one of the feature ends its LoD 3 shell. One reshape per
    feature in a change set, updated by each step; taking out the only opening it added takes
-   the reshape back.
+   the reshape back. The feature's history names what each version added and removed inside
+   it ("Added: door, window").
 3. **Check it**: `geometry.opening-outside-host` finds an opening that does not seal its hole;
    the geometry rules check the LoD 3 shell like any other. A facade image (R6) laid on the
    wall is the reference to place them by; not yet tried together.

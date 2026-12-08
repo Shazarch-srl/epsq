@@ -91,7 +91,7 @@ const TOPICS = [
   {
     id: "openings",
     term: "Windows and doors",
-    text: "Openings in a wall, in LoD 3. Select a building, a building part or one of its walls and press O; F then looks at the wall under the pointer from outside. Click two opposite corners on a wall: the rectangle follows the pointer with its sizes, and corners snap to the wall's ends and base and to other openings. Enter adds it, and the next one of its kind follows the pointer at the same size, lining up with the others: one click places it, Escape stops. Sizes can be typed, and Repeat makes rows across the wall and up it, as for storeys. An opening standing on the base is a door. The first opening gives the building or part an LoD 3 copy of its shell with a hole where the opening goes; its LoD 2 shell stays as surveyed, and removing the last opening removes the copy. A facade image laid on the wall is a reference to place them by. Edit moves or resizes an opening and keeps its identity.",
+    text: "Openings in a wall, in LoD 3. Select a building, a building part or one of its walls and press O; choose the wall by where it faces and how wide it is, or point at it, and F looks at it from outside, cutting away what stands in front. Click two opposite corners on a wall: the rectangle follows the pointer with its sizes, and corners snap to the wall's ends and base and to other openings. Enter adds it, and the next one of its kind follows the pointer at the same size, lining up with the others: one click places it, Escape stops. Sizes can be typed, and Repeat makes rows across the wall and up it, as for storeys. An opening standing on the base is a door. The first opening gives the building or part an LoD 3 copy of its shell with a hole where the opening goes; its LoD 2 shell stays as surveyed, and removing the last opening removes the copy. A facade image laid on the wall is a reference to place them by. Edit moves or resizes an opening and keeps its identity.",
   },
   {
     id: "crs",
@@ -115,7 +115,7 @@ const PLACES = [
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft shadows on the editable model, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
   },
   {
     id: "inspector",

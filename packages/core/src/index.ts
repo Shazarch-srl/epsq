@@ -32,6 +32,7 @@ export {
 export type {
   ChangeSetComparison,
   ClassCount,
+  ContainedFeature,
   EditedFeature,
   Envelope,
   FeatureDetail,

@@ -21,6 +21,8 @@ const version = (id: number, properties?: string[]): FeatureVersionRecord => ({
           sources: [],
           properties,
           proposedBy: [],
+          added: [],
+          removed: [],
         },
       }),
 });

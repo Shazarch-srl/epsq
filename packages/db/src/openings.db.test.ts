@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { writeCommit } from "./commit.ts";
 import { containedSurfaces, featureShell } from "./features.ts";
 import { readGeometryTree } from "./geometry-tree.ts";
+import { featureHistory } from "./history.ts";
 import { loadRegistry } from "./metadata.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -186,6 +187,13 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
       "con:fillingSurface",
     ]);
 
+    // The history names what the change set put inside the building, by class.
+    const classes = (list: readonly { className: string }[] | undefined) =>
+      list?.map((f) => f.className);
+    const [addedTo] = await featureHistory(tx, ID);
+    expect(classes(addedTo?.changeSet?.added)).toEqual(["con:DoorSurface", "con:WindowSurface"]);
+    expect(addedTo?.changeSet?.removed).toEqual([]);
+
     const moved = await commit(2, { reshapes: [await shape([door, { ...window1, offset: 8 }])] });
     if (!moved.ok) throw new Error(JSON.stringify(moved.error));
     expect(moved.created).toEqual([]);
@@ -195,6 +203,11 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
     const removed = await commit(3, { reshapes: [await shape([])] });
     if (!removed.ok) throw new Error(JSON.stringify(removed.error));
     expect([...removed.terminated].sort()).toEqual([door.objectid, window1.objectid]);
+    const [removedFrom] = await featureHistory(tx, ID);
+    expect(classes(removedFrom?.changeSet?.removed)).toEqual([
+      "con:DoorSurface",
+      "con:WindowSurface",
+    ]);
     expect(await lods()).toEqual([{ lod: "2", n: 7 }]);
     expect(await read()).toEqual([]);
   });

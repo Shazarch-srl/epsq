@@ -210,11 +210,10 @@ window surface fill. Its LoD 2 shell, the one you reshaped, stays as it is.
    choose **Windows and doors in the walls of the selection** in the tool bar (or press O).
    EPSq asks for a change set: call it `Door and window from the 2026 survey`. The inspector
    reads "No openings yet." and is ready to place a window.
-2. Turn the view (drag) until you see the part's gable end on the courtyard: the tall wall
-   with a pointed top, in the selection's colour, facing north-east (the arrow at the bottom
-   right of the view points north). Point at it and press F, **Look at the wall from
-   outside**: the view turns to face the wall from the courtyard and cuts away the building
-   across it, which stands closer than the view needs to be.
+2. Under **Wall**, choose the one that faces north-east and is 7.3 m wide: the part's gable
+   end on the courtyard. The view turns to face it from the courtyard and cuts away the
+   building across it, which stands closer than the view needs to be. (Pointing at a wall in
+   the view and pressing F, **Look at the wall from outside**, does the same.)
 3. Under **Kind**, choose **Door**, and set **Width** to `1.2` and **Height** to `2.4`. The
    door's rectangle now follows the pointer on the wall. Click near the wall's base, towards
    its left: the door stands on the base, and the fields say where it went. Set **From the

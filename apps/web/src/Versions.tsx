@@ -1,5 +1,5 @@
-import type { FeatureVersionRecord } from "@epsq/core";
-import { label } from "@epsq/schema";
+import type { ContainedFeature, FeatureVersionRecord } from "@epsq/core";
+import { classLabel, label } from "@epsq/schema";
 import { useResource } from "./api.ts";
 import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
@@ -64,12 +64,17 @@ export function Versions(props: {
                 </span>
               </span>
             )}
-            {v.changes !== undefined && v.changes.length > 0 && (
+            {(v.changes?.length ?? 0) + contained(v).length > 0 && (
               <ul className="version-changes">
-                {v.changes.map((c) => (
+                {v.changes?.map((c) => (
                   <li key={c.property}>
                     {label(c.property)}: <StoredValues values={c.before} /> →{" "}
                     <StoredValues values={c.after} />
+                  </li>
+                ))}
+                {contained(v).map(([what, features]) => (
+                  <li key={what}>
+                    {what}: {counted(features)}
                   </li>
                 ))}
               </ul>
@@ -90,6 +95,25 @@ export function Versions(props: {
     </>
   );
 }
+
+/** What the version's change set added and removed inside it, when anything. */
+const contained = (v: FeatureVersionRecord) =>
+  (
+    [
+      ["Added", v.changeSet?.added ?? []],
+      ["Removed", v.changeSet?.removed ?? []],
+    ] as const
+  ).filter(([, features]) => features.length > 0);
+
+/** "door, window", "2 roof surfaces": the features by class, in plain words. */
+const counted = (features: readonly ContainedFeature[]) => {
+  const byClass = new Map<string, number>();
+  for (const f of features) {
+    const what = classLabel(f.className).toLowerCase();
+    byClass.set(what, (byClass.get(what) ?? 0) + 1);
+  }
+  return [...byClass].map(([what, n]) => (n === 1 ? what : `${n} ${what}s`)).join(", ");
+};
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });

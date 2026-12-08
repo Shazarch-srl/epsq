@@ -39,7 +39,12 @@ export function CommandsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (typing(event.target) || document.querySelector("dialog[open]") !== null) return;
+      if (document.querySelector("dialog[open]") !== null) return;
+      if (typing(event.target)) {
+        // A field with no Esc of its own lets go of the focus: the next Esc reaches the ladder.
+        if (event.key === "Escape" && event.target instanceof HTMLElement) event.target.blur();
+        return;
+      }
       const command = commandFor(registry.current.all(), event.key);
       if (command === undefined || command.unavailable !== undefined) return;
       event.preventDefault();

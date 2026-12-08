@@ -3,6 +3,7 @@
  * joined with the ledger entries of the change sets that produced them (ADR-0004).
  */
 import {
+  type ContainedFeature,
   changedProperties,
   collectEdits,
   type FeatureVersionRecord,
@@ -12,6 +13,27 @@ import {
 import type { Registry } from "@epsq/schema";
 import { getFeature } from "./features.ts";
 import type { Queryable } from "./queryable.ts";
+
+/**
+ * SQL: the features inside `root` (the version's tree, ADR-0010) that the change set `c` made
+ * `kind` in `column`, as JSON; the root itself left out.
+ */
+const contained = (root: string, kind: "create" | "terminate", column: string) =>
+  `(select json_agg(json_build_object('objectid', d.objectid,
+                                      'class_name', n.alias || ':' || o.classname)
+                    order by o.classname, d.objectid)
+      from (with recursive tree (id) as (
+              select ${root}
+              union all
+              select p.val_feature_id from tree t join citydb.property p on p.feature_id = t.id
+               where p.val_relation_type = 1 and p.val_feature_id is not null)
+            select id from tree) t
+      join epsq.feature_change x on x.change_set_id = c.id and x.kind = '${kind}'
+                                and x.${column} = t.id
+      join citydb.feature d on d.id = t.id
+      join citydb.objectclass o on o.id = d.objectclass_id
+      join citydb.namespace n on n.id = o.namespace_id
+     where t.id <> ${root})`;
 
 const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
             f.updating_person, c.id::text as change_set_id, c.intent, a.name as committed_by,
@@ -24,7 +46,9 @@ const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.re
             (select json_agg(json_build_object('name', o.name, 'params', o.params,
                                                'agent', oa.name, 'kind', oa.kind) order by o.seq)
                from epsq.operation o join epsq.agent oa on oa.id = o.agent_id
-              where o.change_set_id = c.id and o.params->'objectids' ? $1) as operations
+              where o.change_set_id = c.id and o.params->'objectids' ? $1) as operations,
+            ${contained("f.id", "create", "new_feature_id")} as added,
+            ${contained("fc.previous_feature_id", "terminate", "previous_feature_id")} as removed
        from citydb.feature f
        left join epsq.feature_change fc on fc.new_feature_id = f.id
        left join epsq.change_set c on c.id = fc.change_set_id and c.status = 'committed'
@@ -33,7 +57,8 @@ const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.re
 
 const WITHOUT_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
             f.updating_person, null as change_set_id, null as intent, null as committed_by,
-            null as committed_at, null as sources, null as operations
+            null as committed_at, null as sources, null as operations, null as added,
+            null as removed
        from citydb.feature f
       where f.objectid = $1`;
 
@@ -56,6 +81,8 @@ export async function featureHistory(
     committed_at: Date | null;
     sources: { id: string; kind: string; title: string; captured_at: string | null }[] | null;
     operations: OperationRow[] | null;
+    added: ContainedRow[] | null;
+    removed: ContainedRow[] | null;
   }>(
     `${ledger ? WITH_LEDGER : WITHOUT_LEDGER}
       order by f.termination_date is null desc, f.creation_date desc nulls last, f.id desc`,
@@ -87,10 +114,22 @@ export async function featureHistory(
                 ?.keys() ?? []),
             ],
             proposedBy: proposersOf(r.operations ?? [], r.committed_by),
+            added: (r.added ?? []).map(toContained),
+            removed: (r.removed ?? []).map(toContained),
           },
         }),
   }));
 }
+
+interface ContainedRow {
+  readonly objectid: string;
+  readonly class_name: string;
+}
+
+const toContained = (r: ContainedRow): ContainedFeature => ({
+  objectid: r.objectid,
+  className: r.class_name,
+});
 
 interface OperationRow extends ProposedOperation {
   readonly name: string;

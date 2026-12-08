@@ -74,7 +74,8 @@ every addition passes the checklist at the end of this file.
   Clicking an unavailable item leaves the menu open.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way; a part or a surface selected goes up to what
-  contains it; then the selection clears.
+  contains it; then the selection clears. A field with no edit of its own to cancel lets go
+  of the focus, so the next Esc goes on up the ladder.
 - **Selection across levels.** A model is a tree (a building, its parts, their walls and
   roofs), and every level can be selected wherever it is listed or shown. In the 3D view a
   click selects the top-level feature; another click on the selection, separate from a
