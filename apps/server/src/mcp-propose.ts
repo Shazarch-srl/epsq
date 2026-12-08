@@ -28,7 +28,6 @@ import {
 
 /** `propose`: a draft change set of operations, for a person to review and commit (ADR-0007). */
 export function proposeTool(deps: McpDeps, editing: Editing): Tool {
-  const { store } = deps;
   return {
     name: "propose",
     title: "Propose a change set",
@@ -227,110 +226,14 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       if (intent === "") return fail("intent says what the change set is for.");
 
       // Check everything before writing, so a mistake leaves no half-made draft behind.
-      const operations: { name: string; params: unknown }[] = [];
-      for (const [i, o] of list(args.operations).entries()) {
-        const op = isRecord(o) ? o : {};
-        const name = text(op.name);
-        if (name !== "set-property" && name !== "revert-property") {
-          return fail(`operations[${i}]: use set-property or revert-property.`);
-        }
-        const parsed = parseOperation(name, op.params);
-        if (!parsed.ok) {
-          return fail(
-            `operations[${i}]: ${parsed.error.code === "invalid-params" ? parsed.error.message : "unknown operation"}`,
-          );
-        }
-        operations.push({ name, params: parsed.value.params });
-      }
-      for (const [i, b] of list(args.buildings).entries()) {
-        const built = proposedBuilding(b, `epsq-${deps.newId()}`);
-        if (!built.ok) return fail(`buildings[${i}]: ${built.error}`);
-        operations.push({
-          name: "create-feature",
-          params: {
-            feature: built.feature,
-            generator: { tool: "epsq propose", version: "1", inputs: b },
-          },
-        });
-      }
-      for (const [i, g] of list(args.groups).entries()) {
-        const value = isRecord(g) ? g : {};
-        const group = {
-          objectid: `epsq-${deps.newId()}`,
-          name: text(value.name),
-          members: list(value.members).map(text),
-          role: text(value.role),
-        };
-        const problem = groupProblem(group);
-        if (problem !== undefined) return fail(`groups[${i}]: ${problem}`);
-        operations.push(...groupOperations(group));
-      }
-      const reshapeDeps: ReshapeDeps = {
-        current: async (objectid) => {
-          const history = await editing.history(objectid);
-          const id = history.ok
-            ? history.value.find((v) => v.terminationDate === undefined)?.id
-            : undefined;
-          const feature = id === undefined ? undefined : await store.getFeature(id);
-          return id === undefined || feature === undefined
-            ? undefined
-            : { id, className: feature.className };
-        },
-        surfaces: (id) => store.surfaces(id),
-        shell: (id) => store.shell(id),
-        newId: deps.newId,
-      };
-      for (const [i, g] of list(args.groupMembers).entries()) {
-        const value = isRecord(g) ? g : {};
-        const objectid = text(value.group);
-        const found = await reshapeDeps.current(objectid);
-        const feature = found === undefined ? undefined : await store.getFeature(found.id);
-        if (feature === undefined || feature.className !== GROUP.className) {
-          return fail(`groupMembers[${i}]: ${objectid} is not a current group.`);
-        }
-        const members = changedMembers(
-          membersOfValues(feature.properties.filter((p) => p.name === GROUP.member)),
-          {
-            add: list(value.add).map(text),
-            remove: list(value.remove).map(text),
-            role: text(value.role),
-          },
-        );
-        const problem = membersProblem(members);
-        if (problem !== undefined) return fail(`groupMembers[${i}]: ${problem}`);
-        operations.push(membersOperation(objectid, members));
-      }
-      const reshapes: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
-        ["roofs", (v) => proposedRoof(reshapeDeps, v)],
-        ["splits", (v) => proposedSplit(reshapeDeps, v)],
-        ["merges", (v) => proposedMerge(reshapeDeps, v)],
-      ];
-      for (const [key, propose] of reshapes) {
-        for (const [i, value] of list(args[key]).entries()) {
-          const proposed = await propose(isRecord(value) ? value : {});
-          if (!proposed.ok) return fail(`${key}[${i}]: ${proposed.error}`);
-          operations.push(proposed.operation);
-        }
-      }
+      const collected = await proposedOperations(args, deps, editing);
+      if (!collected.ok) return fail(collected.error);
+      const { operations } = collected;
       if (operations.length === 0) {
         return fail("Give at least one operation, building, group or reshape.");
       }
-      const source = isRecord(args.source) ? args.source : {};
-      let sourceId = text(source.id);
-      if (sourceId === "") {
-        const kind = source.kind as SourceKind;
-        if (!SOURCE_KINDS.includes(kind)) {
-          return fail(`source.kind must be one of ${SOURCE_KINDS.join(", ")}.`);
-        }
-        if (text(source.title) === "") return fail("source.title is required.");
-        const created = await editing.createSource(person, {
-          kind,
-          title: text(source.title),
-          ...(text(source.uri) === "" ? {} : { uri: text(source.uri) }),
-        });
-        if (!created.ok) return fail(created.error);
-        sourceId = created.value.id;
-      }
+      const source = await proposedSource(args.source, person, editing);
+      if (!source.ok) return fail(source.error);
 
       const actor: ModelActor = {
         person,
@@ -341,7 +244,7 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       const opened = await editing.create(actor, intent);
       if (!opened.ok) return fail(opened.error);
       const id = opened.value.changeSet.id;
-      const linked = await editing.addSource(actor, id, sourceId);
+      const linked = await editing.addSource(actor, id, source.id);
       if (!linked.ok) return fail(`The change set ${id} was opened, but: ${linked.error}`);
       const appended = await editing.appendAll(actor, id, operations);
       if (!appended.ok) return fail(`The change set ${id} was opened, but: ${appended.error}`);
@@ -360,6 +263,176 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       });
     },
   };
+}
+
+/** Operations a tool call proposes, or what is wrong with them. */
+type Collected =
+  | { readonly ok: true; readonly operations: readonly Proposal[] }
+  | { readonly ok: false; readonly error: string };
+
+/** An operation by name, its parameters checked when the change set takes it. */
+interface Proposal {
+  readonly name: string;
+  readonly params: unknown;
+}
+
+/** Every operation the call's arguments ask for, in the order the tool documents them. */
+async function proposedOperations(
+  args: Record<string, unknown>,
+  deps: McpDeps,
+  editing: Editing,
+): Promise<Collected> {
+  const reshapeDeps: ReshapeDeps = {
+    current: async (objectid) => {
+      const history = await editing.history(objectid);
+      const id = history.ok
+        ? history.value.find((v) => v.terminationDate === undefined)?.id
+        : undefined;
+      const feature = id === undefined ? undefined : await deps.store.getFeature(id);
+      return id === undefined || feature === undefined
+        ? undefined
+        : { id, className: feature.className };
+    },
+    surfaces: (id) => deps.store.surfaces(id),
+    shell: (id) => deps.store.shell(id),
+    newId: deps.newId,
+  };
+  const operations: Proposal[] = [];
+  for (const collect of [
+    () => propertyEdits(args.operations),
+    () => newBuildings(args.buildings, deps.newId),
+    () => newGroups(args.groups, deps.newId),
+    () => memberChanges(args.groupMembers, deps.store, reshapeDeps),
+    () => reshapes(args, reshapeDeps),
+  ]) {
+    const collected = await collect();
+    if (!collected.ok) return collected;
+    operations.push(...collected.operations);
+  }
+  return { ok: true, operations };
+}
+
+/** `operations`: property edits, parsed as the change set will take them. */
+function propertyEdits(value: unknown): Collected {
+  const operations: Proposal[] = [];
+  for (const [i, o] of list(value).entries()) {
+    const op = isRecord(o) ? o : {};
+    const name = text(op.name);
+    if (name !== "set-property" && name !== "revert-property") {
+      return { ok: false, error: `operations[${i}]: use set-property or revert-property.` };
+    }
+    const parsed = parseOperation(name, op.params);
+    if (!parsed.ok) {
+      const problem =
+        parsed.error.code === "invalid-params" ? parsed.error.message : "unknown operation";
+      return { ok: false, error: `operations[${i}]: ${problem}` };
+    }
+    operations.push({ name, params: parsed.value.params });
+  }
+  return { ok: true, operations };
+}
+
+/** `buildings`: each created from its footprint, heights and roof. */
+function newBuildings(value: unknown, newId: () => string): Collected {
+  const operations: Proposal[] = [];
+  for (const [i, b] of list(value).entries()) {
+    const built = proposedBuilding(b, `epsq-${newId()}`);
+    if (!built.ok) return { ok: false, error: `buildings[${i}]: ${built.error}` };
+    operations.push({
+      name: "create-feature",
+      params: {
+        feature: built.feature,
+        generator: { tool: "epsq propose", version: "1", inputs: b },
+      },
+    });
+  }
+  return { ok: true, operations };
+}
+
+/** `groups`: each a new group of current features. */
+function newGroups(value: unknown, newId: () => string): Collected {
+  const operations: Proposal[] = [];
+  for (const [i, g] of list(value).entries()) {
+    const v = isRecord(g) ? g : {};
+    const group = {
+      objectid: `epsq-${newId()}`,
+      name: text(v.name),
+      members: list(v.members).map(text),
+      role: text(v.role),
+    };
+    const problem = groupProblem(group);
+    if (problem !== undefined) return { ok: false, error: `groups[${i}]: ${problem}` };
+    operations.push(...groupOperations(group));
+  }
+  return { ok: true, operations };
+}
+
+/** `groupMembers`: members added to or removed from current groups. */
+async function memberChanges(
+  value: unknown,
+  store: McpDeps["store"],
+  reshapeDeps: ReshapeDeps,
+): Promise<Collected> {
+  const operations: Proposal[] = [];
+  for (const [i, g] of list(value).entries()) {
+    const v = isRecord(g) ? g : {};
+    const objectid = text(v.group);
+    const found = await reshapeDeps.current(objectid);
+    const feature = found === undefined ? undefined : await store.getFeature(found.id);
+    if (feature === undefined || feature.className !== GROUP.className) {
+      return { ok: false, error: `groupMembers[${i}]: ${objectid} is not a current group.` };
+    }
+    const members = changedMembers(
+      membersOfValues(feature.properties.filter((p) => p.name === GROUP.member)),
+      { add: list(v.add).map(text), remove: list(v.remove).map(text), role: text(v.role) },
+    );
+    const problem = membersProblem(members);
+    if (problem !== undefined) return { ok: false, error: `groupMembers[${i}]: ${problem}` };
+    operations.push(membersOperation(objectid, members));
+  }
+  return { ok: true, operations };
+}
+
+/** `roofs`, `splits` and `merges`: current features reshaped keeping their objectid. */
+async function reshapes(args: Record<string, unknown>, deps: ReshapeDeps): Promise<Collected> {
+  const kinds: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
+    ["roofs", (v) => proposedRoof(deps, v)],
+    ["splits", (v) => proposedSplit(deps, v)],
+    ["merges", (v) => proposedMerge(deps, v)],
+  ];
+  const operations: Proposal[] = [];
+  for (const [key, propose] of kinds) {
+    for (const [i, value] of list(args[key]).entries()) {
+      const proposed = await propose(isRecord(value) ? value : {});
+      if (!proposed.ok) return { ok: false, error: `${key}[${i}]: ${proposed.error}` };
+      operations.push(proposed.operation);
+    }
+  }
+  return { ok: true, operations };
+}
+
+/** The source the call names: an existing one by id, or one created for it. */
+async function proposedSource(
+  value: unknown,
+  person: string,
+  editing: Editing,
+): Promise<
+  { readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: string }
+> {
+  const source = isRecord(value) ? value : {};
+  const id = text(source.id);
+  if (id !== "") return { ok: true, id };
+  const kind = source.kind as SourceKind;
+  if (!SOURCE_KINDS.includes(kind)) {
+    return { ok: false, error: `source.kind must be one of ${SOURCE_KINDS.join(", ")}.` };
+  }
+  if (text(source.title) === "") return { ok: false, error: "source.title is required." };
+  const created = await editing.createSource(person, {
+    kind,
+    title: text(source.title),
+    ...(text(source.uri) === "" ? {} : { uri: text(source.uri) }),
+  });
+  return created.ok ? { ok: true, id: created.value.id } : { ok: false, error: created.error };
 }
 
 /** A proposed building's tree, built by the kernel so its geometry is valid (ADR-0006). */
