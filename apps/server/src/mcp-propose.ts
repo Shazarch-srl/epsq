@@ -1,0 +1,413 @@
+/**
+ * The `propose` MCP tool: operations a model proposes, written as a draft change set that a
+ * person reviews and commits in the editor (ADR-0007).
+ */
+import {
+  changedMembers,
+  GROUP,
+  groupOperations,
+  groupProblem,
+  membersOfValues,
+  membersOperation,
+  membersProblem,
+  parseOperation,
+  type SourceKind,
+} from "@epsq/core";
+import { buildBuilding, type NewFeature, toFootprint, type Vec2 } from "@epsq/geometry";
+import type { Editing, ModelActor } from "./editing.ts";
+import { fail, isRecord, list, type McpDeps, ok, summary, type Tool, text } from "./mcp-tool.ts";
+import {
+  type Proposed,
+  parseRoof,
+  proposedMerge,
+  proposedRoof,
+  proposedSplit,
+  type ReshapeDeps,
+} from "./reshaping.ts";
+
+/** `propose`: a draft change set of operations, for a person to review and commit (ADR-0007). */
+export function proposeTool(deps: McpDeps, editing: Editing): Tool {
+  const { store } = deps;
+  return {
+    name: "propose",
+    title: "Propose a change set",
+    description:
+      "Write a draft change set for the person you work for: property edits as domain " +
+      "operations (set-property, revert-property), new buildings from a footprint, heights " +
+      "and a roof type, and current parts or buildings reshaped keeping their objectid: a " +
+      "roof corrected, one split in two along a cut, or two or more merged into one. Read " +
+      "a feature's footprint with explain first. It is validated and its findings returned. " +
+      "It is never committed: the " +
+      "person reviews and commits it in the EPSq editor. Give the exact model id you are, " +
+      "the person's request word for word, and the source of the information.",
+    inputSchema: {
+      type: "object",
+      required: ["model", "instruction", "intent", "source"],
+      properties: {
+        model: {
+          type: "object",
+          required: ["provider", "id"],
+          properties: {
+            provider: { type: "string", description: "e.g. anthropic, openai, local" },
+            id: { type: "string", description: "The exact model id." },
+          },
+        },
+        instruction: { type: "string", description: "The person's request, word for word." },
+        intent: { type: "string", description: "What the change set is for, in one sentence." },
+        source: {
+          description: "Where the information comes from: an existing source id, or a new one.",
+          oneOf: [
+            { type: "object", required: ["id"], properties: { id: { type: "string" } } },
+            {
+              type: "object",
+              required: ["kind", "title"],
+              properties: {
+                kind: { enum: SOURCE_KINDS },
+                title: { type: "string" },
+                uri: { type: "string" },
+              },
+            },
+          ],
+        },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["name", "params"],
+            properties: {
+              name: { enum: ["set-property", "revert-property"] },
+              params: {
+                type: "object",
+                description:
+                  "set-property: {objectids, property, values: [{type, value, qualifiers?}]}; " +
+                  "revert-property: {objectids, property}.",
+              },
+            },
+          },
+        },
+        buildings: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["footprint", "baseHeight", "eavesHeight", "roof"],
+            properties: {
+              objectid: { type: "string" },
+              footprint: {
+                type: "array",
+                description: "Outline corners [x, y] in the database CRS, not closed.",
+                items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
+              },
+              baseHeight: { type: "number", description: "Ground elevation, metres." },
+              eavesHeight: { type: "number", description: "Wall height above the ground." },
+              roof: { enum: ["flat", "shed", "gable", "hip"] },
+              ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
+              lod: { enum: [1, 2] },
+            },
+          },
+        },
+        roofs: {
+          type: "array",
+          description: "Correct a current part's or building's roof; walls and ground keep theirs.",
+          items: {
+            type: "object",
+            required: ["objectid", "roof", "eavesHeight"],
+            properties: {
+              objectid: { type: "string" },
+              joinCloseCorners: JOIN_SCHEMA,
+              roof: { enum: ["flat", "shed", "gable", "hip"] },
+              eavesHeight: { type: "number", description: "Wall height above the ground." },
+              ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
+            },
+          },
+        },
+        splits: {
+          type: "array",
+          description:
+            "Split a current part, or a building without parts, in two along a straight cut " +
+            "crossing its footprint twice. The larger piece keeps the objectid unless " +
+            "continuing says otherwise; the other is new, with the same attributes except " +
+            "external references.",
+          items: {
+            type: "object",
+            required: ["objectid", "cut", "left", "right"],
+            properties: {
+              objectid: { type: "string" },
+              cut: {
+                type: "array",
+                description: "Two points [x, y] in the database CRS, outside the footprint.",
+                items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
+                minItems: 2,
+                maxItems: 2,
+              },
+              left: ROOF_SCHEMA("The piece left of the cut, walking from its first point."),
+              right: ROOF_SCHEMA("The piece right of the cut."),
+              continuing: { enum: ["left", "right"] },
+              joinCloseCorners: JOIN_SCHEMA,
+            },
+          },
+        },
+        groups: {
+          type: "array",
+          description:
+            "Make a group (CityGML CityObjectGroup) of current features: a named feature whose " +
+            "members are referenced by objectid and keep their identity.",
+          items: {
+            type: "object",
+            required: ["name", "members"],
+            properties: {
+              name: { type: "string" },
+              members: { type: "array", items: { type: "string" }, minItems: 1 },
+              role: { type: "string", description: "What every member is in the group." },
+            },
+          },
+        },
+        groupMembers: {
+          type: "array",
+          description:
+            "Change the members of a current group (CityObjectGroup): add current features, " +
+            "take members out. The members kept keep their roles; a group keeps at least one.",
+          items: {
+            type: "object",
+            required: ["group"],
+            properties: {
+              group: { type: "string", description: "The group's objectid." },
+              add: { type: "array", items: { type: "string" } },
+              remove: { type: "array", items: { type: "string" } },
+              role: { type: "string", description: "What every added member is in the group." },
+            },
+          },
+        },
+        merges: {
+          type: "array",
+          description:
+            "Merge current parts of one building, or buildings without parts, whose footprints " +
+            "share a stretch of wall, into one with a new roof. The largest keeps its objectid " +
+            "unless continuing names another; the others end.",
+          items: {
+            type: "object",
+            required: ["objectids", "roof", "eavesHeight"],
+            properties: {
+              objectids: { type: "array", items: { type: "string" }, minItems: 2 },
+              continuing: { type: "string" },
+              joinCloseCorners: JOIN_SCHEMA,
+              roof: { enum: ["flat", "shed", "gable", "hip"] },
+              eavesHeight: { type: "number", description: "Wall height above the ground." },
+              ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+              ridgeAcross: {
+                type: "boolean",
+                description: "Gable only: the ridge runs across the footprint, not along it.",
+              },
+            },
+          },
+        },
+      },
+    },
+    readOnly: false,
+    async call(args, headers) {
+      const person = deps.identify(headers);
+      if (person === undefined) {
+        return fail("No person is identified for this request, so nothing can be proposed.");
+      }
+      const model = isRecord(args.model) ? args.model : {};
+      const instruction = text(args.instruction);
+      const intent = text(args.intent);
+      if (text(model.provider) === "" || text(model.id) === "") {
+        return fail("model needs provider and id.");
+      }
+      if (instruction === "") return fail("instruction is the person's request, word for word.");
+      if (intent === "") return fail("intent says what the change set is for.");
+
+      // Check everything before writing, so a mistake leaves no half-made draft behind.
+      const operations: { name: string; params: unknown }[] = [];
+      for (const [i, o] of list(args.operations).entries()) {
+        const op = isRecord(o) ? o : {};
+        const name = text(op.name);
+        if (name !== "set-property" && name !== "revert-property") {
+          return fail(`operations[${i}]: use set-property or revert-property.`);
+        }
+        const parsed = parseOperation(name, op.params);
+        if (!parsed.ok) {
+          return fail(
+            `operations[${i}]: ${parsed.error.code === "invalid-params" ? parsed.error.message : "unknown operation"}`,
+          );
+        }
+        operations.push({ name, params: parsed.value.params });
+      }
+      for (const [i, b] of list(args.buildings).entries()) {
+        const built = proposedBuilding(b, `epsq-${deps.newId()}`);
+        if (!built.ok) return fail(`buildings[${i}]: ${built.error}`);
+        operations.push({
+          name: "create-feature",
+          params: {
+            feature: built.feature,
+            generator: { tool: "epsq propose", version: "1", inputs: b },
+          },
+        });
+      }
+      for (const [i, g] of list(args.groups).entries()) {
+        const value = isRecord(g) ? g : {};
+        const group = {
+          objectid: `epsq-${deps.newId()}`,
+          name: text(value.name),
+          members: list(value.members).map(text),
+          role: text(value.role),
+        };
+        const problem = groupProblem(group);
+        if (problem !== undefined) return fail(`groups[${i}]: ${problem}`);
+        operations.push(...groupOperations(group));
+      }
+      const reshapeDeps: ReshapeDeps = {
+        current: async (objectid) => {
+          const history = await editing.history(objectid);
+          const id = history.ok
+            ? history.value.find((v) => v.terminationDate === undefined)?.id
+            : undefined;
+          const feature = id === undefined ? undefined : await store.getFeature(id);
+          return id === undefined || feature === undefined
+            ? undefined
+            : { id, className: feature.className };
+        },
+        surfaces: (id) => store.surfaces(id),
+        shell: (id) => store.shell(id),
+        newId: deps.newId,
+      };
+      for (const [i, g] of list(args.groupMembers).entries()) {
+        const value = isRecord(g) ? g : {};
+        const objectid = text(value.group);
+        const found = await reshapeDeps.current(objectid);
+        const feature = found === undefined ? undefined : await store.getFeature(found.id);
+        if (feature === undefined || feature.className !== GROUP.className) {
+          return fail(`groupMembers[${i}]: ${objectid} is not a current group.`);
+        }
+        const members = changedMembers(
+          membersOfValues(feature.properties.filter((p) => p.name === GROUP.member)),
+          {
+            add: list(value.add).map(text),
+            remove: list(value.remove).map(text),
+            role: text(value.role),
+          },
+        );
+        const problem = membersProblem(members);
+        if (problem !== undefined) return fail(`groupMembers[${i}]: ${problem}`);
+        operations.push(membersOperation(objectid, members));
+      }
+      const reshapes: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
+        ["roofs", (v) => proposedRoof(reshapeDeps, v)],
+        ["splits", (v) => proposedSplit(reshapeDeps, v)],
+        ["merges", (v) => proposedMerge(reshapeDeps, v)],
+      ];
+      for (const [key, propose] of reshapes) {
+        for (const [i, value] of list(args[key]).entries()) {
+          const proposed = await propose(isRecord(value) ? value : {});
+          if (!proposed.ok) return fail(`${key}[${i}]: ${proposed.error}`);
+          operations.push(proposed.operation);
+        }
+      }
+      if (operations.length === 0) {
+        return fail("Give at least one operation, building, group or reshape.");
+      }
+      const source = isRecord(args.source) ? args.source : {};
+      let sourceId = text(source.id);
+      if (sourceId === "") {
+        const kind = source.kind as SourceKind;
+        if (!SOURCE_KINDS.includes(kind)) {
+          return fail(`source.kind must be one of ${SOURCE_KINDS.join(", ")}.`);
+        }
+        if (text(source.title) === "") return fail("source.title is required.");
+        const created = await editing.createSource(person, {
+          kind,
+          title: text(source.title),
+          ...(text(source.uri) === "" ? {} : { uri: text(source.uri) }),
+        });
+        if (!created.ok) return fail(created.error);
+        sourceId = created.value.id;
+      }
+
+      const actor: ModelActor = {
+        person,
+        provider: text(model.provider),
+        model: text(model.id),
+        instruction,
+      };
+      const opened = await editing.create(actor, intent);
+      if (!opened.ok) return fail(opened.error);
+      const id = opened.value.changeSet.id;
+      const linked = await editing.addSource(actor, id, sourceId);
+      if (!linked.ok) return fail(`The change set ${id} was opened, but: ${linked.error}`);
+      const appended = await editing.appendAll(actor, id, operations);
+      if (!appended.ok) return fail(`The change set ${id} was opened, but: ${appended.error}`);
+      const validated = await editing.validate(actor, id);
+      if (!validated.ok) return fail(validated.error);
+      return ok({
+        ...summary(validated.value, person),
+        operations: validated.value.changeSet.operations.length,
+        created: operations.flatMap((o) =>
+          o.name === "create-feature"
+            ? [(o.params as { feature: NewFeature }).feature.objectid]
+            : o.name === "split-feature"
+              ? (o.params as { pieces: NewFeature[] }).pieces.map((p) => p.objectid)
+              : [],
+        ),
+      });
+    },
+  };
+}
+
+/** A proposed building's tree, built by the kernel so its geometry is valid (ADR-0006). */
+function proposedBuilding(
+  value: unknown,
+  fallbackId: string,
+): { ok: true; feature: NewFeature } | { ok: false; error: string } {
+  const b = isRecord(value) ? value : {};
+  const points = list(b.footprint);
+  if (!points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) {
+    return { ok: false, error: "footprint lists corners as [x, y]." };
+  }
+  const footprint = toFootprint(points as Vec2[]);
+  if (!footprint.ok)
+    return { ok: false, error: footprint.problems.map((p) => p.message).join(" ") };
+  const roof = parseRoof(b);
+  if (!roof.ok) return roof;
+  const built = buildBuilding({
+    objectid: text(b.objectid) || fallbackId,
+    footprint: footprint.footprint,
+    baseHeight: Number(b.baseHeight),
+    eavesHeight: roof.eavesHeight,
+    lod: b.lod === 1 ? 1 : 2,
+    roof: roof.roof,
+  });
+  return built.ok
+    ? { ok: true, feature: built.feature }
+    : { ok: false, error: built.problems.map((p) => p.message).join(" ") };
+}
+
+/** A roof as `propose` takes it, for a piece of a split. */
+const ROOF_SCHEMA = (description: string) => ({
+  type: "object",
+  description,
+  required: ["roof", "eavesHeight"],
+  properties: {
+    roof: { enum: ["flat", "shed", "gable", "hip"] },
+    eavesHeight: { type: "number", description: "Wall height above the ground." },
+    ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
+    ridgeAcross: { type: "boolean", description: "Gable only: the ridge runs across." },
+  },
+});
+
+/** The person's choice to join footprint corners closer than 1 cm, which the tools refuse. */
+const JOIN_SCHEMA = {
+  type: "boolean",
+  description:
+    "Join footprint corners closer than 1 cm, each onto the one before it. Only when the " +
+    "person agrees, after an error says corners are closer than 1 cm.",
+};
+
+const SOURCE_KINDS: SourceKind[] = ["dataset", "survey", "import", "derived", "manual", "llm"];

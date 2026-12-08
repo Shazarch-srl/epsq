@@ -6,7 +6,7 @@ import {
   openAiProvider,
   openAiResponsesProvider,
 } from "./assistant.ts";
-import type { Tool } from "./mcp.ts";
+import type { Tool } from "./mcp-tool.ts";
 
 /** A fetch that records requests and answers `reply`. */
 function fakeFetch(reply: unknown, status = 200) {

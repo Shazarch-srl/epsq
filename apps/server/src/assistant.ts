@@ -4,7 +4,7 @@
  * use the same tools MCP clients get. The server knows the model and the person's words, so
  * it records them itself instead of trusting the model to state them.
  */
-import type { Tool } from "./mcp.ts";
+import type { Tool } from "./mcp-tool.ts";
 
 /** A conversation turn in a provider-neutral shape. */
 export type Message =

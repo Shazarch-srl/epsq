@@ -175,9 +175,9 @@ export function createEditing(deps: {
     work: (tx: Queryable, changeSet: ChangeSet) => Promise<Outcome<T>>,
   ) =>
     transact(async (tx): Promise<Outcome<ChangeSetView & T>> => {
-      if (!UUID.test(id)) return notFound;
+      if (!UUID.test(id)) return notFound("changeSet");
       const changeSet = await loadChangeSet(tx, id, { lock: true });
-      if (changeSet === undefined) return notFound;
+      if (changeSet === undefined) return notFound("changeSet");
       const done = await work(tx, changeSet);
       if (!done.ok) return done;
       return ok({ ...(await view(tx, id, profile)), ...done.value });
@@ -258,18 +258,18 @@ export function createEditing(deps: {
 
     changeSet: (id) =>
       !ledger || !UUID.test(id)
-        ? Promise.resolve(notFound)
+        ? Promise.resolve(notFound("changeSet"))
         : transact(async (tx) => {
-            if ((await loadChangeSet(tx, id)) === undefined) return notFound;
+            if ((await loadChangeSet(tx, id)) === undefined) return notFound("changeSet");
             return ok(await view(tx, id, profile));
           }),
 
     comparison: (id, reviewer) =>
       !ledger || !UUID.test(id)
-        ? Promise.resolve(notFound)
+        ? Promise.resolve(notFound("changeSet"))
         : transact(async (tx) => {
             const changeSet = await loadChangeSet(tx, id);
-            if (changeSet === undefined) return notFound;
+            if (changeSet === undefined) return notFound("changeSet");
             return ok(await compareChangeSet(tx, registry, changeSet, reviewer, profile.codeLists));
           }),
 
@@ -439,13 +439,13 @@ export function createEditing(deps: {
       transact(async (tx) => {
         const waiver: Agent = await findOrCreatePerson(tx, person);
         if (reason.trim() === "") return invalid("Say why this finding is accepted.");
-        if (!UUID.test(findingId)) return notFound;
+        if (!UUID.test(findingId)) return notFound("finding");
         const found = await tx.query<{ rule_id: string }>(
           "select rule_id from epsq.finding where id = $1",
           [findingId],
         );
         const ruleId = found.rows[0]?.rule_id;
-        if (ruleId === undefined) return notFound;
+        if (ruleId === undefined) return notFound("finding");
         if (!isWaivable({ ruleId })) {
           return { ok: false, status: 409, error: "This finding cannot be accepted: fix it." };
         }
@@ -459,15 +459,15 @@ export function createEditing(deps: {
     history: (objectid) =>
       transact(async (tx) => {
         const versions = await featureHistory(tx, objectid, ledger);
-        if (versions.length === 0) return notFound;
+        if (versions.length === 0) return notFound("feature");
         return ok(await withChanges(tx, registry, versions, profile.codeLists));
       }),
 
     prov: (query) =>
       transact(async (tx) => {
-        if ("changeSetId" in query && !UUID.test(query.changeSetId)) return notFound;
+        if ("changeSetId" in query && !UUID.test(query.changeSetId)) return notFound("changeSet");
         const changeSets = ledger ? await provChangeSets(tx, query) : [];
-        if ("changeSetId" in query && changeSets.length === 0) return notFound;
+        if ("changeSetId" in query && changeSets.length === 0) return notFound("changeSet");
         return ok(toProvJson(changeSets));
       }),
   };
@@ -582,7 +582,17 @@ function commitRefused(code: string): Outcome<never> {
 
 const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const invalid = (error: string): Outcome<never> => ({ ok: false, status: 400, error });
-const notFound: Outcome<never> = { ok: false, status: 404, error: "Not found." };
+/** What a 404 names, and how a person gets back to something that exists. */
+const missing = {
+  changeSet: "No change set has this id: it was discarded. Open one from the change sets list.",
+  finding: "No finding has this id: validate the change set again to see its current findings.",
+  feature: "No feature has this identifier in the model: check it, or search by name.",
+} as const;
+const notFound = (what: keyof typeof missing): Outcome<never> => ({
+  ok: false,
+  status: 404,
+  error: missing[what],
+});
 const frozen = (changeSet: ChangeSet): Outcome<never> => ({
   ok: false,
   status: 409,

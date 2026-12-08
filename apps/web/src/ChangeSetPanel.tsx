@@ -24,7 +24,7 @@ import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
 import { CityGmlName, Term, useHelp } from "./help.tsx";
-import { InputValue } from "./Inspector.tsx";
+import { InputValue } from "./PropertyValues.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /** The rule that asks for a source; its finding is fixed in the Sources section here. */

@@ -1,0 +1,380 @@
+import {
+  areaProperty,
+  BUILDING_PART_CLASS,
+  isRectangle,
+  squareUp,
+  type Vec2,
+} from "@epsq/geometry";
+import { useEffect } from "react";
+import { useResource } from "./api.ts";
+import { type Command, shortcutLabel } from "./commands.tsx";
+import { useEditing } from "./editing.tsx";
+import { CityGmlName, Term } from "./help.tsx";
+import type { Builder } from "./new-feature.tsx";
+import { PointPanel } from "./new-object.tsx";
+import type { RoofType } from "./tool-inputs.ts";
+import {
+  GroundNote,
+  Metres,
+  RidgeChoice,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
+
+export const ROOFS: readonly {
+  readonly type: RoofType;
+  readonly label: string;
+  readonly hint: string;
+}[] = [
+  { type: "flat", label: "Flat", hint: "One level roof at the given height." },
+  { type: "shed", label: "Shed", hint: "One slope, low along the longest wall." },
+  { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge." },
+  { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
+];
+
+/** The flow's panel in the inspector column while a feature is drawn or shaped. */
+export function NewFeaturePanel(props: { readonly builder: Builder }) {
+  const { builder } = props;
+  if (builder.stage === "idle") return null;
+  switch (builder.maker.kind) {
+    case "building":
+      return <NewBuildingPanel builder={builder} />;
+    case "area":
+      return <NewAreaPanel builder={builder} />;
+    default:
+      return <PointPanel builder={builder} />;
+  }
+}
+
+/** X: draw a rectangle from a side, or draw freely again; only before the third corner. */
+export function rectangleToggle(builder: Builder): Command {
+  return {
+    name: builder.rectangle ? "Draw freely" : "Draw a rectangle",
+    key: "x",
+    unavailable:
+      builder.corners.length > 2 ? "A rectangle starts from its first two corners." : undefined,
+    run: () => builder.setRectangle(!builder.rectangle),
+  };
+}
+
+/** The outline step of the outline tools: what to click, and how to finish. */
+function OutlineStep(props: { readonly builder: Builder; readonly outline: string }) {
+  const { builder } = props;
+  const rectangle = rectangleToggle(builder);
+  return (
+    <>
+      <p className="muted">
+        Click the corners of the {props.outline} on the ground, in order; they snap to the corners
+        and facades of nearby buildings, and with Shift the first edge runs along the nearest
+        facade. For a rectangle, two corners give a side and a click or a typed depth the rest. P
+        adds a guide along the facade at the pointer, or parallel to it after a typed distance;
+        corners snap to guides. The bar over the 3D view shows each step and its keys.
+      </p>
+      <label className="checkbox" title={rectangle.unavailable}>
+        <input
+          type="checkbox"
+          checked={builder.rectangle}
+          disabled={rectangle.unavailable !== undefined}
+          aria-keyshortcuts="X"
+          onChange={rectangle.run}
+        />
+        Rectangle <kbd className="shortcut">{shortcutLabel(rectangle)}</kbd>
+      </label>
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="button primary"
+          disabled={builder.corners.length < 3}
+          onClick={builder.finish}
+        >
+          Finish {props.outline}
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={builder.corners.length === 0}
+          onClick={builder.undo}
+        >
+          Remove last corner
+        </button>
+        <button type="button" className="link-button" onClick={builder.cancel}>
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}
+
+function NewBuildingPanel(props: { readonly builder: Builder }) {
+  const { builder } = props;
+  const { stage, shape, footprint, assembly, assemblySource, assembled } = builder;
+  const editing = useEditing();
+  const rectangle = footprint !== undefined && isRectangle(footprint.points);
+  const squarable =
+    !rectangle && squareUp(builder.corners.map((c): Vec2 => [c.crs[0], c.crs[1]])) !== undefined;
+  const roofProblem = (type: RoofType) =>
+    type === "flat"
+      ? undefined
+      : shape.lod === 1
+        ? "LoD 1 buildings are blocks with flat roofs."
+        : type === "hip" && !rectangle
+          ? "A hip roof needs a rectangular footprint."
+          : undefined;
+
+  return (
+    <section className="new-building" aria-labelledby="new-building-title">
+      <ToolHeader
+        id="new-building-title"
+        className={assembly === undefined ? builder.maker.className : BUILDING_PART_CLASS}
+        replacing={builder.replacing}
+        {...(assembly?.target === undefined ? {} : { verb: "Add" })}
+        step={stage === "drawing" ? "Footprint" : "Height and roof"}
+      />
+      {assembly !== undefined && (
+        <p className="muted">
+          {assembly.parts.length > 0 && (
+            <>
+              {assembly.parts.length} {assembly.parts.length === 1 ? "part ready" : "parts ready"} ·{" "}
+            </>
+          )}
+          <Term topic="building-parts">Building parts help</Term>
+        </p>
+      )}
+      {assembly?.target !== undefined && assemblySource?.status === "error" && (
+        <>
+          <ToolProblems problems={[assemblySource.message]} />
+          <button type="button" className="link-button" onClick={assemblySource.retry}>
+            Retry loading the building
+          </button>
+        </>
+      )}
+      {assembly?.target !== undefined &&
+        assemblySource?.status === "ok" &&
+        !assemblySource.data.ok && <ToolProblems problems={[assemblySource.data.problem]} />}
+      {stage === "drawing" ? (
+        <OutlineStep builder={builder} outline="footprint" />
+      ) : (
+        <form
+          className="fields"
+          aria-label="Height and roof"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void builder.add();
+          }}
+        >
+          {footprint !== undefined && (
+            <p className="muted">
+              Footprint {footprint.area.toFixed(1)} m² · {footprint.points.length} corners
+              {rectangle ? " · rectangular" : ""}
+            </p>
+          )}
+          {squarable && (
+            <p className="muted">
+              Nearly rectangular.{" "}
+              <button type="button" className="link-button" onClick={builder.squareCorners}>
+                Square the corners
+              </button>{" "}
+              to allow a hip roof.
+            </p>
+          )}
+          {assembly === undefined && (
+            <fieldset className="value-fields">
+              <legend>Level of detail</legend>
+              {([2, 1] as const).map((lod) => (
+                <label key={lod} className="checkbox">
+                  <input
+                    type="radio"
+                    name="lod"
+                    checked={shape.lod === lod}
+                    onChange={() =>
+                      builder.setShape({ lod, ...(lod === 1 ? { roof: "flat" } : {}) })
+                    }
+                  />
+                  {lod === 2 ? "LoD 2 · walls and roof surfaces" : "LoD 1 · a block"}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <fieldset className="value-fields">
+            <legend>Roof</legend>
+            {ROOFS.map((roof) => {
+              const problem = roofProblem(roof.type);
+              return (
+                <label key={roof.type} className="checkbox" title={problem ?? roof.hint}>
+                  <input
+                    type="radio"
+                    name="roof"
+                    checked={shape.roof === roof.type}
+                    disabled={problem !== undefined}
+                    onChange={() => builder.setShape({ roof: roof.type })}
+                  />
+                  {roof.label}
+                  <span className="muted"> · {problem ?? roof.hint}</span>
+                </label>
+              );
+            })}
+          </fieldset>
+          <Metres
+            label="Ground height"
+            hint="Height of the terrain under the building."
+            value={shape.base}
+            onChange={(base) => builder.setShape({ base })}
+          />
+          <GroundNote builder={builder} />
+          <Metres
+            label={shape.roof === "flat" ? "Height" : "Eaves height"}
+            hint="Above the ground."
+            value={shape.eaves}
+            onChange={(eaves) => builder.setShape({ eaves })}
+          />
+          {shape.roof !== "flat" && (
+            <Metres
+              label="Ridge height"
+              hint="Above the ground; higher than the eaves."
+              value={shape.ridge}
+              onChange={(ridge) => builder.setShape({ ridge })}
+            />
+          )}
+          {shape.roof === "gable" && (
+            <RidgeChoice
+              across={shape.ridgeAcross}
+              onChange={(ridgeAcross) => builder.setShape({ ridgeAcross })}
+            />
+          )}
+          {assembly !== undefined && (
+            <label
+              className="checkbox"
+              title="Use when the volumes meet across an imaginary boundary. Only their common surface is closed virtually."
+            >
+              <input
+                type="checkbox"
+                checked={assembly.virtual}
+                onChange={(event) => builder.setVirtual(event.target.checked)}
+              />
+              Contacts are virtual divisions
+            </label>
+          )}
+          <ToolProblems
+            problems={[
+              ...(builder.built?.ok === false ? builder.built.problems : []),
+              ...(footprint === undefined && assembly !== undefined
+                ? ["The snapped footprint is invalid. Redraw it with more space between corners."]
+                : []),
+              ...(assembled?.ok === false ? [assembled.problem] : []),
+            ]}
+          />
+          <ToolActions
+            replacing={builder.replacing}
+            ready={assembly === undefined ? builder.built?.ok === true : assembled?.ok === true}
+            onCancel={builder.cancel}
+          >
+            {shape.lod === 2 && (assembly !== undefined || !builder.replacing) && (
+              <button
+                type="button"
+                className="button"
+                disabled={
+                  editing.busy ||
+                  (assembly === undefined ? builder.built?.ok !== true : assembled?.ok !== true)
+                }
+                onClick={builder.stagePart}
+              >
+                Draw another part
+              </button>
+            )}
+            <button type="button" className="button" onClick={builder.redraw}>
+              Redraw footprint
+            </button>
+          </ToolActions>
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** The area flow: the outline, then the height of the flat area and, nested, its LoD. */
+function NewAreaPanel(props: { readonly builder: Builder }) {
+  const { builder } = props;
+  const { stage, shape, footprint, maker } = builder;
+  const properties = useResource<{ readonly name: string }[]>(
+    `/registry/classes/${encodeURIComponent(maker.className)}/properties`,
+    "Loading property definitions",
+  );
+  // The LoDs the class can hold a multi-surface in, as the registry says: spaces such as
+  // water have LoD 0, thematic surfaces such as land use LoD 1 to 3 (OGC 20-010 §6.4).
+  const lods = ([0, 1, 2, 3] as const).filter(
+    (lod) =>
+      properties?.status === "ok" && properties.data.some((p) => p.name === areaProperty(lod)),
+  );
+  const lowest = lods[0];
+  const { setShape } = builder;
+  const fits = lods.includes(shape.areaLod);
+  // An area starts at the lowest LoD its class has.
+  useEffect(() => {
+    if (lowest !== undefined && !fits) setShape({ areaLod: lowest });
+  }, [lowest, fits, setShape]);
+
+  return (
+    <section className="new-building" aria-labelledby="new-area-title">
+      <ToolHeader
+        id="new-area-title"
+        className={maker.className}
+        replacing={builder.replacing}
+        step={stage === "drawing" ? "Step 1 of 2 · Outline" : "Step 2 of 2 · Height"}
+      />
+      {stage === "drawing" ? (
+        <OutlineStep builder={builder} outline="outline" />
+      ) : (
+        <form
+          className="fields"
+          aria-label="Height"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void builder.add();
+          }}
+        >
+          {footprint !== undefined && (
+            <p className="muted">
+              Area {footprint.area.toFixed(1)} m² · {footprint.points.length} corners · one flat
+              surface
+            </p>
+          )}
+          <Metres
+            label="Height"
+            hint="Of the flat area; the lowest corner by default."
+            value={shape.base}
+            onChange={(base) => setShape({ base })}
+          />
+          <details className="inspector-more">
+            <summary>Level of detail · LoD {shape.areaLod}</summary>
+            <fieldset className="value-fields">
+              <legend className="visually-hidden">Level of detail</legend>
+              {lods.length === 0 && <p className="muted">Reading the class from the registry…</p>}
+              {lods.map((lod) => (
+                <label key={lod} className="checkbox">
+                  <input
+                    type="radio"
+                    name="area-lod"
+                    checked={shape.areaLod === lod}
+                    onChange={() => setShape({ areaLod: lod })}
+                  />
+                  LoD {lod} <CityGmlName name={areaProperty(lod)} />
+                </label>
+              ))}
+            </fieldset>
+          </details>
+          <ToolProblems problems={builder.built?.ok === false ? builder.built.problems : []} />
+          <ToolActions
+            replacing={builder.replacing}
+            ready={builder.built?.ok === true && fits}
+            onCancel={builder.cancel}
+          >
+            <button type="button" className="button" onClick={builder.redraw}>
+              Redraw outline
+            </button>
+          </ToolActions>
+        </form>
+      )}
+    </section>
+  );
+}

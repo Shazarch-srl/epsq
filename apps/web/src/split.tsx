@@ -19,7 +19,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { usePendingActivity, useTrackActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
-import { ROOFS, transform } from "./new-feature.tsx";
+import { ROOFS } from "./NewFeaturePanel.tsx";
+import { transform } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
 import {

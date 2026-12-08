@@ -193,3 +193,7 @@ export function Chip(props: {
     </span>
   );
 }
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const formatDate = (iso: string | undefined) =>
+  iso === undefined ? undefined : dateFormat.format(new Date(iso));

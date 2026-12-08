@@ -1,0 +1,69 @@
+/**
+ * What every MCP tool shares (ADR-0014): its shape, its outcome, and the readers of the
+ * arguments a model sends.
+ */
+import type { Registry } from "@epsq/schema";
+import type { ReadStore } from "./app.ts";
+import type { ChangeSetView, Editing } from "./editing.ts";
+
+/** What the tools read and write through, and who calls them. */
+export interface McpDeps {
+  readonly version: string;
+  readonly store: ReadStore;
+  readonly editing?: Editing;
+  /** Whether `editing` may write; on a read-only database only `find` and `explain` are offered. */
+  readonly writable?: boolean;
+  readonly identify: (headers: Headers) => string | undefined;
+  /** A fresh unique suffix for objectids of proposed buildings. */
+  readonly newId: () => string;
+}
+
+/** What a tool call answers: data for the model, or a problem it can fix and retry. */
+export type ToolOutcome =
+  | { readonly ok: true; readonly value: object }
+  | { readonly ok: false; readonly error: string };
+
+/** An MCP tool: what a client lists, and the call that answers it. */
+export interface Tool {
+  readonly name: string;
+  readonly title: string;
+  readonly description: string;
+  readonly inputSchema: object;
+  readonly readOnly: boolean;
+  call(args: Record<string, unknown>, headers: Headers): Promise<ToolOutcome>;
+}
+
+/** A tool's answer, and the readers of the loosely typed arguments a model sends. */
+export const ok = (value: object): ToolOutcome => ({ ok: true, value });
+export const fail = (error: string): ToolOutcome => ({ ok: false, error });
+export const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A registered class from its qualified name or, when unambiguous, its local name. */
+export function resolveClass(registry: Registry, name: unknown): string | undefined {
+  if (typeof name !== "string" || name === "") return undefined;
+  if (registry.classes.has(name)) return name;
+  const local = name.toLowerCase();
+  const matches = [...registry.classes.keys()].filter(
+    (k) => k.split(":").at(-1)?.toLowerCase() === local,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** A draft's state as tools report it. */
+export function summary(view: ChangeSetView, person: string) {
+  const { changeSet, findings } = view;
+  return {
+    changeSet: { id: changeSet.id, status: changeSet.status, intent: changeSet.intent },
+    findings: findings.map((f) => ({
+      rule: f.ruleId,
+      severity: f.severity,
+      message: f.message,
+      ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
+      blocking: f.blocking,
+    })),
+    next: `${person} reviews and commits change set ${changeSet.id} in the EPSq editor.`,
+  };
+}

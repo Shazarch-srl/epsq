@@ -100,8 +100,8 @@ code it touches at least as clear as it found it.
   60 lines of logic (a component's markup does not count) it is usually two. A module holds
   one concept; past about 600 lines, or when it mixes concerns (state, geometry, layout,
   network), split it along the concern in the same change or list the split under Follow-ups.
-  The largest files (`three-viewport.ts`, `ViewportPanel.tsx`, `Inspector.tsx`,
-  `new-feature.tsx`) do not grow: a new concern gets its own module.
+  A file already past that size (`three-viewport.ts`, `ViewportPanel.tsx` above all) does
+  not grow: a new concern gets its own module.
 - **Interfaces that are hard to misuse.** Exported functions take few parameters (an options
   object past three), say what they return in their doc comment, and encode required data in
   their types rather than in runtime checks. No boolean flag that switches a function between
