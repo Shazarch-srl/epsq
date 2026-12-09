@@ -79,6 +79,12 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - Less is more: the smallest change that fully solves the problem. No speculative
   abstractions, no unnecessary options, no dead code, no commented-out code.
 - TypeScript strict. No `any`, no non-null `!` without a comment saying why it is safe.
+- Write for every model, not the one at hand. EPSq opens the CityGML models that already
+  exist, each with its own classes, code lists, CRS and habits. The Berlin case (`cases/`)
+  is a test bed, not the target. What holds for one dataset belongs in its profile or its
+  case, not in code: its codes, its CRS, bridges stored as buildings, a tolerance measured
+  on its terrain. Code reads such things from the registry, the profile or the data. When a
+  case shows a problem, solve the general one and keep the case as one test among others.
 - Name things with the domain vocabulary (`docs/glossary.md`). CityGML names in data, plain
   language in UI labels.
 - Expected failures (invalid input, rule violations) are returned as values (`Result`) that
