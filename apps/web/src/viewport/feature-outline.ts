@@ -1,8 +1,9 @@
 /**
- * The selection's outline (docs/ux/guidelines.md, "Selection"): solid where the selection is
- * in view; where other surfaces hide it, dashed over a faint fill, so a building's base, a
- * wall behind another or a part inside a block stays visible once selected. It draws the
- * edges of the selected triangles: a surface's outline, a building's creases.
+ * Features outlined over the scene (docs/ux/guidelines.md, "Selection"): solid where they are
+ * in view; where other surfaces hide them, dashed over a faint fill, so a building's base, a
+ * wall behind another or a part inside a block stays visible. The selection has one outline,
+ * what the pointer would select another. It draws the edges of the features' triangles: a
+ * surface's outline, a building's creases.
  */
 import type { MeshBatch } from "@epsq/geometry";
 import * as THREE from "three";
@@ -14,7 +15,7 @@ const EDGE_ANGLE = 25;
 const DASH = 1;
 const GAP = 0.6;
 
-/** Selected features of one drawn mesh: its batch as drawn, their objectids, where it sits. */
+/** Features of one drawn mesh: its batch as drawn, their objectids, where it sits. */
 export interface OutlinedFeatures {
   readonly batch: Pick<MeshBatch, "features" | "featureIndex" | "indices" | "positions">;
   readonly objectids: ReadonlySet<string>;
@@ -43,8 +44,8 @@ export function trianglesOf(positions: Float32Array, indices: Uint32Array): THRE
   return geometry;
 }
 
-/** The outline over the scene; `show` replaces it, `show([])` clears it. */
-export function createSelectionOutline() {
+/** An outline over the scene; `show` replaces it, `show([])` clears it. */
+export function createFeatureOutline() {
   const seen = new THREE.LineBasicMaterial({ transparent: true });
   // Only where something nearer covers it.
   const hidden = new THREE.LineDashedMaterial({

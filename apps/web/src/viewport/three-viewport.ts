@@ -14,6 +14,7 @@ import {
   type Snap,
   snapDrawPoint,
 } from "./drawing-snap.ts";
+import { createFeatureOutline, type OutlinedFeatures, trianglesOf } from "./feature-outline.ts";
 import {
   type FeatureRange,
   featureIndices,
@@ -25,7 +26,6 @@ import {
 } from "./feature-ranges.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
-import { createSelectionOutline, trianglesOf } from "./selection-outline.ts";
 import {
   crossesOutline,
   facadesOf,
@@ -82,6 +82,8 @@ const MARK_MIX = 0.7;
 /** How far selection and hover tint a feature: enough to see, not enough to hide its form. */
 const SELECT_MIX = 0.75;
 const HOVER_MIX = 0.4;
+/** Hover inside the selection deepens its tint, so what is pointed at still reads as selected. */
+const HOVER_SELECTED_MIX = 0.95;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
 const GROUND_SIZE = 100_000;
@@ -244,6 +246,10 @@ export function createThreeViewport(
   let group = new Set<number>();
   let mode: PointerMode = "navigate";
   let altHeld = false;
+  /** Where the pointer rests over the view in the select tool, and the keys it is held with. */
+  let restingAt:
+    | { readonly x: number; readonly y: number; readonly deep: boolean; readonly alt: boolean }
+    | undefined;
   let marks: ReadonlyMap<string, MarkSeverity> = new Map();
   let marked = new Map<number, MarkSeverity>();
   let flight: Flight | undefined;
@@ -586,8 +592,15 @@ export function createThreeViewport(
     object.frustumCulled = false;
     scene.add(object);
   }
-  const selectionOutline = createSelectionOutline();
-  scene.add(drawingReferences.group, guideOverlay.group, partOverlay.line, selectionOutline.group);
+  const selectionOutline = createFeatureOutline();
+  const hoverOutline = createFeatureOutline();
+  scene.add(
+    drawingReferences.group,
+    guideOverlay.group,
+    partOverlay.line,
+    selectionOutline.group,
+    hoverOutline.group,
+  );
   const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
   const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
 
@@ -611,6 +624,7 @@ export function createThreeViewport(
     guideOverlay.setColor(palette.draft);
     partOverlay.line.material.color.copy(palette.selection);
     selectionOutline.setColor(palette.selection);
+    hoverOutline.setColor(palette.hover);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.groundLight);
@@ -953,25 +967,30 @@ export function createThreeViewport(
    * selected or standing in for the selected feature, as `paintDrafts` tints it.
    */
   const showSelection = () => {
-    const objectidOf = (id: number) => batch?.features[indexOf.get(id) ?? -1]?.objectid;
     const ids = selected === undefined ? [...group] : [selected, ...group];
     const draft = selectedDraft ?? (selected === undefined ? undefined : objectidOf(selected));
-    // Only what is drawn: hidden classes and replaced features are out of the mesh's index.
-    const shown = mesh?.geometry.index?.array;
     const parts = [
-      batch !== undefined && mesh !== undefined && shown instanceof Uint32Array
-        ? {
-            batch: { ...batch, indices: shown },
-            objectids: new Set(ids.flatMap((id) => objectidOf(id) ?? [])),
-            at: mesh.position,
-          }
-        : undefined,
+      drawn(ids),
       draftBatch !== undefined && drafts !== undefined && draft !== undefined
         ? { batch: draftBatch, objectids: new Set([draft]), at: drafts.position }
         : undefined,
     ];
     selectionOutline.show(parts.filter((part) => part !== undefined));
+    showHover();
+  };
+  /** What the pointer would select, outlined unless it is the selection itself. */
+  const showHover = () => {
+    const part = hovered === undefined || hovered === selected ? undefined : drawn([hovered]);
+    hoverOutline.show(part === undefined ? [] : [part]);
     invalidate();
+  };
+  const objectidOf = (id: number) => batch?.features[indexOf.get(id) ?? -1]?.objectid;
+  /** Features of the model by id, as the mesh draws them: hidden classes and replaced ones out. */
+  const drawn = (ids: readonly number[]): OutlinedFeatures | undefined => {
+    const shown = mesh?.geometry.index?.array;
+    if (batch === undefined || mesh === undefined || !(shown instanceof Uint32Array)) return;
+    const objectids = new Set(ids.flatMap((id) => objectidOf(id) ?? []));
+    return { batch: { ...batch, indices: shown }, objectids, at: mesh.position };
   };
 
   /**
@@ -1007,10 +1026,10 @@ export function createThreeViewport(
       const s = state.get(batch.featureIndex[v] ?? root);
       const i = v * 3;
       // A tint over the base colour keeps roofs and walls apart: the form stays readable.
-      const [color, mix] = s?.hov
-        ? [palette.hover, HOVER_MIX]
-        : s?.sel
-          ? [palette.selection, SELECT_MIX]
+      const [color, mix] = s?.sel
+        ? [palette.selection, s.hov ? HOVER_SELECTED_MIX : SELECT_MIX]
+        : s?.hov
+          ? [palette.hover, HOVER_MIX]
           : s?.mark !== undefined
             ? [palette[s.mark], MARK_MIX]
             : [undefined, 0];
@@ -1106,8 +1125,9 @@ export function createThreeViewport(
     return picked !== undefined && "feature" in picked ? picked.feature : undefined;
   };
   /**
-   * What Alt+click selects under a point: along the line of sight, back faces included, the
-   * feature after the selected one at its level, cycling back to the nearest; drafts aside.
+   * What Alt+click selects under a point: along the line of sight, back faces included, each
+   * hit at the level a click there selects (`levelOf`, one level into the selection), the one
+   * `nextBehind` says; drafts aside.
    */
   const pickBehind = (clientX: number, clientY: number, deep: boolean) => {
     if (batch === undefined || mesh === undefined) return undefined;
@@ -1122,7 +1142,7 @@ export function createThreeViewport(
       const owner = hit.face == null ? undefined : batch?.featureIndex[hit.face.a];
       return owner === undefined || batch === undefined
         ? []
-        : [levelOf(batch, owner, reference, { deep, further: false })];
+        : [levelOf(batch, owner, reference, { deep, further: true })];
     });
     const index = nextBehind(along, selected === undefined ? undefined : indexOf.get(selected));
     return index === undefined ? undefined : batch.features[index];
@@ -1486,6 +1506,7 @@ export function createThreeViewport(
     hovered = featureId;
     repaint(previous);
     repaint(hovered);
+    showHover();
     if (hovered === undefined) delete canvas.dataset.hover;
     else canvas.dataset.hover = "";
   };
@@ -1501,6 +1522,8 @@ export function createThreeViewport(
     if (event.key !== "Alt") return;
     altHeld = event.type === "keydown";
     applyMode();
+    // Alt pressed or let go with the pointer at rest changes what a click would select.
+    if (tool === "select" && restingAt !== undefined) hoverAt({ ...restingAt, alt: altHeld });
   };
   const onBlur = () => {
     altHeld = false;
@@ -1696,6 +1719,7 @@ export function createThreeViewport(
   };
   const onPointerMove = (event: PointerEvent) => {
     clearTimeout(hoverTimer);
+    restingAt = undefined;
     if (down?.box === true && (event.buttons & 1) === 1) {
       const rect = canvas.getBoundingClientRect();
       box.hidden = false;
@@ -1720,14 +1744,21 @@ export function createThreeViewport(
         tool === "draw",
       );
       if (tool !== "select") return;
-      const deep = event.metaKey || event.ctrlKey;
-      const feature = event.altKey
-        ? pickBehind(event.clientX, event.clientY, deep)
-        : pickFeature(event.clientX, event.clientY, deep);
-      setHovered(feature?.id);
-      const rect = canvas.getBoundingClientRect();
-      callbacks.onHover(feature, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      hoverAt({
+        x: event.clientX,
+        y: event.clientY,
+        deep: event.metaKey || event.ctrlKey,
+        alt: event.altKey,
+      });
     }, HOVER_DELAY_MS);
+  };
+  /** Hover what a click would select where the pointer rests; with Alt, what lies behind. */
+  const hoverAt = (at: NonNullable<typeof restingAt>) => {
+    restingAt = at;
+    const feature = at.alt ? pickBehind(at.x, at.y, at.deep) : pickFeature(at.x, at.y, at.deep);
+    setHovered(feature?.id);
+    const rect = canvas.getBoundingClientRect();
+    callbacks.onHover(feature, { x: at.x - rect.left, y: at.y - rect.top });
   };
   // Shift pressed or let go with the pointer at rest still changes where the corner goes.
   const onShift = (event: KeyboardEvent) => {
@@ -1746,6 +1777,7 @@ export function createThreeViewport(
     callbacks.onPointer(undefined);
     callbacks.onHover(undefined, { x: 0, y: 0 });
     setHovered(undefined);
+    restingAt = undefined;
     lastPointer = undefined;
     cursor = undefined;
     snapped = undefined;
@@ -2382,6 +2414,7 @@ export function createThreeViewport(
       guideOverlay.dispose();
       partOverlay.dispose();
       selectionOutline.dispose();
+      hoverOutline.dispose();
       loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();

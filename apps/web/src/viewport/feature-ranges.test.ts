@@ -153,9 +153,13 @@ describe("nextBehind", () => {
     expect(nextBehind([4, 7], 7)).toBe(4);
   });
 
-  it("starts at the nearest when the selection is not on the line", () => {
-    expect(nextBehind([4, 7], 2)).toBe(4);
-    expect(nextBehind([4, 7], undefined)).toBe(4);
+  it("selects what lies behind the nearest when the selection is not on the line", () => {
+    expect(nextBehind([4, 4, 7], 2)).toBe(7);
+    expect(nextBehind([4, 7], undefined)).toBe(7);
+  });
+
+  it("selects the nearest when nothing lies behind it", () => {
+    expect(nextBehind([4, 4], undefined)).toBe(4);
   });
 
   it("selects nothing when nothing is on the line", () => {

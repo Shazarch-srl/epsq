@@ -89,13 +89,15 @@ every addition passes the checklist at the end of this file.
   click selects the top-level feature; another click on the selection, separate from a
   double-click, goes one level in, where the pointer is; a click beside the selection, in the
   same container, selects at the same level; ⌘-click (Ctrl-click) goes straight to the
-  surface; Alt-click selects what lies behind the selection along the line of sight, at its
-  level, such as a base seen from above, and each further Alt-click goes on behind (a drag
-  with Alt held still turns the view). Hover shows what a click would select. The selection
-  is tinted and outlined, the outline dashed where other surfaces hide it, so a selection
-  out of sight still shows where it is. The inspector names the whole path ("Part
-  of Building › Building part"), each step one click away; Esc goes up one step. A box and ⌘A
-  select top-level features.
+  surface; Alt-click selects what lies behind what a click would select, along the line of
+  sight, such as a base seen from above, and each further Alt-click goes on behind. Hover
+  shows what a click would select, with Alt what an Alt-click would: a light tint, or inside
+  the selection a deeper tint of the selection, never a paler one, so what is pointed at
+  still reads as selected. The selection and the pointer's target are outlined, the outline
+  dashed over a faint fill where other surfaces hide them, so a target out of sight still
+  shows where it is. The inspector names the whole path ("Part of Building › Building
+  part"), each step one click away; Esc goes up one step. A box and ⌘A select top-level
+  features.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
   Select (V) it draws a selection box; holding Alt switches while held. In both a click
   selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every

@@ -145,8 +145,9 @@ export function levelOf(
 }
 
 /**
- * The feature after `current` among those along a line of sight, nearest first, or the
- * nearest when `current` is not among them or is the last: Alt+click cycles through them.
+ * What Alt+click selects among the features along a line of sight, nearest first, each at the
+ * level a click there selects: the one after `current` when it is on the line, else the one
+ * behind the nearest (what a plain click selects); after the last, the nearest again.
  */
 export function nextBehind(
   along: readonly number[],
@@ -154,5 +155,5 @@ export function nextBehind(
 ): number | undefined {
   const distinct = [...new Set(along)];
   const at = current === undefined ? -1 : distinct.indexOf(current);
-  return distinct[at + 1] ?? distinct[0];
+  return at < 0 ? (distinct[1] ?? distinct[0]) : (distinct[at + 1] ?? distinct[0]);
 }
