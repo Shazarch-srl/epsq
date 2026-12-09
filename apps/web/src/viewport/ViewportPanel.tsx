@@ -6,8 +6,7 @@ import {
   type NewFeature,
 } from "@epsq/core";
 import {
-  BUILDING_CLASS,
-  BUILDING_PART_CLASS,
+  BUILDING_PARTS,
   decodeMeshBatch,
   distance,
   type MeshBatch,
@@ -31,6 +30,7 @@ import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
 import { type Builder, transform } from "../new-feature.tsx";
 import type { Opener } from "../openings.tsx";
+import { PARTS_HINT, usePartsRefusal } from "../part-classes.ts";
 import { useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
@@ -161,6 +161,7 @@ export function ViewportPanel(props: {
   readonly onStatus: (patch: Partial<ViewStatus>) => void;
 }) {
   const begin = useBeginActivity();
+  const partsRefusal = usePartsRefusal();
   const references = useReferenceView();
   const { pointRequest, requestPoint, provideSurfaces, drewSurfaces } = references;
   const onPoint = useRef(pointRequest?.onPoint);
@@ -1085,13 +1086,11 @@ export function ViewportPanel(props: {
   const addBuildingPart: Tool = {
     name: "Add part to selected",
     icon: "building-part",
-    className: BUILDING_PART_CLASS,
-    group: faceOf(BUILDING_PART_CLASS).module,
+    className: BUILDING_PARTS.part,
+    group: faceOf(BUILDING_PARTS.part).module,
     key: "j",
     ...state("part"),
-    unavailable:
-      onSelected("a building part", "Select one building first") ??
-      (feature?.className === BUILDING_CLASS ? undefined : "Select one building first"),
+    unavailable: onSelected("parts", PARTS_HINT) ?? partsRefusal(feature?.className),
     run: () => {
       const target = selectedTarget();
       if (target === undefined) return;

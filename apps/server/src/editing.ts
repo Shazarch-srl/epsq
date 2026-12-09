@@ -156,7 +156,7 @@ export function createEditing(deps: {
     actor: Actor,
     id: string,
     operations: readonly { readonly name: string; readonly params: unknown }[],
-  ) => step(id, (tx, loaded) => appendOperations(tx, { actor, loaded, operations, now }));
+  ) => step(id, (tx, loaded) => appendOperations(tx, { registry, actor, loaded, operations, now }));
 
   return {
     sources: () => (ledger ? transact(async (tx) => ok(await listSources(tx))) : none()),
@@ -286,13 +286,14 @@ const none = <T>() => Promise.resolve(ok<T[]>([]));
 async function appendOperations(
   tx: Queryable,
   args: {
+    readonly registry: Registry;
     readonly actor: Actor;
     readonly loaded: ChangeSet;
     readonly operations: readonly { readonly name: string; readonly params: unknown }[];
     readonly now: () => Date;
   },
 ): Promise<Outcome<Record<string, never>>> {
-  const { actor, loaded, operations, now } = args;
+  const { registry, actor, loaded, operations, now } = args;
   const agent = await agentOf(tx, actor);
   let changeSet = loaded;
   const appended: Operation[] = [];
@@ -306,7 +307,7 @@ async function appendOperations(
       );
     }
     if (parsed.value.name === "add-building-parts") {
-      const source = await buildingPartsSource(tx, parsed.value.params.baseVersion);
+      const source = await buildingPartsSource(tx, registry, parsed.value.params.baseVersion);
       if (!source.ok) return invalid(source.problem);
       const checked = buildingPartsPlan(source.snapshot, parsed.value.params);
       if (!checked.ok) return invalid(checked.problem);

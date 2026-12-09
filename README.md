@@ -31,7 +31,8 @@ through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.m
 - **Draw to survey measurements.** See nearby corners, facades and vector edges projected
   onto the drawing plane, and snap to them. Set guides at measured offsets and follow them
   over visible terrain. Type exact lengths and preview flat, shed, gable and hip roofs.
-  Add a building part by snapping its first side to an existing base edge. Split or merge
+  Add a part to a building, bridge or tunnel by snapping its first side to an existing base
+  edge. Split or merge
   adjoining features, or correct a roof while retaining the identifier of the building or part.
   The inspector checks whether a building
   can take another part before you draw and shows any geometry that blocks the edit; a

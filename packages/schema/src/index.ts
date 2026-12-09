@@ -43,6 +43,7 @@ export {
   isSubtype,
   type PropertyDef,
   partProperties,
+  partRelation,
   type Registry,
   type RegistryBuild,
   type RelationType,

@@ -3,7 +3,8 @@
  * (`NewFeature`, from `@epsq/geometry`), so replay is exact. The registry checks class and
  * property names when committing.
  */
-import { mainPartId, type NewFeature } from "@epsq/geometry";
+import { CONSTRUCTION_CLASS, mainPartId, type NewFeature } from "@epsq/geometry";
+import { isSubclass, partRelation, type Registry } from "@epsq/schema";
 
 export type { NewFeature, NewGeometry, NewPolygon } from "@epsq/geometry";
 
@@ -59,6 +60,16 @@ export interface AddBuildingPartsParams extends CreateFeatureParams {
   readonly baseVersion: number;
   readonly parts: readonly NewFeature[];
   readonly virtual: boolean;
+}
+
+/**
+ * The parts the part tool adds to a feature of `className`: those of a construction that
+ * contains parts of its own kind, as the registry relates them (ADR-0027); undefined otherwise.
+ */
+export function constructionParts(registry: Registry, className: string) {
+  return isSubclass(registry, className, CONSTRUCTION_CLASS)
+    ? partRelation(registry, className)
+    : undefined;
 }
 
 export const ADD_BUILDING_PARTS = { tool: "epsq building parts", version: "1" } as const;

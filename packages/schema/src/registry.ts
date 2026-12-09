@@ -162,6 +162,34 @@ export function partProperties(
     .map((p) => `${p.namespace}:${p.name}`);
 }
 
+/**
+ * How a construction contains parts of its own kind: the class `whole`, the class of its
+ * parts and the property that holds them, as `bldg:Building`, `bldg:BuildingPart` and
+ * `bldg:buildingPart` (OGC 20-010 §§8.16.1.2, 8.17.1.3, 8.18.1.3). The part's class shares
+ * the whole's direct superclass, as BuildingPart shares AbstractBuilding, which sets it apart
+ * from rooms, installations and surfaces. Both are concrete classes. Undefined for a class
+ * without parts of its own kind, such as `con:OtherConstruction` or a part itself.
+ */
+export function partRelation(
+  registry: Registry,
+  whole: string,
+): { readonly whole: string; readonly part: string; readonly property: string } | undefined {
+  const def = registry.classes.get(whole);
+  if (def === undefined || def.isAbstract || def.superclass === undefined) return undefined;
+  const concrete = (name: string) => registry.classes.get(name)?.isAbstract === false;
+  const contained = (effectiveProperties(registry, whole) ?? []).find(
+    (p) =>
+      p.relationType === "contains" &&
+      p.target !== undefined &&
+      p.target !== whole &&
+      concrete(p.target) &&
+      registry.classes.get(p.target)?.superclass === def.superclass,
+  );
+  return contained?.target === undefined
+    ? undefined
+    : { whole, part: contained.target, property: `${contained.namespace}:${contained.name}` };
+}
+
 /** A data type with everything inherited from its supertypes resolved. */
 export function effectiveType(registry: Registry, typeName: string): TypeDef | undefined {
   const chain = lineage(registry.types, typeName, (t) => t.supertype);

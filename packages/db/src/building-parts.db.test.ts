@@ -2,7 +2,7 @@ import type { AddBuildingPartsParams, NewFeature } from "@epsq/core";
 import {
   assembleBuilding,
   BUILDING_CLASS,
-  BUILDING_PART_PROPERTY,
+  BUILDING_PARTS,
   buildBuilding,
   buildBuildingPart,
   extendBuilding,
@@ -109,7 +109,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     version: number,
     ...parts: NewFeature[]
   ): Promise<AddBuildingPartsParams> {
-    const source = await buildingPartsSource(tx, version);
+    const source = await buildingPartsSource(tx, registry, version);
     if (!source.ok) throw new Error(source.problem);
     const made = extendBuilding(source.snapshot, parts, true);
     if (!made.ok) throw new Error(made.problem);
@@ -117,7 +117,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
   }
 
   const partIds = async (version: number) => {
-    const source = await buildingPartsSource(tx, version);
+    const source = await buildingPartsSource(tx, registry, version);
     if (!source.ok) throw new Error(source.problem);
     return source.snapshot.members.map(({ feature }) => feature.objectid);
   };
@@ -175,8 +175,34 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
       [`${ROOT}-wall-2`],
     );
     expect(owners.rows).toEqual([{ id: version }]);
-    expect((await buildingPartsSource(tx, version)).ok).toBe(false);
+    expect((await buildingPartsSource(tx, registry, version)).ok).toBe(false);
   }, 20_000);
+
+  it("adds parts to a bridge as bridge parts, as the registry relates them", async () => {
+    const original = block(ROOT, 0, 0, 10, 10, 10);
+    const version = await create({ ...original, className: "brid:Bridge" });
+    const planned = await proposed(version, block(EAST, 10, 2, 5, 6, 6));
+    const written = await commit(EXTEND, { buildingParts: [planned] });
+    if (!written.ok) throw new Error(JSON.stringify(written.error));
+    const latest = written.versions.find((r) => r.objectid === ROOT)?.newId;
+    if (latest === undefined) throw new Error("No new bridge version");
+    const source = await buildingPartsSource(tx, registry, latest);
+    if (!source.ok) throw new Error(source.problem);
+    expect(source.snapshot.relation.part).toBe("brid:BridgePart");
+    expect(source.snapshot.members.map(({ feature }) => feature.className)).toEqual([
+      "brid:BridgePart",
+      "brid:BridgePart",
+    ]);
+  }, 20_000);
+
+  it("refuses parts for a construction whose class has none of its own kind", async () => {
+    const original = block(ROOT, 0, 0, 10, 10, 10);
+    const version = await create({ ...original, className: "con:OtherConstruction" });
+    expect(await buildingPartsSource(tx, registry, version)).toMatchObject({
+      ok: false,
+      problem: expect.stringContaining("parts of its own kind"),
+    });
+  });
 
   it("preserves the LoD 2 terrain intersection curve on the part that inherits the envelope", async () => {
     const original = block(ROOT, 0, 0, 10, 10, 10);
@@ -184,7 +210,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     await seedTerrainCurve(version);
     const [curve] = await terrainCurves([version]);
     if (curve === undefined) throw new Error("No terrain curve was seeded");
-    expect(await buildingPartsSource(tx, version)).toMatchObject({
+    expect(await buildingPartsSource(tx, registry, version)).toMatchObject({
       ok: true,
       movesTerrainIntersectionCurve: true,
     });
@@ -221,7 +247,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     });
     await seedTerrainCurve(version);
 
-    expect(await buildingPartsSource(tx, version)).toMatchObject({
+    expect(await buildingPartsSource(tx, registry, version)).toMatchObject({
       ok: false,
       properties: ["core:lod1Solid"],
     });
@@ -242,10 +268,10 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     });
 
     const ground = original.children.find((c) => c.feature.objectid.includes("-ground"));
-    expect(await buildingPartsSource(tx, version)).toEqual({
+    expect(await buildingPartsSource(tx, registry, version)).toEqual({
       ok: false,
       problem: expect.stringMatching(
-        /^The building cannot become the first part\. Its base, a level polygon facing down/,
+        /^It cannot become its first part\. Its base, a level polygon facing down/,
       ),
       remedy: { kind: "classify-base", base: ground?.feature.objectid },
     });
@@ -274,7 +300,9 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     expect(await partIds(latest)).toEqual([WEST, EAST, NORTH]);
     expect(written.created.map((r) => r.objectid)).toContain(NORTH);
     expect(written.versions.map((r) => r.objectid)).toContain(EAST);
-    expect(planned.feature.children.every((c) => c.property === BUILDING_PART_PROPERTY)).toBe(true);
+    expect(planned.feature.children.every((c) => c.property === BUILDING_PARTS.property)).toBe(
+      true,
+    );
     const names = await tx.query<{ val_string: string }>(
       `select p.val_string from citydb.property p join citydb.feature f on f.id = p.feature_id
         where f.objectid = $1 and p.name = 'name' and f.termination_date is null`,
@@ -291,6 +319,6 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
       buildingParts: [{ ...planned, baseVersion: version + 1 }],
     });
     expect(written).toEqual({ ok: false, error: { code: "changed-meanwhile" } });
-    expect((await buildingPartsSource(tx, version)).ok).toBe(true);
+    expect((await buildingPartsSource(tx, registry, version)).ok).toBe(true);
   }, 20_000);
 });

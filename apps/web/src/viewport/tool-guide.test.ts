@@ -1,4 +1,4 @@
-import { BUILDING_CLASS, type Vec3 } from "@epsq/geometry";
+import { BUILDING_CLASS, BUILDING_PARTS, type Vec3 } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
 import { MAKERS, type Maker } from "../makers.ts";
 import {
@@ -48,7 +48,7 @@ const takesPart = (movesTerrainIntersectionCurve: boolean): BuilderState["assemb
   status: "ok",
   data: {
     ok: true,
-    snapshot: { objectid: "b1", version: 1, members: [], main: true },
+    snapshot: { objectid: "b1", relation: BUILDING_PARTS, version: 1, members: [], main: true },
     movesTerrainIntersectionCurve,
   },
 });

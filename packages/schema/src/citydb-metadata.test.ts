@@ -6,6 +6,7 @@ import {
   effectiveProperties,
   effectiveType,
   partProperties,
+  partRelation,
   type Registry,
 } from "./registry.ts";
 
@@ -150,5 +151,28 @@ describe("partProperties on the reference database", () => {
     expect(partProperties(registry(), "bldg:Building", "core:name")).toEqual([]);
     expect(partProperties(registry(), "bldg:BuildingPart", "bldg:roofType")).toEqual([]);
     expect(partProperties(registry(), "bldg:Nope", "bldg:roofType")).toEqual([]);
+  });
+});
+
+describe("partRelation on the reference database", () => {
+  it("finds the parts a building, a bridge and a tunnel contain of their own kind", () => {
+    expect(partRelation(registry(), "bldg:Building")).toEqual({
+      whole: "bldg:Building",
+      part: "bldg:BuildingPart",
+      property: "bldg:buildingPart",
+    });
+    expect(partRelation(registry(), "brid:Bridge")).toEqual({
+      whole: "brid:Bridge",
+      part: "brid:BridgePart",
+      property: "brid:bridgePart",
+    });
+    expect(partRelation(registry(), "tun:Tunnel")?.part).toBe("tun:TunnelPart");
+  });
+
+  it("finds none for a construction without parts, a part, an abstract or an unknown class", () => {
+    expect(partRelation(registry(), "con:OtherConstruction")).toBeUndefined();
+    expect(partRelation(registry(), "core:AbstractCityObject")).toBeUndefined();
+    expect(partRelation(registry(), "bldg:BuildingPart")).toBeUndefined();
+    expect(partRelation(registry(), "bldg:Nope")).toBeUndefined();
   });
 });

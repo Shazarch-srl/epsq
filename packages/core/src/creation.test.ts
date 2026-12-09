@@ -1,6 +1,8 @@
 import { buildBuilding, toFootprint } from "@epsq/geometry";
+import { type CityDbMetadata, fromCityDbMetadata } from "@epsq/schema";
 import { describe, expect, it } from "vitest";
-import type { NewFeature, NewPolygon } from "./creation.ts";
+import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
+import { constructionParts, type NewFeature, type NewPolygon } from "./creation.ts";
 import { collectCreations, collectEdits, parseOperation } from "./operations.ts";
 
 const square = (objectid: string, z = 0): NewPolygon => ({
@@ -174,5 +176,22 @@ describe("collectCreations", () => {
       at("revert-creation", { objectid: "b1" }),
     ];
     expect(collectEdits(operations).size).toBe(0);
+  });
+});
+
+describe("constructionParts", () => {
+  const build = fromCityDbMetadata(fixture as unknown as CityDbMetadata);
+  if (!build.ok) throw new Error(build.problems.join("\n"));
+  const { registry } = build;
+
+  it("adds bridge parts to a bridge and building parts to a building", () => {
+    expect(constructionParts(registry, "brid:Bridge")?.part).toBe("brid:BridgePart");
+    expect(constructionParts(registry, "bldg:Building")?.property).toBe("bldg:buildingPart");
+  });
+
+  it("adds no parts to what is not a construction, though its class contains its own kind", () => {
+    expect(constructionParts(registry, "tran:Road")).toBeUndefined();
+    expect(constructionParts(registry, "bldg:Storey")).toBeUndefined();
+    expect(constructionParts(registry, "con:OtherConstruction")).toBeUndefined();
   });
 });

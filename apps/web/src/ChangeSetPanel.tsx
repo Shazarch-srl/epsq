@@ -16,7 +16,7 @@ import {
   type Source,
   type SourceKind,
 } from "@epsq/core";
-import { BUILDING_PART_CLASS } from "@epsq/geometry";
+import { containedFeatures } from "@epsq/geometry";
 import { classLabel, label } from "@epsq/schema";
 import { useState } from "react";
 import { useResource } from "./api.ts";
@@ -330,11 +330,7 @@ function Changes(props: {
                 Remove
               </button>
             )}
-            {partsList(
-              feature.children.flatMap(({ feature: child }) =>
-                child.className === BUILDING_PART_CLASS ? [child] : [],
-              ),
-            )}
+            {partsList(containedFeatures(feature))}
           </li>
         ))}
       </ul>

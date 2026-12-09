@@ -4,6 +4,7 @@
  */
 import {
   type ClassCount,
+  constructionParts,
   type FeatureDetail,
   type FeatureQuery,
   type FeatureSummary,
@@ -110,6 +111,8 @@ export function routeRegistry(app: Hono, store: ReadStore) {
         isTopLevel: def.isTopLevel,
         superclass: def.superclass,
         ade: def.ade,
+        // The class of the parts the part tool adds to it (ADR-0027).
+        part: constructionParts(store.registry, def.name)?.part,
       })),
     ),
   );

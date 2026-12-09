@@ -15,24 +15,23 @@ export {
   type ShellSurface,
 } from "./building.ts";
 export {
-  assembleBuilding,
-  BUILDING_BOUNDARY_PROPERTY,
-  BUILDING_PART_CLASS,
-  BUILDING_PART_PROPERTY,
   type BuildingPartSide,
-  type BuildingPartsSnapshot,
-  type BuildingPartsSource,
-  buildBuildingPart,
   buildingPartSideContains,
   buildingPartSideHeight,
   buildingPartSides,
+  pointOnBuildingPartSide,
+  snapBuildingPartCorner,
+} from "./building-part-sides.ts";
+export {
+  assembleBuilding,
+  type BuildingPartsSnapshot,
+  type BuildingPartsSource,
+  buildBuildingPart,
   extendBuilding,
   mainPartId,
   PART_SOLID_PROPERTY,
   PART_SURFACE_PROPERTY,
   partProblem,
-  pointOnBuildingPartSide,
-  snapBuildingPartCorner,
 } from "./building-parts.ts";
 export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
 export {
@@ -135,6 +134,13 @@ export {
   wallView,
   wallViewPoints,
 } from "./openings.ts";
+export {
+  BUILDING_BOUNDARY_PROPERTY,
+  BUILDING_PARTS,
+  CONSTRUCTION_CLASS,
+  containedFeatures,
+  type PartRelation,
+} from "./part-relation.ts";
 export {
   type Facing,
   facingOf,

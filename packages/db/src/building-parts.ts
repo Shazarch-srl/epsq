@@ -3,15 +3,13 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   type AddBuildingPartsParams,
+  constructionParts,
   featureObjectids,
   type NewFeature,
   type NewPolygon,
 } from "@epsq/core";
 import {
   BUILDING_BOUNDARY_PROPERTY,
-  BUILDING_CLASS,
-  BUILDING_PART_CLASS,
-  BUILDING_PART_PROPERTY,
   type BuildingPartsSnapshot,
   type BuildingPartsSource,
   extendBuilding,
@@ -44,11 +42,32 @@ interface PartRow {
   readonly rings: Omit<NewPolygon, "objectid">[];
 }
 
-/** A building and its parts' current classified shells, in one database snapshot. */
+/**
+ * A construction and its parts' current classified shells, in one database snapshot; the
+ * registry says which parts its class contains (ADR-0027).
+ */
 export async function buildingPartsSource(
   db: Queryable,
+  registry: Registry,
   version: number,
 ): Promise<BuildingPartsSource> {
+  const refuse = (problem: string, properties: readonly string[] = []): BuildingPartsSource => ({
+    ok: false,
+    problem,
+    ...(properties.length === 0 ? {} : { properties }),
+  });
+  const { rows: classes } = await db.query<{ className: string }>(
+    `select n.alias || ':' || c.classname as "className"
+       from citydb.feature f join citydb.objectclass c on c.id = f.objectclass_id
+       join citydb.namespace n on n.id = c.namespace_id
+      where f.id = $1 and ${CURRENT}`,
+    [version],
+  );
+  const className = classes[0]?.className;
+  const relation = className === undefined ? undefined : constructionParts(registry, className);
+  const notCurrent =
+    "Parts can be added to the current version of a construction that has parts of its own kind, such as a building, a bridge or a tunnel.";
+  if (relation === undefined) return refuse(notCurrent);
   const { rows } = await db.query<PartRow>(
     `with recursive tree (id, owner, property, depth) as (
        select $1::bigint, null::bigint, null::text, 0
@@ -101,7 +120,7 @@ export async function buildingPartsSource(
       order by f.id`,
     [
       version,
-      BUILDING_PART_PROPERTY,
+      relation.property,
       BUILDING_BOUNDARY_PROPERTY,
       PART_SOLID_PROPERTY,
       PART_SURFACE_PROPERTY,
@@ -109,18 +128,13 @@ export async function buildingPartsSource(
     ],
   );
   const root = rows.find((r) => r.owner === null);
-  const refuse = (problem: string, properties: readonly string[] = []): BuildingPartsSource => ({
-    ok: false,
-    problem,
-    ...(properties.length === 0 ? {} : { properties }),
-  });
-  if (root?.className !== BUILDING_CLASS)
-    return refuse("Parts can be added to the current version of a building.");
-  const parts = rows.filter((r) => r.owner === root.id && r.property === BUILDING_PART_PROPERTY);
+  // A commit can end the version between the two reads.
+  if (root === undefined) return refuse(notCurrent);
+  const parts = rows.filter((r) => r.owner === root.id && r.property === relation.property);
   const main = parts.length === 0;
   if (main && root.incompatible.length > 0)
     return refuse(
-      "Adding the first part moves the existing LoD 2 envelope into a part. This tool cannot carry the building’s additional geometry into that edit.",
+      "Adding the first part moves the existing LoD 2 envelope into a part. This tool cannot carry its additional geometry into that edit.",
       root.incompatible,
     );
   const parentBoundary = rows.some(
@@ -128,7 +142,7 @@ export async function buildingPartsSource(
   );
   if (!main && (root.representations.length > 0 || parentBoundary)) {
     return refuse(
-      "This building already has parts and geometry of its own. The tool would need to update the parent geometry to extend it.",
+      "It already has parts and geometry of its own. The tool would need to update the parent geometry to extend it.",
       parentBoundary ? [...root.representations, BUILDING_BOUNDARY_PROPERTY] : root.representations,
     );
   }
@@ -151,8 +165,8 @@ export async function buildingPartsSource(
     ) {
       return refuse(
         main
-          ? "The building needs complete LoD 2 boundary surfaces before adding parts."
-          : `Building part ${owner.objectid} needs complete LoD 2 boundary surfaces before the building can be extended.`,
+          ? "It needs complete LoD 2 boundary surfaces before adding parts."
+          : `Part ${owner.objectid} needs complete LoD 2 boundary surfaces before more parts can be added.`,
       );
     }
     const children = surfaces.map((r) => ({
@@ -179,7 +193,7 @@ export async function buildingPartsSource(
     }));
     const feature: NewFeature = {
       objectid: owner.objectid,
-      className: main ? BUILDING_PART_CLASS : owner.className,
+      className: main ? relation.part : owner.className,
       geometries: owner.solid
         ? [
             {
@@ -203,8 +217,8 @@ export async function buildingPartsSource(
       return {
         ...refuse(
           main
-            ? `The building cannot become the first part. ${problem}`
-            : `Building part ${owner.name ?? owner.objectid}: ${problem}`,
+            ? `It cannot become its first part. ${problem}`
+            : `Part ${owner.name ?? owner.objectid}: ${problem}`,
         ),
         ...(remedy === undefined ? {} : { remedy }),
       };
@@ -224,7 +238,7 @@ export async function buildingPartsSource(
   }
   return {
     ok: true,
-    snapshot: { objectid: root.objectid, version, members, main },
+    snapshot: { objectid: root.objectid, relation, version, members, main },
     movesTerrainIntersectionCurve:
       main && root.representations.includes(TERRAIN_INTERSECTION_CURVE),
   };
@@ -263,7 +277,7 @@ export function buildingPartsPlan(snapshot: BuildingPartsSnapshot, params: AddBu
   if (!isDeepStrictEqual(made.feature, params.feature)) {
     return {
       ok: false as const,
-      problem: "The parts do not match the recorded building geometry. Open the tool again.",
+      problem: "The parts do not match the recorded geometry. Open the tool again.",
     };
   }
   const memberById = new Map(
@@ -311,12 +325,13 @@ export async function moveBuildingEnvelope(
   tx: Queryable,
   registry: Registry,
   root: string,
-  main: NonNullable<BuildingPartsPlan["main"]>,
+  plan: BuildingPartsPlan & { readonly main: NonNullable<BuildingPartsPlan["main"]> },
   provenance: Provenance,
   created: CreatedFeature[],
 ) {
   const ids = await idsByName(tx);
-  await insertChild(tx, registry, ids, root, BUILDING_CLASS, main, provenance, created);
+  const whole = plan.tree.className;
+  await insertChild(tx, registry, ids, root, whole, plan.main, provenance, created);
   const part = created.at(-1)?.id;
   if (part === undefined) throw new Error("Building part insert returned no id");
   await tx.query(

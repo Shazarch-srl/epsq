@@ -6,7 +6,7 @@ import {
   type FeatureVersionRecord,
   type NewFeature,
 } from "@epsq/core";
-import { BUILDING_PART_CLASS } from "@epsq/geometry";
+import { containedFeatures } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
@@ -148,11 +148,7 @@ function Editor() {
         ? new Map<string, NewFeature>()
         : new Map(
             [
-              ...[...created.values()].flatMap((f) =>
-                f.children
-                  .filter((c) => c.feature.className === BUILDING_PART_CLASS)
-                  .map((c) => c.feature),
-              ),
+              ...[...created.values()].flatMap(containedFeatures),
               ...[
                 ...collectBuildingParts(openChangeSet?.changeSet.operations ?? []).values(),
               ].flatMap((extension) => {

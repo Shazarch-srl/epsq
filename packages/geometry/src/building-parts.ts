@@ -1,10 +1,10 @@
 /**
- * CityGML 3.0 (OGC 20-010 §§6.4.5, 7.17): a Building contains BuildingParts.
+ * CityGML 3.0 (OGC 20-010 §§6.4.5, 7.17): a Building contains BuildingParts; a Bridge and a
+ * Tunnel contain parts of their own kind the same way (§§8.16.1.2, 8.18.1.3; ADR-0027).
  * A virtual division may close both solids. InteriorWallSurface describes a surface seen
  * from the inside of a construction, which cannot be inferred from contact between solids.
  */
 import {
-  BUILDING_CLASS,
   BUILDING_PART_CONTACT_PREFIX,
   type BuildingInput,
   buildBuilding,
@@ -14,15 +14,13 @@ import {
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Vec2 } from "./footprint.ts";
+import { BUILDING_BOUNDARY_PROPERTY, BUILDING_PARTS, type PartRelation } from "./part-relation.ts";
 import { newellNormal, openRing, type Vec3 } from "./planarity.ts";
 import { analyseShell } from "./shell.ts";
 import { type GroundRemedy, standingGround } from "./standing-ground.ts";
 
 import { triangulate } from "./triangulate.ts";
 
-export const BUILDING_PART_CLASS = "bldg:BuildingPart";
-export const BUILDING_PART_PROPERTY = "bldg:buildingPart";
-export const BUILDING_BOUNDARY_PROPERTY = "core:boundary";
 export const PART_SOLID_PROPERTY = "core:lod2Solid";
 export const PART_SURFACE_PROPERTY = "core:lod2MultiSurface";
 
@@ -30,7 +28,7 @@ export const PART_SURFACE_PROPERTY = "core:lod2MultiSurface";
 export function buildBuildingPart(input: Omit<BuildingInput, "lod">) {
   const built = buildBuilding({ ...input, lod: 2 });
   return built.ok
-    ? { ...built, feature: { ...built.feature, className: BUILDING_PART_CLASS } }
+    ? { ...built, feature: { ...built.feature, className: BUILDING_PARTS.part } }
     : built;
 }
 
@@ -56,7 +54,7 @@ interface Plane {
   readonly fits: (p: Vec3) => boolean;
 }
 
-const DISTANCE = 0.00001; // metres; numerical coincidence, without snapping or moving the outline
+export const DISTANCE = 0.00001; // metres; numerical coincidence, without snapping or moving the outline
 const AREA = 0.000001; // square metres
 type Piece = { readonly ring: readonly Vec2[]; readonly closure: boolean };
 type PartsResult =
@@ -64,8 +62,8 @@ type PartsResult =
   | { readonly ok: false; readonly problem: string };
 
 /**
- * Assemble closed LoD2 parts. Only the faces across contacts with a newly drawn part are
- * considered for virtual closure. The flag records the drawing author's intent.
+ * Assemble a new building from closed LoD2 parts. Only the faces across contacts with a newly
+ * drawn part are considered for virtual closure. The flag records the drawing author's intent.
  */
 export function assembleBuilding(
   objectid: string,
@@ -73,9 +71,23 @@ export function assembleBuilding(
   additions: readonly NewFeature[],
   virtual: boolean,
 ): PartsResult {
-  const members: readonly Member[] = [...existing, ...additions.map((feature) => ({ feature }))];
+  return assemble(BUILDING_PARTS, objectid, existing, additions, virtual);
+}
+
+/** Assemble the parts of a construction of the relation's class; additions take its part class. */
+function assemble(
+  relation: PartRelation,
+  objectid: string,
+  existing: readonly Member[],
+  additions: readonly NewFeature[],
+  virtual: boolean,
+): PartsResult {
+  const members: readonly Member[] = [
+    ...existing,
+    ...additions.map((feature) => ({ feature: { ...feature, className: relation.part } })),
+  ];
   const refuse = (problem: string): PartsResult => ({ ok: false, problem });
-  if (members.length < 2) return refuse("Draw at least two parts for this building.");
+  if (members.length < 2) return refuse("Draw at least two parts.");
   const parts: Part[] = [];
   for (const { feature, name } of members) {
     const read = readMember(feature);
@@ -131,7 +143,7 @@ export function assembleBuilding(
   for (const i of connected) for (const j of joined[i] ?? []) connected.add(j);
   if (connected.size !== members.length) {
     return refuse(
-      "Each new part must connect to the building along a wall, with a shared area above ground.",
+      "Each new part must connect to the others along a wall, with a shared area above ground.",
     );
   }
   const children: NewFeature["children"][number][] = [];
@@ -154,9 +166,9 @@ export function assembleBuilding(
     }
     if (!closed(feature))
       return refuse("The contact could not be divided into closed part shells.");
-    children.push({ property: BUILDING_PART_PROPERTY, feature });
+    children.push({ property: relation.property, feature });
   }
-  return { ok: true, feature: { objectid, className: BUILDING_CLASS, geometries: [], children } };
+  return { ok: true, feature: { objectid, className: relation.whole, geometries: [], children } };
 }
 
 /** The polygon east/up plane of a vertical face, relative to a local origin. */
@@ -212,7 +224,6 @@ const CONTACT_CLASSES = [CLASS_OF.wall, INTERIOR_WALL_CLASS, CLOSURE_CLASS];
 
 function readMember(feature: NewFeature): ReadMember {
   const refuse = (problem: string): ReadMember => ({ ok: false, problem });
-  if (feature.className !== BUILDING_PART_CLASS) return refuse("It is not a building part.");
   if (!closed(feature)) {
     return refuse("Its LoD 2 boundary surfaces do not form one closed, outward-facing shell.");
   }
@@ -267,7 +278,8 @@ function closed(feature: NewFeature) {
   );
 }
 
-const polygons = (feature: NewFeature) =>
+/** A feature's LoD2 boundary polygons. */
+export const polygons = (feature: NewFeature) =>
   feature.geometries
     .filter((g) => g.property === PART_SURFACE_PROPERTY)
     .flatMap((g) => g.geometry.polygons);
@@ -498,6 +510,8 @@ function applyCuts(part: Part, cuts: ReadonlyMap<Face, readonly Vec2[][]>): NewF
 
 export interface BuildingPartsSnapshot {
   readonly objectid: string;
+  /** The construction's class, its parts' class and the property that holds them. */
+  readonly relation: PartRelation;
   readonly version: number;
   readonly members: readonly Member[];
   /** A building without parts becomes the first part, keeping its boundary feature identities. */
@@ -529,76 +543,5 @@ export function extendBuilding(
         feature: { ...member.feature, objectid: mainPartId(first.objectid) },
       }))
     : snapshot.members;
-  return assembleBuilding(snapshot.objectid, existing, additions, virtual);
-}
-
-/** A side of a part's ground polygon in the database CRS. */
-export interface BuildingPartSide {
-  readonly id: string;
-  readonly part: string;
-  readonly ends: readonly [Vec3, Vec3];
-}
-
-/** Read candidate sides from the same ground boundaries used by the footprint snap. */
-export function buildingPartSides(parts: readonly NewFeature[]): BuildingPartSide[] {
-  const sides: BuildingPartSide[] = [];
-  for (const part of parts) {
-    for (const { feature: surface } of part.children) {
-      if (surface.className !== CLASS_OF.ground) continue;
-      for (const polygon of polygons(surface)) {
-        const rings = [polygon.exterior, ...(polygon.interiors ?? [])].map(openRing);
-        for (const [j, ring] of rings.entries()) {
-          for (const [i, a] of ring.entries()) {
-            const b = ring[(i + 1) % ring.length];
-            if (b === undefined || Math.hypot(b[0] - a[0], b[1] - a[1]) <= DISTANCE) continue;
-            sides.push({
-              id: `${part.objectid}/${polygon.objectid}/${j}/${i}`,
-              part: part.objectid,
-              ends: [a, b],
-            });
-          }
-        }
-      }
-    }
-  }
-  return sides;
-}
-
-/** The point at fraction `t` along the side, in the database CRS. */
-export function pointOnBuildingPartSide({ ends: [a, b] }: BuildingPartSide, t: number): Vec3 {
-  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
-}
-
-function partSideFraction({ ends: [a, b] }: BuildingPartSide, point: Vec2): number {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  const along = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy);
-  return Math.max(0, Math.min(1, along));
-}
-
-/** Whether a placed vertex can start this side, including at a corner shared by two sides. */
-export function buildingPartSideContains(side: BuildingPartSide, point: Vec3): boolean {
-  const at = pointOnBuildingPartSide(side, partSideFraction(side, [point[0], point[1]]));
-  return Math.hypot(at[0] - point[0], at[1] - point[1], at[2] - point[2]) <= DISTANCE;
-}
-
-/** The side's base elevation if horizontal within the building shell's tolerance. */
-export function buildingPartSideHeight({ ends: [a, b] }: BuildingPartSide): number | undefined {
-  return Math.abs(a[2] - b[2]) <= DISTANCE ? Math.min(a[2], b[2]) : undefined;
-}
-
-/** Refine the viewport's snapped point on a part's footprint in the database CRS. */
-export function snapBuildingPartCorner(
-  point: Vec2,
-  neighbours: readonly NewFeature[],
-  tolerance = 0.02,
-): Vec2 {
-  // Repeat the last centimetres of the viewport's tangent-plane snap in the database CRS.
-  let nearest = point;
-  let distance = tolerance;
-  for (const side of buildingPartSides(neighbours)) {
-    const [x, y] = pointOnBuildingPartSide(side, partSideFraction(side, point));
-    const gap = Math.hypot(x - point[0], y - point[1]);
-    if (gap < distance) [nearest, distance] = [[x, y], gap];
-  }
-  return nearest;
+  return assemble(snapshot.relation, snapshot.objectid, existing, additions, virtual);
 }

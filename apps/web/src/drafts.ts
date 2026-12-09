@@ -10,8 +10,9 @@ import {
   type NewFeature,
 } from "@epsq/core";
 import {
-  BUILDING_PART_CLASS,
+  BUILDING_BOUNDARY_PROPERTY,
   buildMeshBatch,
+  containedFeatures,
   FILLING_PROPERTY,
   type MeshBatch,
   type Polygon,
@@ -77,12 +78,19 @@ export function useDrafts(previews: readonly NewFeature[]) {
         };
         const surfaces = trees.flatMap((tree) => {
           const root = register(tree);
-          const parts = tree.children.filter((c) => c.feature.className === BUILDING_PART_CLASS);
+          const parts = containedFeatures(tree);
           if (parts.length === 0) return drawnSurfaces(tree).map((s) => ({ ...s, feature: root }));
-          return parts.flatMap(({ feature: part }) => {
-            const feature = register(part, root);
-            return drawnSurfaces(part).map((s) => ({ ...s, feature }));
-          });
+          // Its parts are drawn as features of their own, to be picked; its surfaces stay its own.
+          const bounding = tree.children
+            .filter((c) => c.property === BUILDING_BOUNDARY_PROPERTY)
+            .flatMap((c) => drawnSurfaces(c.feature).map((s) => ({ ...s, feature: root })));
+          return [
+            ...bounding,
+            ...parts.flatMap((part) => {
+              const feature = register(part, root);
+              return drawnSurfaces(part).map((s) => ({ ...s, feature }));
+            }),
+          ];
         });
         const points = surfaces.flatMap(({ polygon }) =>
           [polygon.exterior, ...(polygon.interiors ?? [])].flat(),
@@ -134,9 +142,7 @@ export function useDrafts(previews: readonly NewFeature[]) {
     const wanted = new Set(
       trees.flatMap((tree) => [
         tree.objectid,
-        ...tree.children.flatMap((c) =>
-          c.feature.className === BUILDING_PART_CLASS ? [c.feature.objectid] : [],
-        ),
+        ...containedFeatures(tree).map((part) => part.objectid),
       ]),
     );
     const visibleFeatures = batch.features.map((feature) => wanted.has(feature.objectid));

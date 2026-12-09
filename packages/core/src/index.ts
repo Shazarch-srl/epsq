@@ -16,6 +16,7 @@ export {
   type AddBuildingPartsParams,
   buildingPartCreations,
   type CreateFeatureParams,
+  constructionParts,
   FOOTPRINT_IMPORT,
   featureObjectids,
   MERGE,

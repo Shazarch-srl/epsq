@@ -237,7 +237,7 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     );
     expect(solid?.patches).toBe(6);
     const latest = second.versions.find((v) => v.objectid === ID)?.newId;
-    expect(await buildingPartsSource(tx, Number(latest))).toMatchObject({ ok: true });
+    expect(await buildingPartsSource(tx, registry, Number(latest))).toMatchObject({ ok: true });
   });
 
   it("refuses a reshape that changes the class", async () => {

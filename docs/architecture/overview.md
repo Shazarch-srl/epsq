@@ -39,7 +39,9 @@ states its rule here:
   objectid and class; the roof's surfaces and any surface not standing on the footprint are
   terminated, and the new roof's surfaces are created.
 
-- **Adding building parts** ([ADR-0020](../adr/0020-model-building-parts-with-classified-contacts.md)):
+- **Adding building parts** ([ADR-0020](../adr/0020-model-building-parts-with-classified-contacts.md)),
+  to a building, bridge or tunnel, whichever class the registry says contains parts of its
+  own kind ([ADR-0027](../adr/0027-edit-every-construction-not-only-buildings.md)):
   the parent and existing parts continue. A first part takes ownership of the copied
   envelope of a building previously modeled as one volume, including its LoD 2 terrain
   intersection curve when present. A wall keeps its ID on its exposed remainder. The virtual

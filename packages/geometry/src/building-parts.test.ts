@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CLASS_OF, INTERIOR_WALL_CLASS } from "./building.ts";
+import { snapBuildingPartCorner } from "./building-part-sides.ts";
 import {
   assembleBuilding,
   buildBuildingPart,
   extendBuilding,
   partProblem,
-  snapBuildingPartCorner,
 } from "./building-parts.ts";
 import type { NewFeature } from "./feature-tree.ts";
 import { toFootprint } from "./footprint.ts";
+import { BUILDING_PARTS } from "./part-relation.ts";
 import { correctRoof, readPart } from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
 import { CLOSURE_CLASS } from "./split.ts";
@@ -150,7 +151,13 @@ describe("building parts", () => {
   it("adds a part to a single-shell building without renaming its surviving surfaces", () => {
     const east = block("east", 10, 2, 5, 6, 4);
     const result = extendBuilding(
-      { objectid: "existing", version: 1, members: [{ feature: west }], main: true },
+      {
+        objectid: "existing",
+        relation: BUILDING_PARTS,
+        version: 1,
+        members: [{ feature: west }],
+        main: true,
+      },
       [east],
       true,
     );
@@ -163,6 +170,28 @@ describe("building parts", () => {
         (c) => c.feature.objectid === "west-wall-2",
       ),
     ).toBe(true);
+  });
+
+  it("extends a bridge with parts of the bridge's own kind", () => {
+    const bridge = { whole: "brid:Bridge", part: "brid:BridgePart", property: "brid:bridgePart" };
+    const deck = { ...west, className: bridge.part };
+    const result = extendBuilding(
+      {
+        objectid: "bridge",
+        relation: bridge,
+        version: 1,
+        members: [{ feature: deck }],
+        main: true,
+      },
+      [block("ramp", 10, 2, 5, 6, 4)],
+      false,
+    );
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.feature.className).toBe("brid:Bridge");
+    expect(result.feature.children.map((c) => [c.property, c.feature.className])).toEqual([
+      ["brid:bridgePart", "brid:BridgePart"],
+      ["brid:bridgePart", "brid:BridgePart"],
+    ]);
   });
 
   it("places a point snapped in the viewport on the existing footprint in the database CRS", () => {

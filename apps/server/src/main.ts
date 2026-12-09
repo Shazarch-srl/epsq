@@ -160,7 +160,7 @@ const store: ReadStore = {
   },
   surfaces: (id) => containedSurfaces(pool, id),
   shell: (id) => featureShell(pool, id),
-  buildingParts: (id) => buildingPartsSource(pool, id),
+  buildingParts: (id) => buildingPartsSource(pool, registry, id),
   findFeatures: (query, page) => findFeatures(pool, registry, query, page),
   attributes: (className) => attributesOf(pool, registry, className),
   meshes: (bbox, limit) => readMeshes(pool, bbox, limit),

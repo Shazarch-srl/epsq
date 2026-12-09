@@ -9,7 +9,7 @@
 import { ADD_BUILDING_PARTS, collectBuildingParts, type NewFeature } from "@epsq/core";
 import {
   assembleBuilding,
-  BUILDING_PART_CLASS,
+  BUILDING_PARTS,
   type BuildingPartsSource,
   buildingPartSideHeight,
   buildingPartSides,
@@ -376,7 +376,7 @@ export function useBuilder(
         setAssembly({
           root: objectid,
           parts: [
-            { ...drawn.feature, objectid: `${objectid}-first`, className: BUILDING_PART_CLASS },
+            { ...drawn.feature, objectid: `${objectid}-first`, className: BUILDING_PARTS.part },
           ],
           virtual: false,
         });

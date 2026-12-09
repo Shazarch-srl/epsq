@@ -14,7 +14,7 @@ import {
   parseOperation,
 } from "@epsq/core";
 import {
-  BUILDING_PART_CLASS,
+  BUILDING_PARTS,
   type ObjectShape,
   type Roof,
   type TreeInput,
@@ -260,7 +260,7 @@ export function readBuildingAssemblyInputs(generator: Generator | undefined) {
     if (
       !operation.ok ||
       operation.value.name !== "create-feature" ||
-      operation.value.params.feature.className !== BUILDING_PART_CLASS
+      operation.value.params.feature.className !== BUILDING_PARTS.part
     )
       return undefined;
     parts.push(operation.value.params.feature);

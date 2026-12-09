@@ -187,7 +187,7 @@ export async function writeCommit(
   const rootIds = await lockedRoots(tx, targets);
   if (rootIds === undefined) return fail({ code: "changed-meanwhile" });
   const kept = await readKeptTextures(tx, rootIds);
-  const planned = await planBuildingParts(tx, { input, targets, reshapes });
+  const planned = await planBuildingParts(tx, { registry, input, targets, reshapes });
   if (!planned.ok) return planned;
   const { plans } = planned;
 
@@ -221,7 +221,7 @@ export async function writeCommit(
       tx,
       registry,
       copyOf(plan.tree.objectid),
-      plan.main,
+      { ...plan, main: plan.main },
       provenance,
       mainParts,
     );
@@ -394,10 +394,11 @@ async function lockedRoots(
   return locked.length === rootIds.length ? rootIds : undefined;
 }
 
-/** How each building-parts extension applies to its building, or why it cannot. */
+/** How each building-parts extension applies to its construction, or why it cannot. */
 async function planBuildingParts(
   tx: Queryable,
   args: {
+    readonly registry: Registry;
     readonly input: CommitInput;
     readonly targets: readonly Target[];
     /** Every new tree the commit applies as a reshape. */
@@ -407,13 +408,13 @@ async function planBuildingParts(
   | { readonly ok: true; readonly plans: BuildingPartsPlan[] }
   | { readonly ok: false; readonly error: CommitError }
 > {
-  const { input, targets, reshapes } = args;
+  const { registry, input, targets, reshapes } = args;
   const plans: BuildingPartsPlan[] = [];
   for (const extension of input.buildingParts ?? []) {
     const objectid = extension.feature.objectid;
     const target = targets.find((t) => t.objectid === objectid);
     if (target?.id !== String(extension.baseVersion)) return fail({ code: "changed-meanwhile" });
-    const source = await buildingPartsSource(tx, extension.baseVersion);
+    const source = await buildingPartsSource(tx, registry, extension.baseVersion);
     if (!source.ok) return fail({ code: "invalid-creation", objectid, message: source.problem });
     const related = new Set([
       objectid,
@@ -426,7 +427,7 @@ async function planBuildingParts(
       return fail({
         code: "invalid-creation",
         objectid,
-        message: "Finish the other shape edits to this building before adding parts.",
+        message: "Finish the other shape edits to this feature before adding parts.",
       });
     }
     const prepared = buildingPartsPlan(source.snapshot, extension);
@@ -441,7 +442,6 @@ async function planBuildingParts(
       });
     plans.push(prepared.plan);
   }
-
   return { ok: true, plans };
 }
 

@@ -1,6 +1,6 @@
 import {
   areaProperty,
-  BUILDING_PART_CLASS,
+  BUILDING_PARTS,
   buildingPartSideHeight,
   isRectangle,
   squareUp,
@@ -76,7 +76,7 @@ function BuildingPartPreparation(props: {
     >
       <ToolHeader
         id="building-part-preparation-title"
-        className={BUILDING_PART_CLASS}
+        className={partClassOf(props.builder)}
         replacing={false}
         verb="Add"
         step="Selected building"
@@ -195,6 +195,14 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
   );
 }
 
+/** The class of the parts the tool adds: the selected construction's, else a new building's. */
+function partClassOf(builder: Builder) {
+  const source = builder.assemblySource;
+  return source?.status === "ok" && source.data.ok
+    ? source.data.snapshot.relation.part
+    : BUILDING_PARTS.part;
+}
+
 function NewBuildingPanel(props: { readonly builder: Builder }) {
   const { builder } = props;
   const { stage, shape, footprint, assembly, assembled } = builder;
@@ -219,7 +227,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
     <section className="new-building" aria-labelledby="new-building-title">
       <ToolHeader
         id="new-building-title"
-        className={assembly === undefined ? builder.maker.className : BUILDING_PART_CLASS}
+        className={assembly === undefined ? builder.maker.className : partClassOf(builder)}
         replacing={builder.replacing}
         {...(assembly?.target === undefined ? {} : { verb: "Add" })}
         step={stage === "drawing" ? "Footprint" : "Height and roof"}

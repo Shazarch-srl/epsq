@@ -240,7 +240,7 @@ async function editAll(editing: Editing) {
   ]);
 
   const version = await currentRow(HALL);
-  const snapshot = await buildingPartsSource(pool, version);
+  const snapshot = await buildingPartsSource(pool, await loadRegistry(pool), version);
   if (!snapshot.ok) throw new Error(snapshot.problem);
   const parts = [part(`${HALL}-annex`, 72, 2, 6, 8, 4)];
   const extended = extendBuilding(snapshot.snapshot, parts, true);
