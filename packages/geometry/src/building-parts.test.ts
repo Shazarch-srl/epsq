@@ -4,6 +4,7 @@ import {
   assembleBuilding,
   buildBuildingPart,
   extendBuilding,
+  partProblem,
   snapBuildingPartCorner,
 } from "./building-parts.ts";
 import type { NewFeature } from "./feature-tree.ts";
@@ -186,6 +187,49 @@ describe("building parts", () => {
     expect(result).toMatchObject({
       ok: false,
       problem: expect.stringContaining("recorded detail"),
+    });
+  });
+
+  it("accepts a closed part standing on one level ground polygon", () => {
+    expect(partProblem(west)).toBeUndefined();
+  });
+
+  it("says a part has no ground surface when every boundary is classified as a wall", () => {
+    const walls = {
+      ...west,
+      children: west.children.map((c) => ({
+        ...c,
+        feature: { ...c.feature, className: CLASS_OF.wall },
+      })),
+    };
+    expect(partProblem(walls)).toContain(
+      "None of its LoD 2 boundary surfaces is classified as a ground surface",
+    );
+  });
+
+  it("says a part's shell is open when a boundary surface is missing", () => {
+    const open = {
+      ...west,
+      children: west.children.filter((c) => c.feature.className !== CLASS_OF.roof),
+    };
+    expect(partProblem(open)).toContain("do not form one closed, outward-facing shell");
+  });
+
+  it("names the part that cannot join and why", () => {
+    const walls = {
+      ...west,
+      children: west.children.map((c) => ({
+        ...c,
+        feature: { ...c.feature, className: CLASS_OF.wall },
+      })),
+    };
+    expect(
+      assembleBuilding("building", [], [walls, block("east", 10, 0, 10, 10, 10)], true),
+    ).toEqual({
+      ok: false,
+      problem: expect.stringMatching(
+        /^west: None of its LoD 2 boundary surfaces is classified as a ground surface/,
+      ),
     });
   });
 });

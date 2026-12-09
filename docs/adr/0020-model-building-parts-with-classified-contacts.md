@@ -49,7 +49,9 @@ Coincident geometry alone provides no evidence about physical walls or interior 
 
 The inspector checks the selected building before asking for a footprint or change set.
 It lists geometries that prevent the conversion of a single envelope or conflict with an
-existing set of parts. The user can return to the selected building or select another one.
+existing set of parts, and says when the envelope or an existing part is not one closed
+LoD 2 shell standing on one level `GroundSurface` polygon (for example a bridge whose
+surfaces are all classified as walls). The user can return to the selected building or select another one.
 A failed geometry read can be retried from the same panel.
 
 Two outline corners snapped to the same stored base side select the shared segment.

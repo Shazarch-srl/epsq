@@ -30,6 +30,7 @@ export {
   mainPartId,
   PART_SOLID_PROPERTY,
   PART_SURFACE_PROPERTY,
+  partProblem,
   pointOnBuildingPartSide,
   snapBuildingPartCorner,
 } from "./building-parts.ts";

@@ -8,6 +8,7 @@ import {
   joinable,
   type PartShape,
   readPart,
+  standingGround,
 } from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
 
@@ -72,6 +73,29 @@ describe("readPart", () => {
   it("needs one ground surface of one polygon", () => {
     const without = surfaces.filter((s) => s.className !== "con:GroundSurface");
     expect(readPart(without)).toMatchObject({ ok: false, problems: [{ code: "ground" }] });
+  });
+});
+
+describe("standingGround", () => {
+  it("stands on the single ground polygon", () => {
+    expect(standingGround(["only"])).toEqual({ ok: true, ground: "only" });
+  });
+
+  it("says there is no ground surface when none is classified as one", () => {
+    expect(standingGround([])).toMatchObject({
+      ok: false,
+      problem: {
+        code: "ground",
+        message: expect.stringContaining("classified as a ground surface"),
+      },
+    });
+  });
+
+  it("says how many polygons the ground has when it has more than one", () => {
+    expect(standingGround(["a", "b"])).toMatchObject({
+      ok: false,
+      problem: { message: expect.stringContaining("has 2 polygons") },
+    });
   });
 });
 

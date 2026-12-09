@@ -89,9 +89,10 @@ function BuildingPartPreparation(props: { readonly builder: Builder }) {
               </ul>
             )}
             <p className="muted">
-              Choose <strong>Back to selection</strong> to see <strong>Structure and shape</strong>{" "}
-              in the building’s inspector. To try another building, select it and press <kbd>J</kbd>
-              .
+              Choose <strong>Back to selection</strong>: <strong>Structure and shape</strong> in the
+              building’s inspector lists its geometries, and <strong>Check the geometry</strong>{" "}
+              there outlines its defects in the 3D view. To try another building, select it and
+              press <kbd>J</kbd>.
             </p>
           </>
         }

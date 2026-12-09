@@ -104,7 +104,32 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
   return { points: kept, joined: open.length - kept.length };
 }
 
-export type PartProblem = { readonly code: "ground"; readonly message: string } | FootprintProblem;
+export type PartProblem = GroundProblem | FootprintProblem;
+
+/** Why a feature has no single ground polygon for the part tools to stand on. */
+export type GroundProblem = { readonly code: "ground"; readonly message: string };
+
+/**
+ * The single polygon of a feature's ground surfaces, which every part tool stands on, or why
+ * there is none; `grounds` are those polygons, in any form.
+ */
+export function standingGround<T>(
+  grounds: readonly T[],
+):
+  | { readonly ok: true; readonly ground: T }
+  | { readonly ok: false; readonly problem: GroundProblem } {
+  const [ground, ...more] = grounds;
+  if (ground === undefined) {
+    const message =
+      "None of its LoD 2 boundary surfaces is classified as a ground surface, so it has no footprint to stand on.";
+    return { ok: false, problem: { code: "ground", message } };
+  }
+  if (more.length > 0) {
+    const message = `Its ground surface has ${grounds.length} polygons; the tools need a footprint of one.`;
+    return { ok: false, problem: { code: "ground", message } };
+  }
+  return { ok: true, ground };
+}
 
 const GROUND = CLASS_OF.ground;
 const ROOF = CLASS_OF.roof;
@@ -122,13 +147,13 @@ export function readPart(
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
-  const grounds = surfaces.filter((s) => s.className === GROUND);
-  const ground = grounds[0];
-  const ring = ground?.rings[0];
-  if (grounds.length !== 1 || ground?.rings.length !== 1 || ring === undefined) {
-    const message = "Correcting a roof needs one ground surface made of one polygon.";
-    return { ok: false, problems: [{ code: "ground", message }] };
-  }
+  const standing = standingGround(
+    surfaces
+      .filter((s) => s.className === GROUND)
+      .flatMap((surface) => surface.rings.map((ring) => ({ surface, ring }))),
+  );
+  if (!standing.ok) return { ok: false, problems: [standing.problem] };
+  const { surface: ground, ring } = standing.ground;
   const plan = ring.map((p): Vec2 => [p[0], p[1]]);
   const corners =
     options.joinCloseCorners === true ? joinCorners(plan) : { points: plan, joined: 0 };

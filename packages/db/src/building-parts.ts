@@ -17,6 +17,7 @@ import {
   extendBuilding,
   PART_SOLID_PROPERTY,
   PART_SURFACE_PROPERTY,
+  partProblem,
 } from "@epsq/geometry";
 import type { Registry } from "@epsq/schema";
 import { type CreatedFeature, insertChild, type Provenance } from "./create.ts";
@@ -176,29 +177,37 @@ export async function buildingPartsSource(
         children: [],
       },
     }));
+    const feature: NewFeature = {
+      objectid: owner.objectid,
+      className: main ? BUILDING_PART_CLASS : owner.className,
+      geometries: owner.solid
+        ? [
+            {
+              property: PART_SOLID_PROPERTY,
+              lod: "2",
+              geometry: {
+                type: "Solid",
+                objectid: `${owner.objectid}-authoring-solid`,
+                shellObjectid: `${owner.objectid}-authoring-shell`,
+                polygons: children.flatMap((c) => c.feature.geometries[0]?.geometry.polygons ?? []),
+              },
+            },
+          ]
+        : [],
+      children,
+    };
+    // Refused here, before anything is drawn, rather than when the new part is assembled.
+    const problem = partProblem(feature);
+    if (problem !== undefined) {
+      return refuse(
+        main
+          ? `The building cannot become the first part. ${problem}`
+          : `Building part ${owner.name ?? owner.objectid}: ${problem}`,
+      );
+    }
     members.push({
       ...(owner.name == null ? {} : { name: owner.name }),
-      feature: {
-        objectid: owner.objectid,
-        className: main ? BUILDING_PART_CLASS : owner.className,
-        geometries: owner.solid
-          ? [
-              {
-                property: PART_SOLID_PROPERTY,
-                lod: "2",
-                geometry: {
-                  type: "Solid",
-                  objectid: `${owner.objectid}-authoring-solid`,
-                  shellObjectid: `${owner.objectid}-authoring-shell`,
-                  polygons: children.flatMap(
-                    (c) => c.feature.geometries[0]?.geometry.polygons ?? [],
-                  ),
-                },
-              },
-            ]
-          : [],
-        children,
-      },
+      feature,
       protectedFaces: surfaces.filter((f) => f.protected || f.textured).map((f) => f.objectid),
       protectedSolid:
         owner.textured ||

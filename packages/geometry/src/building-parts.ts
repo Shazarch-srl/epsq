@@ -14,6 +14,7 @@ import {
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Vec2 } from "./footprint.ts";
 import { newellNormal, openRing, type Vec3 } from "./planarity.ts";
+import { standingGround } from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
 
 import { triangulate } from "./triangulate.ts";
@@ -74,20 +75,17 @@ export function assembleBuilding(
   const members: readonly Member[] = [...existing, ...additions.map((feature) => ({ feature }))];
   const refuse = (problem: string): PartsResult => ({ ok: false, problem });
   if (members.length < 2) return refuse("Draw at least two parts for this building.");
-  const parts = members.map(({ feature }) => readMember(feature));
-  for (const [i, part] of parts.entries()) {
-    if (part === undefined) {
-      return refuse(
-        `${members[i]?.feature.objectid}: a part needs a closed LoD 2 shell with a ground surface and classified boundaries.`,
-      );
-    }
+  const parts: Part[] = [];
+  for (const { feature, name } of members) {
+    const read = readMember(feature);
+    if (!read.ok) return refuse(`${name ?? feature.objectid}: ${read.problem}`);
+    parts.push(read.part);
   }
   const cuts = new Map<Face, Vec2[][]>();
   const joined = members.map(() => new Set<number>());
   for (const [i, a] of parts.entries()) {
-    if (a === undefined) continue;
     for (const [j, b] of parts.entries()) {
-      if (j <= i || j < existing.length || b === undefined) continue;
+      if (j <= i || j < existing.length) continue;
       if (a.top - b.base <= DISTANCE || b.top - a.base <= DISTANCE) continue;
       if (footprintsOverlap(a.footprint, b.footprint)) {
         return refuse(
@@ -132,7 +130,6 @@ export function assembleBuilding(
   }
   const children: NewFeature["children"][number][] = [];
   for (const [i, part] of parts.entries()) {
-    if (part === undefined) continue;
     const feature = applyCuts(part, cuts);
     const member = members[i];
     if (
@@ -176,16 +173,46 @@ function wallPlane(polygon: NewPolygon): Plane | undefined {
   };
 }
 
-function readMember(feature: NewFeature) {
-  if (feature.className !== BUILDING_PART_CLASS || !closed(feature)) return undefined;
+interface Part {
+  readonly feature: NewFeature;
+  readonly footprint: NewPolygon;
+  readonly base: number;
+  readonly top: number;
+  readonly faces: readonly Face[];
+}
+
+type ReadMember =
+  | { readonly ok: true; readonly part: Part }
+  | { readonly ok: false; readonly problem: string };
+
+/**
+ * Why a feature cannot be a part of an assembled building, in words a person can act on;
+ * undefined when it can.
+ */
+export function partProblem(feature: NewFeature): string | undefined {
+  const read = readMember(feature);
+  return read.ok ? undefined : read.problem;
+}
+
+function readMember(feature: NewFeature): ReadMember {
+  const refuse = (problem: string): ReadMember => ({ ok: false, problem });
+  if (feature.className !== BUILDING_PART_CLASS) return refuse("It is not a building part.");
+  if (!closed(feature)) {
+    return refuse("Its LoD 2 boundary surfaces do not form one closed, outward-facing shell.");
+  }
   const surfaces = feature.children.filter((c) => c.property === BUILDING_BOUNDARY_PROPERTY);
-  const ground = surfaces
-    .filter((c) => c.feature.className === CLASS_OF.ground)
-    .flatMap(({ feature }) => polygons(feature));
-  if (ground.length !== 1 || ground[0] === undefined) return undefined;
-  const footprint = ground[0];
+  const standing = standingGround(
+    surfaces
+      .filter((c) => c.feature.className === CLASS_OF.ground)
+      .flatMap(({ feature }) => polygons(feature)),
+  );
+  if (!standing.ok) return refuse(standing.problem.message);
+  const footprint = standing.ground;
   const base = Math.min(...footprint.exterior.map((p) => p[2]));
-  if (footprint.exterior.some((p) => p[2] - base > DISTANCE)) return undefined;
+  // Contacts are found between vertical walls rising from one base height.
+  if (footprint.exterior.some((p) => p[2] - base > DISTANCE)) {
+    return refuse("Its ground surface is not level; parts join on a level footprint.");
+  }
   const top = Math.max(
     ...surfaces.flatMap(({ feature }) =>
       polygons(feature).flatMap((p) => p.exterior.map((q) => q[2])),
@@ -199,7 +226,7 @@ function readMember(feature: NewFeature) {
           return plane === undefined ? [] : [{ polygon, plane, surface }];
         }),
   );
-  return { feature, footprint, base, top, faces };
+  return { ok: true, part: { feature, footprint, base, top, faces } };
 }
 
 function closed(feature: NewFeature) {
@@ -352,10 +379,7 @@ function nodeRings(polygons: readonly NewPolygon[]) {
   );
 }
 
-function applyCuts(
-  part: NonNullable<ReturnType<typeof readMember>>,
-  cuts: ReadonlyMap<Face, readonly Vec2[][]>,
-): NewFeature {
+function applyCuts(part: Part, cuts: ReadonlyMap<Face, readonly Vec2[][]>): NewFeature {
   if (!part.faces.some((face) => cuts.has(face))) return part.feature;
   const byPolygon = new Map(part.faces.map((f) => [f.polygon.objectid, f]));
   const children = part.feature.children.flatMap((child) => {
