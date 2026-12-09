@@ -1,6 +1,6 @@
 /**
  * Features outlined over the scene (docs/ux/guidelines.md, "Selection"): solid where they are
- * in view; where other surfaces hide them, dashed over a faint fill, so a building's base, a
+ * in view; where other surfaces hide them, dashed over a veil, so a building's base, a
  * wall behind another or a part inside a block stays visible. The selection has one outline,
  * what the pointer would select another. It draws the edges of the features' triangles: a
  * surface's outline, a building's creases.
@@ -44,8 +44,11 @@ export function trianglesOf(positions: Float32Array, indices: Uint32Array): THRE
   return geometry;
 }
 
-/** An outline over the scene; `show` replaces it, `show([])` clears it. */
-export function createFeatureOutline() {
+/**
+ * An outline over the scene; `show` replaces it, `show([])` clears it. `veil` is how opaque
+ * the fill over its hidden part is.
+ */
+export function createFeatureOutline(options: { readonly veil: number }) {
   const seen = new THREE.LineBasicMaterial({ transparent: true });
   // Only where something nearer covers it.
   const hidden = new THREE.LineDashedMaterial({
@@ -57,7 +60,7 @@ export function createFeatureOutline() {
   });
   const hiddenFill = new THREE.MeshBasicMaterial({
     transparent: true,
-    opacity: 0.3,
+    opacity: options.veil,
     side: THREE.DoubleSide,
     depthWrite: false,
     depthFunc: THREE.GreaterDepth,

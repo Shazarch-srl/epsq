@@ -592,8 +592,9 @@ export function createThreeViewport(
     object.frustumCulled = false;
     scene.add(object);
   }
-  const selectionOutline = createFeatureOutline();
-  const hoverOutline = createFeatureOutline();
+  // What a click would select is previewed in the selection's colour, lighter.
+  const selectionOutline = createFeatureOutline({ veil: 0.55 });
+  const hoverOutline = createFeatureOutline({ veil: 0.35 });
   scene.add(
     drawingReferences.group,
     guideOverlay.group,
@@ -624,7 +625,7 @@ export function createThreeViewport(
     guideOverlay.setColor(palette.draft);
     partOverlay.line.material.color.copy(palette.selection);
     selectionOutline.setColor(palette.selection);
-    hoverOutline.setColor(palette.hover);
+    hoverOutline.setColor(palette.selection);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.groundLight);

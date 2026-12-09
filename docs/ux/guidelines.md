@@ -93,9 +93,9 @@ every addition passes the checklist at the end of this file.
   sight, such as a base seen from above, and each further Alt-click goes on behind. Hover
   shows what a click would select, with Alt what an Alt-click would: a light tint, or inside
   the selection a deeper tint of the selection, never a paler one, so what is pointed at
-  still reads as selected. The selection and the pointer's target are outlined, the outline
-  dashed over a faint fill where other surfaces hide them, so a target out of sight still
-  shows where it is. The inspector names the whole path ("Part of Building › Building
+  still reads as selected. The selection and the pointer's target are outlined in the
+  selection colour, the outline dashed over a veil where other surfaces hide them (the
+  target's veil lighter), so a target out of sight still shows where it is. The inspector names the whole path ("Part of Building › Building
   part"), each step one click away; Esc goes up one step. A box and ⌘A select top-level
   features.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
