@@ -92,7 +92,8 @@ change set lays or takes off itself.
 
 `GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features
 it contains, as stored, the terrain under it included, and answers the defects and how many
-polygons were read; nothing is written. Each defect comes with where it is (`at`, Earth-centred lines, as the 3D view draws):
+polygons were read; nothing is written. In a geographic database CRS it refuses (409) and
+says why: its tolerances are metres. Each defect comes with where it is (`at`, Earth-centred lines, as the 3D view draws):
 the polygon's rings, a shell's open (302) or overused (303) edges, or the faces flipped (307);
 a solid in pieces (305) has none. The inspector offers it as "Check the geometry" under
 Structure and shape: each defect says what to do, outlines itself in the 3D view through

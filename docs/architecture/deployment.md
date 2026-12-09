@@ -96,7 +96,9 @@ grant update on epsq.change_set, epsq.finding, epsq.terrain, epsq.map_layer,
 
 `packages/db/src/access.db.test.ts` checks that these editor grants are enough and that a
 reader is refused. A read replica or `default_transaction_read_only` makes EPSq read-only
-whatever the grants. The schema must be named `citydb` for now.
+whatever the grants, and so does a geographic database CRS (EPSG:6697, 4979): EPSq measures
+shapes in metres, so it edits and checks geometry only in a projected CRS
+([compatibility](compatibility.md)). The schema must be named `citydb` for now.
 
 To try read-only in development, create the reader in the dev database
 (`create role epsq_reader login password 'epsq-reader-dev-only'` plus the reader grants) and

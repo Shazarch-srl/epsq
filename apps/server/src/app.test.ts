@@ -380,6 +380,18 @@ describe("GET /meshes", () => {
     expect((await app.request("/geometry-check")).status).toBe(400);
   });
 
+  it("refuses to check geometry in a CRS it cannot measure in metres, saying why", async () => {
+    const geographic = createApp({
+      version: "test",
+      store: { ...store, measureRefusal: "the database CRS, EPSG:6697, is geographic" },
+    });
+    const response = await geographic.request("/geometry-check?objectid=T7");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "The geometry cannot be checked: the database CRS, EPSG:6697, is geographic.",
+    });
+  });
+
   it("rejects a point without a sensible radius", async () => {
     for (const query of [
       "near=1,2,3",

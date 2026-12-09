@@ -41,6 +41,8 @@ export interface ReadStore {
   readonly registry: Registry;
   /** The database CRS's EPSG code. */
   readonly srid: number;
+  /** Why shapes cannot be measured in the database CRS; absent when they can. */
+  readonly measureRefusal?: string;
   /** The project's completeness profile (NO_PROFILE when it has none). */
   readonly profile: Profile;
   /**
@@ -288,6 +290,9 @@ export function routeFeatures(app: Hono, store: ReadStore) {
     const objectid = c.req.query("objectid");
     if (objectid === undefined || objectid === "") {
       return c.json({ error: "Query parameter `objectid` is required." }, 400);
+    }
+    if (store.measureRefusal !== undefined) {
+      return c.json({ error: `The geometry cannot be checked: ${store.measureRefusal}.` }, 409);
     }
     const checked = await store.checkGeometry(objectid);
     return checked === undefined

@@ -13,6 +13,7 @@ import {
   countByClass,
   countMissing,
   countOutsideLists,
+  databaseCrs,
   facadeImageBytes,
   featureShell,
   findFeatures,
@@ -28,6 +29,7 @@ import {
   loadRegistry,
   mapFeatureProperties,
   mapFeaturesNear,
+  measureRefusal,
   probeAccess,
   type Queryable,
   readFeatureExtent,
@@ -132,12 +134,10 @@ if (caseDir !== undefined) {
   console.log(`case: ${parsed.value.title}`);
 }
 
-const srid = (await pool.query<{ srid: number }>("select srid from citydb.database_srs")).rows[0]
-  ?.srid;
-if (srid === undefined) throw new Error("citydb.database_srs is empty: is this a 3DCityDB?");
-
 // What the connecting role may do (roadmap R1): an institution's roles decide, not EPSq.
 const access = await probeAccess(pool);
+const crs = await databaseCrs(pool);
+const unmeasurable = measureRefusal(crs);
 console.log(
   access.edit
     ? `database role ${access.role}: may edit`
@@ -146,7 +146,8 @@ console.log(
 
 const store: ReadStore = {
   registry,
-  srid,
+  srid: crs.srid,
+  ...(unmeasurable === undefined ? {} : { measureRefusal: unmeasurable }),
   profile,
   completeness: (objectids) => countMissing(pool, registry, profile.required, objectids),
   outsideLists: () => countOutsideLists(pool, profile.codeLists),
@@ -218,8 +219,8 @@ const terrains: TerrainStore = {
   mesh: (id, side, near) => terrainMesh(pool, id, side, near),
   knownSrid: (srid) => knownSrid(pool, srid),
   toEcef: (points, srid) => toEcef(pool, points, srid),
-  databaseSrid: srid,
-  ground: (points) => groundAlongOutline(pool, points, srid, terrainGrid),
+  databaseSrid: crs.srid,
+  ground: (points) => groundAlongOutline(pool, points, crs.srid, terrainGrid),
 };
 
 /** A transaction for one write, its value or its error thrown. */

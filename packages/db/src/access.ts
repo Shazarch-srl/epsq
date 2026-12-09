@@ -2,6 +2,7 @@
  * What the connecting role may do in this database. An institution's 3DCityDB grants its own
  * roles; EPSq follows them instead of failing on the first write (roadmap R1).
  */
+import { type DatabaseCrs, databaseCrs, measureRefusal } from "./crs.ts";
 import type { Queryable } from "./queryable.ts";
 
 /** What EPSq may do with this connection. */
@@ -64,6 +65,8 @@ export interface AccessProbe {
   readonly role: string;
   /** The session runs read-only transactions (a replica, or `default_transaction_read_only`). */
   readonly readOnly: boolean;
+  /** The database CRS: editing measures shapes in it. */
+  readonly crs: DatabaseCrs;
   /** The ledger table exists. */
   readonly ledgerExists: boolean;
   readonly ledgerReadable: boolean;
@@ -117,25 +120,30 @@ export async function probeAccess(db: Queryable): Promise<Access> {
   return decideAccess({
     role: probe.role,
     readOnly: probe.read_only,
+    crs: await databaseCrs(db),
     ledgerExists: probe.ledger,
     ledgerReadable: probe.ledger_readable,
     missing: probe.missing,
   });
 }
 
-/** Editing needs a writable session, the ledger, and every privilege a commit uses. */
+/**
+ * Editing needs a writable session, a CRS shapes can be measured in, the ledger, and every
+ * privilege a commit uses.
+ */
 export function decideAccess(probe: AccessProbe): Access {
   const ledger = probe.ledgerExists && probe.ledgerReadable;
   const objects = [...new Set(probe.missing.map((m) => m.split(" ")[0]))];
   const reason = probe.readOnly
     ? "the database accepts only read-only transactions"
-    : !probe.ledgerExists
-      ? "the database has no EPSq ledger (the epsq schema), where every change is recorded"
-      : objects.length > 0
-        ? `the database role ${probe.role} may not write ${objects[0]}${
-            objects.length > 1 ? ` and ${objects.length - 1} other objects` : ""
-          }`
-        : undefined;
+    : (measureRefusal(probe.crs) ??
+      (!probe.ledgerExists
+        ? "the database has no EPSq ledger (the epsq schema), where every change is recorded"
+        : objects.length > 0
+          ? `the database role ${probe.role} may not write ${objects[0]}${
+              objects.length > 1 ? ` and ${objects.length - 1} other objects` : ""
+            }`
+          : undefined));
   return reason === undefined
     ? { role: probe.role, ledger, edit: true }
     : { role: probe.role, ledger, edit: false, reason };

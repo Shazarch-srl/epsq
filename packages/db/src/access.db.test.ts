@@ -5,6 +5,7 @@
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { probeAccess } from "./access.ts";
+import { databaseCrs } from "./crs.ts";
 import { featureHistory } from "./history.ts";
 import { seedBuilding } from "./test-support.ts";
 
@@ -50,6 +51,14 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
     expect(access).toMatchObject({ role: "epsq_test_reader", ledger: true, edit: false });
     expect(access.reason).toMatch(/epsq_test_reader may not write citydb\.feature/);
     expect((await featureHistory(tx, "epsq-test-building"))[0]?.id).toBeGreaterThan(0);
+  });
+
+  it("tells a geographic database CRS from a projected one", async () => {
+    expect(await databaseCrs(tx)).toEqual({ srid: 25833, geographic: false });
+    for (const srid of [4979, 6697]) {
+      await tx.query("update citydb.database_srs set srid = $1", [srid]);
+      expect(await databaseCrs(tx)).toEqual({ srid, geographic: true });
+    }
   });
 
   it("reads versions without the ledger when the role may not use it", async () => {

@@ -4,6 +4,7 @@ import { type AccessProbe, decideAccess } from "./access.ts";
 const writable: AccessProbe = {
   role: "editor",
   readOnly: false,
+  crs: { srid: 25833, geographic: false },
   ledgerExists: true,
   ledgerReadable: true,
   missing: [],
@@ -19,6 +20,15 @@ describe("decideAccess", () => {
       ledger: true,
       edit: false,
       reason: "the database accepts only read-only transactions",
+    });
+  });
+
+  it("is read-only in a geographic CRS, where shapes cannot be measured in metres", () => {
+    expect(decideAccess({ ...writable, crs: { srid: 6697, geographic: true } })).toMatchObject({
+      ledger: true,
+      edit: false,
+      reason:
+        "the database CRS, EPSG:6697, is geographic: EPSq measures shapes in metres, so it needs a projected CRS",
     });
   });
 
