@@ -14,6 +14,7 @@ export {
   type ClassFace,
   type Colour,
   classLabel,
+  classPlural,
   type Face,
   faceOf,
   type ModuleFace,

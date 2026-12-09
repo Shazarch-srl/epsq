@@ -9,7 +9,7 @@ import {
   type PropertyValue,
 } from "@epsq/core";
 import type { ExistingSurface } from "@epsq/geometry";
-import { classLabel, label, unitSymbol } from "@epsq/schema";
+import { classLabel, classPlural, label, unitSymbol } from "@epsq/schema";
 import { useMemo, useState } from "react";
 import { useResource } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
@@ -106,7 +106,8 @@ export function Values(props: {
           const content = (
             <>
               <ClassTile className={className} size="sm" />
-              {plural(list.length, classLabel(className).toLowerCase())}
+              {list.length}{" "}
+              {(list.length === 1 ? classLabel(className) : classPlural(className)).toLowerCase()}
             </>
           );
           return onSelectMany === undefined ? (

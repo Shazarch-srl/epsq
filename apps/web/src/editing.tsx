@@ -14,7 +14,7 @@ import {
   type SplitFeatureParams,
   type TextureSurfaceParams,
 } from "@epsq/core";
-import { type CodelistView, classLabel, label, type TypeView } from "@epsq/schema";
+import { type CodelistView, classLabel, classPlural, label, type TypeView } from "@epsq/schema";
 import {
   createContext,
   type ReactNode,
@@ -409,7 +409,7 @@ function stepName(operation: DomainOperation): string {
     case "revert-split":
       return "split dropped";
     case "merge-features":
-      return `${classLabel(operation.params.feature.className)}s merged`;
+      return `${classPlural(operation.params.feature.className)} merged`;
     case "add-building-parts":
       return "building parts added";
     case "revert-building-parts":

@@ -25,6 +25,8 @@ export interface ModuleFace {
 export interface ClassFace {
   /** A plainer label than the one derived from the name. */
   readonly label?: string;
+  /** The label for several, when adding "s" is wrong: furniture. */
+  readonly plural?: string;
   readonly icon?: string;
   /** What it is, in one plain sentence; the OGC definition stays the registry's. */
   readonly summary?: string;
@@ -194,7 +196,7 @@ const CLASSES: Readonly<Record<string, ClassFace>> = {
   },
   "bldg:BuildingRoom": { label: "Room", icon: "room" },
   "bldg:Storey": { icon: "storey" },
-  "bldg:BuildingFurniture": { label: "Furniture", icon: "furniture" },
+  "bldg:BuildingFurniture": { label: "Furniture", plural: "Furniture", icon: "furniture" },
   "bldg:BuildingUnit": { label: "Unit", summary: "An apartment, office or other unit." },
   "con:RoofSurface": { label: "Roof", icon: "roof" },
   "con:WallSurface": { label: "Wall", icon: "wall" },
@@ -249,6 +251,7 @@ const CLASSES: Readonly<Record<string, ClassFace>> = {
     summary: "A surface beside the traffic: a kerb, a verge, a green strip.",
   },
   "frn:CityFurniture": {
+    plural: "City furniture",
     summary: "A fixed object in a street or square: a bench, a lamp, a sign, a bin, a bollard.",
   },
   "gen:GenericOccupiedSpace": {
@@ -292,6 +295,10 @@ export function faceOf(className: string): Face {
 
 /** The plain label of a class: its face's, or the one derived from the name. */
 export const classLabel = (className: string) => CLASSES[className]?.label ?? label(className);
+
+/** The plain label of several features of a class: "Walls", "Furniture". */
+export const classPlural = (className: string) =>
+  CLASSES[className]?.plural ?? `${classLabel(className)}s`;
 
 /**
  * Where OGC 20-010 defines a class or data type (its data dictionary entry,

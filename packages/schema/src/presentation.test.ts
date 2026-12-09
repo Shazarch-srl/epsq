@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { classLabel, faceOf, moduleUrl, STANDARD_URL, standardUrl } from "./presentation.ts";
+import {
+  classLabel,
+  classPlural,
+  faceOf,
+  moduleUrl,
+  STANDARD_URL,
+  standardUrl,
+} from "./presentation.ts";
 
 describe("presentation layer", () => {
   it("gives a listed class its plain label, icon and its module's colour", () => {
@@ -35,5 +42,10 @@ describe("presentation layer", () => {
     expect(standardUrl("bldg:BuildingPart")).toBe(`${STANDARD_URL}#BuildingPart-section`);
     expect(standardUrl("energy:ThermalZone")).toBeUndefined();
     expect(moduleUrl("veg:PlantCover")).toBe(`${STANDARD_URL}#toc40`);
+  });
+  it("names several features of a class, furniture included", () => {
+    expect(classPlural("con:WallSurface")).toBe("Walls");
+    expect(classPlural("bldg:BuildingFurniture")).toBe("Furniture");
+    expect(classPlural("energy:ThermalZone")).toBe("Thermal zones");
   });
 });
