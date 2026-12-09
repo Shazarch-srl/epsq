@@ -204,13 +204,13 @@ export function routeMapLayers(app: Hono, store: MapLayerStore, guard: WriteGuar
     } catch {
       fields = undefined;
     }
-    const facade = parseFacade(fields);
-    if (!(file instanceof File) || typeof facade === "string") {
+    const parsed = parseFacade(fields);
+    if (!(file instanceof File) || typeof parsed === "string") {
       return c.json(
         {
           error:
-            typeof facade === "string"
-              ? facade
+            typeof parsed === "string"
+              ? parsed
               : "Send the image as the form field `image` and what it is as JSON in `facade`.",
         },
         400,
@@ -219,8 +219,29 @@ export function routeMapLayers(app: Hono, store: MapLayerStore, guard: WriteGuar
     if (!MEDIA_TYPES.has(file.type) || file.size > MAX_IMAGE_BYTES) {
       return c.json({ error: "Send a JPEG, PNG or WebP image of up to 40 MB." }, 422);
     }
+    const { rectifiedFrom, ...facade } = parsed;
+    // A rectified copy derives from the photo laid on the same surface (ADR-0025).
+    const photo =
+      rectifiedFrom === undefined
+        ? undefined
+        : (await store.facadeImages(facade.surface)).find((i) => i.id === rectifiedFrom);
+    if (rectifiedFrom !== undefined && photo === undefined) {
+      return c.json({ error: "The photo it was rectified from is not laid on this surface." }, 422);
+    }
     const added = await store.addFacadeImage({
       ...facade,
+      ...(photo === undefined
+        ? {}
+        : {
+            source: {
+              ...facade.source,
+              kind: "derived",
+              uri: `epsq:facade_image:${photo.id}`,
+              ...(photo.source.capturedAt === undefined
+                ? {}
+                : { capturedAt: photo.source.capturedAt }),
+            },
+          }),
       mediaType: file.type,
       image: new Uint8Array(await file.arrayBuffer()),
       person,
@@ -360,8 +381,13 @@ function parsePoints(v: unknown): FacadePoint[] | undefined {
   return points.every((p) => p !== undefined) ? (points as FacadePoint[]) : undefined;
 }
 
-/** What the editor sends with a facade image, or why it cannot be stored. */
-function parseFacade(v: unknown): Omit<NewFacadeImage, "mediaType" | "image" | "person"> | string {
+/**
+ * What the editor sends with a facade image, or why it cannot be stored: with `rectifiedFrom`,
+ * the id of the photo it is a rectified copy of.
+ */
+function parseFacade(
+  v: unknown,
+): (Omit<NewFacadeImage, "mediaType" | "image" | "person"> & { rectifiedFrom?: string }) | string {
   if (!isRecord(v)) return "Send what the image is as JSON in `facade`.";
   const name = text(v.name);
   const surface = text(v.surface);
@@ -380,6 +406,10 @@ function parseFacade(v: unknown): Omit<NewFacadeImage, "mediaType" | "image" | "
     return "Send the image's `width` and `height` in pixels.";
   }
   if (points === undefined) return POINTS_ERROR;
+  const rectifiedFrom = text(v.rectifiedFrom);
+  if (rectifiedFrom !== undefined && !isId(rectifiedFrom)) {
+    return "Send `rectifiedFrom` as the id of the photo the image is rectified from.";
+  }
   const capturedAt = text(v.capturedAt);
   // A photo of the facade is a survey of it: taken on a date, by someone, of what stands.
   return {
@@ -388,6 +418,7 @@ function parseFacade(v: unknown): Omit<NewFacadeImage, "mediaType" | "image" | "
     width: width as number,
     height: height as number,
     points,
+    ...(rectifiedFrom === undefined ? {} : { rectifiedFrom }),
     source: {
       kind: "survey",
       title: file.name,

@@ -16,6 +16,7 @@ import {
   piecesOf,
   treeTarget,
 } from "./operations.ts";
+import { collectTextures } from "./texture.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
 
@@ -100,6 +101,18 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
             params: { objectids: [id], property, values },
           }),
         ),
+      ];
+    }
+    case "texture-surface":
+    case "revert-texture": {
+      const { objectid, theme } = operation.params;
+      const earlier = collectTextures(before).find(
+        (t) => t.objectid === objectid && t.theme === theme,
+      );
+      return [
+        earlier === undefined
+          ? { name: "revert-texture", params: { objectid, theme } }
+          : { name: "texture-surface", params: earlier },
       ];
     }
     default: {

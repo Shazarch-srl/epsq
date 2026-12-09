@@ -387,5 +387,9 @@ function stepName(operation: DomainOperation): string {
       return "building parts dropped";
     case "revert-merge":
       return "merge dropped";
+    case "texture-surface":
+      return operation.params.image === undefined ? "texture taken off" : "texture laid";
+    case "revert-texture":
+      return "texture dropped";
   }
 }

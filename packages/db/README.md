@@ -21,4 +21,7 @@ Database access for 3DCityDB v5 and the `epsq` ledger schema.
 - `src/commit.ts` — the only writer to `citydb`: copies each edited feature tree as a new
   version, applies the edits, terminates the old rows and records the ledger (ADR-0010).
   Tested on the dev stack by `src/commit.db.test.ts` (`pnpm test:db`).
+- `src/textures.ts` — in the commit: lays a rectified facade image on a surface as a CityGML
+  texture of the top-level feature's appearance, and gives the rings the commit writes anew
+  the textures they had, through each texture's affine map (ADR-0025).
 - `scripts/export-metadata.ts` — regenerates the registry fixture (`pnpm --filter @epsq/db fixture`).

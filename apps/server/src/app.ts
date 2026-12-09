@@ -10,6 +10,7 @@ import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
 import { type ReadStore, routeFeatures, routeRegistry } from "./reads.ts";
 import { routeTerrains, type TerrainStore } from "./terrains.ts";
+import { routeTextures, type TextureStore } from "./textures.ts";
 
 /** HTTP API. Handlers stay thin: parse, delegate, respond. */
 export function createApp(deps: {
@@ -32,6 +33,8 @@ export function createApp(deps: {
   readonly terrains?: TerrainStore;
   /** Map layers, facade images and heights side by side (ADR-0022). */
   readonly mapLayers?: MapLayerStore;
+  /** Textures of the model, for the 3D view (ADR-0025). */
+  readonly textures?: TextureStore;
 }) {
   const app = new Hono();
   app.get("/health", (c) =>
@@ -68,6 +71,7 @@ export function createApp(deps: {
   if (deps.editing !== undefined) routeEditing(app, deps.editing, guard);
   if (deps.terrains !== undefined) routeTerrains(app, deps.terrains, guard);
   if (deps.mapLayers !== undefined) routeMapLayers(app, deps.mapLayers, guard);
+  if (deps.textures !== undefined) routeTextures(app, deps.textures);
   // Imports and the command bar write: not offered on a read-only database.
   const writable = deps.readOnly === undefined;
   const editing = writable ? deps.editing : undefined;

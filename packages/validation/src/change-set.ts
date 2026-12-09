@@ -7,6 +7,7 @@ import {
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectTextures,
   featureObjectids,
   type NewFeature,
 } from "@epsq/core";
@@ -136,6 +137,9 @@ export function validateChangeSet(
   findings.push(...markAlreadyThere(defects, before));
   const ending = merges.flatMap((m) => m.merged);
   for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
+  // A texture is laid on a stored surface (ADR-0025).
+  const textured = [...new Set(collectTextures(changeSet.operations).map((t) => t.objectid))];
+  for (const objectid of textured) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
   const edits = collectEdits(changeSet.operations);
   for (const [objectid, properties] of edits) {
     const className = created.get(objectid) ?? classOf.get(objectid);
@@ -204,11 +208,12 @@ export function validateChangeSet(
     ...created.keys(),
     ...reshapes.flatMap(featureObjectids),
     ...ending,
+    ...textured,
   ]);
   findings.push(
     ...overlappingDraft.check({ objectids: touched, others: context.openDrafts ?? [] }, {}),
   );
-  const reshaped = new Set([...reshapes.map((r) => r.objectid), ...ending]);
+  const reshaped = new Set([...reshapes.map((r) => r.objectid), ...ending, ...textured]);
   const since = new Map(
     [...(context.currentSince ?? [])].filter(
       ([id]) => (edits.has(id) || reshaped.has(id)) && !created.has(id),

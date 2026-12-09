@@ -215,11 +215,11 @@ function similarity(points: readonly MatchedPoint[]): ImageMap | undefined {
 
 function affine(points: readonly MatchedPoint[]): ImageMap | undefined {
   const rows = points.map(({ plane: [x, y] }) => [x, y, 1]);
-  const u = solve(
+  const u = leastSquares(
     rows,
     points.map((p) => p.image[0]),
   );
-  const v = solve(
+  const v = leastSquares(
     rows,
     points.map((p) => p.image[1]),
   );
@@ -240,7 +240,7 @@ function homography(points: readonly MatchedPoint[]): ImageMap | undefined {
     rows.push([x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]);
     values.push(u, v);
   }
-  const h = solve(rows, values);
+  const h = leastSquares(rows, values);
   if (h === undefined) return undefined;
   const normalised: ImageMap = [
     h[0] ?? 0,
@@ -277,7 +277,10 @@ function multiply(m: ImageMap, n: ImageMap): ImageMap {
 }
 
 /** Least squares `rows · x = values` through the normal equations; undefined when singular. */
-function solve(rows: readonly number[][], values: readonly number[]): number[] | undefined {
+export function leastSquares(
+  rows: readonly number[][],
+  values: readonly number[],
+): number[] | undefined {
   const n = rows[0]?.length ?? 0;
   const a = Array.from({ length: n }, (_, i) =>
     Array.from({ length: n + 1 }, (_, j) =>

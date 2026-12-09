@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 
 const ID = "00000000-0000-4000-8000-0000000000a1";
+const PHOTO = "00000000-0000-4000-8000-0000000000b2";
 const added: NewMapLayer[] = [];
 const images: NewFacadeImage[] = [];
 let near: unknown[] = [];
@@ -24,7 +25,10 @@ const store: MapLayerStore = {
   knownSrid: async (srid) => srid === 25833 || srid === 4326,
   fromEcef: async (points) => points.map(([x, y]) => [x, y, 0]),
   heights: async (point) => ({ at: point, databaseSrid: 25833, terrains: [], references: [] }),
-  facadeImages: async () => [],
+  facadeImages: async (surface) =>
+    surface === "DEBE_wall"
+      ? [{ id: PHOTO, source: { capturedAt: "2026-05-04" } } as unknown as FacadeImage]
+      : [],
   addFacadeImage: async (image) => {
     images.push(image);
     return { id: ID, name: image.name } as FacadeImage;
@@ -191,6 +195,20 @@ describe("facade image routes", () => {
       source: { kind: "survey", title: "facade.png" },
     });
     expect([...(images.at(-1)?.image ?? [])]).toEqual([1, 2, 3]);
+  });
+
+  it("stores a rectified copy as derived from the photo laid on the same surface", async () => {
+    const rectified = { ...facade, rectifiedFrom: PHOTO };
+    expect((await app("Ada").request("/facade-images", form(rectified))).status).toBe(200);
+    expect(images.at(-1)?.source).toEqual({
+      kind: "derived",
+      title: "facade.png",
+      checksum: `sha256:${"c".repeat(64)}`,
+      uri: `epsq:facade_image:${PHOTO}`,
+      capturedAt: "2026-05-04",
+    });
+    const elsewhere = { ...rectified, surface: "DEBE_other" };
+    expect((await app("Ada").request("/facade-images", form(elsewhere))).status).toBe(422);
   });
 
   it("refuses an image without enough points, or of another type", async () => {

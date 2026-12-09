@@ -30,12 +30,17 @@ const EDIT_PRIVILEGES: readonly (readonly [string, string, string?])[] = [
   ["citydb.appearance", "INSERT"],
   ["citydb.appear_to_surface_data", "INSERT"],
   ["citydb.surface_data_mapping", "INSERT"],
+  // Textures laid by a change set (ADR-0025).
+  ["citydb.surface_data", "INSERT"],
+  ["citydb.tex_image", "INSERT"],
   ...[
     "feature_seq",
     "property_seq",
     "geometry_data_seq",
     "appearance_seq",
     "appear_to_surface_data_seq",
+    "surface_data_seq",
+    "tex_image_seq",
   ].map((q) => [`citydb.${q}`, "USAGE"] as const),
   // Reading the ledger: also what history needs.
   ["epsq", "USAGE"],

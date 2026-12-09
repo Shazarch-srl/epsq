@@ -67,7 +67,8 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
     await tx.query(`grant select on all tables in schema citydb, epsq to ${role}`);
     await tx.query(
       `grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
-         citydb.appear_to_surface_data, citydb.surface_data_mapping to ${role}`,
+         citydb.appear_to_surface_data, citydb.surface_data_mapping, citydb.surface_data,
+         citydb.tex_image to ${role}`,
     );
     await tx.query(`grant update (termination_date) on citydb.feature to ${role}`);
     await tx.query(`grant usage on all sequences in schema citydb to ${role}`);

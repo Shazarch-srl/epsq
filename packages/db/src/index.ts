@@ -1,5 +1,12 @@
 export { type Access, decideAccess, probeAccess } from "./access.ts";
 export {
+  readTexturedPolygons,
+  readTextureImage,
+  readThemes,
+  type TexturedPolygon,
+  type Theme,
+} from "./appearances.ts";
+export {
   type AttributeInUse,
   attributesOf,
 } from "./attributes.ts";

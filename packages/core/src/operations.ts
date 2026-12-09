@@ -20,6 +20,7 @@ import {
   splitProblem,
 } from "./creation.ts";
 import { err, ok, type Result } from "./result.ts";
+import { type RevertTextureParams, type TextureSurfaceParams, textureProblem } from "./texture.ts";
 
 /** Replace every value of one property on a set of features. Empty `values` removes it. */
 export interface SetPropertyParams {
@@ -47,7 +48,9 @@ export type DomainOperation =
   | { readonly name: "merge-features"; readonly params: MergeFeaturesParams }
   | { readonly name: "revert-merge"; readonly params: RevertCreationParams }
   | { readonly name: "add-building-parts"; readonly params: AddBuildingPartsParams }
-  | { readonly name: "revert-building-parts"; readonly params: RevertCreationParams };
+  | { readonly name: "revert-building-parts"; readonly params: RevertCreationParams }
+  | { readonly name: "texture-surface"; readonly params: TextureSurfaceParams }
+  | { readonly name: "revert-texture"; readonly params: RevertTextureParams };
 
 /** The operations that give a current feature a new tree (ADR-0017, ADR-0018). */
 export type TreeOperation = Extract<
@@ -79,6 +82,15 @@ export function parseOperation(
   params: unknown,
 ): Result<DomainOperation, OperationError> {
   const invalid = (message: string) => err({ code: "invalid-params" as const, message });
+  if (name === "texture-surface" || name === "revert-texture") {
+    if (!isRecord(params)) return invalid("Parameters must be an object.");
+    const problem = textureProblem(params);
+    if (problem !== undefined) return invalid(problem);
+    const { objectid, theme, image } = params as unknown as TextureSurfaceParams;
+    return name === "revert-texture"
+      ? ok({ name, params: { objectid, theme } })
+      : ok({ name, params: { objectid, theme, ...(image === undefined ? {} : { image }) } });
+  }
   if (
     name === "create-feature" ||
     name === "revert-creation" ||

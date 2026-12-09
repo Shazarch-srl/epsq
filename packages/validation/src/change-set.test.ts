@@ -326,6 +326,18 @@ describe("validateChangeSet", () => {
     expect(validateChangeSet(registry, cs, classes)).toEqual([]);
   });
 
+  it("passes a texture laid on a current surface, and reports one no longer current", () => {
+    const texture = (objectid: string) => ({
+      name: "texture-surface",
+      params: { objectid, theme: "Facade photos", image: "3f2c8a4e-1b6d-4c1a-9e7f-0a1b2c3d4e5f" },
+    });
+    const walls = new Map([["wall", "con:WallSurface"]]);
+    expect(rules(changeSet([texture("wall")]), walls)).toEqual([]);
+    expect(rules(changeSet([texture("gone")]), walls)).toEqual([
+      ["semantic.feature-current", "gone", undefined],
+    ]);
+  });
+
   it("requires a source, and a missing one cannot be waived", () => {
     const cs = changeSet([setFunction({ type: "core:Code", value: "1000" })], []);
     expect(rules(cs)).toEqual([["provenance.change-set-source", undefined, undefined]]);

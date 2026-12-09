@@ -176,6 +176,20 @@ export {
   terrainSurface,
 } from "./terrain.ts";
 export { readGeoTiff } from "./terrain-geotiff.ts";
+export {
+  fitTextureMap,
+  overlapsImage,
+  type Pixels,
+  type Rectification,
+  rectificationOf,
+  rectifiedCorners,
+  rectifyPixels,
+  type TexturedPoint,
+  type TextureMap,
+  textureCoordinate,
+  textureMapOfImage,
+  texturePolygon,
+} from "./texture-map.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";
 export { add, cross, distance, dot, magnitude, scale, sub, unit } from "./vector.ts";
 export {

@@ -1,6 +1,6 @@
 # ADR-0025: Make a facade photo a rectified texture of the wall's plane
 
-- Status: Proposed
+- Status: Accepted (2026-12-09, with the recommended option of each choice)
 - Date: 2026-12-09
 
 ## Context

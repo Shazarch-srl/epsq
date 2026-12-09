@@ -33,6 +33,9 @@ import {
   readGeometryTree,
   readMeshes,
   readTerrainGrid,
+  readTexturedPolygons,
+  readTextureImage,
+  readThemes,
   readVersionMesh,
   reprojectPlan,
   retireFacadeImage,
@@ -71,6 +74,7 @@ import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
 import type { ReadStore } from "./reads.ts";
 import type { TerrainStore } from "./terrains.ts";
+import type { TextureStore } from "./textures.ts";
 import { poolTransact } from "./transaction.ts";
 
 // Connection settings come from the standard PG* environment variables (see compose files).
@@ -250,6 +254,14 @@ const mapLayers: MapLayerStore = {
   retireFacadeImage: (id, person) => retireFacadeImage(pool, id, person),
 };
 
+// Textures of the model, for the 3D view (ADR-0025).
+const textures: TextureStore = {
+  themes: () => readThemes(pool),
+  polygons: async ({ near, radius, theme, limit }) =>
+    readTexturedPolygons(pool, { bbox: await bboxAround(pool, near, radius), theme, limit }),
+  image: (id) => readTextureImage(pool, id),
+};
+
 /** The terrain along each ring a feature stands on, joined: is it on the ground (R6). */
 const groundUnder = async (outlines: readonly (readonly (readonly [number, number])[])[]) =>
   joinGround(await Promise.all(outlines.map((outline) => terrains.ground(outline))));
@@ -315,6 +327,7 @@ serve(
       editing,
       terrains,
       mapLayers,
+      textures,
       identify,
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(installedCase === undefined ? {} : { installedCase }),

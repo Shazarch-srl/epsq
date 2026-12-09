@@ -111,6 +111,11 @@ export {
   parseFeatureQuery,
 } from "./query.ts";
 export { err, ok, type Result } from "./result.ts";
+export {
+  collectTextures,
+  type RevertTextureParams,
+  type TextureSurfaceParams,
+} from "./texture.ts";
 export { compensation, lastCreation, lastReshape } from "./undo.ts";
 export {
   type FeatureVersionRow,

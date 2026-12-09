@@ -10,6 +10,7 @@ import {
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectTextures,
   commit,
 } from "@epsq/core";
 import { type FeatureVersion, findOrCreatePerson, type Queryable, writeCommit } from "@epsq/db";
@@ -42,13 +43,15 @@ export async function commitDraft(
   );
   const splits = [...collectSplits(changeSet.operations).values()];
   const merges = [...collectMerges(changeSet.operations).values()];
+  const textures = collectTextures(changeSet.operations);
   if (
     edits.size === 0 &&
     creations.length === 0 &&
     extensions.size === 0 &&
     reshapes.length === 0 &&
     splits.length === 0 &&
-    merges.length === 0
+    merges.length === 0 &&
+    textures.length === 0
   ) {
     return commitRefused("no-operations");
   }
@@ -62,15 +65,20 @@ export async function commitDraft(
     reshapes,
     splits,
     merges,
+    textures,
     now: now(),
   });
   if (!written.ok) {
     const e = written.error;
-    if (e.code === "invalid-edit" || e.code === "invalid-creation") {
+    if (
+      e.code === "invalid-edit" ||
+      e.code === "invalid-creation" ||
+      e.code === "invalid-texture"
+    ) {
       return {
         ok: false,
         status: 422,
-        error: e.code === "invalid-creation" ? e.message : "An edit no longer fits the schema.",
+        error: e.code === "invalid-edit" ? "An edit no longer fits the schema." : e.message,
         details: e,
       };
     }

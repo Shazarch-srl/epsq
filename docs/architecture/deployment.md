@@ -85,7 +85,8 @@ grant select on all tables in schema citydb, epsq to epsq_reader;
 grant usage on schema citydb, epsq to epsq_editor;
 grant select on all tables in schema citydb, epsq to epsq_editor;
 grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
-  citydb.appear_to_surface_data, citydb.surface_data_mapping to epsq_editor;
+  citydb.appear_to_surface_data, citydb.surface_data_mapping, citydb.surface_data,
+  citydb.tex_image to epsq_editor;
 grant update (termination_date) on citydb.feature to epsq_editor;
 grant usage on all sequences in schema citydb to epsq_editor;
 grant insert on all tables in schema epsq to epsq_editor;

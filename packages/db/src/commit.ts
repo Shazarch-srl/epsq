@@ -11,6 +11,7 @@ import {
   type NewFeature,
   type PropertyInput,
   type SplitFeatureParams,
+  type TextureSurfaceParams,
 } from "@epsq/core";
 import {
   effectiveProperties,
@@ -38,6 +39,13 @@ import { endMerged } from "./merge.ts";
 import type { Queryable } from "./queryable.ts";
 import { applyReshapes, recomputeEnvelopes } from "./reshape.ts";
 import { insertPieces } from "./split.ts";
+import {
+  keepTextures,
+  layTextures,
+  pruneAppearances,
+  readKeptTextures,
+  type TextureError,
+} from "./textures.ts";
 
 export interface CommitInput {
   readonly changeSetId: string;
@@ -54,6 +62,8 @@ export interface CommitInput {
   readonly splits: readonly Pick<SplitFeatureParams, "feature" | "pieces" | "notInherited">[];
   /** Current features others are merged into (see `collectMerges`, ADR-0018). */
   readonly merges: readonly Pick<MergeFeaturesParams, "feature" | "merged">[];
+  /** Textures laid on surfaces or taken off (see `collectTextures`, ADR-0025). */
+  readonly textures?: readonly TextureSurfaceParams[];
   readonly now: Date;
 }
 
@@ -65,6 +75,7 @@ export interface FeatureVersion {
 
 export type CommitError =
   | CreationError
+  | TextureError
   | { readonly code: "not-current"; readonly objectids: readonly string[] }
   | { readonly code: "ambiguous"; readonly objectids: readonly string[] }
   | { readonly code: "changed-meanwhile" }
@@ -165,6 +176,7 @@ export async function writeCommit(
       ...reshapes.map((r) => r.objectid),
       ...extensions.map((e) => e.feature.objectid),
       ...input.merges.flatMap((m) => m.merged),
+      ...(input.textures ?? []).map((t) => t.objectid),
     ]),
   ];
 
@@ -174,6 +186,7 @@ export async function writeCommit(
   const { targets } = current;
   const rootIds = await lockedRoots(tx, targets);
   if (rootIds === undefined) return fail({ code: "changed-meanwhile" });
+  const kept = await readKeptTextures(tx, rootIds);
   const planned = await planBuildingParts(tx, { input, targets, reshapes });
   if (!planned.ok) return planned;
   const { plans } = planned;
@@ -262,13 +275,36 @@ export async function writeCommit(
   const editedNew = await applyEdits(tx, registry, input.edits, createdTargets, ownIds);
   if (!editedNew.ok) return editedNew;
 
-  // 5. Terminate the old rows: only termination_date changes (data-reliability.md).
+  // 5. Textures follow the rings written anew, then those laid in this change set apply.
+  const ids = await idsByName(tx);
+  const tops = new Map(
+    rootIds.map((root) => {
+      const objectid = targets.find((t) => t.id === root)?.objectid;
+      const split = input.splits.find((s) => s.feature.objectid === objectid);
+      const pieceIds = (split?.pieces ?? []).flatMap(
+        (piece) => pieces.created.find((c) => c.objectid === piece.objectid)?.id ?? [],
+      );
+      return [root, [newIdOf.get(root), ...pieceIds].flatMap((id) => id ?? [])];
+    }),
+  );
+  await keepTextures(tx, ids, { kept, tops });
+  const laid = await layTextures(
+    tx,
+    ids,
+    (input.textures ?? []).map((texture) => ({ texture, surface: copyOf(texture.objectid) })),
+  );
+  if (!laid.ok) return fail(laid.error);
+  await pruneAppearances(tx, [
+    ...new Set([...kept.flatMap((k) => tops.get(k.root) ?? []), ...laid.tops]),
+  ]);
+
+  // 6. Terminate the old rows: only termination_date changes (data-reliability.md).
   await tx.query(
     "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
     [input.now.toISOString()],
   );
 
-  // 6. Ledger.
+  // 7. Ledger.
   return recordLedger(tx, input, [
     ...inserted.created,
     ...reshaped.created,
