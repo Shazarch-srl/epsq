@@ -195,6 +195,15 @@ describe("buildShell", () => {
     expect(low).toEqual([0, 0]);
   });
 
+  it("turns a shed roof across the longest wall while keeping a valid shell", () => {
+    const surfaces = shell({ type: "shed", ridgeHeight: 9, ridgeAcross: true });
+    const roof = surfaces.find((surface) => surface.kind === "roof");
+    const low = roof?.ring.filter((point) => Math.abs(point[2] - (Z + 6)) < 1e-6);
+    expect(low?.map((point) => point[0] - X)).toEqual([12, 12]);
+    expect(shellProblems(surfaces)).toEqual(sound);
+    expect(volume(surfaces)).toBeCloseTo(12 * 8 * 6 + (12 * 8 * 3) / 2, 6);
+  });
+
   it.each([
     ["height", { ...input({ type: "flat" }), eavesHeight: 0 }],
     ["ridge-below-eaves", input({ type: "gable", ridgeHeight: 5 })],

@@ -146,7 +146,7 @@ export function ToolGuidePanel(props: {
             <Icon name="close" size={16} />
           </button>
         </header>
-        <p className={`tool-guide-next ${guide.where}`} aria-live="polite">
+        <p className={`tool-guide-next tool-guide-next--${guide.where}`} aria-live="polite">
           {guide.where === "inspector" && <Icon name="fold-right" size={16} />}
           <span>
             {guide.next}

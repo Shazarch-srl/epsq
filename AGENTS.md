@@ -69,8 +69,9 @@ Changing an invariant requires a new ADR, accepted by a maintainer, in the same 
 - TypeScript strict. No `any`, no non-null `!` without a comment saying why it is safe.
 - Name things with the domain vocabulary (`docs/glossary.md`). CityGML names in data, plain
   language in UI labels.
-- Expected failures (invalid input, rule violations) are returned as values (`Result`);
-  `throw` only for programmer errors.
+- Expected failures (invalid input, rule violations) are returned as values (`Result`) that
+  say why; `throw` only for programmer errors. A check that can refuse never answers with a
+  bare `undefined` or `false` for its caller to explain.
 - Comments explain _why_, not _what_. Public functions get a one-line doc comment.
 - Tests sit next to code (`*.test.ts`). Every domain invariant and every validation rule has
   tests, including the failing case. Tests are deterministic (no real clock, no network).
@@ -93,6 +94,9 @@ code it touches at least as clear as it found it.
   entry point (editor tool, HTTP handler, MCP tool, script) calls it, so the editor and the
   LLM tools cannot drift apart. Before writing logic in an app, look for it in the packages.
   If your change would make a second copy, move the first one into the package and reuse it.
+  Share the decision, not the shape: when two functions read different data for different
+  jobs, extract the rule they have in common (a check and its message) rather than merge
+  them. A shared function speaks for all its callers; its messages never name one tool.
 - **Extend before adding.** Search for the concept (a helper, a type, a message, a hook)
   before writing a new one. Prefer extending what exists to a parallel path that does almost
   the same thing.

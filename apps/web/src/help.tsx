@@ -71,12 +71,12 @@ const TOPICS = [
   {
     id: "terrain",
     term: "Terrain layer",
-    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button beside a layer's eye makes it see-through, to show what lies under the ground.",
+    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. Added files stay in the project's Terrain list. This browser remembers which layers you show and which you see through. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button beside a layer's eye makes it see-through, to show what lies under the ground.",
   },
   {
     id: "map-layer",
     term: "Map layer",
-    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Like a terrain layer it changes no feature; the service's address or the file is its source.",
+    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Added layers stay in the project's Map layers list. This browser remembers which ones you show. Linked imagery is loaded from its service when needed.",
   },
   {
     id: "heights-here",

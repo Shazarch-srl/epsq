@@ -53,7 +53,7 @@ export function parseRoof(
   const roof: Roof =
     type === "flat"
       ? { type }
-      : type === "gable" && value.ridgeAcross === true
+      : (type === "gable" || type === "shed") && value.ridgeAcross === true
         ? { type, ridgeHeight, ridgeAcross: true }
         : { type, ridgeHeight };
   return { ok: true, roof, eavesHeight: Number(value.eavesHeight) };

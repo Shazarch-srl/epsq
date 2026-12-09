@@ -31,11 +31,12 @@ import { NewFeatureInspector } from "./NewFeatureInspector.tsx";
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
+import { useReferenceLayerPreference } from "./reference-layer-preferences.ts";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
-import { ErrorState } from "./states.tsx";
+import { ErrorState, Skeleton } from "./states.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
 import { Textures } from "./Textures.tsx";
 import { TOOL_FIELDS_ID } from "./viewport/ToolGuide.tsx";
@@ -45,6 +46,7 @@ import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 const NO_DEFECT: DefectLines = [];
 const NO_TERRAINS: readonly TerrainLayer[] = [];
 const NO_MAP_LAYERS: readonly MapLayer[] = [];
+const REFERENCE_PREFERENCE_NOT_SAVED = "Your browser could not save this view for your next visit.";
 
 /** Application frame. Regions follow docs/ux/guidelines.md. */
 export function App() {
@@ -110,13 +112,16 @@ function Editor() {
   /** Terrain reference layers (ADR-0021), those turned off, and where one being added goes. */
   const [terrainVersion, setTerrainVersion] = useState(0);
   const terrains = useResource<TerrainLayer[]>("/terrains", "Loading terrain", terrainVersion);
-  const [hiddenTerrains, setHiddenTerrains] = useState<ReadonlySet<string>>(new Set());
-  const [seeThroughTerrains, setSeeThroughTerrains] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenTerrains, setHiddenTerrains, terrainVisibilitySaved] =
+    useReferenceLayerPreference("hidden-terrain");
+  const [seeThroughTerrains, setSeeThroughTerrains, terrainTransparencySaved] =
+    useReferenceLayerPreference("see-through-terrain");
   const [placement, setPlacement] = useState<DefectLines>(NO_DEFECT);
   /** Map layers (ADR-0022), those turned off, and whether a service is being added. */
   const [mapLayerVersion, setMapLayerVersion] = useState(0);
   const mapLayers = useResource<MapLayer[]>("/map-layers", "Loading map layers", mapLayerVersion);
-  const [hiddenMapLayers, setHiddenMapLayers] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenMapLayers, setHiddenMapLayers, mapVisibilitySaved] =
+    useReferenceLayerPreference("hidden-map");
   const [addingService, setAddingService] = useState(false);
   const referenceImport = useMemo(
     () => ({
@@ -401,18 +406,25 @@ function Editor() {
                     </>
                   }
                 >
+                  {(!terrainVisibilitySaved || !terrainTransparencySaved) && (
+                    <p className="import-problem" role="status">
+                      {REFERENCE_PREFERENCE_NOT_SAVED}
+                    </p>
+                  )}
                   {terrains?.status === "error" ? (
                     <ErrorState what="terrain" message={terrains.message} retry={terrains.retry} />
-                  ) : (
+                  ) : terrains?.status === "ok" ? (
                     <TerrainLayers
                       onImport={importer.pick}
-                      layers={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
+                      layers={terrains.data}
                       hidden={hiddenTerrains}
                       onHidden={setHiddenTerrains}
                       seeThrough={seeThroughTerrains}
                       onSeeThrough={setSeeThroughTerrains}
                       onRetired={() => setTerrainVersion((n) => n + 1)}
                     />
+                  ) : (
+                    <Skeleton lines={2} />
                   )}
                 </Section>
                 <Section
@@ -438,19 +450,26 @@ function Editor() {
                     </button>
                   }
                 >
+                  {!mapVisibilitySaved && (
+                    <p className="import-problem" role="status">
+                      {REFERENCE_PREFERENCE_NOT_SAVED}
+                    </p>
+                  )}
                   {mapLayers?.status === "error" ? (
                     <ErrorState
                       what="map layers"
                       message={mapLayers.message}
                       retry={mapLayers.retry}
                     />
-                  ) : (
+                  ) : mapLayers?.status === "ok" ? (
                     <MapLayerList
-                      layers={mapLayers?.status === "ok" ? mapLayers.data : NO_MAP_LAYERS}
+                      layers={mapLayers.data}
                       hidden={hiddenMapLayers}
                       onHidden={setHiddenMapLayers}
                       onChanged={() => setMapLayerVersion((n) => n + 1)}
                     />
+                  ) : (
+                    <Skeleton lines={2} />
                   )}
                 </Section>
                 <Textures version={dataVersion} />

@@ -14,11 +14,11 @@ import type { Vec3 } from "./planarity.ts";
 /** Roof shapes (AdV roof types 1000 flat, 2100 shed, 3100 gable, 3200 hip). */
 export type Roof =
   | { readonly type: "flat" }
-  | { readonly type: "shed" | "hip"; readonly ridgeHeight: number }
+  | { readonly type: "hip"; readonly ridgeHeight: number }
   | {
-      readonly type: "gable";
+      readonly type: "gable" | "shed";
       readonly ridgeHeight: number;
-      /** The ridge runs across the footprint, gables on its long sides; along it if absent. */
+      /** Turn the roof axis across the footprint instead of along it. */
       readonly ridgeAcross?: boolean;
     };
 
@@ -121,7 +121,10 @@ export function buildShell(
   const ground: ShellSurface = { kind: "ground", ring: [...points].reverse().map((p) => at(p, 0)) };
 
   if (roof.type === "flat" || roof.type === "shed") {
-    const height = roof.type === "flat" ? () => eaves : shedHeight(points, eaves, roof.ridgeHeight);
+    const height =
+      roof.type === "flat"
+        ? () => eaves
+        : shedHeight(points, eaves, roof.ridgeHeight, roof.ridgeAcross === true);
     // A wall per edge; courtyards run clockwise, so their walls face into the courtyard.
     const walls = (ring: readonly Vec2[]) =>
       ring.map((a, i) => {
@@ -285,9 +288,10 @@ function ridgeAxis(
 
 /**
  * Shed roof over any footprint: lowest along the longest edge, rising to `ridge` at the
- * corner farthest from it. Every point lies on one plane, so the roof is planar.
+ * corner farthest from it; turned, it slopes parallel to that edge. Every point lies on
+ * one plane, so the roof is planar.
  */
-function shedHeight(points: readonly Vec2[], eaves: number, ridge: number) {
+function shedHeight(points: readonly Vec2[], eaves: number, ridge: number, turned: boolean) {
   let low = 0;
   let longest = 0;
   points.forEach((a, i) => {
@@ -299,7 +303,10 @@ function shedHeight(points: readonly Vec2[], eaves: number, ridge: number) {
   const b = points[(low + 1) % points.length] as Vec2;
   // Inward normal of a counter-clockwise ring's edge: to its left.
   const inward: Vec2 = [-(b[1] - a[1]) / longest, (b[0] - a[0]) / longest];
-  const depth = (p: Vec2) => (p[0] - a[0]) * inward[0] + (p[1] - a[1]) * inward[1];
+  const direction: Vec2 = turned ? [-inward[1], inward[0]] : inward;
+  const projection = (p: Vec2) => (p[0] - a[0]) * direction[0] + (p[1] - a[1]) * direction[1];
+  const minimum = turned ? Math.min(...points.map(projection)) : 0;
+  const depth = (p: Vec2) => projection(p) - minimum;
   const deepest = Math.max(...points.map(depth));
   return (p: Vec2) => eaves + ((ridge - eaves) * depth(p)) / deepest;
 }

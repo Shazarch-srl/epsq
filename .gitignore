@@ -10,3 +10,4 @@ spikes/renderer/tiles/
 cases/*/.cache/
 .env.dev
 /.cache/
+*.tsbuildinfo

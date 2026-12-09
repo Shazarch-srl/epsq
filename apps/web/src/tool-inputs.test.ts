@@ -35,6 +35,12 @@ describe("readToolInputs", () => {
     expect(roofOf({ ...gable, ridgeAcross: false })).toEqual({ type: "gable", ridgeHeight: 9 });
   });
 
+  it("records and restores a turned shed roof", () => {
+    const shed: Shape = { ...DEFAULT_SHAPE, roof: "shed", ridgeAcross: true, base: "0" };
+    expect(readToolInputs(toolInputs("building", square, shed))?.shape).toEqual(shed);
+    expect(roofOf(shed)).toEqual({ type: "shed", ridgeHeight: 9, ridgeAcross: true });
+  });
+
   it("keeps the default ridge for a flat roof, which records none", () => {
     const shape: Shape = { ...DEFAULT_SHAPE, lod: 1, roof: "flat", base: "30", eaves: "12" };
     expect(readToolInputs(toolInputs("building", square, shape))?.shape).toEqual(shape);

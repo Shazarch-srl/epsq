@@ -156,7 +156,9 @@ export function useMerger(): Merger {
         roof: shape.roof,
         eaves: Number(shape.eaves),
         ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-        ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+        ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
+          ? { ridgeAcross: true }
+          : {}),
         ...(parts?.status === "ok" && parts.parts.some((p) => p.joined > 0)
           ? { joinCloseCorners: true }
           : {}),
@@ -256,8 +258,9 @@ export function MergePanel(props: { readonly merger: Merger }) {
               onChange={(ridge) => merger.setShape({ ridge })}
             />
           )}
-          {shape.roof === "gable" && (
+          {(shape.roof === "gable" || shape.roof === "shed") && (
             <RidgeChoice
+              roof={shape.roof}
               across={shape.ridgeAcross}
               onChange={(ridgeAcross) => merger.setShape({ ridgeAcross })}
             />

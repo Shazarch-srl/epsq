@@ -129,7 +129,9 @@ export function useRoofCorrector(): RoofCorrector {
         roof: shape.roof,
         eaves: Number(shape.eaves),
         ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-        ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+        ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
+          ? { ridgeAcross: true }
+          : {}),
         ...(part?.status === "ok" && part.part.joined > 0 ? { joinCloseCorners: true } : {}),
       };
       if (await editing.reshapeFeature(built.feature, { ...ROOF_CORRECTION, inputs })) cancel();
@@ -209,8 +211,9 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
               onChange={(ridge) => corrector.setShape({ ridge })}
             />
           )}
-          {shape.roof === "gable" && (
+          {(shape.roof === "gable" || shape.roof === "shed") && (
             <RidgeChoice
+              roof={shape.roof}
               across={shape.ridgeAcross}
               onChange={(ridgeAcross) => corrector.setShape({ ridgeAcross })}
             />

@@ -1232,6 +1232,7 @@ code {
 
 .property-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-2);
   border: 1px solid var(--color-draft);
@@ -1239,11 +1240,13 @@ code {
 }
 
 .value-fields {
+  min-width: 0;
   margin: 0;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
@@ -1255,12 +1258,18 @@ code {
 .fields,
 .parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
+}
+
+.property-editor :where(.field-row > .input) {
+  max-width: 100%;
 }
 
 .field label {
@@ -1273,6 +1282,10 @@ code {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.editor-actions :where(.button) {
+  white-space: normal;
 }
 
 /* Tabs */
@@ -1924,7 +1937,15 @@ code {
   left: 50%;
   translate: -50% 0;
   position: absolute;
-  width: min(var(--panel-width), calc(100% - 2 * var(--space-3)));
+  width: min(var(--tool-guide-width), calc(100% - 2 * var(--rail-width) - 4 * var(--space-3)));
+}
+
+@media (max-width: 720px) {
+  .tool-guide-stack,
+  .tool-guide.only-notice {
+    left: calc(50% + var(--rail-width) / 2);
+    width: min(var(--tool-guide-width), calc(100% - 3 * var(--rail-width) - 4 * var(--space-3)));
+  }
 }
 
 .tool-guide-stack {
@@ -1980,11 +2001,11 @@ code {
   gap: var(--space-1) var(--space-2);
 }
 
-.tool-guide-next:where(.inspector) > .icon {
+.tool-guide-next--inspector > .icon {
   color: var(--color-selection);
 }
 
-.tool-guide-next.waiting {
+.tool-guide-next--waiting {
   color: var(--color-text-muted);
 }
 
@@ -2669,6 +2690,7 @@ code {
 /* The property sheet: term | value | actions; long values go under the term. */
 .sheet {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   font-size: var(--text-md);
 }

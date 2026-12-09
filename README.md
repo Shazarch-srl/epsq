@@ -38,7 +38,8 @@ through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.m
   LoD 2 terrain intersection curve of a single-volume building follows its envelope to the first part.
 - **Bring your references into the view.** Overlay terrain, map imagery and vector data,
   align a photo to a facade, and compare heights. When you use terrain to set ground
-  height, EPSq records the terrain file as a source of the edit.
+  height, EPSq records the terrain file as a source of the edit. Added terrain and map
+  layers stay in the project, and the browser remembers which ones you show.
 - **Check the model as you work.** Locate geometry findings in 3D and distinguish existing
   defects from those an edit introduces. A project profile can flag missing attributes
   and check values against local code lists.

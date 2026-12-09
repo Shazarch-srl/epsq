@@ -274,7 +274,7 @@ drew the annex within 4 mm of the survey's tape.
 Step 4 follows ADR-0017: the roof tool (C, or the tool bar) reads the part's surfaces (`GET /features/:id/surfaces`), keeps the footprint and, by rule B, the ground, walls
 and closures with their objectids, and records a `reshape-feature`; gable roofs now fit any
 footprint whose ridge line crosses the outline twice, the ridge along the long side or, chosen
-in the tool (and `ridgeAcross` over MCP), across it.
+in the tool (and `ridgeAcross` over MCP), across it. Shed roofs also offer a turned axis.
 Step 5, first case (2026-12-07): the split tool (S, or the tool bar) cuts the selected part
 along a line drawn across its footprint, proposes the larger piece to keep the objectid,
 takes a roof per piece and records one `split-feature`; the same tool splits a building
@@ -620,6 +620,13 @@ the same editor and API. A first desktop prototype could open a deployed EPSq in
 later app runs the server on the user's machine, it can reuse the connection checks and store
 any saved credentials in the operating system's credential store. Packaging 3DCityDB with the
 app and synchronising offline edits are separate decisions.
+
+A desktop project file is a follow-up for restoring a workspace on another machine or
+opening several workspaces against the same database. Start with a versioned manifest
+that names the database connection, records the view settings and points to any local
+assets by paths relative to the project. Offer to locate an asset if it moved. Restore
+database-backed references by ID once the connection is verified, as described in
+[ADR-0026](../adr/0026-remember-reference-layer-view-choices.md).
 
 Exit: an administrator opens the bundled database, then an existing 3DCityDB v5 with a reader
 role and no `epsq` ledger. The editor identifies each target and explains the read-only mode.

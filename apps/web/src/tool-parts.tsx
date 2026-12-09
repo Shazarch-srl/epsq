@@ -134,8 +134,9 @@ export function Choice<T extends string>(props: {
   );
 }
 
-/** Which way a gable's ridge runs: along the footprint's long side, or across it. */
+/** Choose the direction of a gable or shed roof. */
 export function RidgeChoice(props: {
+  readonly roof: "gable" | "shed";
   readonly across: boolean;
   readonly onChange: (across: boolean) => void;
   /** Needed when one panel has two choices. */
@@ -143,10 +144,18 @@ export function RidgeChoice(props: {
 }) {
   return (
     <fieldset className="value-fields">
-      <legend>Ridge</legend>
+      <legend>{props.roof === "shed" ? "Roof direction" : "Ridge"}</legend>
       {[
-        { across: false, label: "Along the long side", hint: "gables on the short sides" },
-        { across: true, label: "Across", hint: "gables on the long sides" },
+        {
+          across: false,
+          label: "Along the long side",
+          hint: props.roof === "shed" ? "low along the longest wall" : "gables on the short sides",
+        },
+        {
+          across: true,
+          label: "Across",
+          hint: props.roof === "shed" ? "low across the longest wall" : "gables on the long sides",
+        },
       ].map((option) => (
         <label key={option.label} className="checkbox">
           <input

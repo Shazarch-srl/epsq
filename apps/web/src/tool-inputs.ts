@@ -27,8 +27,8 @@ export type RoofType = "flat" | "shed" | "gable" | "hip";
 export function roofOf(shape: Pick<Shape, "roof" | "ridge" | "ridgeAcross">): Roof {
   const ridgeHeight = num(shape.ridge);
   if (shape.roof === "flat") return { type: "flat" };
-  if (shape.roof === "gable") {
-    return { type: "gable", ridgeHeight, ...(shape.ridgeAcross ? { ridgeAcross: true } : {}) };
+  if (shape.roof === "gable" || shape.roof === "shed") {
+    return { type: shape.roof, ridgeHeight, ...(shape.ridgeAcross ? { ridgeAcross: true } : {}) };
   }
   return { type: shape.roof, ridgeHeight };
 }
@@ -48,7 +48,7 @@ export interface Shape {
   /** The level of detail of an area, among those its class has. */
   readonly areaLod: 0 | 1 | 2 | 3;
   readonly roof: RoofType;
-  /** A gable's ridge runs across the footprint instead of along it. */
+  /** The roof axis runs across the footprint instead of along it. */
   readonly ridgeAcross: boolean;
   /** Height of the ground under the feature. */
   readonly base: string;
@@ -154,7 +154,9 @@ export function toolInputs(kind: Kind, points: readonly Vec2[], shape: Shape): G
               eavesHeight: Number(shape.eaves),
               ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
               roof: shape.roof,
-              ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+              ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
+                ? { ridgeAcross: true }
+                : {}),
               lod: shape.lod,
             };
   return { ...TOOL[kind], inputs };

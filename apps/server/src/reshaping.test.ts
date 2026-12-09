@@ -114,6 +114,11 @@ const errorOf = (p: { ok: boolean; error?: string }) => (p.ok ? undefined : p.er
 
 describe("parseRoof", () => {
   it("reads the roof the tools take, and refuses an unknown type", () => {
+    expect(parseRoof({ roof: "shed", eavesHeight: 3, ridgeHeight: 6, ridgeAcross: true })).toEqual({
+      ok: true,
+      roof: { type: "shed", ridgeHeight: 6, ridgeAcross: true },
+      eavesHeight: 3,
+    });
     expect(parseRoof({ roof: "gable", eavesHeight: 3, ridgeHeight: 6, ridgeAcross: true })).toEqual(
       { ok: true, roof: { type: "gable", ridgeHeight: 6, ridgeAcross: true }, eavesHeight: 3 },
     );

@@ -19,6 +19,7 @@ import {
   uvsIn,
   xyzMatrices,
 } from "../map-imagery.ts";
+import { transitionMapImagery } from "./map-imagery-transition.ts";
 import type { Drape, ImageryLayer, TerrainDetail, Viewport } from "./viewport.ts";
 
 /** Pixels along an image's longer side: about 1 m over 2 km, 10 cm close up. */
@@ -138,20 +139,13 @@ export function useMapLayerView(args: {
           return drape;
         });
       });
-      // Each drape shows as soon as it is there: the coarse whole before the detail close up.
+      // On first load, show each drape as it arrives; later replace each layer as a whole.
       const settled: (Drape | undefined)[] = planned.map(() => undefined);
-      const draw = () =>
-        setImagery(
-          shown.map((layer) => ({
-            id: layer.id,
-            opacity: layer.opacity,
-            drapes: planned.flatMap(({ layer: l, within }, i) => {
-              const drape = l.id === layer.id ? settled[i] : undefined;
-              if (drape === undefined) return [];
-              return [within === undefined ? drape : { ...drape, within }];
-            }),
-          })),
-        );
+      const draw = () => {
+        const ready = [...settled];
+        setImagery((previous) => transitionMapImagery(previous, shown, planned, ready));
+      };
+      draw();
       await Promise.all(
         drapes.map(async (drape, i) => {
           const { layer, batch } = planned[i] as (typeof planned)[number];

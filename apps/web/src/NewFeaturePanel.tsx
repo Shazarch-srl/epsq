@@ -287,8 +287,9 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               onChange={(ridge) => builder.setShape({ ridge })}
             />
           )}
-          {shape.roof === "gable" && (
+          {(shape.roof === "gable" || shape.roof === "shed") && (
             <RidgeChoice
+              roof={shape.roof}
               across={shape.ridgeAcross}
               onChange={(ridgeAcross) => builder.setShape({ ridgeAcross })}
             />

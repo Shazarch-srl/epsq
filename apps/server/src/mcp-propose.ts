@@ -103,7 +103,7 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
               ridgeAcross: {
                 type: "boolean",
-                description: "Gable only: the ridge runs across the footprint, not along it.",
+                description: "Gable or shed: turn the roof axis across the footprint.",
               },
               lod: { enum: [1, 2] },
             },
@@ -123,7 +123,7 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
               ridgeAcross: {
                 type: "boolean",
-                description: "Gable only: the ridge runs across the footprint, not along it.",
+                description: "Gable or shed: turn the roof axis across the footprint.",
               },
             },
           },
@@ -203,7 +203,7 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
               ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
               ridgeAcross: {
                 type: "boolean",
-                description: "Gable only: the ridge runs across the footprint, not along it.",
+                description: "Gable or shed: turn the roof axis across the footprint.",
               },
             },
           },
@@ -472,7 +472,10 @@ const ROOF_SCHEMA = (description: string) => ({
     roof: { enum: ["flat", "shed", "gable", "hip"] },
     eavesHeight: { type: "number", description: "Wall height above the ground." },
     ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
-    ridgeAcross: { type: "boolean", description: "Gable only: the ridge runs across." },
+    ridgeAcross: {
+      type: "boolean",
+      description: "Gable or shed: turn the roof axis across the footprint.",
+    },
   },
 });
 

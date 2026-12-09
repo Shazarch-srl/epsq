@@ -224,7 +224,9 @@ export function useSplitter(): Splitter {
           roof: shape.roof,
           eaves: Number(shape.eaves),
           ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-          ...(shape.roof === "gable" && shape.ridgeAcross ? { ridgeAcross: true } : {}),
+          ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
+            ? { ridgeAcross: true }
+            : {}),
         };
       };
       const plan = (p: CutPoint): Vec2 => [p.crs[0], p.crs[1]];
@@ -344,8 +346,9 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
                     onChange={(ridge) => splitter.setRoof(side, { ridge })}
                   />
                 )}
-                {shape.roof === "gable" && (
+                {(shape.roof === "gable" || shape.roof === "shed") && (
                   <RidgeChoice
+                    roof={shape.roof}
                     name={`split-ridge-direction-${side}`}
                     across={shape.ridgeAcross}
                     onChange={(ridgeAcross) => splitter.setRoof(side, { ridgeAcross })}
