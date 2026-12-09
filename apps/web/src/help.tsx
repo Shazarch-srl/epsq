@@ -91,7 +91,7 @@ const TOPICS = [
   {
     id: "texture",
     term: "Texture",
-    text: "An image on a surface of the model, part of it as a CityGML appearance and exported with it. A facade image laid on a wall becomes one: open the image under Images laid on it, choose Lay as texture and name the theme, such as Facade photos. The photo is straightened onto the wall's plane, kept as an image derived from it, and laid on the wall, its LoD 3 copy and the windows and doors in it, in the open change set. Its texture coordinates follow the wall's plane, so cutting an opening, correcting the roof or splitting keeps it aligned; a surface that leaves the plane loses it. Themes group textures, as other tools read them: choose under Textures which one the 3D view draws.",
+    text: "An image on a surface of the model, part of it as a CityGML appearance and exported with it. A facade image laid on a wall becomes one: open the image under Images laid on it, choose Lay as texture and name the theme, such as Facade photos. The photo is straightened onto the wall's plane, kept as an image derived from it, and laid on the wall, its LoD 3 copy and the windows and doors in it, in the open change set. Its texture coordinates follow the wall's plane, so cutting an opening, correcting the roof or splitting keeps it aligned; a surface that leaves the plane loses it, and the change set says so before the commit. Themes group textures, as other tools read them: choose under Textures which one the 3D view draws.",
   },
   {
     id: "openings",

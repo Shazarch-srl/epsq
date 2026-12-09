@@ -114,6 +114,7 @@ export { err, ok, type Result } from "./result.ts";
 export {
   collectTextures,
   type RevertTextureParams,
+  type StoredTexture,
   type TextureSurfaceParams,
 } from "./texture.ts";
 export { compensation, lastCreation, lastReshape } from "./undo.ts";

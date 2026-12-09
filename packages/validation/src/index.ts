@@ -45,3 +45,4 @@ export { changeSetSource } from "./provenance/change-set-source.ts";
 export type { Finding, Rule, RuleCategory, Severity } from "./rule.ts";
 export { codelistValue } from "./semantic/codelist-value.ts";
 export { type PropertyEditSubject, propertyValue } from "./semantic/property-value.ts";
+export { type TextureSubject, textureDropped } from "./semantic/texture-dropped.ts";

@@ -567,15 +567,15 @@ lays it in a theme the person names, with its source, in the open change set; th
 writes an `app:ParameterizedTexture`, its image stored in the database, on every polygon of
 the wall in that plane, LoD 3 and openings included. The coordinates are an affine function
 of the plane, so a later commit that moves an opening, takes one out or corrects the roof
-recomputes them on the rings it writes anew, and the texture stays aligned. The change set
-lists each texture with an Undo; the model panel's **Textures** section chooses the theme the
+recomputes them on the rings it writes anew, and the texture stays aligned; before the commit,
+a finding warns of a texture a new shape would drop. The change set lists each texture with an
+Undo; the model panel's **Textures** section chooses the theme the
 3D view draws. `pnpm exchange --edits` lays one on a wall with a window, edits the wall three
 times and reads every version back the same from CityGML, and the current one from CityJSON.
 
-Open: the case's photo of the part's gable end; the finding before commit for a texture an
-edit would drop (ADR-0025, decision 6); a split, built but not yet exercised by a test;
-textures through a merge and on surfaces made in the same change set; laying one from an LLM
-client.
+Open: the case's photo of the part's gable end; a split, built but not yet exercised by a
+test; textures through a merge and on surfaces made in the same change set; laying one from an
+LLM client.
 
 Exit: as in the table above, on the case's court: a photo of the part's gable end, to be
 added to the case's survey, lies on the wall, matches the door and window placed in R8, and

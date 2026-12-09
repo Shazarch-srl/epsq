@@ -10,6 +10,7 @@ import {
   collectTextures,
   featureObjectids,
   type NewFeature,
+  type StoredTexture,
 } from "@epsq/core";
 import type { GeometryTree } from "@epsq/geometry";
 import { label, type Registry, referencesIn } from "@epsq/schema";
@@ -31,6 +32,7 @@ import { changeSetSource } from "./provenance/change-set-source.ts";
 import type { Finding } from "./rule.ts";
 import { codelistValue } from "./semantic/codelist-value.ts";
 import { propertyValue } from "./semantic/property-value.ts";
+import { textureDropped } from "./semantic/texture-dropped.ts";
 
 /** What validation knows of the project and of the edited features' current versions. */
 export interface ValidationContext {
@@ -57,6 +59,14 @@ export interface ValidationContext {
    */
   readonly ground?: ReadonlyMap<string, GroundUnder>;
   readonly storedGround?: ReadonlyMap<string, GroundUnder>;
+  /**
+   * The textures of the features the change set reshapes, splits or merges, as stored, and the
+   * top-level feature of each of those features: which textures a new shape keeps (ADR-0025).
+   */
+  readonly textures?: {
+    readonly stored: readonly StoredTexture[];
+    readonly tops: ReadonlyMap<string, string>;
+  };
 }
 
 /**
@@ -137,9 +147,18 @@ export function validateChangeSet(
   findings.push(...markAlreadyThere(defects, before));
   const ending = merges.flatMap((m) => m.merged);
   for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
-  // A texture is laid on a stored surface (ADR-0025).
-  const textured = [...new Set(collectTextures(changeSet.operations).map((t) => t.objectid))];
+  // A texture is laid on a stored surface, and a new shape keeps the stored ones (ADR-0025).
+  const laid = collectTextures(changeSet.operations);
+  const textured = [...new Set(laid.map((t) => t.objectid))];
   for (const objectid of textured) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
+  if (context.textures !== undefined) {
+    const { stored, tops } = context.textures;
+    const trees = reshapes.flatMap((tree) => {
+      const top = tops.get(tree.objectid);
+      return top === undefined ? [] : [{ tree, top }];
+    });
+    findings.push(...textureDropped.check({ trees, stored, laid }, textureDropped.defaults));
+  }
   const edits = collectEdits(changeSet.operations);
   for (const [objectid, properties] of edits) {
     const className = created.get(objectid) ?? classOf.get(objectid);

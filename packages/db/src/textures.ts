@@ -7,7 +7,7 @@
  * versions only: textures whose coordinates are affine in their plane follow the rings the
  * commit changes.
  */
-import type { TextureSurfaceParams } from "@epsq/core";
+import type { StoredTexture, TextureSurfaceParams } from "@epsq/core";
 import {
   fitTextureMap,
   overlapsImage,
@@ -84,6 +84,64 @@ const TREE = `tree (top, id) as (
     join citydb.property p on p.feature_id = tree.id and p.val_relation_type = 1
     join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)`;
 
+/** A textured surface geometry below a top-level feature, its mapping and its polygons. */
+type TexturedRow = SurfaceRow & {
+  readonly top: string;
+  readonly top_objectid: string;
+  readonly surface: string;
+  readonly property: string;
+  readonly surface_data: string;
+  readonly theme: string | null;
+  readonly mapping: TextureMapping;
+};
+
+/** The textured surface geometries of the top-level features `tops`, by FEATURE id. */
+async function texturedRows(db: Queryable, tops: readonly string[]): Promise<TexturedRow[]> {
+  const { rows } = await db.query<TexturedRow>(
+    `with recursive ${TREE}
+     select tree.top::text, t.objectid as top_objectid, s.objectid as surface,
+            n.alias || ':' || gp.name as property, m.surface_data_id::text as surface_data,
+            a.theme, m.texture_mapping as mapping, g.id::text, ${POLYGONS}
+       from tree
+       join citydb.feature t on t.id = tree.top
+       join citydb.feature s on s.id = tree.id
+       join citydb.geometry_data g on g.feature_id = tree.id
+       join citydb.property gp on gp.val_geometry_id = g.id
+       join citydb.namespace n on n.id = gp.namespace_id
+       join citydb.surface_data_mapping m on m.geometry_data_id = g.id
+       join citydb.appear_to_surface_data x on x.surface_data_id = m.surface_data_id
+       join citydb.appearance a on a.id = x.appearance_id and a.feature_id = tree.top
+      where m.texture_mapping is not null and st_geometrytype(g.geometry) = 'ST_MultiPolygon'`,
+    [tops],
+  );
+  return rows;
+}
+
+/**
+ * The affine map of each texture, by top-level feature and surface data, fitted on all the
+ * rings it maps; undefined for one whose coordinates follow no plane.
+ */
+function fittedMaps(rows: readonly TexturedRow[]): Map<string, TextureMap | undefined> {
+  const points = new Map<string, TexturedPoint[]>();
+  for (const row of rows) {
+    const fit = points.get(fitKey(row)) ?? [];
+    for (const [objectid, rings] of polygonsOf(row)) {
+      const coordinates = row.mapping[objectid];
+      rings.forEach((ring, r) => {
+        const st = coordinates?.[r];
+        // A ring whose coordinates do not match its points is left out of the fit.
+        if (st?.length === ring.length) {
+          for (const [i, at] of ring.entries()) fit.push({ at, st: st[i] as Vec2 });
+        }
+      });
+    }
+    points.set(fitKey(row), fit);
+  }
+  return new Map([...points].map(([key, fit]) => [key, fitTextureMap(fit)]));
+}
+
+const fitKey = (row: TexturedRow) => `${row.top} ${row.surface_data}`;
+
 /**
  * The textures of the top-level features `roots` (their versions before the commit) whose
  * coordinates are affine in their plane: those a changed ring can keep.
@@ -92,47 +150,57 @@ export async function readKeptTextures(
   tx: Queryable,
   roots: readonly string[],
 ): Promise<KeptTexture[]> {
-  const { rows } = await tx.query<
-    SurfaceRow & {
-      top: string;
-      surface_data: string;
-      theme: string | null;
-      mapping: TextureMapping;
-    }
-  >(
-    `with recursive ${TREE}
-     select tree.top::text, m.surface_data_id::text as surface_data, a.theme,
-            m.texture_mapping as mapping, g.id::text, ${POLYGONS}
-       from tree
-       join citydb.geometry_data g on g.feature_id = tree.id
-       join citydb.surface_data_mapping m on m.geometry_data_id = g.id
-       join citydb.appear_to_surface_data x on x.surface_data_id = m.surface_data_id
-       join citydb.appearance a on a.id = x.appearance_id and a.feature_id = tree.top
-      where m.texture_mapping is not null`,
-    [roots],
-  );
-  const points = new Map<string, { row: (typeof rows)[number]; points: TexturedPoint[] }>();
+  const rows = await texturedRows(tx, roots);
+  const maps = fittedMaps(rows);
+  const kept = new Map<string, KeptTexture>();
   for (const row of rows) {
-    const key = `${row.top} ${row.surface_data}`;
-    const entry = points.get(key) ?? { row, points: [] };
-    for (const [objectid, rings] of polygonsOf(row)) {
-      const coordinates = row.mapping[objectid];
-      rings.forEach((ring, r) => {
-        const st = coordinates?.[r];
-        // A ring whose coordinates do not match its points is left out of the fit.
-        if (st?.length === ring.length) {
-          for (const [i, at] of ring.entries()) entry.points.push({ at, st: st[i] as Vec2 });
-        }
+    const map = maps.get(fitKey(row));
+    if (map !== undefined) {
+      kept.set(fitKey(row), {
+        root: row.top,
+        surfaceData: row.surface_data,
+        theme: row.theme,
+        map,
       });
     }
-    points.set(key, entry);
   }
-  return [...points.values()].flatMap(({ row, points }) => {
-    const map = fitTextureMap(points);
-    return map === undefined
-      ? []
-      : [{ root: row.top, surfaceData: row.surface_data, theme: row.theme, map }];
+  return [...kept.values()];
+}
+
+/**
+ * The textures on the current versions of the features `objectids` and of everything in the
+ * same top-level features, with the top-level feature of each of `objectids`: what the checks
+ * before commit need to tell whether a new shape keeps them (ADR-0025, decision 6).
+ */
+export async function readStoredTextures(
+  db: Queryable,
+  objectids: readonly string[],
+): Promise<{ readonly stored: StoredTexture[]; readonly tops: Map<string, string> }> {
+  const { rows: found } = await db.query<{ objectid: string; top: string; top_objectid: string }>(
+    `with recursive up (objectid, id, depth) as (
+       select objectid, id, 0 from citydb.feature
+        where objectid = any($1) and termination_date is null
+       union
+       select up.objectid, p.feature_id, up.depth + 1 from up
+         join citydb.property p on p.val_feature_id = up.id and p.val_relation_type = 1)
+     select distinct on (up.objectid) up.objectid, up.id::text as top, f.objectid as top_objectid
+       from up join citydb.feature f on f.id = up.id
+      order by up.objectid, up.depth desc`,
+    [objectids],
+  );
+  const rows = await texturedRows(db, [...new Set(found.map((f) => f.top))]);
+  const maps = fittedMaps(rows);
+  const stored = rows.map((row): StoredTexture => {
+    const map = maps.get(fitKey(row));
+    const texture = {
+      top: row.top_objectid,
+      surface: row.surface,
+      property: row.property,
+      theme: row.theme,
+    };
+    return map === undefined ? texture : { ...texture, map };
   });
+  return { stored, tops: new Map(found.map((f) => [f.objectid, f.top_objectid])) };
 }
 
 /**

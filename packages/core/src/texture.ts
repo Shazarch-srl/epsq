@@ -3,6 +3,7 @@
  * boundary surface, in an appearance theme, or takes the theme's texture off it. The commit
  * writes it to 3DCityDB's appearance tables (OGC 20-010, Appearance).
  */
+import type { TextureMap } from "@epsq/geometry";
 import type { Operation } from "./change-set.ts";
 
 /** Lay a rectified facade image on a surface in a theme; without `image`, take it off. */
@@ -37,6 +38,19 @@ export function textureProblem(params: Readonly<Record<string, unknown>>): strin
     return "image must be the id of a facade image.";
   }
   return undefined;
+}
+
+/** A texture on a stored geometry of a surface, as the checks before commit read it. */
+export interface StoredTexture {
+  /** The top-level feature whose appearance holds it. */
+  readonly top: string;
+  /** The feature whose geometry it maps: a wall, a window… */
+  readonly surface: string;
+  /** The geometry property, e.g. `core:lod2MultiSurface`. */
+  readonly property: string;
+  readonly theme: string | null;
+  /** The affine map its coordinates follow, when they do: what a new ring can be given. */
+  readonly map?: TextureMap;
 }
 
 const keyOf = (p: RevertTextureParams) => JSON.stringify([p.objectid, p.theme]);

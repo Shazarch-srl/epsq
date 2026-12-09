@@ -19,6 +19,7 @@ import { readTexturedPolygons, readTextureImage, readThemes } from "./appearance
 import { writeCommit } from "./commit.ts";
 import { loadRegistry } from "./metadata.ts";
 import { featureShell } from "./surfaces.ts";
+import { readStoredTextures } from "./textures.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const PERSON = "00000000-0000-0000-0000-00000000e1a1";
@@ -241,6 +242,22 @@ describe.skipIf(!configured)("textures on 3DCityDB", () => {
     expect(expected.some(([a = 0, b = 0]) => Math.abs(low - a) + Math.abs(high - b) < 1e-6)).toBe(
       true,
     );
+  });
+
+  it("reads each textured geometry of a feature's building, with its map, for the checks", async () => {
+    await commit(0, { creations: [building()] });
+    await commit(1, lay(await store(rectified)));
+    const { stored, tops } = await readStoredTextures(tx, [SOUTH]);
+    expect(tops).toEqual(new Map([[SOUTH, ID]]));
+    expect(stored.map(({ map, ...rest }) => ({ ...rest, affine: map !== undefined }))).toEqual([
+      {
+        top: ID,
+        surface: SOUTH,
+        property: "core:lod2MultiSurface",
+        theme: THEME,
+        affine: true,
+      },
+    ]);
   });
 
   it("takes the texture off the new version and leaves it on the one before", async () => {

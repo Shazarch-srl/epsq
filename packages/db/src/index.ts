@@ -115,4 +115,5 @@ export {
   toEcef,
   transformBetween,
 } from "./terrain.ts";
+export { readStoredTextures } from "./textures.ts";
 export { versioningHistory } from "./versioning.ts";

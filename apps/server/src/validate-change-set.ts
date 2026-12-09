@@ -22,6 +22,7 @@ import {
   propertyNamesOf,
   type Queryable,
   readGeometryTree,
+  readStoredTextures,
   replaceFindings,
   setChangeSetStatus,
 } from "@epsq/db";
@@ -103,6 +104,7 @@ export async function validateDraft(
     stored,
     ground: await groundOf(standingIn(draft), groundUnder),
     storedGround: await groundOf(stored, groundUnder),
+    textures: await readStoredTextures(tx, reshaped),
   });
   const waived = new Set(
     (await listFindings(tx, changeSet.id)).filter((f) => f.status === "waived").map(findingKey),

@@ -71,6 +71,20 @@ blocks the commit, whatever the profile says; a defect the change makes or worse
 error. Two findings are the same defect when rule, val3dity code and the polygon's corners
 to the millimetre match (for a shell, the feature): ids and a ring's start point may differ.
 
+### Textures a new shape drops
+
+A commit that replaces a textured surface's geometry gives the new rings texture coordinates
+only where it can (ADR-0025, decision 6): from a texture of the same theme on the same
+top-level feature whose coordinates are affine in its plane, on a polygon that lies in that
+plane, faces its front and reaches into the image. `semantic.texture-dropped` tells the person
+beforehand, as a waivable warning on the surface and theme, when none of the new polygons
+qualifies: the wall left the plane, its texture follows no plane (an atlas, a photo not
+rectified), or a merge carried it into a feature without such a texture. The server reads the
+stored textures and their maps (`readStoredTextures` in `@epsq/db`, the same fit the commit
+uses) and passes them to validation. No finding for a geometry the change set leaves alone,
+which is copied with its texture, for one that ends with its surface, or for a texture the
+change set lays or takes off itself.
+
 ### Checking what is stored
 
 `GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features
