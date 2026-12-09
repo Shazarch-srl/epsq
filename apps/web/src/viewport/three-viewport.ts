@@ -1,5 +1,4 @@
 import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometry";
-import { faceOf } from "@epsq/schema";
 import * as THREE from "three";
 import type { PartContactPoint } from "../part-contact.ts";
 import { createAnnotationLines } from "./annotation-lines.ts";
@@ -15,6 +14,7 @@ import {
   snapDrawPoint,
 } from "./drawing-snap.ts";
 import { createFeatureOutline, type OutlinedFeatures } from "./feature-outline.ts";
+import { baseColorsOf, markedIn, paintDrafts, paintFeature } from "./feature-paint.ts";
 import {
   type FeatureRange,
   featureIndices,
@@ -67,15 +67,6 @@ const HOVER_DELAY_MS = 40;
 /** Edges between faces bent more than this (degrees) are drawn as lines. */
 const EDGE_ANGLE = 25;
 const EDGE_OPACITY = 0.45;
-/** How much of a marked feature's colour is its severity colour; the rest stays shaded form. */
-const MARK_MIX = 0.7;
-/** How far selection and hover tint a feature: enough to see, not enough to hide its form. */
-const SELECT_MIX = 0.75;
-const HOVER_MIX = 0.4;
-/** Hover inside the selection deepens its tint, so what is pointed at still reads as selected. */
-const HOVER_SELECTED_MIX = 0.95;
-/** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
-const ROOF_COSINE = 0.35;
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
 const SNAP_PIXELS = 12;
 const DRAFT_OPACITY = 0.78;
@@ -358,36 +349,22 @@ export function createThreeViewport(
   }
 
   /** Every draft in the draft colour, the selected one in the selection colour. */
-  const paintDrafts = () => {
+  const repaintDrafts = () => {
     const attribute = drafts?.geometry.getAttribute("color");
     if (draftBatch === undefined || !(attribute instanceof THREE.BufferAttribute)) return;
-    const array = attribute.array as Float32Array;
-    const selectedObjectid =
-      selectedDraft ?? batch?.features[indexOf.get(selected ?? 0) ?? -1]?.objectid;
-    const highlighted = draftBatch.features.map(
-      (feature, i, all) =>
-        feature.objectid === selectedObjectid ||
-        (feature.parent !== undefined &&
-          feature.parent < i &&
-          all[feature.parent]?.objectid === selectedObjectid),
+    paintDrafts(
+      attribute.array as Float32Array,
+      draftBatch,
+      selectedDraft ?? batch?.features[indexOf.get(selected ?? 0) ?? -1]?.objectid,
+      palette,
     );
-    const openings = openingClasses(draftBatch);
-    draftBatch.featureIndex.forEach((index, vertex) => {
-      // Openings keep their tone: the walls around them show the selection.
-      const color = openings[draftBatch?.classIndex[vertex] ?? 0]
-        ? palette.opening
-        : highlighted[index]
-          ? palette.selection
-          : palette.draft;
-      array.set([color.r, color.g, color.b], vertex * 3);
-    });
     attribute.needsUpdate = true;
     invalidate();
   };
 
   /**
    * The selection's outline on what is drawn: the selected features and group, and the draft
-   * selected or standing in for the selected feature, as `paintDrafts` tints it.
+   * selected or standing in for the selected feature, as `repaintDrafts` tints it.
    */
   const showSelection = () => {
     const ids = selected === undefined ? [...group] : [selected, ...group];
@@ -429,63 +406,18 @@ export function createThreeViewport(
     const attribute = mesh?.geometry.getAttribute("color");
     if (root === undefined || batch === undefined || range === undefined) return;
     if (!(attribute instanceof THREE.BufferAttribute)) return;
-    // Each feature of the tree inherits its container's state; containers come first.
-    const state = new Map<number, { sel: boolean; hov: boolean; mark?: MarkSeverity }>();
-    for (let i = root; i < batch.features.length; i++) {
-      const f = batch.features[i];
-      if (f === undefined || (i > root && f.parent === undefined)) break;
-      const up = f.parent === undefined ? undefined : state.get(f.parent);
-      const mark = marked.get(f.id) ?? up?.mark;
-      state.set(i, {
-        sel: f.id === selected || group.has(f.id) || up?.sel === true,
-        // Hovering the selection itself adds nothing; hovering inside it shows where a click goes.
-        hov: (f.id === hovered && hovered !== selected) || up?.hov === true,
-        ...(mark === undefined ? {} : { mark }),
-      });
-    }
-    const array = attribute.array as Float32Array;
-    const mixed = new THREE.Color();
-    for (let v = range.start; v < range.start + range.count; v++) {
-      const s = state.get(batch.featureIndex[v] ?? root);
-      const i = v * 3;
-      // A tint over the base colour keeps roofs and walls apart: the form stays readable.
-      const [color, mix] = s?.sel
-        ? [palette.selection, s.hov ? HOVER_SELECTED_MIX : SELECT_MIX]
-        : s?.hov
-          ? [palette.hover, HOVER_MIX]
-          : s?.mark !== undefined
-            ? [palette[s.mark], MARK_MIX]
-            : [undefined, 0];
-      if (color === undefined) array.set(baseColors.subarray(i, i + 3), i);
-      else {
-        mixed.fromArray(baseColors, i).lerp(color, mix);
-        array.set([mixed.r, mixed.g, mixed.b], i);
-      }
-    }
+    paintFeature({
+      batch,
+      root,
+      range,
+      base: baseColors,
+      colors: attribute.array as Float32Array,
+      highlight: { selected, group, hovered, marked },
+      palette,
+    });
     attribute.addUpdateRange(range.start * 3, range.count * 3);
     attribute.needsUpdate = true;
     invalidate();
-  };
-
-  /**
-   * Walls and roofs in their own tones, by which way each face points; openings in theirs,
-   * as the presentation layer says (ADR-0016).
-   */
-  const baseColorsOf = (next: MeshBatch) => {
-    const { normals } = next;
-    const out = new Float32Array(normals.length);
-    const n = new THREE.Vector3();
-    const openings = openingClasses(next);
-    for (let i = 0; i < normals.length; i += 3) {
-      n.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
-      const c = openings[next.classIndex[i / 3] ?? 0]
-        ? palette.opening
-        : n.dot(frame.up) > ROOF_COSINE
-          ? palette.roof
-          : palette.surface;
-      out.set([c.r, c.g, c.b], i);
-    }
-    return out;
   };
 
   /** The Earth-centred point under the canvas point: on a shown feature, else on the ground. */
@@ -1178,7 +1110,7 @@ export function createThreeViewport(
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
-      baseColors = baseColorsOf(next);
+      baseColors = baseColorsOf(next, frame.up, palette);
       geometry.setAttribute("color", new THREE.BufferAttribute(baseColors.slice(), 3));
       geometry.setIndex(
         new THREE.BufferAttribute(visibleIndices(next, hiddenClasses, replaced), 1),
@@ -1225,7 +1157,7 @@ export function createThreeViewport(
       selected = featureId;
       repaint(previous);
       repaint(selected);
-      paintDrafts();
+      repaintDrafts();
       showSelection();
     },
 
@@ -1278,7 +1210,7 @@ export function createThreeViewport(
 
     selectDraft(objectid) {
       selectedDraft = objectid;
-      paintDrafts();
+      repaintDrafts();
       showSelection();
     },
 
@@ -1514,7 +1446,7 @@ export function createThreeViewport(
         );
         draftEdges.position.copy(drafts.position);
         scene.add(drafts, draftEdges);
-        paintDrafts();
+        repaintDrafts();
       }
       draftCells = batchCells(draftBatch, drafts?.position, frame);
       showSelection();
@@ -1532,9 +1464,9 @@ export function createThreeViewport(
     setColors(next) {
       palette = parsePalette(next);
       applyPalette();
-      paintDrafts();
+      repaintDrafts();
       if (batch !== undefined) {
-        baseColors = baseColorsOf(batch);
+        baseColors = baseColorsOf(batch, frame.up, palette);
         const attribute = mesh?.geometry.getAttribute("color");
         if (attribute instanceof THREE.BufferAttribute) {
           (attribute.array as Float32Array).set(baseColors);
@@ -1596,7 +1528,6 @@ export function createThreeViewport(
   return viewport;
 }
 
-/** Marks by FEATURE id for the features of a batch. */
 /** What a click found: a feature of the model, or a draft by objectid. */
 type Picked = { readonly feature: PickedFeature } | { readonly draft: string };
 
@@ -1607,17 +1538,3 @@ const sameDrawPointer = (a: DrawPointer, b: DrawPointer) =>
 
 /** A length as the panels show it: metres to the centimetre. */
 const metres = (m: number) => `${m.toFixed(2)} m`;
-
-/** Per class of the batch, whether it is shown as an opening. */
-const openingClasses = (batch: MeshBatch) =>
-  batch.classes.map((className) => faceOf(className).tone === "opening");
-
-function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
-  const out = new Map<number, MarkSeverity>();
-  if (marks.size === 0) return out;
-  for (const feature of batch.features) {
-    const mark = marks.get(feature.objectid);
-    if (mark !== undefined) out.set(feature.id, mark);
-  }
-  return out;
-}
