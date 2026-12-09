@@ -6,7 +6,7 @@
   "apps/web/src/new-feature.tsx": 633,
   "apps/web/src/openings.tsx": 865,
   "apps/web/src/viewport/ViewportPanel.tsx": 1828,
-  "apps/web/src/viewport/three-viewport.ts": 1747,
+  "apps/web/src/viewport/three-viewport.ts": 1624,
   "apps/web/src/viewport/tool-guide.ts": 637,
   "packages/db/src/commit.ts": 770,
   "packages/geometry/src/building-parts.ts": 605,

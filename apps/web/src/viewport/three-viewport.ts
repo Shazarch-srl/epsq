@@ -2,6 +2,7 @@ import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometr
 import { faceOf } from "@epsq/schema";
 import * as THREE from "three";
 import type { PartContactPoint } from "../part-contact.ts";
+import { createAnnotationLines } from "./annotation-lines.ts";
 import { createCameraRig, MIN_FRAME_DISTANCE } from "./camera-rig.ts";
 import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
 import { createContextTiles } from "./context-tiles.ts";
@@ -13,7 +14,7 @@ import {
   type Snap,
   snapDrawPoint,
 } from "./drawing-snap.ts";
-import { createFeatureOutline, type OutlinedFeatures, trianglesOf } from "./feature-outline.ts";
+import { createFeatureOutline, type OutlinedFeatures } from "./feature-outline.ts";
 import {
   type FeatureRange,
   featureIndices,
@@ -30,6 +31,7 @@ import { createMapFeatureOverlay } from "./map-feature-overlay.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import { batchCells, cornersAround, edgesAround, emptyCells } from "./plan-cells.ts";
 import { createSceneBackdrop } from "./scene-backdrop.ts";
+import { createShapeOutlines } from "./shape-outlines.ts";
 import {
   crossesOutline,
   type Guide,
@@ -77,8 +79,6 @@ const ROOF_COSINE = 0.35;
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
 const SNAP_PIXELS = 12;
 const DRAFT_OPACITY = 0.78;
-/** Faces of a shape before a change: a hint of volume under its edges. */
-const BEFORE_OPACITY = 0.12;
 const CORNER_PIXELS = 9;
 /** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
 const LOCAL_GROUND_RADIUS = 40;
@@ -155,15 +155,7 @@ export function createThreeViewport(
   contactShading.receive(draftMaterial, "beveled");
   sunPenumbra.receive(material);
   sunPenumbra.receive(draftMaterial);
-  // A shape before a change: faint faces, and edges seen through everything, so where it
-  // differs from the proposal or the current shape shows.
-  const beforeMaterial = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: BEFORE_OPACITY,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const beforeEdgeMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
+  const outlines = createShapeOutlines(scene);
   const sketchMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
   const cornerMaterial = new THREE.PointsMaterial({
     size: CORNER_PIXELS,
@@ -207,11 +199,8 @@ export function createThreeViewport(
   let hiddenClasses: ReadonlySet<string> = new Set();
   /** Features a draft replaces, by objectid: the draft is drawn in their place. */
   let replaced: ReadonlySet<string> = new Set();
-  /** Whether the replaced features are outlined over the drafts, and that outline. */
+  /** Whether the replaced features are outlined over the drafts. */
   let showingBefore = false;
-  let before: THREE.Group | undefined;
-  /** An earlier version's shape, outlined. */
-  let earlier: THREE.Group | undefined;
   let tool: Tool = "select";
   let sketch: THREE.Vector3[] = [];
   let sketchClosed = false;
@@ -244,27 +233,7 @@ export function createThreeViewport(
   const drawingReferences = createDrawingReferences(renderer.getPixelRatio());
   const guideOverlay = createGuideOverlay(renderer.getPixelRatio());
   const partOverlay = createPartSideOverlay();
-  // The outline of an area on its way, on the ground: where features are about to appear.
-  const loadingMaterial = new THREE.LineDashedMaterial({
-    dashSize: 12,
-    gapSize: 8,
-    depthTest: false,
-    transparent: true,
-    opacity: 0.6,
-  });
-  const loadingLine = new THREE.LineLoop(new THREE.BufferGeometry(), loadingMaterial);
-  // A defect in the stored data, seen through whatever is in front of it.
-  const defectMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
-  const defectCornerMaterial = new THREE.PointsMaterial({
-    // Smaller than a sketch's corners: a defective polygon can be a few pixels across.
-    size: CORNER_PIXELS / 2,
-    sizeAttenuation: false,
-    depthTest: false,
-    transparent: true,
-  });
-  const defectLines = new THREE.LineSegments(new THREE.BufferGeometry(), defectMaterial);
-  const placementMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
-  const placementLines = new THREE.LineSegments(new THREE.BufferGeometry(), placementMaterial);
+  const annotations = createAnnotationLines({ scene, frame, frameBox: rig.frameBox, invalidate });
   const terrain = createTerrainLayers({
     scene,
     frame,
@@ -280,15 +249,7 @@ export function createThreeViewport(
   const imagery = createImageryLayers({ scene, renderer, frame, terrain, invalidate });
 
   const mapOverlay = createMapFeatureOverlay({ scene, camera, canvas, frame, invalidate });
-  const defectCorners = new THREE.Points(new THREE.BufferGeometry(), defectCornerMaterial);
-  for (const object of [
-    sketchLine,
-    sketchCorners,
-    loadingLine,
-    placementLines,
-    defectLines,
-    defectCorners,
-  ]) {
+  for (const object of [sketchLine, sketchCorners]) {
     object.renderOrder = 10;
     object.frustumCulled = false;
     scene.add(object);
@@ -316,20 +277,16 @@ export function createThreeViewport(
     backdrop.setPalette(palette);
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
-    defectMaterial.color.copy(palette.error);
-    placementMaterial.color.copy(palette.draft);
+    annotations.setPalette(palette);
     terrain.setColor(palette.terrain);
     mapOverlay.setColor(palette.reference);
-    defectCornerMaterial.color.copy(palette.error);
-    beforeMaterial.color.copy(palette.before);
-    beforeEdgeMaterial.color.copy(palette.before);
+    outlines.setColor(palette.before);
     cornerMaterial.color.copy(palette.draft);
     drawingReferences.setColor(palette.snapTarget);
     guideOverlay.setColor(palette.draft);
     partOverlay.line.material.color.copy(palette.selection);
     selectionOutline.setColor(palette.selection);
     hoverOutline.setColor(palette.selection);
-    loadingMaterial.color.copy(palette.selection);
   };
   applyPalette();
 
@@ -376,43 +333,14 @@ export function createThreeViewport(
     contextTiles.establish();
   };
 
-  /**
-   * Faint faces and see-through edges of the triangles `indices` of `positions`, placed at
-   * `at`: only the vertices used are copied, so it owns its buffers.
-   */
-  function outline(positions: Float32Array, indices: Uint32Array, at: THREE.Vector3) {
-    const geometry = trianglesOf(positions, indices);
-    const group = new THREE.Group();
-    const lines = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
-      beforeEdgeMaterial,
-    );
-    lines.renderOrder = 2;
-    group.add(new THREE.Mesh(geometry, beforeMaterial), lines);
-    group.position.copy(at);
-    scene.add(group);
-    return group;
-  }
-
-  function dropOutline(group: THREE.Group | undefined) {
-    if (group === undefined) return;
-    scene.remove(group);
-    for (const child of group.children) {
-      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
-        child.geometry.dispose();
-      }
-    }
-  }
-
   /** The replaced features' shape over the drafts, while asked for. */
   function drawBefore() {
-    dropOutline(before);
-    before = undefined;
+    outlines.before.clear();
     if (!showingBefore || batch === undefined || mesh === undefined || replaced.size === 0) {
       return;
     }
     const indices = featureIndices(batch, replaced);
-    if (indices.length > 0) before = outline(batch.positions, indices, mesh.position);
+    if (indices.length > 0) outlines.before.show(batch.positions, indices, mesh.position);
   }
 
   /** Draw only the triangles of features not hidden by class or replaced by a draft. */
@@ -1391,10 +1319,9 @@ export function createThreeViewport(
     },
 
     showEarlier(next) {
-      dropOutline(earlier);
-      earlier = undefined;
+      outlines.earlier.clear();
       if (next !== undefined && next.indices.length > 0 && frame.origin !== undefined) {
-        earlier = outline(next.positions, next.indices, frame.local(next.origin));
+        outlines.earlier.show(next.positions, next.indices, frame.local(next.origin));
       }
       invalidate();
     },
@@ -1484,28 +1411,7 @@ export function createThreeViewport(
     },
 
     showLoading(area) {
-      loadingLine.geometry.dispose();
-      loadingLine.geometry = new THREE.BufferGeometry();
-      if (area !== undefined && frame.origin !== undefined) {
-        const centre = frame.local(area.centre);
-        // On the ground, the height the shown features stand on.
-        centre.addScaledVector(frame.up, ground.position.dot(frame.up) - centre.dot(frame.up));
-        const r = area.radius;
-        const corners = [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ].map(([e = 0, n = 0]) =>
-          centre
-            .clone()
-            .addScaledVector(frame.east, e * r)
-            .addScaledVector(frame.north, n * r),
-        );
-        loadingLine.geometry.setFromPoints(corners);
-        loadingLine.computeLineDistances();
-      }
-      invalidate();
+      annotations.showLoading(area, ground.position);
     },
 
     setRectangle(on) {
@@ -1518,19 +1424,7 @@ export function createThreeViewport(
     },
 
     showDefect(lines) {
-      for (const object of [defectLines, defectCorners]) {
-        object.geometry.dispose();
-        object.geometry = new THREE.BufferGeometry();
-      }
-      if (frame.origin !== undefined && lines.length > 0) {
-        const segments = lines.flatMap((line) =>
-          line.slice(1).flatMap((to, i) => [frame.local(line[i] as Vec3), frame.local(to)]),
-        );
-        defectLines.geometry.setFromPoints(segments);
-        defectCorners.geometry.setFromPoints(lines.flat().map(frame.local));
-        rig.frameBox(new THREE.Box3().setFromPoints(segments));
-      }
-      invalidate();
+      annotations.showDefect(lines);
     },
 
     showTerrain(id, batch) {
@@ -1573,16 +1467,7 @@ export function createThreeViewport(
     },
 
     showPlacement(lines) {
-      placementLines.geometry.dispose();
-      placementLines.geometry = new THREE.BufferGeometry();
-      if (frame.origin !== undefined && lines.length > 0) {
-        const segments = lines.flatMap((line) =>
-          line.slice(1).flatMap((to, i) => [frame.local(line[i] as Vec3), frame.local(to)]),
-        );
-        placementLines.geometry.setFromPoints(segments);
-        rig.frameBox(new THREE.Box3().setFromPoints(segments));
-      }
-      invalidate();
+      annotations.showPlacement(lines);
     },
 
     showSketch(points, closed = false) {
@@ -1699,18 +1584,10 @@ export function createThreeViewport(
       partOverlay.dispose();
       selectionOutline.dispose();
       hoverOutline.dispose();
-      loadingLine.geometry.dispose();
+      annotations.dispose();
+      outlines.dispose();
       backdrop.dispose();
-      for (const m of [
-        material,
-        edgeMaterial,
-        draftMaterial,
-        beforeMaterial,
-        beforeEdgeMaterial,
-        sketchMaterial,
-        cornerMaterial,
-        loadingMaterial,
-      ]) {
+      for (const m of [material, edgeMaterial, draftMaterial, sketchMaterial, cornerMaterial]) {
         m.dispose();
       }
       renderer.dispose();
