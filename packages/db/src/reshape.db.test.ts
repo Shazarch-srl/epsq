@@ -196,6 +196,43 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     expect(old.every((o) => new Date(o.ended).getTime() === corrected.getTime())).toBe(true);
   });
 
+  it("reads a feature's surfaces at its highest LoD below 3, saying it has a lower one", async () => {
+    const first = await commit(CREATE, created, { creations: [flatBuilding()] });
+    if (!first.ok) throw new Error(JSON.stringify(first.error));
+    const id = Number(first.created.find((c) => c.objectid === ID)?.id);
+    // Each surface's LoD 2 polygons again as LoD 1, a metre lower, as 3DBAG stores both.
+    await tx.query(
+      `with src as (
+         select p.feature_id, p.namespace_id, p.datatype_id, g.geometry
+           from citydb.property b
+           join citydb.property p on p.feature_id = b.val_feature_id and p.name = 'lod2MultiSurface'
+           join citydb.geometry_data g on g.id = p.val_geometry_id
+          where b.feature_id = $1 and b.val_relation_type = 1),
+       added as (
+         insert into citydb.geometry_data (geometry, feature_id)
+         select st_translate(geometry, 0, 0, -1), feature_id from src returning id, feature_id)
+       insert into citydb.property (feature_id, namespace_id, datatype_id, name, val_geometry_id, val_lod)
+       select a.feature_id, s.namespace_id, s.datatype_id, 'lod1MultiSurface', a.id, '1'
+         from added a join src s using (feature_id)`,
+      [id],
+    );
+    const lowest = (surfaces: Awaited<ReturnType<typeof containedSurfaces>>) =>
+      Math.min(...(surfaces ?? []).flatMap((s) => s.rings.flat().map((p) => p[2])));
+    const both = await containedSurfaces(tx, id);
+    expect(both?.map((s) => s.rings.length)).toEqual(Array(6).fill(1));
+    expect(lowest(both)).toBeCloseTo(34, 6);
+    expect(both?.every((s) => s.lowerLod === "1")).toBe(true);
+
+    await tx.query(
+      `delete from citydb.property p using citydb.property b
+        where b.feature_id = $1 and p.feature_id = b.val_feature_id and p.name = 'lod2MultiSurface'`,
+      [id],
+    );
+    const lod1 = await containedSurfaces(tx, id);
+    expect(lowest(lod1)).toBeCloseTo(33, 6);
+    expect(lod1?.some((s) => s.lowerLod !== undefined)).toBe(false);
+  });
+
   it("gives a surface another class as a new surface, keeping the others and the solid", async () => {
     // As Berlin's data models bridges: every surface of the shell a wall.
     const building = flatBuilding();

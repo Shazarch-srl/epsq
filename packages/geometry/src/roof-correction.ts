@@ -44,6 +44,8 @@ export interface ExistingSurface {
   readonly rings: readonly (readonly Vec3[])[];
   /** It also has an LoD 3 geometry or openings (ADR-0024). */
   readonly lod3?: true;
+  /** Its feature also has a shape at this lower LoD (3DBAG's LoD 1), which `rings` leave out. */
+  readonly lowerLod?: string;
 }
 
 /** What the roof tool reads from a feature's surfaces before correcting its roof. */
@@ -105,7 +107,10 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
   return { points: kept, joined: open.length - kept.length };
 }
 
-export type PartProblem = GroundProblem | FootprintProblem;
+export type PartProblem =
+  | GroundProblem
+  | FootprintProblem
+  | { readonly code: "lower-lod"; readonly message: string };
 
 const ROOF = CLASS_OF.roof;
 /** How far apart (m) a wall's corner and a footprint corner may be and still meet. */
@@ -122,6 +127,12 @@ export function readPart(
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
+  // The tools redraw LoD 2: a lower LoD would be left out of step, or lost (ADR-0024 point 5).
+  const lower = surfaces.find((s) => s.lowerLod !== undefined)?.lowerLod;
+  if (lower !== undefined) {
+    const message = `It also has an LoD ${lower} shape, which the tools do not redraw: a new LoD 2 shape would leave the two out of step.`;
+    return { ok: false, problems: [{ code: "lower-lod", message }] };
+  }
   const standing = standingGround(
     surfaces.flatMap((surface) => surface.rings.map((ring) => ({ ...surface, surface, ring }))),
   );

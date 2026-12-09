@@ -73,6 +73,20 @@ describe("readPart", () => {
     const without = surfaces.filter((s) => s.className !== "con:GroundSurface");
     expect(readPart(without)).toMatchObject({ ok: false, problems: [{ code: "ground" }] });
   });
+
+  it("refuses a feature that also has a lower LoD shape, which a new LoD 2 would leave behind", () => {
+    const withLod1 = surfaces.map((s) => ({ ...s, lowerLod: "1" }));
+    expect(readPart(withLod1)).toEqual({
+      ok: false,
+      problems: [
+        {
+          code: "lower-lod",
+          message:
+            "It also has an LoD 1 shape, which the tools do not redraw: a new LoD 2 shape would leave the two out of step.",
+        },
+      ],
+    });
+  });
 });
 
 describe("correctRoof", () => {

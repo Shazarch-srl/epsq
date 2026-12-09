@@ -13,20 +13,36 @@ export interface ContainedSurface {
   readonly rings: [number, number, number][][];
   /** It also has an LoD 3 geometry or openings (ADR-0024). */
   readonly lod3?: true;
+  /** The feature also has a shape at this lower LoD, which the rings leave out. */
+  readonly lowerLod?: string;
 }
 
 /**
- * The surfaces a current feature contains, each with the exterior rings of its polygons below
- * LoD 3 in the database CRS; solids (a part's own shell) are not surfaces. Undefined when the
- * feature is not current.
+ * The surfaces a current feature contains, each with the exterior rings of its polygons in the
+ * database CRS at one LoD: the highest below 3 its surfaces have, as a model holding LoD 1 and
+ * LoD 2 of the same surfaces (3DBAG) would otherwise stack two shapes; each says the lowest
+ * other LoD below it the feature or its surfaces have. Solids (a part's own shell) are not
+ * surfaces. Undefined when the feature is not current.
  */
 export async function containedSurfaces(
   db: Queryable,
   id: number,
 ): Promise<ContainedSurface[] | undefined> {
   if (!(await isCurrent(db, id))) return undefined;
-  const { rows } = await db.query<ContainedSurface & { lod3: boolean }>(
-    `select f.objectid, ${CLASS_NAME} as "className",
+  const { rows } = await db.query<
+    Omit<ContainedSurface, "lowerLod"> & { lod3: boolean; lower: string | null }
+  >(
+    `with surface_lods as (
+       select gp.val_lod from citydb.property p
+         join citydb.property gp on gp.feature_id = p.val_feature_id and gp.val_geometry_id is not null
+        where p.feature_id = $1 and p.val_relation_type = 1 and gp.val_lod < '3'),
+     lod as (select max(val_lod) from surface_lods),
+     lower as (
+       select min(val_lod) from (select val_lod from surface_lods union all
+                                 select val_lod from citydb.property
+                                  where feature_id = $1 and val_geometry_id is not null) l
+        where val_lod < (table lod))
+     select f.objectid, ${CLASS_NAME} as "className", (table lower) as lower,
             coalesce((select json_agg(
                 (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom), st_z(d.geom)) order by d.path)
                    from st_dumppoints(st_exteriorring(pp.geom)) d)
@@ -34,7 +50,7 @@ export async function containedSurfaces(
                from citydb.geometry_data g
                join citydb.property gp on gp.val_geometry_id = g.id
                     and gp.val_lod is distinct from '3', st_dump(g.geometry) pp
-              where g.feature_id = f.id
+              where g.feature_id = f.id and gp.val_lod is not distinct from (table lod)
                 and st_geometrytype(g.geometry) in ('ST_MultiPolygon', 'ST_Polygon')), '[]') as rings,
             exists (select 1 from citydb.property l join citydb.namespace ln on ln.id = l.namespace_id
                      where l.feature_id = f.id
@@ -47,7 +63,11 @@ export async function containedSurfaces(
   );
   return rows
     .filter((r) => r.rings.length > 0)
-    .map(({ lod3, ...r }) => (lod3 ? { ...r, lod3: true as const } : r));
+    .map(({ lod3, lower, ...r }) => ({
+      ...r,
+      ...(lod3 ? { lod3: true as const } : {}),
+      ...(lower === null ? {} : { lowerLod: lower }),
+    }));
 }
 
 async function isCurrent(db: Queryable, id: number): Promise<boolean> {
