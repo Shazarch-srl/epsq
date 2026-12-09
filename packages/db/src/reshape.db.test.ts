@@ -5,6 +5,7 @@
 import type { NewFeature } from "@epsq/core";
 import {
   buildBuilding,
+  classifySurfaces,
   correctRoof,
   type ExistingSurface,
   readPart,
@@ -13,9 +14,10 @@ import {
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildingPartsSource } from "./building-parts.ts";
 import { writeCommit } from "./commit.ts";
 import { loadRegistry } from "./metadata.ts";
-import { containedSurfaces } from "./surfaces.ts";
+import { containedSurfaces, featureShell } from "./surfaces.ts";
 
 const configured = process.env.PGHOST !== undefined;
 const created = new Date("2026-12-06T10:00:00Z");
@@ -192,6 +194,50 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     );
     expect(old).toHaveLength(7);
     expect(old.every((o) => new Date(o.ended).getTime() === corrected.getTime())).toBe(true);
+  });
+
+  it("gives a surface another class as a new surface, keeping the others and the solid", async () => {
+    // As Berlin's data models bridges: every surface of the shell a wall.
+    const building = flatBuilding();
+    const ground = building.children.find((c) => c.feature.objectid === `${ID}-ground-1`);
+    const wall = building.children.find((c) => c.feature.objectid === `${ID}-wall-1`);
+    if (ground === undefined || wall === undefined) throw new Error("Bad test building");
+    const walls = {
+      ...building,
+      children: building.children.map((c) => ({
+        ...c,
+        feature: { ...c.feature, className: wall.feature.className },
+      })),
+    };
+    const first = await commit(CREATE, created, { creations: [walls] });
+    if (!first.ok) throw new Error(JSON.stringify(first.error));
+    const id = Number(first.created.find((c) => c.objectid === ID)?.id);
+    const shell = await featureShell(tx, id);
+    if (shell === undefined) throw new Error("No shell");
+    expect(shell.surfaces.some((s) => s.recorded === true)).toBe(false);
+    let n = 0;
+    const classified = classifySurfaces({
+      objectid: ID,
+      className: building.className,
+      shell,
+      classes: new Map([[ground.feature.objectid, ground.feature.className]]),
+      newId: () => `${ID}-new-${++n}`,
+    });
+    if (!classified.ok) throw new Error(JSON.stringify(classified.problems));
+    const second = await commit(RESHAPE, corrected, { reshapes: [classified.feature] });
+    if (!second.ok) throw new Error(JSON.stringify(second.error));
+
+    expect(second.terminated).toEqual([ground.feature.objectid]);
+    expect(second.created.map((c) => c.objectid)).toEqual([`${ID}-new-1`]);
+    const [solid] = await rows<{ patches: number }>(
+      `select st_numpatches(g.geometry) as patches
+         from citydb.feature b join citydb.geometry_data g on g.feature_id = b.id
+        where b.objectid = $1 and b.termination_date is null`,
+      [ID],
+    );
+    expect(solid?.patches).toBe(6);
+    const latest = second.versions.find((v) => v.objectid === ID)?.newId;
+    expect(await buildingPartsSource(tx, Number(latest))).toMatchObject({ ok: true });
   });
 
   it("refuses a reshape that changes the class", async () => {

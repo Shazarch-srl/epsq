@@ -29,6 +29,7 @@ to an existing 3DCityDB"), only `find` and `explain` are offered.
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel. |
 |              | Current features reshaped keeping their objectid, by the editor's own tools:       |
 |              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                  |
+|              | `surfaceClasses`: boundary surfaces given another class, each a new surface.       |
 |              | Corners under 1 cm apart join only with `joinCloseCorners`, the person's yes.      |
 |              | `groups`: a named CityObjectGroup of current features, by objectid (ADR-0019).     |
 |              | `groupMembers`: add features to a current group or take members out (ADR-0019).    |

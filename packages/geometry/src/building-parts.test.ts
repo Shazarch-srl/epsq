@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASS_OF } from "./building.ts";
+import { CLASS_OF, INTERIOR_WALL_CLASS } from "./building.ts";
 import {
   assembleBuilding,
   buildBuildingPart,
@@ -49,6 +49,14 @@ const closures = (part: NewFeature) =>
 
 describe("building parts", () => {
   const west = block("west", 0, 0, 10, 10, 10);
+  // West as Berlin's data models bridges: every boundary surface a wall.
+  const walls = {
+    ...west,
+    children: west.children.map((c) => ({
+      ...c,
+      feature: { ...c.feature, className: CLASS_OF.wall },
+    })),
+  };
 
   it("uses the chosen virtual boundary on both sides of a coincident wall", () => {
     const east = block("east", 10, 0, 10, 10, 10);
@@ -190,21 +198,44 @@ describe("building parts", () => {
     });
   });
 
+  describe("at an interior wall", () => {
+    const east = block("east", 10, 0, 10, 10, 10);
+    const interior = {
+      ...west,
+      children: west.children.map((c) =>
+        c.feature.objectid === "west-wall-2"
+          ? { ...c, feature: { ...c.feature, className: INTERIOR_WALL_CLASS } }
+          : c,
+      ),
+    };
+
+    it("joins the parts, keeping the interior wall", () => {
+      const result = assembleBuilding("building", [], [interior, east], false);
+      if (!result.ok) throw new Error(result.problem);
+      const first = result.feature.children[0]?.feature;
+      const kept = first?.children.find((c) => c.feature.objectid === "west-wall-2");
+      expect(kept?.feature.className).toBe(INTERIOR_WALL_CLASS);
+    });
+
+    it("refuses a virtual division, which the recorded physical one contradicts", () => {
+      expect(assembleBuilding("building", [], [interior, east], true)).toMatchObject({
+        ok: false,
+        problem: expect.stringContaining("interior wall"),
+      });
+    });
+  });
+
   it("accepts a closed part standing on one level ground polygon", () => {
     expect(partProblem(west)).toBeUndefined();
   });
 
-  it("says a part has no ground surface when every boundary is classified as a wall", () => {
-    const walls = {
-      ...west,
-      children: west.children.map((c) => ({
-        ...c,
-        feature: { ...c.feature, className: CLASS_OF.wall },
-      })),
-    };
-    expect(partProblem(walls)).toContain(
-      "None of its LoD 2 boundary surfaces is classified as a ground surface",
-    );
+  it("names the base to classify as ground when every boundary is classified as a wall", () => {
+    const ground = west.children.find((c) => c.feature.className === CLASS_OF.ground);
+    expect(partProblem(walls)).toEqual({
+      problem:
+        "Its base, a level polygon facing down at 0.00 m, is a con:WallSurface, not a con:GroundSurface.",
+      base: ground?.feature.objectid,
+    });
   });
 
   it("says a part's shell is open when a boundary surface is missing", () => {
@@ -212,23 +243,16 @@ describe("building parts", () => {
       ...west,
       children: west.children.filter((c) => c.feature.className !== CLASS_OF.roof),
     };
-    expect(partProblem(open)).toContain("do not form one closed, outward-facing shell");
+    expect(partProblem(open)?.problem).toContain("do not form one closed, outward-facing shell");
   });
 
   it("names the part that cannot join and why", () => {
-    const walls = {
-      ...west,
-      children: west.children.map((c) => ({
-        ...c,
-        feature: { ...c.feature, className: CLASS_OF.wall },
-      })),
-    };
     expect(
       assembleBuilding("building", [], [walls, block("east", 10, 0, 10, 10, 10)], true),
     ).toEqual({
       ok: false,
       problem: expect.stringMatching(
-        /^west: None of its LoD 2 boundary surfaces is classified as a ground surface/,
+        /^west: Its base, a level polygon facing down at 0.00 m, is a con:WallSurface/,
       ),
     });
   });

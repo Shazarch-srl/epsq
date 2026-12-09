@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newellNormal, planarityDeviation, type Vec3 } from "./planarity.ts";
+import { facingOf, newellNormal, planarityDeviation, type Vec3 } from "./planarity.ts";
 
 // Large CRS-like coordinates on purpose: precision must hold far from the origin.
 const E = 292_000;
@@ -21,6 +21,41 @@ describe("newellNormal", () => {
 
   it("ignores a repeated closing point", () => {
     expect(newellNormal([...square, square[0] as Vec3])).toEqual(newellNormal(square));
+  });
+});
+
+describe("facingOf", () => {
+  const level: Vec3[] = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 1, 0],
+    [0, 1, 0],
+  ];
+
+  it("faces up when counter-clockwise seen from above, and down when clockwise", () => {
+    expect(facingOf(level)).toBe("up");
+    expect(facingOf([...level].reverse())).toBe("down");
+  });
+
+  it("faces to the side when upright", () => {
+    expect(
+      facingOf([
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 0, 1],
+        [0, 0, 1],
+      ]),
+    ).toBe("side");
+  });
+
+  it("faces nowhere without an area", () => {
+    expect(
+      facingOf([
+        [0, 0, 0],
+        [1, 0, 0],
+        [2, 0, 0],
+      ]),
+    ).toBeUndefined();
   });
 });
 

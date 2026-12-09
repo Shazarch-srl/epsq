@@ -59,6 +59,11 @@ const TOPICS = [
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
+    id: "surface-class",
+    term: "Surface class",
+    text: "What a boundary surface of a building or part is (OGC 20-010, Construction): ground, what it stands on; wall; interior wall, a wall seen from inside, such as one shared with an adjoining building, given only on evidence such as a survey, never because two buildings touch; roof; outer floor, a mostly level outer surface facing up that is not a roof, such as a terrace; outer ceiling, one facing down that is not ground, such as the underside of an overhang; closure, a virtual surface that closes a shell where nothing is built. Data sometimes classifies them wrongly, and the part tools need one level ground polygon: when there is none, they say whether a level base classified otherwise could take the ground class, and offer to select it, or whether no class change would give one, as under a sloping bridge deck stored as a building. Click a building twice to select one of its surfaces, or Alt+click to reach one out of sight such as its base, then choose Change the class of the selected surface in the tool bar; the full list of its surfaces in Structure and shape says how each faces and how high it is. A feature keeps its class for its whole life, so the surface ends and a new one of the chosen class, with a new object ID, takes its polygons; the other surfaces keep theirs, and further surfaces changed join the same change. A surface with windows or doors, attributes, a texture or references keeps its class, as a new surface would not carry them.",
+  },
+  {
     id: "group",
     term: "Group",
     text: "Features gathered by a criterion of yours: a block, a campus, the result of a search. A group is a feature of its own, with a name; its members keep their object IDs and are referenced, not copied, so a member edited later stays in the group. Select several features (Shift+click) and press K. To change a group, select it with the features to add or take out, and press K.",

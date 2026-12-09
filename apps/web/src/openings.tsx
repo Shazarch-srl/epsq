@@ -5,7 +5,7 @@
  * can be typed, and an opening repeated across and up the wall; correct or remove it later.
  * Each change is one `reshape-feature` of the feature's LoD 3 shell; LoD 2 stays as it is.
  */
-import { collectTrees, type NewFeature, OPENINGS } from "@epsq/core";
+import { type NewFeature, OPENINGS } from "@epsq/core";
 import {
   inView,
   OPENING_CLASS,
@@ -37,7 +37,14 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { transform } from "./new-feature.tsx";
-import { Metres, ToolActions, ToolHeader, ToolProblems } from "./tool-parts.tsx";
+import {
+  Metres,
+  pendingReshape,
+  RESHAPED_ANOTHER_WAY,
+  ToolActions,
+  ToolHeader,
+  ToolProblems,
+} from "./tool-parts.tsx";
 import type { PointerRay } from "./viewport/viewport.ts";
 
 /** A feature as the tool starts from it: the selection or one that contains it. */
@@ -198,11 +205,7 @@ export function useOpener(): Opener {
   const operations = editing.open?.changeSet.operations;
   const pending = useMemo(() => {
     if (target === undefined || operations === undefined) return undefined;
-    const tree = collectTrees(operations).get(target.objectid);
-    if (tree === undefined) return undefined;
-    return tree.name === "reshape-feature" && tree.params.generator?.tool === OPENINGS.tool
-      ? tree.params.feature
-      : ("other" as const);
+    return pendingReshape(operations, target.objectid, OPENINGS.tool);
   }, [target, operations]);
 
   const shell = useMemo(() => {
@@ -216,11 +219,7 @@ export function useOpener(): Opener {
 
   const openings = useMemo((): Opener["openings"] => {
     if (shell === undefined) return undefined;
-    if (pending === "other") {
-      const message =
-        "This change set already reshapes it another way. Commit or remove that change first.";
-      return { ok: false, message };
-    }
+    if (pending === "other") return { ok: false, message: RESHAPED_ANOTHER_WAY };
     const result = readOpenings(shell);
     return result.ok
       ? { ok: true, byWall: result.openings }

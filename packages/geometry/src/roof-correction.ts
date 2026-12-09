@@ -33,6 +33,7 @@ import {
   type StandingOpening,
 } from "./openings.ts";
 import type { Vec3 } from "./planarity.ts";
+import { type GroundProblem, standingGround } from "./standing-ground.ts";
 
 /** A boundary surface of the feature as it is in the database. */
 export interface ExistingSurface {
@@ -106,32 +107,6 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
 
 export type PartProblem = GroundProblem | FootprintProblem;
 
-/** Why a feature has no single ground polygon for the part tools to stand on. */
-export type GroundProblem = { readonly code: "ground"; readonly message: string };
-
-/**
- * The single polygon of a feature's ground surfaces, which every part tool stands on, or why
- * there is none; `grounds` are those polygons, in any form.
- */
-export function standingGround<T>(
-  grounds: readonly T[],
-):
-  | { readonly ok: true; readonly ground: T }
-  | { readonly ok: false; readonly problem: GroundProblem } {
-  const [ground, ...more] = grounds;
-  if (ground === undefined) {
-    const message =
-      "None of its LoD 2 boundary surfaces is classified as a ground surface, so it has no footprint to stand on.";
-    return { ok: false, problem: { code: "ground", message } };
-  }
-  if (more.length > 0) {
-    const message = `Its ground surface has ${grounds.length} polygons; the tools need a footprint of one.`;
-    return { ok: false, problem: { code: "ground", message } };
-  }
-  return { ok: true, ground };
-}
-
-const GROUND = CLASS_OF.ground;
 const ROOF = CLASS_OF.roof;
 /** How far apart (m) a wall's corner and a footprint corner may be and still meet. */
 const SAME_POINT = 0.01;
@@ -148,9 +123,7 @@ export function readPart(
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
   const standing = standingGround(
-    surfaces
-      .filter((s) => s.className === GROUND)
-      .flatMap((surface) => surface.rings.map((ring) => ({ surface, ring }))),
+    surfaces.flatMap((surface) => surface.rings.map((ring) => ({ ...surface, surface, ring }))),
   );
   if (!standing.ok) return { ok: false, problems: [standing.problem] };
   const { surface: ground, ring } = standing.ground;

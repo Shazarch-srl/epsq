@@ -4,6 +4,7 @@ import {
   featureIndices,
   featureRanges,
   levelOf,
+  nextBehind,
   rootsOf,
   visibleIndices,
 } from "./feature-ranges.ts";
@@ -140,5 +141,24 @@ describe("featureIndices", () => {
   it("keeps nothing when nothing is named", () => {
     expect([...featureIndices(batch, new Set())]).toEqual([]);
     expect([...featureIndices(batch, new Set(["elsewhere"]))]).toEqual([]);
+  });
+});
+
+describe("nextBehind", () => {
+  it("goes to the feature behind the selected one along the line of sight", () => {
+    expect(nextBehind([4, 4, 7, 9], 4)).toBe(7);
+  });
+
+  it("cycles back to the nearest after the last", () => {
+    expect(nextBehind([4, 7], 7)).toBe(4);
+  });
+
+  it("starts at the nearest when the selection is not on the line", () => {
+    expect(nextBehind([4, 7], 2)).toBe(4);
+    expect(nextBehind([4, 7], undefined)).toBe(4);
+  });
+
+  it("selects nothing when nothing is on the line", () => {
+    expect(nextBehind([], 4)).toBeUndefined();
   });
 });

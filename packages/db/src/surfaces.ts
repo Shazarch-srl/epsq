@@ -60,8 +60,9 @@ async function isCurrent(db: Queryable, id: number): Promise<boolean> {
 type Rings = [number, number, number][][];
 
 /**
- * A current feature's boundary surfaces as the opening tool reads them (`@epsq/geometry`
- * Shell3): every polygon, holes included, by LoD, and the openings each surface holds.
+ * A current feature's boundary surfaces as the opening and surface class tools read them
+ * (`@epsq/geometry` Shell3): every polygon, holes included, by LoD, the openings each surface
+ * holds, and whether it has anything besides its geometry.
  * Undefined when the feature is not current.
  */
 export async function featureShell(db: Queryable, id: number): Promise<Shell3 | undefined> {
@@ -78,9 +79,18 @@ export async function featureShell(db: Queryable, id: number): Promise<Shell3 | 
     lod2: Rings[];
     lod3: Rings[];
     fillings: { objectid: string; className: string; polygons: Rings[] }[];
+    recorded: boolean;
   }>(
     `select f.objectid, ${CLASS_NAME} as "className", ${polygons("2")} as lod2,
             ${polygons("3")} as lod3,
+            (exists (select 1 from citydb.property ap
+                      where ap.feature_id = f.id and ap.parent_id is null
+                        and ap.val_geometry_id is null and ap.val_feature_id is null)
+              or exists (select 1 from citydb.property r
+                          where r.val_feature_id = f.id and r.val_relation_type = 0)
+              or exists (select 1 from citydb.geometry_data g
+                           join citydb.surface_data_mapping m on m.geometry_data_id = g.id
+                          where g.feature_id = f.id)) as recorded,
             coalesce((select json_agg(json_build_object('objectid', w.objectid,
                        'className', w."className", 'polygons', w.polygons) order by w.id)
                from (select fp.id, f.objectid, ${CLASS_NAME} as "className", ${polygons("3")} as polygons
@@ -116,6 +126,7 @@ export async function featureShell(db: Queryable, id: number): Promise<Shell3 | 
       lod2: r.lod2.map(polygon),
       lod3: r.lod3.map(polygon),
       fillings: r.fillings.map((w) => ({ ...w, polygons: w.polygons.map(polygon) })),
+      ...(r.recorded ? { recorded: true as const } : {}),
     })),
   };
 }

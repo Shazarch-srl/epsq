@@ -143,3 +143,16 @@ export function levelOf(
   const inside = parent === undefined ? -1 : chain.indexOf(parent);
   return chain[inside + 1] ?? owner;
 }
+
+/**
+ * The feature after `current` among those along a line of sight, nearest first, or the
+ * nearest when `current` is not among them or is the last: Alt+click cycles through them.
+ */
+export function nextBehind(
+  along: readonly number[],
+  current: number | undefined,
+): number | undefined {
+  const distinct = [...new Set(along)];
+  const at = current === undefined ? -1 : distinct.indexOf(current);
+  return distinct[at + 1] ?? distinct[0];
+}

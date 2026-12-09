@@ -29,6 +29,17 @@ export function newellNormal(ring: readonly Vec3[]): Vec3 {
   return [x, y, z];
 }
 
+/** Which way a surface faces: within 45° of straight up or down, else to the side. */
+export type Facing = "up" | "down" | "side";
+
+/** The way a ring faces by its Newell normal; undefined when it has no area. */
+export function facingOf(ring: readonly Vec3[]): Facing | undefined {
+  const [x, y, z] = newellNormal(ring);
+  const length = Math.hypot(x, y, z);
+  if (length === 0) return undefined;
+  return z / length > Math.SQRT1_2 ? "up" : z / length < -Math.SQRT1_2 ? "down" : "side";
+}
+
 /**
  * Largest distance (m) of any vertex, holes included, from the plane through the exterior
  * centroid with the exterior's Newell normal. `undefined` if the exterior has no area.

@@ -14,7 +14,13 @@ import {
   SOURCE_KINDS,
   type SourceKind,
 } from "@epsq/core";
-import { buildBuilding, type NewFeature, toFootprint, type Vec2 } from "@epsq/geometry";
+import {
+  buildBuilding,
+  type NewFeature,
+  SURFACE_CLASSES,
+  toFootprint,
+  type Vec2,
+} from "@epsq/geometry";
 import type { Editing, ModelActor } from "./editing.ts";
 import { fail, isRecord, list, type McpDeps, ok, summary, type Tool, text } from "./mcp-tool.ts";
 import {
@@ -23,6 +29,7 @@ import {
   proposedMerge,
   proposedRoof,
   proposedSplit,
+  proposedSurfaceClasses,
   type ReshapeDeps,
 } from "./reshaping.ts";
 
@@ -35,7 +42,8 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       "Write a draft change set for the person you work for: property edits as domain " +
       "operations (set-property, revert-property), new buildings from a footprint, heights " +
       "and a roof type, and current parts or buildings reshaped keeping their objectid: a " +
-      "roof corrected, one split in two along a cut, or two or more merged into one. Read " +
+      "roof corrected, one split in two along a cut, two or more merged into one, or " +
+      "surfaces given another class. Read " +
       "a feature's footprint with explain first. It is validated and its findings returned. " +
       "It is never committed: the " +
       "person reviews and commits it in the EPSq editor. Give the exact model id you are, " +
@@ -204,6 +212,25 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
               ridgeAcross: {
                 type: "boolean",
                 description: "Gable or shed: turn the roof axis across the footprint.",
+              },
+            },
+          },
+        },
+        surfaceClasses: {
+          type: "array",
+          description:
+            "Give boundary surfaces of a current part or building another class, when the " +
+            `data classifies them wrongly: ${SURFACE_CLASSES.join(", ")}. Each surface named ` +
+            "ends and a new one with a new objectid takes its polygons; the others keep theirs.",
+          items: {
+            type: "object",
+            required: ["objectid", "classes"],
+            properties: {
+              objectid: { type: "string", description: "The part or building." },
+              classes: {
+                type: "object",
+                description: "The new class of each surface, by the surface's objectid.",
+                additionalProperties: { enum: [...SURFACE_CLASSES] },
               },
             },
           },
@@ -393,12 +420,13 @@ async function memberChanges(
   return { ok: true, operations };
 }
 
-/** `roofs`, `splits` and `merges`: current features reshaped keeping their objectid. */
+/** `roofs`, `splits`, `merges` and `surfaceClasses`: current features reshaped keeping their objectid. */
 async function reshapes(args: Record<string, unknown>, deps: ReshapeDeps): Promise<Collected> {
   const kinds: [string, (value: Record<string, unknown>) => Promise<Proposed>][] = [
     ["roofs", (v) => proposedRoof(deps, v)],
     ["splits", (v) => proposedSplit(deps, v)],
     ["merges", (v) => proposedMerge(deps, v)],
+    ["surfaceClasses", (v) => proposedSurfaceClasses(deps, v)],
   ];
   const operations: Proposal[] = [];
   for (const [key, propose] of kinds) {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { SURFACE_CLASS_CHANGE } from "./creation.ts";
 import {
   collectCreations,
   collectEdits,
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectSurfaceClasses,
   MAX_OBJECTIDS,
   parseOperation,
 } from "./operations.ts";
@@ -109,6 +111,33 @@ describe("collectReshapes", () => {
   it("refuses a reshape that is not a well-formed tree", () => {
     expect(parseOperation("reshape-feature", { feature: { objectid: "p" } }).ok).toBe(false);
     expect(parseOperation("revert-reshape", {}).ok).toBe(false);
+  });
+});
+
+describe("collectSurfaceClasses", () => {
+  const tree = { objectid: "p", className: "bldg:Building", geometries: [], children: [] };
+  const classed = (classes: unknown) => ({
+    name: "reshape-feature",
+    params: { feature: tree, generator: { ...SURFACE_CLASS_CHANGE, inputs: { classes } } },
+  });
+
+  it("reads the classes the surface class tool gave a feature's surfaces", () => {
+    const journal = [classed({ s1: "con:GroundSurface" }), classed({ s1: "con:RoofSurface" })];
+    expect(collectSurfaceClasses(journal)).toEqual(
+      new Map([["p", new Map([["s1", "con:RoofSurface"]])]]),
+    );
+  });
+
+  it("forgets them when another kind of reshape replaces the tree", () => {
+    const journal = [
+      classed({ s1: "con:GroundSurface" }),
+      { name: "reshape-feature", params: { feature: tree } },
+    ];
+    expect(collectSurfaceClasses(journal).size).toBe(0);
+  });
+
+  it("refuses recorded classes that are not class names", () => {
+    expect(() => collectSurfaceClasses([classed({ s1: 3 })])).toThrow("not class names");
   });
 });
 

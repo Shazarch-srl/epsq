@@ -29,6 +29,7 @@ export {
   ROOF_CORRECTION,
   SPLIT,
   type SplitFeatureParams,
+  SURFACE_CLASS_CHANGE,
 } from "./creation.ts";
 export type {
   ChangeSetComparison,
@@ -75,6 +76,7 @@ export {
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectSurfaceClasses,
   collectTrees,
   type DomainOperation,
   MAX_OBJECTIDS,

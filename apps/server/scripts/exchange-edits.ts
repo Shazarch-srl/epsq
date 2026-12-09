@@ -14,6 +14,7 @@ import {
   type PropertyInput,
   ROOF_CORRECTION,
   SPLIT,
+  SURFACE_CLASS_CHANGE,
 } from "@epsq/core";
 import {
   addFacadeImage,
@@ -29,6 +30,7 @@ import {
   buildBuildingPart,
   buildObject,
   buildTree,
+  classifySurfaces,
   correctRoof,
   extendBuilding,
   KEPT_BY_CONTINUING,
@@ -335,6 +337,39 @@ async function editAll(editing: Editing) {
       params: {
         feature: tool(hipped),
         generator: { ...ROOF_CORRECTION, inputs: { roof: "hip", eaves: 5, ridge: 9 } },
+      },
+    },
+  ]);
+
+  // The surface class tool: the house's walls become a closure and an interior wall, its
+  // flat roof an outer floor.
+  const houseShell = await featureShell(pool, await currentRow(HOUSE));
+  if (houseShell === undefined) throw new Error(`${HOUSE} has no shell`);
+  const ofClass = (className: string) =>
+    houseShell.surfaces.filter((s) => s.className === className).map((s) => s.objectid);
+  const [closure, interior] = ofClass("con:WallSurface");
+  const [outerFloor] = ofClass("con:RoofSurface");
+  if (closure === undefined || interior === undefined || outerFloor === undefined) {
+    throw new Error(`${HOUSE} lacks two walls and a roof`);
+  }
+  const classes = {
+    [closure]: "core:ClosureSurface",
+    [interior]: "con:InteriorWallSurface",
+    [outerFloor]: "con:OuterFloorSurface",
+  };
+  const classified = classifySurfaces({
+    objectid: HOUSE,
+    className: "bldg:Building",
+    shell: houseShell,
+    classes: new Map(Object.entries(classes)),
+    newId,
+  });
+  await commit("Give the house's surfaces other classes", [
+    {
+      name: "reshape-feature",
+      params: {
+        feature: tool(classified),
+        generator: { ...SURFACE_CLASS_CHANGE, inputs: { classes } },
       },
     },
   ]);

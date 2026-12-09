@@ -37,10 +37,16 @@ export const ROOFS: readonly {
 ];
 
 /** The flow's panel in the inspector column while a feature is drawn or shaped. */
-export function NewFeaturePanel(props: { readonly builder: Builder }) {
+export function NewFeaturePanel(props: {
+  readonly builder: Builder;
+  /** Select a current feature by objectid, such as a building's base to classify. */
+  readonly onSelect: (objectid: string) => void;
+}) {
   const { builder } = props;
   if (builder.stage === "idle") return null;
-  if (builder.stage === "checking") return <BuildingPartPreparation builder={builder} />;
+  if (builder.stage === "checking") {
+    return <BuildingPartPreparation builder={builder} onSelect={props.onSelect} />;
+  }
   switch (builder.maker.kind) {
     case "building":
       return <NewBuildingPanel builder={builder} />;
@@ -55,10 +61,14 @@ export function NewFeaturePanel(props: { readonly builder: Builder }) {
  * While the building-parts tool checks the selected building: the check, or what stops it.
  * A building that can take a part goes straight to drawing its footprint.
  */
-function BuildingPartPreparation(props: { readonly builder: Builder }) {
+function BuildingPartPreparation(props: {
+  readonly builder: Builder;
+  readonly onSelect: (objectid: string) => void;
+}) {
   const { assembly, assemblySource: source, cancel } = props.builder;
   const result = source?.status === "ok" ? source.data : undefined;
   const properties = result?.ok === false ? result.properties : undefined;
+  const base = result?.ok === false ? result.base : undefined;
   return (
     <section
       className="new-building tool-preparation"
@@ -88,12 +98,31 @@ function BuildingPartPreparation(props: { readonly builder: Builder }) {
                 ))}
               </ul>
             )}
-            <p className="muted">
-              Choose <strong>Back to selection</strong>: <strong>Structure and shape</strong> in the
-              building’s inspector lists its geometries, and <strong>Check the geometry</strong>{" "}
-              there outlines its defects in the 3D view. To try another building, select it and
-              press <kbd>J</kbd>.
-            </p>
+            {base === undefined ? (
+              <p className="muted">
+                Choose <strong>Back to selection</strong>: <strong>Structure and shape</strong> in
+                the building’s inspector lists its geometries, and{" "}
+                <strong>Check the geometry</strong> there outlines its defects in the 3D view. To
+                try another building, select it and press <kbd>J</kbd>.
+              </p>
+            ) : (
+              <div className="editor-actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    cancel();
+                    props.onSelect(base);
+                  }}
+                >
+                  Select its base
+                </button>
+                <span className="muted">
+                  then give it the ground <Term topic="surface-class">surface class</Term> from the
+                  tool bar.
+                </span>
+              </div>
+            )}
           </>
         }
         onCancel={cancel}

@@ -6,6 +6,7 @@
  * WallSurface, RoofSurface, OuterCeilingSurface). A closed, consistently oriented mesh also
  * becomes the building's solid; an open one (photogrammetry rarely has a bottom) does not.
  */
+import { OUTER_CEILING_CLASS, CLASS_OF as SHELL_CLASS_OF } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Triangle } from "./glb.ts";
 import type { Vec3 } from "./planarity.ts";
@@ -23,10 +24,8 @@ const GROUND_BAND = 0.5;
 const SNAP = 1e-3;
 
 const CLASS_OF: Readonly<Record<MeshSurfaceKind, string>> = {
-  ground: "con:GroundSurface",
-  wall: "con:WallSurface",
-  roof: "con:RoofSurface",
-  "outer-ceiling": "con:OuterCeilingSurface",
+  ...SHELL_CLASS_OF,
+  "outer-ceiling": OUTER_CEILING_CLASS,
 };
 
 export interface MeshBuildingInput {

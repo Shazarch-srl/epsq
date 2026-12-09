@@ -199,6 +199,7 @@ export function Properties(props: {
         editing={editing}
         onSelect={props.onSelect}
         {...(props.onSelectMany === undefined ? {} : { onSelectMany: props.onSelectMany })}
+        {...(current && detail.id !== 0 ? { owner: detail.id } : {})}
         {...(canChange ? { onEdit: () => setEditingName(name) } : {})}
         {...(draft !== undefined && editing.canEdit
           ? { onUndo: () => void editing.revertProperty([detail.objectid], name) }
@@ -387,6 +388,8 @@ function PropertyRow(props: {
   readonly editing: Editing;
   readonly onSelect: (id: number) => void;
   readonly onSelectMany?: (members: readonly Member[]) => void;
+  /** The current feature these are properties of: its full list of surfaces says how they face. */
+  readonly owner?: number;
   readonly onEdit?: () => void;
   readonly onUndo?: () => void;
 }) {
@@ -412,6 +415,7 @@ function PropertyRow(props: {
               values={props.values}
               onSelect={props.onSelect}
               {...(props.onSelectMany === undefined ? {} : { onSelectMany: props.onSelectMany })}
+              {...(props.owner === undefined ? {} : { owner: props.owner })}
             />
           ) : (
             <span className="values">

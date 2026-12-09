@@ -1,11 +1,12 @@
 /**
  * Reshaping current features for `propose` (ADR-0017, ADR-0018): a roof corrected, a part or
- * building split along a cut, parts or buildings merged. The kernel reads each feature's
+ * building split along a cut, parts or buildings merged, boundary surfaces given another class. The kernel reads each feature's
  * surfaces as the editor's tools do and builds its new tree, so what a model proposes is what
  * a person would make with the tool, classified and valid (ADR-0006).
  */
-import { MERGE, ROOF_CORRECTION, SPLIT } from "@epsq/core";
+import { MERGE, ROOF_CORRECTION, SPLIT, SURFACE_CLASS_CHANGE } from "@epsq/core";
 import {
+  classifySurfaces,
   correctRoof,
   cutFootprint,
   type ExistingSurface,
@@ -121,6 +122,46 @@ export async function proposedRoof(
     operation: {
       name: "reshape-feature",
       params: { feature: built.feature, generator: { ...ROOF_CORRECTION, inputs: value } },
+    },
+  };
+}
+
+/**
+ * `{objectid, classes: {surface objectid: class}}` → a `reshape-feature` in which each named
+ * boundary surface of a current building or part is replaced by a new one of its new class.
+ */
+export async function proposedSurfaceClasses(
+  deps: ReshapeDeps,
+  value: Readonly<Record<string, unknown>>,
+): Promise<Proposed> {
+  const objectid = text(value.objectid);
+  const classes = record(value.classes);
+  if (!Object.values(classes).every((c) => typeof c === "string")) {
+    return { ok: false, error: "classes maps surface objectids to class names." };
+  }
+  const current = objectid === "" ? undefined : await deps.current(objectid);
+  if (current === undefined)
+    return { ok: false, error: `There is no current feature ${objectid}.` };
+  const shell = await deps.shell(current.id);
+  if (shell === undefined) return { ok: false, error: `${objectid} is not current.` };
+  const built = classifySurfaces({
+    objectid,
+    className: current.className,
+    shell,
+    classes: new Map(Object.entries(classes as Record<string, string>)),
+    newId: () => `epsq-${deps.newId()}`,
+  });
+  if (!built.ok) {
+    return { ok: false, error: built.problems.map((p) => `${p.objectid}: ${p.message}`).join(" ") };
+  }
+  return {
+    ok: true,
+    operation: {
+      name: "reshape-feature",
+      params: {
+        feature: built.feature,
+        generator: { ...SURFACE_CLASS_CHANGE, inputs: { classes } },
+      },
     },
   };
 }

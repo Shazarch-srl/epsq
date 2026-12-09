@@ -50,8 +50,8 @@ every addition passes the checklist at the end of this file.
 
 - **Tools you can see.** A tool bar on the viewport's left edge shows the tools of the current
   context, grouped by what they act on and separated by thin dividers: the pointer (navigate,
-  select), what is made or brought in (make a feature, import), the selection (roof, split,
-  windows and doors, merge, group), the view (frame, top view, the shape before, heights,
+  select), what is made or brought in (make a feature, import), the selection (roof, surface
+  class, split, windows and doors, merge, group), the view (frame, top view, the shape before, heights,
   appearance) and the keys. Tools that make features share one slot, which shows the one under
   way or else the last one used; its corner mark lists them all, each with its key, so the bar
   does not grow with every class. Each is an icon with a tooltip giving its name and shortcut
@@ -89,7 +89,11 @@ every addition passes the checklist at the end of this file.
   click selects the top-level feature; another click on the selection, separate from a
   double-click, goes one level in, where the pointer is; a click beside the selection, in the
   same container, selects at the same level; ⌘-click (Ctrl-click) goes straight to the
-  surface. Hover shows what a click would select. The inspector names the whole path ("Part
+  surface; Alt-click selects what lies behind the selection along the line of sight, at its
+  level, such as a base seen from above, and each further Alt-click goes on behind (a drag
+  with Alt held still turns the view). Hover shows what a click would select. The selection
+  is tinted and outlined, the outline dashed where other surfaces hide it, so a selection
+  out of sight still shows where it is. The inspector names the whole path ("Part
   of Building › Building part"), each step one click away; Esc goes up one step. A box and ⌘A
   select top-level features.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in

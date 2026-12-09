@@ -36,6 +36,7 @@ import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
+import type { SurfaceClasser } from "../surface-classes.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
 import { useMapLayerView } from "./map-view.ts";
@@ -130,6 +131,7 @@ export function ViewportPanel(props: {
   readonly dataVersion: number;
   readonly builder: Builder;
   readonly corrector: RoofCorrector;
+  readonly classer: SurfaceClasser;
   readonly splitter: Splitter;
   readonly merger: Merger;
   readonly opener: Opener;
@@ -492,8 +494,10 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
   }, [rectangle]);
-  const { corrector } = props;
-  const shaped = stage === "shaping" && built?.ok === true ? built.feature : corrector.preview;
+  const { corrector, classer } = props;
+  // A current feature's new shape, drawn in its place.
+  const reshapedPreview = corrector.preview ?? classer.preview;
+  const shaped = stage === "shaping" && built?.ok === true ? built.feature : reshapedPreview;
   const { stagedPreview, assembly, assembled } = props.builder;
   const buildingPreview =
     assembly?.target !== undefined &&
@@ -599,8 +603,8 @@ export function ViewportPanel(props: {
         ...(buildingPreview !== undefined && shownDrafts.has(buildingPreview)
           ? [buildingPreview]
           : []),
-        ...(corrector.preview !== undefined && shownDrafts.has(corrector.preview.objectid)
-          ? [corrector.preview.objectid]
+        ...(reshapedPreview !== undefined && shownDrafts.has(reshapedPreview.objectid)
+          ? [reshapedPreview.objectid]
           : []),
         ...(openingPreview !== undefined && shownDrafts.has(openingPreview.objectid)
           ? [openingPreview.objectid]
@@ -612,7 +616,7 @@ export function ViewportPanel(props: {
     [
       reshaped,
       buildingPreview,
-      corrector.preview,
+      reshapedPreview,
       openingPreview,
       pieces,
       joined,
@@ -650,6 +654,7 @@ export function ViewportPanel(props: {
       {
         builder: props.builder,
         corrector,
+        classer,
         splitter: props.splitter,
         merger: props.merger,
         opener: props.opener,
@@ -1024,6 +1029,13 @@ export function ViewportPanel(props: {
     const target = selectedTarget();
     if (target !== undefined) whenEditable(purpose, () => tool.start(target));
   };
+  // A surface's owner is the building or part it bounds: the feature that directly contains it.
+  const owner = feature?.ancestors.at(-1);
+  const surfaceHint = "Select a surface of a building or building part first";
+  const startSurfaceClass = () => {
+    if (feature === undefined || owner === undefined) return;
+    whenEditable("A class change", () => classer.start({ surface: feature, owner }));
+  };
   const startOpenings = () => {
     const target = selectedTarget();
     if (target === undefined || feature === undefined) return;
@@ -1141,6 +1153,15 @@ export function ViewportPanel(props: {
         ...state("roof"),
         unavailable: onSelected("a roof correction"),
         run: () => startOnSelected("A roof correction", corrector),
+      },
+      {
+        name: "Change the class of the selected surface",
+        icon: "surface",
+        ...state("surface-class"),
+        unavailable:
+          onSelected("a class change", surfaceHint) ??
+          (owner === undefined ? surfaceHint : undefined),
+        run: startSurfaceClass,
       },
       {
         name: "Split the selection in two",
@@ -1332,7 +1353,7 @@ export function ViewportPanel(props: {
                     ? `3D view, ${guide.name.toLowerCase()} under way: ${guide.next}. Clicks here leave the selection as it is; drag to turn the view; Escape ends the tool.`
                     : mode === "select"
                       ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
-                      : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
+                      : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Alt+click to select what lies behind, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />
@@ -1587,6 +1608,8 @@ function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClo
         <dd>The arrow keys move the view when this label is shown</dd>
         <dt>Click · double-click</dt>
         <dd>Select a feature · and fly to it</dd>
+        <dt>Alt+click</dt>
+        <dd>Select what lies behind, such as a building's base; again goes further</dd>
         <dt>Shift+click, Shift+box</dt>
         <dd>Add to the selection, or take out</dd>
         <dt>

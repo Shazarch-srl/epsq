@@ -136,6 +136,8 @@ export {
   wallViewPoints,
 } from "./openings.ts";
 export {
+  type Facing,
+  facingOf,
   newellNormal,
   openRing,
   type Polygon,
@@ -163,6 +165,12 @@ export {
   type PieceRoof,
   splitPart,
 } from "./split.ts";
+export {
+  classifySurfaces,
+  SURFACE_CLASSES,
+  type SurfaceClassesInput,
+  type SurfaceClassProblem,
+} from "./surface-classes.ts";
 export {
   checkedGrid,
   type GridResult,

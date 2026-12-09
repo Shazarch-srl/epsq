@@ -19,11 +19,13 @@ import {
   featureIndices,
   featureRanges,
   levelOf,
+  nextBehind,
   rootsOf,
   visibleIndices,
 } from "./feature-ranges.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
+import { createSelectionOutline, trianglesOf } from "./selection-outline.ts";
 import {
   crossesOutline,
   facadesOf,
@@ -584,7 +586,8 @@ export function createThreeViewport(
     object.frustumCulled = false;
     scene.add(object);
   }
-  scene.add(drawingReferences.group, guideOverlay.group, partOverlay.line);
+  const selectionOutline = createSelectionOutline();
+  scene.add(drawingReferences.group, guideOverlay.group, partOverlay.line, selectionOutline.group);
   const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
   const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
 
@@ -607,6 +610,7 @@ export function createThreeViewport(
     drawingReferences.setColor(palette.snapTarget);
     guideOverlay.setColor(palette.draft);
     partOverlay.line.material.color.copy(palette.selection);
+    selectionOutline.setColor(palette.selection);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.groundLight);
@@ -809,20 +813,7 @@ export function createThreeViewport(
    * `at`: only the vertices used are copied, so it owns its buffers.
    */
   function outline(positions: Float32Array, indices: Uint32Array, at: THREE.Vector3) {
-    const used = new Map<number, number>();
-    const index = Uint32Array.from(indices, (i) => {
-      let next = used.get(i);
-      if (next === undefined) {
-        next = used.size;
-        used.set(i, next);
-      }
-      return next;
-    });
-    const compact = new Float32Array(used.size * 3);
-    for (const [from, to] of used) compact.set(positions.subarray(from * 3, from * 3 + 3), to * 3);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(compact, 3));
-    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    const geometry = trianglesOf(positions, indices);
     const group = new THREE.Group();
     const lines = new THREE.LineSegments(
       new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
@@ -863,6 +854,7 @@ export function createThreeViewport(
       new THREE.BufferAttribute(visibleIndices(batch, hiddenClasses, replaced), 1),
     );
     drawBefore();
+    showSelection();
     edges.geometry.dispose();
     edges.geometry = new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE);
     renderer.shadowMap.needsUpdate = sun.castShadow;
@@ -953,6 +945,32 @@ export function createThreeViewport(
       array.set([color.r, color.g, color.b], vertex * 3);
     });
     attribute.needsUpdate = true;
+    invalidate();
+  };
+
+  /**
+   * The selection's outline on what is drawn: the selected features and group, and the draft
+   * selected or standing in for the selected feature, as `paintDrafts` tints it.
+   */
+  const showSelection = () => {
+    const objectidOf = (id: number) => batch?.features[indexOf.get(id) ?? -1]?.objectid;
+    const ids = selected === undefined ? [...group] : [selected, ...group];
+    const draft = selectedDraft ?? (selected === undefined ? undefined : objectidOf(selected));
+    // Only what is drawn: hidden classes and replaced features are out of the mesh's index.
+    const shown = mesh?.geometry.index?.array;
+    const parts = [
+      batch !== undefined && mesh !== undefined && shown instanceof Uint32Array
+        ? {
+            batch: { ...batch, indices: shown },
+            objectids: new Set(ids.flatMap((id) => objectidOf(id) ?? [])),
+            at: mesh.position,
+          }
+        : undefined,
+      draftBatch !== undefined && drafts !== undefined && draft !== undefined
+        ? { batch: draftBatch, objectids: new Set([draft]), at: drafts.position }
+        : undefined,
+    ];
+    selectionOutline.show(parts.filter((part) => part !== undefined));
     invalidate();
   };
 
@@ -1059,22 +1077,13 @@ export function createThreeViewport(
     clientY: number,
     how: { readonly deep: boolean; readonly further: boolean },
   ): Picked | undefined => {
-    const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    raycaster.setFromCamera(pointer, camera);
+    aim(clientX, clientY);
     // The nearest hit wins: a draft standing in front of a building is the one clicked.
     const hits = raycaster.intersectObjects([mesh, drafts].filter((o) => o !== undefined));
     const hit = hits[0];
     const from = hit?.object === drafts ? draftBatch : batch;
     const owner = hit?.face == null ? undefined : from?.featureIndex[hit.face.a];
-    // Clicks pick at the level of what is selected, one feature or a group of them.
-    const reference =
-      selected !== undefined
-        ? indexOf.get(selected)
-        : [...group].flatMap((id) => indexOf.get(id) ?? []);
+    const reference = selectionLevel();
     const focused =
       from === draftBatch && from !== undefined
         ? from.features.findIndex(
@@ -1096,6 +1105,42 @@ export function createThreeViewport(
     const picked = pick(clientX, clientY, { deep, further: true });
     return picked !== undefined && "feature" in picked ? picked.feature : undefined;
   };
+  /**
+   * What Alt+click selects under a point: along the line of sight, back faces included, the
+   * feature after the selected one at its level, cycling back to the nearest; drafts aside.
+   */
+  const pickBehind = (clientX: number, clientY: number, deep: boolean) => {
+    if (batch === undefined || mesh === undefined) return undefined;
+    aim(clientX, clientY);
+    // A surface seen from behind, such as a deck's underside from above, is still on the line.
+    const side = material.side;
+    material.side = THREE.DoubleSide;
+    const hits = raycaster.intersectObject(mesh, false);
+    material.side = side;
+    const reference = selectionLevel();
+    const along = hits.flatMap((hit) => {
+      const owner = hit.face == null ? undefined : batch?.featureIndex[hit.face.a];
+      return owner === undefined || batch === undefined
+        ? []
+        : [levelOf(batch, owner, reference, { deep, further: false })];
+    });
+    const index = nextBehind(along, selected === undefined ? undefined : indexOf.get(selected));
+    return index === undefined ? undefined : batch.features[index];
+  };
+  /** Aim the raycaster along the line of sight under a canvas point. */
+  const aim = (clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+  };
+  /** Clicks pick at the level of what is selected, one feature or a group of them. */
+  const selectionLevel = () =>
+    selected !== undefined
+      ? indexOf.get(selected)
+      : [...group].flatMap((id) => indexOf.get(id) ?? []);
 
   /** Plan coordinates (east, north) of a local point, for the snapping cells. */
   const cellOf = (point: THREE.Vector3) =>
@@ -1551,6 +1596,11 @@ export function createThreeViewport(
       callbacks.onIdleClick?.();
       return;
     }
+    if (event.altKey) {
+      const behind = pickBehind(event.clientX, event.clientY, event.metaKey || event.ctrlKey);
+      if (behind !== undefined) callbacks.onPick(behind, event.shiftKey);
+      return;
+    }
     const picked = pick(event.clientX, event.clientY, {
       deep: event.metaKey || event.ctrlKey,
       further: performance.now() - selectedAt > DOUBLE_CLICK_MS,
@@ -1670,7 +1720,10 @@ export function createThreeViewport(
         tool === "draw",
       );
       if (tool !== "select") return;
-      const feature = pickFeature(event.clientX, event.clientY, event.metaKey || event.ctrlKey);
+      const deep = event.metaKey || event.ctrlKey;
+      const feature = event.altKey
+        ? pickBehind(event.clientX, event.clientY, deep)
+        : pickFeature(event.clientX, event.clientY, deep);
       setHovered(feature?.id);
       const rect = canvas.getBoundingClientRect();
       callbacks.onHover(feature, { x: event.clientX - rect.left, y: event.clientY - rect.top });
@@ -1867,6 +1920,7 @@ export function createThreeViewport(
       repaint(selected);
       group = groupIds(groupObjectids);
       for (const featureId of group) repaint(featureId);
+      showSelection();
 
       hidden = new Set(next.features.filter((f) => f.parent === undefined).map((f) => f.objectid));
       tiles?.forEachLoadedModel((model) => model.traverse(applyHidden));
@@ -1894,6 +1948,7 @@ export function createThreeViewport(
       repaint(previous);
       repaint(selected);
       paintDrafts();
+      showSelection();
     },
 
     selectGroup(objectids) {
@@ -1901,6 +1956,7 @@ export function createThreeViewport(
       groupObjectids = objectids;
       group = groupIds(objectids);
       for (const featureId of new Set([...previous, ...group])) repaint(featureId);
+      showSelection();
     },
 
     frameGroup(objectids) {
@@ -1951,6 +2007,7 @@ export function createThreeViewport(
     selectDraft(objectid) {
       selectedDraft = objectid;
       paintDrafts();
+      showSelection();
     },
 
     frame: frameFeature,
@@ -2257,6 +2314,7 @@ export function createThreeViewport(
         draftBatch,
         drafts?.position,
       ));
+      showSelection();
       renderer.shadowMap.needsUpdate = sun.castShadow;
       refreshCursor();
       invalidate();
@@ -2323,6 +2381,7 @@ export function createThreeViewport(
       drawingReferences.dispose();
       guideOverlay.dispose();
       partOverlay.dispose();
+      selectionOutline.dispose();
       loadingLine.geometry.dispose();
       groundPlane.geometry.dispose();
       grid.geometry.dispose();

@@ -286,6 +286,16 @@ corrections, splits and merges through the same kernel, and `explain` gives a pa
 to place a cut on (llm-tools.md). Real parts with footprint corners under 1 cm apart, which
 the three tools refused, are read with those corners joined when the person chooses it
 (ADR-0017 point 4; `joinCloseCorners` over MCP).
+Surface classes (2026-12-09): Berlin's data models bridges and locks as buildings whose every
+surface is a wall, so they have no ground for a part to stand on. A selected boundary surface
+takes another class from the tool bar ("Change the class of the selected surface"), ending
+and becoming a new surface that takes its polygons (ADR-0017; `surfaceClasses` over MCP). The
+classes are those of a building's outer shell: ground, wall, interior wall (shared with an
+adjoining building, on evidence only), roof, outer floor, outer ceiling and closure. A
+building without ground says whether a level base could take the class ("Select its base")
+or whether its underside slopes, as the Michaelbrücke's does; Alt+click reaches surfaces out of
+sight, the selection is outlined, dashed where hidden, and the full list of surfaces says how
+each faces and how high it is.
 The building tool already snaps a drawn corner to the corners of shown buildings and
 to the first corner, keeps right angles with Shift, takes a typed length for the next edge and reshapes what it made until commit; imports and footprints from GeoJSON
 are classified and valid from the start (ADR-0006).

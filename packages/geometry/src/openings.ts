@@ -35,6 +35,8 @@ export interface ShellSurface3 {
     readonly className: string;
     readonly polygons: readonly Polygon[];
   }[];
+  /** It has attributes, a texture or references besides its geometry. */
+  readonly recorded?: true;
 }
 
 /** A building or building part's shell as the opening tool reads it. */
@@ -103,7 +105,8 @@ export function wallFrame(
     problems: [{ code: "wall", message, objectid: surface.objectid }],
   });
   const [polygon, ...more] = surface.lod2;
-  if (surface.className !== WALL_CLASS) return wall("Openings go in wall surfaces.");
+  // An interior wall may hold a door in CityGML, but the tool places openings from outside.
+  if (surface.className !== WALL_CLASS) return wall("Openings go in outer walls (wall surfaces).");
   if (polygon === undefined || more.length > 0) {
     return wall("Openings go in walls made of one polygon.");
   }

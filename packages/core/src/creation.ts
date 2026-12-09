@@ -89,6 +89,9 @@ export const OPENINGS = { tool: "epsq openings", version: "1" } as const;
 /** The roof tool (ADR-0017, rule B); its inputs are the roof, the eaves and the ridge. */
 export const ROOF_CORRECTION = { tool: "epsq roof correction", version: "1" } as const;
 
+/** The surface class tool (ADR-0017); its inputs are the new class of each surface it changes. */
+export const SURFACE_CLASS_CHANGE = { tool: "epsq surface classes", version: "1" } as const;
+
 const QUALIFIED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 const MAX_FEATURES = 2_000;
 const MAX_POLYGONS = 20_000;

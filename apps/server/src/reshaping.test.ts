@@ -5,6 +5,7 @@ import {
   proposedMerge,
   proposedRoof,
   proposedSplit,
+  proposedSurfaceClasses,
   type ReshapeDeps,
   shapeOf,
 } from "./reshaping.ts";
@@ -251,6 +252,37 @@ describe("proposed reshapes", () => {
     );
     expect(errorOf(await proposedMerge(d, { objectids: ["big", "apart"], ...flat }))).toBe(
       "They do not share a stretch of wall.",
+    );
+  });
+
+  it("give a surface another class as a new surface, recording the classes chosen", async () => {
+    // The big block as Berlin's data models bridges: its ground read as a wall.
+    const surfaces = block("big", 0, 0, 20, 10).map((s) => ({
+      objectid: s.objectid,
+      className: "con:WallSurface",
+      lod2: s.rings.map((exterior) => ({ exterior })),
+      lod3: [],
+      fillings: [],
+    }));
+    const classes = { "big-ground": "con:GroundSurface" };
+    const proposed = await proposedSurfaceClasses(deps({ solid: true, surfaces }), {
+      objectid: "big",
+      classes,
+    });
+    if (!proposed.ok) throw new Error(proposed.error);
+    expect(proposed.operation.params).toMatchObject({
+      generator: { tool: "epsq surface classes", inputs: { classes } },
+    });
+    expect(JSON.stringify(proposed.operation.params)).not.toContain('"objectid":"big-ground"');
+  });
+
+  it("refuse surface classes that are not class names, or a feature that is not current", async () => {
+    const shell = deps({ solid: true, surfaces: [] });
+    expect(
+      errorOf(await proposedSurfaceClasses(shell, { objectid: "big", classes: { a: 1 } })),
+    ).toBe("classes maps surface objectids to class names.");
+    expect(errorOf(await proposedSurfaceClasses(shell, { objectid: "gone", classes: {} }))).toBe(
+      "There is no current feature gone.",
     );
   });
 });

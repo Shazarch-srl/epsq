@@ -15,6 +15,7 @@ import type { Opener } from "../openings.tsx";
 import type { PointRequest } from "../reference-view.tsx";
 import type { RoofCorrector } from "../roof-correction.tsx";
 import type { Splitter } from "../split.tsx";
+import type { SurfaceClasser } from "../surface-classes.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import type { GuideCoverage } from "./viewport.ts";
 
@@ -23,6 +24,7 @@ export type ToolKind =
   | "make"
   | "part"
   | "roof"
+  | "surface-class"
   | "split"
   | "merge"
   | "openings"
@@ -362,28 +364,58 @@ function fieldsStep(
 
 const quiet = { notes: [], problems: [], fieldProblems: 0, actions: [], add: undefined } as const;
 
+/** A tool that reads the selection, then takes its fields in the inspector, previewing the result. */
+function fieldsGuide(
+  tool: {
+    readonly read: Reading;
+    readonly built: Outcome;
+    readonly cancel: () => void;
+    readonly add: () => Promise<void>;
+  },
+  words: { kind: ToolKind; name: string; step: string; next: string },
+): ToolGuide {
+  const base = {
+    ...quiet,
+    kind: words.kind,
+    name: words.name,
+    clicks: "hold",
+    end: end(`Cancel the ${words.name.toLowerCase()}`, tool.cancel),
+  } as const;
+  const read = reading(tool.read, "its surfaces");
+  if (read !== undefined) return { ...base, ...read, step: "Reading", keys: [ESC("cancel")] };
+  return { ...base, step: words.step, ...fieldsStep(words.next, tool.built, tool.add) };
+}
+
 /** The roof correction (C): the roof's fields, with the new shape previewed. */
-export function roofGuide(
+const roofGuide = (
   corrector: Pick<RoofCorrector, "cancel" | "add"> & {
     readonly part: Reading;
     readonly built: Outcome;
   },
-): ToolGuide {
-  const base = {
-    ...quiet,
-    kind: "roof",
-    name: "Roof correction",
-    clicks: "hold",
-    end: end("Cancel the roof correction", corrector.cancel),
-  } as const;
-  const read = reading(corrector.part, "its surfaces");
-  if (read !== undefined) return { ...base, ...read, step: "Reading", keys: [ESC("cancel")] };
-  return {
-    ...base,
-    step: "Roof shape",
-    ...fieldsStep("Set the roof and its heights", corrector.built, corrector.add),
-  };
-}
+) =>
+  fieldsGuide(
+    { ...corrector, read: corrector.part },
+    {
+      kind: "roof",
+      name: "Roof correction",
+      step: "Roof shape",
+      next: "Set the roof and its heights",
+    },
+  );
+
+/** The surface class: the new class of the selected surface, its building previewed. */
+export const surfaceClassGuide = (
+  classer: Pick<SurfaceClasser, "cancel" | "add"> & {
+    readonly read: Reading;
+    readonly built: Outcome;
+  },
+) =>
+  fieldsGuide(classer, {
+    kind: "surface-class",
+    name: "Surface class change",
+    step: "New class",
+    next: "Choose the surface's new class",
+  });
 
 /** The split (S): a cut drawn across the footprint, then the two pieces' fields. */
 export function splitGuide(
@@ -580,6 +612,7 @@ export function pointGuide(request: PointRequest, stop: () => void): ToolGuide {
 export interface Tools {
   readonly builder: Builder;
   readonly corrector: RoofCorrector;
+  readonly classer: SurfaceClasser;
   readonly splitter: Splitter;
   readonly merger: Merger;
   readonly opener: Opener;
@@ -591,9 +624,10 @@ export interface Tools {
  * so the guide always speaks of the panel in view.
  */
 export function toolUnderWay(tools: Tools, drawing: DrawingContext): ToolGuide | undefined {
-  const { builder, corrector, splitter, merger, opener, grouper } = tools;
+  const { builder, corrector, classer, splitter, merger, opener, grouper } = tools;
   if (builder.stage !== "idle") return builderGuide(builder, drawing);
   if (corrector.target !== undefined) return roofGuide(corrector);
+  if (classer.target !== undefined) return surfaceClassGuide(classer);
   if (splitter.target !== undefined) return splitGuide(splitter);
   if (merger.targets.length > 0) return mergeGuide(merger);
   if (opener.target !== undefined) return openingsGuide(opener);

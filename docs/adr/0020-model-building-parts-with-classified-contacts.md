@@ -50,8 +50,11 @@ Coincident geometry alone provides no evidence about physical walls or interior 
 The inspector checks the selected building before asking for a footprint or change set.
 It lists geometries that prevent the conversion of a single envelope or conflict with an
 existing set of parts, and says when the envelope or an existing part is not one closed
-LoD 2 shell standing on one level `GroundSurface` polygon (for example a bridge whose
-surfaces are all classified as walls). The user can return to the selected building or select another one.
+LoD 2 shell standing on one level `GroundSurface` polygon. When it has none, the message
+reads the shape: a single level polygon facing down at the lowest point but classified
+otherwise is named, and the inspector offers to select it so that it can take the ground
+class; an underside that slopes (a bridge deck stored as a building, its surfaces all
+walls) is said to need more than a class change. The user can return to the selected building or select another one.
 A failed geometry read can be retried from the same panel.
 
 Two outline corners snapped to the same stored base side select the shared segment.
@@ -65,4 +68,7 @@ Roof correction, splitting and merging refuse to reshape a part across a virtual
 created by this tool. Those tools require an edit that can update both sides of that contact.
 The person supplies the evidence for interpreting a contact as virtual. Documented
 physical partitions can be modeled with the appropriate interior or constructive features
-when that evidence and those geometries are available.
+when that evidence and those geometries are available. A wall the person has classified as
+an `InteriorWallSurface` (the surface class tool) counts as a contact face like a wall, and
+the tool refuses to declare a contact virtual across it: that class is the person's record
+of a physical division.

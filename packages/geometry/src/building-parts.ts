@@ -10,12 +10,13 @@ import {
   buildBuilding,
   CLASS_OF,
   CLOSURE_CLASS,
+  INTERIOR_WALL_CLASS,
 } from "./building.ts";
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Vec2 } from "./footprint.ts";
 import { newellNormal, openRing, type Vec3 } from "./planarity.ts";
-import { standingGround } from "./roof-correction.ts";
 import { analyseShell } from "./shell.ts";
+import { standingGround } from "./standing-ground.ts";
 
 import { triangulate } from "./triangulate.ts";
 
@@ -109,6 +110,11 @@ export function assembleBuilding(
             [j, right],
           ] as const) {
             if (face.surface.className === CLOSURE_CLASS) continue;
+            if (face.surface.className === INTERIOR_WALL_CLASS) {
+              return refuse(
+                "A wall at the contact is an interior wall, recorded as a physical division. Give it another class before declaring the contact virtual.",
+              );
+            }
             if (members[index]?.protectedFaces?.includes(face.surface.objectid)) {
               return refuse(
                 "A wall at the contact has recorded detail. Review it before declaring a virtual division.",
@@ -181,18 +187,29 @@ interface Part {
   readonly faces: readonly Face[];
 }
 
+/** Why a feature cannot be a part, and the surface that would fix it, if one would. */
+export interface PartRefusal {
+  readonly problem: string;
+  /** A level base classified otherwise, which as a ground surface would let it stand. */
+  readonly base?: string;
+}
+
 type ReadMember =
   | { readonly ok: true; readonly part: Part }
-  | { readonly ok: false; readonly problem: string };
+  | ({ readonly ok: false } & PartRefusal);
 
 /**
  * Why a feature cannot be a part of an assembled building, in words a person can act on;
  * undefined when it can.
  */
-export function partProblem(feature: NewFeature): string | undefined {
+export function partProblem(feature: NewFeature): PartRefusal | undefined {
   const read = readMember(feature);
-  return read.ok ? undefined : read.problem;
+  if (read.ok) return undefined;
+  return { problem: read.problem, ...(read.base === undefined ? {} : { base: read.base }) };
 }
+
+/** The surfaces two parts can touch along: walls, interior walls and closures. */
+const CONTACT_CLASSES = [CLASS_OF.wall, INTERIOR_WALL_CLASS, CLOSURE_CLASS];
 
 function readMember(feature: NewFeature): ReadMember {
   const refuse = (problem: string): ReadMember => ({ ok: false, problem });
@@ -202,12 +219,19 @@ function readMember(feature: NewFeature): ReadMember {
   }
   const surfaces = feature.children.filter((c) => c.property === BUILDING_BOUNDARY_PROPERTY);
   const standing = standingGround(
-    surfaces
-      .filter((c) => c.feature.className === CLASS_OF.ground)
-      .flatMap(({ feature }) => polygons(feature)),
+    surfaces.flatMap(({ feature: surface }) =>
+      polygons(surface).map((polygon) => ({
+        ...surface,
+        surface: polygon,
+        ring: polygon.exterior,
+      })),
+    ),
   );
-  if (!standing.ok) return refuse(standing.problem.message);
-  const footprint = standing.ground;
+  if (!standing.ok) {
+    const { message, base } = standing.problem;
+    return { ok: false, problem: message, ...(base === undefined ? {} : { base }) };
+  }
+  const footprint = standing.ground.surface;
   const base = Math.min(...footprint.exterior.map((p) => p[2]));
   // Contacts are found between vertical walls rising from one base height.
   if (footprint.exterior.some((p) => p[2] - base > DISTANCE)) {
@@ -219,7 +243,7 @@ function readMember(feature: NewFeature): ReadMember {
     ),
   );
   const faces = surfaces.flatMap(({ feature: surface }) =>
-    surface.className !== CLASS_OF.wall && surface.className !== CLOSURE_CLASS
+    !CONTACT_CLASSES.includes(surface.className)
       ? []
       : polygons(surface).flatMap((polygon) => {
           const plane = wallPlane(polygon);
@@ -487,7 +511,7 @@ export type BuildingPartsSource =
       readonly snapshot: BuildingPartsSnapshot;
       readonly movesTerrainIntersectionCurve: boolean;
     }
-  | { readonly ok: false; readonly problem: string; readonly properties?: readonly string[] };
+  | ({ readonly ok: false; readonly properties?: readonly string[] } & PartRefusal);
 
 /** The id of the first part when an existing shell becomes a part. */
 export const mainPartId = (firstPart: string) => `${firstPart}-main`;

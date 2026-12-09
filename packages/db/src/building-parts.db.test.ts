@@ -227,7 +227,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     });
   });
 
-  it("refuses a building without a ground surface before a part is drawn", async () => {
+  it("refuses a building without a ground surface before a part is drawn, naming its base", async () => {
     const original = block(ROOT, 0, 0, 10, 10, 10);
     // As the Berlin LoD 2 data models bridges: one closed shell, every surface a wall.
     const wall = original.children.find((c) => c.feature.objectid.includes("-wall-"))?.feature;
@@ -241,11 +241,13 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
       })),
     });
 
+    const ground = original.children.find((c) => c.feature.objectid.includes("-ground"));
     expect(await buildingPartsSource(tx, version)).toEqual({
       ok: false,
       problem: expect.stringMatching(
-        /^The building cannot become the first part\. None of its LoD 2 boundary surfaces is classified as a ground surface/,
+        /^The building cannot become the first part\. Its base, a level polygon facing down/,
       ),
+      base: ground?.feature.objectid,
     });
   });
 

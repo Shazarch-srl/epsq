@@ -35,7 +35,7 @@ by keeping their objectids; the commit never matches them by geometry (ADR-0017)
 states its rule here:
 
 - **Roof correction** (`correctRoof`, `@epsq/geometry`), rule B: the footprint stays; the
-  ground surface and every wall or closure surface standing on a footprint edge keep their
+  ground surface and every wall, interior wall or closure surface standing on a footprint edge keep their
   objectid and class; the roof's surfaces and any surface not standing on the footprint are
   terminated, and the new roof's surfaces are created.
 
@@ -44,6 +44,13 @@ states its rule here:
   envelope of a building previously modeled as one volume, including its LoD 2 terrain
   intersection curve when present. A wall keeps its ID on its exposed remainder. The virtual
   closure has a new ID, and a wall fully replaced by it ends.
+
+- **Surface class** (`classifySurfaces`, `@epsq/geometry`): a feature keeps its class for its
+  whole life, so each boundary surface given another class ends and a new surface with a new
+  objectid takes its LoD 2 polygons, holes included. Every other surface keeps its objectid,
+  class and polygons, and the solid is rewritten over the same polygons. A surface with an
+  LoD 3 shell, openings, attributes, a texture or references is refused, as a new surface
+  would not carry them.
 
 ## Package responsibilities
 

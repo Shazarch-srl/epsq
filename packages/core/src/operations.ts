@@ -17,6 +17,7 @@ import {
   type ReshapeFeatureParams,
   type RevertCreationParams,
   type SplitFeatureParams,
+  SURFACE_CLASS_CHANGE,
   splitProblem,
 } from "./creation.ts";
 import { err, ok, type Result } from "./result.ts";
@@ -268,6 +269,27 @@ export function collectReshapes(
         ? [[id, op.params.feature] as const]
         : [],
     ),
+  );
+}
+
+/**
+ * The new classes a change set gives surfaces with the surface class tool, by the reshaped
+ * feature's objectid, then by the surface's: the tool's recorded inputs, which a later use of
+ * the tool on the same feature continues. A later reshape of another kind replaces them.
+ */
+export function collectSurfaceClasses(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, ReadonlyMap<string, string>> {
+  return new Map(
+    [...collectTrees(operations)].flatMap(([id, op]) => {
+      const generator = op.name === "reshape-feature" ? op.params.generator : undefined;
+      if (generator?.tool !== SURFACE_CLASS_CHANGE.tool) return [];
+      const { classes } = generator.inputs;
+      if (!isRecord(classes) || !Object.values(classes).every((c) => typeof c === "string")) {
+        throw new Error(`Journal holds surface classes of ${id} that are not class names`);
+      }
+      return [[id, new Map(Object.entries(classes as Record<string, string>))] as const];
+    }),
   );
 }
 

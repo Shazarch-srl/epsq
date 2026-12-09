@@ -68,6 +68,19 @@ export const CLASS_OF: Readonly<Record<SurfaceKind, string>> = {
   roof: "con:RoofSurface",
 };
 
+/**
+ * Mostly level outer surfaces that are neither ground nor roof (OGC 20-010, Construction):
+ * facing down, such as the underside of an overhang or a deck; facing up, such as a terrace.
+ */
+export const OUTER_CEILING_CLASS = "con:OuterCeilingSurface";
+export const OUTER_FLOOR_CLASS = "con:OuterFloorSurface";
+
+/**
+ * A wall seen from inside a construction (OGC 20-010, Construction), such as one shared with
+ * an adjoining building; only a person's evidence makes a wall one, never contact alone.
+ */
+export const INTERIOR_WALL_CLASS = "con:InteriorWallSurface";
+
 /** Build the Building tree, or say why the inputs cannot make one. */
 export function buildBuilding(
   input: BuildingInput,

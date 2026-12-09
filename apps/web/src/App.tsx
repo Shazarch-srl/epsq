@@ -37,6 +37,7 @@ import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
+import { SurfaceClassPanel, useSurfaceClasser } from "./surface-classes.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
 import { Textures } from "./Textures.tsx";
 import { TOOL_FIELDS_ID } from "./viewport/ToolGuide.tsx";
@@ -96,6 +97,7 @@ function Editor() {
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
   const builder = useBuilder(selectNew, select, selectedId);
   const corrector = useRoofCorrector();
+  const classer = useSurfaceClasser();
   const splitter = useSplitter();
   const merger = useMerger();
   const opener = useOpener();
@@ -186,9 +188,11 @@ function Editor() {
   /** The panel of the tool under way, in the order the guide over the 3D view follows. */
   const toolPanel =
     builder.stage !== "idle" ? (
-      <NewFeaturePanel builder={builder} />
+      <NewFeaturePanel builder={builder} onSelect={(id) => void selectCurrent(id)} />
     ) : corrector.target !== undefined ? (
       <RoofCorrectionPanel corrector={corrector} />
+    ) : classer.target !== undefined ? (
+      <SurfaceClassPanel classer={classer} />
     ) : splitter.target !== undefined ? (
       <SplitPanel splitter={splitter} />
     ) : merger.targets.length > 0 ? (
@@ -522,6 +526,7 @@ function Editor() {
           dataVersion={dataVersion}
           builder={builder}
           corrector={corrector}
+          classer={classer}
           splitter={splitter}
           merger={merger}
           opener={opener}

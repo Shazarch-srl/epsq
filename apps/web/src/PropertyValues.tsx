@@ -8,13 +8,16 @@ import {
   type PropertyInput,
   type PropertyValue,
 } from "@epsq/core";
+import type { ExistingSurface } from "@epsq/geometry";
 import { classLabel, label, unitSymbol } from "@epsq/schema";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useResource } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
 import { type FormRegistry, useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
 import { CityGmlName, Term } from "./help.tsx";
 import { Chip, Sheet, SheetRow } from "./inspector-parts.tsx";
+import { surfaceFacts } from "./surface-facts.ts";
 
 /** A pending value, as compactly as the current ones are shown. */
 export function InputValue(props: {
@@ -87,6 +90,8 @@ export function Values(props: {
   readonly onSelect: (id: number) => void;
   /** Given, each class in the summary selects its features (a part's roofs, its walls). */
   readonly onSelectMany?: (members: readonly Member[]) => void;
+  /** The current feature that contains them: its full list says how each surface faces. */
+  readonly owner?: number;
 }) {
   const [all, setAll] = useState(false);
   const { values } = props;
@@ -129,6 +134,9 @@ export function Values(props: {
       </span>
     );
   }
+  if (related && all && props.owner !== undefined) {
+    return <SurfaceList values={values} owner={props.owner} onSelect={props.onSelect} />;
+  }
   return (
     <span className={related ? "values stacked" : "values"}>
       {values.map((p) =>
@@ -138,6 +146,46 @@ export function Values(props: {
           <PropertyContent key={p.id} property={p} onSelect={props.onSelect} />
         ),
       )}
+    </span>
+  );
+}
+
+/**
+ * Contained features in full, each surface with the way it faces and its height: the one
+ * thing that tells apart many unnamed surfaces of one class, such as a deck's underside.
+ */
+function SurfaceList(props: {
+  readonly values: readonly PropertyValue[];
+  readonly owner: number;
+  readonly onSelect: (id: number) => void;
+}) {
+  const read = useResource<ExistingSurface[]>(
+    `/features/${props.owner}/surfaces`,
+    "Reading how its surfaces face",
+  );
+  const facts = useMemo(
+    () => (read?.status === "ok" ? surfaceFacts(read.data) : undefined),
+    [read],
+  );
+  return (
+    <span className="values stacked">
+      {read?.status === "error" && (
+        <span className="muted">
+          Could not read how they face: {read.message}{" "}
+          <button type="button" className="link-button" onClick={read.retry}>
+            Try again
+          </button>
+        </span>
+      )}
+      {props.values.map((p) => {
+        const fact = facts?.get(relatedFeature(p)?.objectid ?? "");
+        return (
+          <span key={p.id} className="listed-surface">
+            <PropertyContent property={p} onSelect={props.onSelect} />
+            {fact !== undefined && <span className="muted">{fact}</span>}
+          </span>
+        );
+      })}
     </span>
   );
 }
