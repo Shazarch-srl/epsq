@@ -25,6 +25,7 @@ import {
   visibleIndices,
 } from "./feature-ranges.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
+import { createImageryLayers } from "./imagery-layers.ts";
 import { createLocalFrame } from "./local-frame.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import {
@@ -39,16 +40,14 @@ import {
   segmentNear,
 } from "./sketch.ts";
 import { createSunPenumbra } from "./sun-penumbra.ts";
+import { createTerrainLayers } from "./terrain-layers.ts";
 import type {
-  Drape,
-  ImageryLayer,
   MapFeatures,
   MarkSeverity,
   PartSideDrawing,
   PickedFeature,
   PointerMode,
   PointerRay,
-  TerrainDetail,
   Tool,
   ViewAppearance,
   Viewport,
@@ -143,6 +142,10 @@ export function createThreeViewport(
   renderer.shadowMap.autoUpdate = false;
   // The penumbra filter reads blocker depths from the existing sun map.
   renderer.shadowMap.type = THREE.BasicShadowMap;
+  let pending = 0;
+  const invalidate = () => {
+    if (pending === 0) pending = requestAnimationFrame(draw);
+  };
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, NEAR, 60_000);
   const contactShading = createContactShading(renderer, scene, camera);
@@ -320,151 +323,19 @@ export function createThreeViewport(
   const defectLines = new THREE.LineSegments(new THREE.BufferGeometry(), defectMaterial);
   const placementMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
   const placementLines = new THREE.LineSegments(new THREE.BufferGeometry(), placementMaterial);
-  // Terrain layers (ADR-0021): matte, behind the model's faces where they meet, receiving shadows.
-  // The detail near the camera sits a little in front of the whole layer where both are drawn.
-  const terrainMaterials = [false, true].flatMap((detail) =>
-    [false, true].map(
-      (seeThrough) =>
-        new THREE.MeshStandardMaterial({
-          roughness: 1,
-          polygonOffset: true,
-          polygonOffsetFactor: detail ? 1 : 2,
-          polygonOffsetUnits: detail ? 1 : 2,
-          transparent: seeThrough,
-          opacity: seeThrough ? 0.45 : 1,
-          depthWrite: !seeThrough,
-        }),
-    ),
-  );
-  const terrainMaterial = (detail: boolean, seeThrough: boolean) =>
-    terrainMaterials[(detail ? 2 : 0) + (seeThrough ? 1 : 0)] as THREE.MeshStandardMaterial;
-  contactShading.receive(terrainMaterial(false, false));
-  contactShading.receive(terrainMaterial(true, false));
-  for (const material of terrainMaterials) sunPenumbra.receive(material);
-  const terrainBatches = new Map<string, MeshBatch>();
-  const terrainDetails = new Map<string, TerrainDetail>();
-  let seeThroughTerrains: ReadonlySet<string> = new Set();
-  const terrainMeshes: THREE.Mesh[] = [];
-  /** Draw the terrain layers given so far; they wait for the frame the model sets. */
-  const drawTerrain = () => {
-    for (const mesh of terrainMeshes) {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-    }
-    terrainMeshes.length = 0;
-    if (frame.origin === undefined) return;
-    const add = (batch: MeshBatch, indices: Uint32Array, material: THREE.MeshStandardMaterial) => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(batch.positions, 3));
-      geometry.setAttribute("normal", new THREE.BufferAttribute(batch.normals, 3));
-      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-      geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(frame.local(batch.origin));
-      mesh.receiveShadow = true;
-      if (!material.transparent) mesh.layers.enable(CONTACT_LAYER);
-      scene.add(mesh);
-      terrainMeshes.push(mesh);
-    };
-    for (const [id, batch] of terrainBatches) {
-      const seeThrough = seeThroughTerrains.has(id);
-      const detail = terrainDetails.get(id);
-      add(
-        batch,
-        detail === undefined ? batch.indices : outsideDetail(batch, detail),
-        terrainMaterial(false, seeThrough),
-      );
-      if (detail !== undefined)
-        add(detail.batch, detail.batch.indices, terrainMaterial(true, seeThrough));
-    }
-    guideOverlay.setTerrain(terrainMeshes);
-    showGuides();
-    refreshCursor();
-    drawImagery();
-  };
-
-  // Map layers (ADR-0022): imagery over the terrain, a plane or a wall, unlit, as photographed.
-  let imagery: readonly ImageryLayer[] = [];
-  const imageryMeshes: THREE.Mesh[] = [];
-  const textures = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
-  /** Triangles of a drape to draw, and how far its faces are pulled forward over what they lie on. */
-  const drapeShape = (drape: Drape, drapes: readonly Drape[]) => {
-    for (const [id, batch] of terrainBatches) {
-      if (batch !== drape.batch) continue;
-      const detail = terrainDetails.get(id);
-      return {
-        indices: detail === undefined ? batch.indices : outsideDetail(batch, detail),
-        offset: 1.5,
-      };
-    }
-    for (const detail of terrainDetails.values()) {
-      if (detail.batch === drape.batch) return { indices: drape.batch.indices, offset: 0.5 };
-    }
-    const finer =
-      drape.within === undefined ? drapes.find((d) => d.within !== undefined) : undefined;
-    return {
-      indices:
-        finer?.within === undefined
-          ? drape.batch.indices
-          : outsideDetail(drape.batch, finer.within),
-      offset: -1,
-    };
-  };
-  const drawImagery = () => {
-    for (const mesh of imageryMeshes) {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
-    }
-    imageryMeshes.length = 0;
-    const used = new Set<HTMLCanvasElement>();
-    if (frame.origin !== undefined) {
-      imagery.forEach((layer, order) => {
-        for (const drape of layer.drapes) {
-          // A drape must give every vertex its place in the image.
-          if (drape.uvs.length / 2 !== drape.batch.positions.length / 3) continue;
-          const { indices, offset } = drapeShape(drape, layer.drapes);
-          let texture = textures.get(drape.image);
-          if (texture === undefined) {
-            texture = new THREE.CanvasTexture(drape.image);
-            texture.colorSpace = THREE.SRGBColorSpace;
-            texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-            textures.set(drape.image, texture);
-          }
-          used.add(drape.image);
-          const geometry = new THREE.BufferGeometry();
-          geometry.setAttribute("position", new THREE.BufferAttribute(drape.batch.positions, 3));
-          geometry.setAttribute("uv", new THREE.BufferAttribute(drape.uvs, 2));
-          geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-          geometry.computeBoundingSphere();
-          const mesh = new THREE.Mesh(
-            geometry,
-            new THREE.MeshBasicMaterial({
-              map: texture,
-              transparent: true,
-              opacity: layer.opacity,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-              polygonOffset: true,
-              polygonOffsetFactor: offset,
-              polygonOffsetUnits: offset,
-            }),
-          );
-          mesh.position.copy(frame.local(drape.batch.origin));
-          // Bottom layer first; over the terrain and the model's faces, under the overlays.
-          mesh.renderOrder = 1 + order;
-          scene.add(mesh);
-          imageryMeshes.push(mesh);
-        }
-      });
-    }
-    for (const [image, texture] of textures) {
-      if (used.has(image)) continue;
-      texture.dispose();
-      textures.delete(image);
-    }
-    invalidate();
-  };
+  const terrain = createTerrainLayers({
+    scene,
+    frame,
+    contactShading,
+    sunPenumbra,
+    onDrawn: () => {
+      guideOverlay.setTerrain(terrain.meshes);
+      showGuides();
+      refreshCursor();
+      imagery.draw();
+    },
+  });
+  const imagery = createImageryLayers({ scene, renderer, frame, terrain, invalidate });
 
   // Vector map layers: lines and points in one colour, a little above where they lie.
   const mapLineMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 });
@@ -613,7 +484,7 @@ export function createThreeViewport(
     sketchMaterial.color.copy(palette.draft);
     defectMaterial.color.copy(palette.error);
     placementMaterial.color.copy(palette.draft);
-    for (const material of terrainMaterials) material.color.copy(palette.terrain);
+    terrain.setColor(palette.terrain);
     mapLineMaterial.color.copy(palette.reference);
     mapPointMaterial.color.copy(palette.reference);
     defectCornerMaterial.color.copy(palette.error);
@@ -666,11 +537,7 @@ export function createThreeViewport(
   };
   applyAppearance();
 
-  let pending = 0;
   let settle: ReturnType<typeof setTimeout> | undefined;
-  const invalidate = () => {
-    if (pending === 0) pending = requestAnimationFrame(draw);
-  };
   function draw(now: number) {
     pending = 0;
     if (flight !== undefined && controls !== undefined) {
@@ -1070,7 +937,7 @@ export function createThreeViewport(
     );
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(frame.up, ground.position);
     // Drafts too: a feature shown as its preview is hidden from the model's mesh.
-    const shown = [mesh, drafts, ...terrainMeshes].filter((o) => o !== undefined);
+    const shown = [mesh, drafts, ...terrain.meshes].filter((o) => o !== undefined);
     const hit =
       raycaster.intersectObjects(shown, false)[0]?.point ??
       raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ??
@@ -1297,7 +1164,7 @@ export function createThreeViewport(
             pointer,
             radius: SNAP_PIXELS,
             occluded: (point) =>
-              guideOcclusion(camera, guideRay, [mesh, drafts, ...terrainMeshes], point),
+              guideOcclusion(camera, guideRay, [mesh, drafts, ...terrain.meshes], point),
             tolerance: snapTolerance,
             nearbyLines: (at, reach) => [...facadesNear(at, reach), ...drawnEdges()],
           }),
@@ -1896,7 +1763,7 @@ export function createThreeViewport(
       const first = frame.origin === undefined;
       if (first) {
         establishFrame(next.origin);
-        drawTerrain();
+        terrain.draw();
         drawMapFeatures();
       }
       if (mesh !== undefined) {
@@ -2226,25 +2093,19 @@ export function createThreeViewport(
     },
 
     showTerrain(id, batch) {
-      if (batch === undefined || batch.indices.length === 0) terrainBatches.delete(id);
-      else terrainBatches.set(id, batch);
-      drawTerrain();
+      terrain.show(id, batch);
     },
 
     showTerrainDetail(id, detail) {
-      if (detail === undefined || detail.batch.indices.length === 0) terrainDetails.delete(id);
-      else terrainDetails.set(id, detail);
-      drawTerrain();
+      terrain.showDetail(id, detail);
     },
 
     seeThroughTerrain(ids) {
-      seeThroughTerrains = ids;
-      drawTerrain();
+      terrain.seeThrough(ids);
     },
 
     showImagery(layers) {
-      imagery = layers;
-      drawImagery();
+      imagery.show(layers);
     },
 
     showMapFeatures(layers) {
@@ -2397,7 +2258,7 @@ export function createThreeViewport(
       sketchCorners.geometry.dispose();
       mapLines.geometry.dispose();
       mapPoints.geometry.dispose();
-      for (const texture of textures.values()) texture.dispose();
+      imagery.dispose();
       drawingReferences.dispose();
       guideOverlay.dispose();
       partOverlay.dispose();
@@ -2469,34 +2330,4 @@ function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
     if (mark !== undefined) out.set(feature.id, mark);
   }
   return out;
-}
-
-/**
- * The whole layer's triangles but those within the detail's circle: there the detail is drawn
- * instead. Corners within the radius in 3D are within it seen from above, inside the square the
- * detail covers.
- */
-function outsideDetail(
-  batch: MeshBatch,
-  detail: Pick<TerrainDetail, "centre" | "radius">,
-): Uint32Array {
-  const [cx, cy, cz] = detail.centre.map((c, i) => c - (batch.origin[i] as number)) as [
-    number,
-    number,
-    number,
-  ];
-  const r2 = (detail.radius * 0.95) ** 2;
-  const p = batch.positions;
-  const inside = (v: number) =>
-    ((p[v * 3] as number) - cx) ** 2 +
-      ((p[v * 3 + 1] as number) - cy) ** 2 +
-      ((p[v * 3 + 2] as number) - cz) ** 2 <
-    r2;
-  const kept: number[] = [];
-  const { indices } = batch;
-  for (let i = 0; i < indices.length; i += 3) {
-    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]] as [number, number, number];
-    if (!(inside(a) && inside(b) && inside(c))) kept.push(a, b, c);
-  }
-  return Uint32Array.from(kept);
 }
