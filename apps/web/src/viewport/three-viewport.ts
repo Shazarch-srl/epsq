@@ -60,7 +60,7 @@ export function createThreeViewport(
   initialAppearance: ViewAppearance,
   callbacks: ViewportCallbacks,
 ): Viewport {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
@@ -222,8 +222,8 @@ export function createThreeViewport(
 
   const mapOverlay = createMapFeatureOverlay({ scene, camera, canvas, frame, invalidate });
   // What the pointer is on reads in one colour, in view inside the selection or out of sight.
-  const selectionOutline = createFeatureOutline({ veil: 0.55 });
-  const hoverOutline = createFeatureOutline({ veil: 0.35 });
+  const selectionOutline = createFeatureOutline({ veil: 0.55, stencilBit: 1 });
+  const hoverOutline = createFeatureOutline({ veil: 0.35, stencilBit: 2 });
   scene.add(selectionOutline.group, hoverOutline.group);
   const contextTiles = createContextTiles({
     scene,

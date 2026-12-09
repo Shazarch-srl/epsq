@@ -98,8 +98,10 @@ every addition passes the checklist at the end of this file.
   theme, toward white in the dark), so it always shows on the selection's tint. The
   selection is outlined in its colour and the pointer's target in the target's, the outline
   dashed over a veil where other surfaces hide them, so a target out of sight still shows
-  where it is. The inspector names the whole path ("Part of Building › Building part"), each
-  step one click away; Esc goes up one step. A box and ⌘A select top-level features.
+  where it is; the veil is one layer however many hidden surfaces lie behind, so what stands
+  in front of the selection, such as a part inside its block, keeps its form. The inspector
+  names the whole path ("Part of Building › Building part"), each step one click away; Esc
+  goes up one step. A box and ⌘A select top-level features.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
   Select (V) it draws a selection box; holding Alt switches while held. In both a click
   selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every

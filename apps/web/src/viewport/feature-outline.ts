@@ -3,7 +3,9 @@
  * in view; where other surfaces hide them, dashed over a veil, so a building's base, a
  * wall behind another or a part inside a block stays visible. The selection has one outline,
  * what the pointer would select another. It draws the edges of the features' triangles: a
- * surface's outline, a building's creases.
+ * surface's outline, a building's creases. The veil is laid once per pixel however many hidden
+ * surfaces lie there (a block's far walls, its floor, the closure surfaces between its parts):
+ * stacked, it would cover what stands in front with the selection's colour.
  */
 import type { MeshBatch } from "@epsq/geometry";
 import * as THREE from "three";
@@ -46,9 +48,13 @@ export function trianglesOf(positions: Float32Array, indices: Uint32Array): THRE
 
 /**
  * An outline over the scene; `show` replaces it, `show([])` clears it. `veil` is how opaque
- * the fill over its hidden part is.
+ * the fill over its hidden part is; `stencilBit`, a bit of the stencil buffer no other outline
+ * uses, marks the pixels it has veiled (the renderer needs a stencil buffer).
  */
-export function createFeatureOutline(options: { readonly veil: number }) {
+export function createFeatureOutline(options: {
+  readonly veil: number;
+  readonly stencilBit: number;
+}) {
   const seen = new THREE.LineBasicMaterial({ transparent: true });
   // Only where something nearer covers it.
   const hidden = new THREE.LineDashedMaterial({
@@ -64,6 +70,12 @@ export function createFeatureOutline(options: { readonly veil: number }) {
     side: THREE.DoubleSide,
     depthWrite: false,
     depthFunc: THREE.GreaterDepth,
+    stencilWrite: true,
+    stencilRef: options.stencilBit,
+    stencilFuncMask: options.stencilBit,
+    stencilWriteMask: options.stencilBit,
+    stencilFunc: THREE.NotEqualStencilFunc,
+    stencilZPass: THREE.ReplaceStencilOp,
   });
   const group = new THREE.Group();
 
