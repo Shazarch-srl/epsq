@@ -25,6 +25,7 @@ import {
   visibleIndices,
 } from "./feature-ranges.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
+import { createLocalFrame } from "./local-frame.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import {
   crossesOutline,
@@ -54,6 +55,7 @@ import type {
   ViewportCallbacks,
   ViewportColors,
 } from "./viewport.ts";
+import { parsePalette } from "./viewport-palette.ts";
 
 /** What GLTFExtensionsPlugin attaches to tile meshes (EXT_mesh_features, EXT_structural_metadata). */
 interface TileMetadata {
@@ -147,7 +149,7 @@ export function createThreeViewport(
   const sunPenumbra = createSunPenumbra();
   const raycaster = new THREE.Raycaster();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let palette = parse(colors);
+  let palette = parsePalette(colors);
   let appearance = initialAppearance;
 
   // Offset pushes faces back so edges drawn on them do not flicker.
@@ -224,11 +226,8 @@ export function createThreeViewport(
   ground.add(groundPlane, shadowPlane, grid);
   ground.visible = false;
 
-  let frameOrigin: Vec3 | undefined;
+  const frame = createLocalFrame();
   let controls: OrbitControls | undefined;
-  let up = new THREE.Vector3(0, 0, 1);
-  let east = new THREE.Vector3(1, 0, 0);
-  let north = new THREE.Vector3(0, 1, 0);
   let mesh: THREE.Mesh | undefined;
   let edges: THREE.LineSegments | undefined;
   let baseColors = new Float32Array();
@@ -353,7 +352,7 @@ export function createThreeViewport(
       mesh.geometry.dispose();
     }
     terrainMeshes.length = 0;
-    if (frameOrigin === undefined) return;
+    if (frame.origin === undefined) return;
     const add = (batch: MeshBatch, indices: Uint32Array, material: THREE.MeshStandardMaterial) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(batch.positions, 3));
@@ -361,7 +360,7 @@ export function createThreeViewport(
       geometry.setIndex(new THREE.BufferAttribute(indices, 1));
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(local(batch.origin));
+      mesh.position.copy(frame.local(batch.origin));
       mesh.receiveShadow = true;
       if (!material.transparent) mesh.layers.enable(CONTACT_LAYER);
       scene.add(mesh);
@@ -419,7 +418,7 @@ export function createThreeViewport(
     }
     imageryMeshes.length = 0;
     const used = new Set<HTMLCanvasElement>();
-    if (frameOrigin !== undefined) {
+    if (frame.origin !== undefined) {
       imagery.forEach((layer, order) => {
         for (const drape of layer.drapes) {
           // A drape must give every vertex its place in the image.
@@ -451,7 +450,7 @@ export function createThreeViewport(
               polygonOffsetUnits: offset,
             }),
           );
-          mesh.position.copy(local(drape.batch.origin));
+          mesh.position.copy(frame.local(drape.batch.origin));
           // Bottom layer first; over the terrain and the model's faces, under the overlays.
           mesh.renderOrder = 1 + order;
           scene.add(mesh);
@@ -495,9 +494,9 @@ export function createThreeViewport(
     mapPickable = [];
     mapCornerCells = new Map();
     mapEdgeCells = new Map();
-    if (frameOrigin === undefined) return;
+    if (frame.origin === undefined) return;
     if (mapLines.parent === null) scene.add(mapLines, mapPoints);
-    const lift = (p: Vec3) => local(p).addScaledVector(up, MAP_LIFT);
+    const lift = (p: Vec3) => frame.local(p).addScaledVector(frame.up, MAP_LIFT);
     const segments: THREE.Vector3[] = [];
     const points: THREE.Vector3[] = [];
     for (const { layer, features } of mapFeatures) {
@@ -507,7 +506,7 @@ export function createThreeViewport(
           at.slice(1).forEach((to, i) => {
             const from = at[i] as THREE.Vector3;
             segments.push(from, to);
-            fileEdge(mapEdgeCells, [plan(from), plan(to)]);
+            fileEdge(mapEdgeCells, [frame.plan(from), frame.plan(to)]);
           });
           mapPickable.push({ layer, index: feature.index, points: at, segments: true });
         }
@@ -636,10 +635,10 @@ export function createThreeViewport(
   const aimSun = () => {
     // Raking daylight in Shaded makes changes of height and setbacks easier to see.
     sunOffset
-      .copy(up)
+      .copy(frame.up)
       .multiplyScalar(appearance.rendering === "shaded" ? 0.52 : 0.8)
-      .addScaledVector(north, -0.5)
-      .addScaledVector(east, -0.35)
+      .addScaledVector(frame.north, -0.5)
+      .addScaledVector(frame.east, -0.35)
       .setLength(SUN_DISTANCE);
     sun.position.copy(sun.target.position).add(sunOffset);
   };
@@ -649,7 +648,7 @@ export function createThreeViewport(
     if (sun.castShadow !== shaded) {
       sun.castShadow = shaded;
       renderer.shadowMap.needsUpdate = shaded;
-      if (frameOrigin !== undefined) aimSun();
+      if (frame.origin !== undefined) aimSun();
       if (!shaded) {
         sun.shadow.dispose();
         sun.shadow.map = null;
@@ -763,7 +762,7 @@ export function createThreeViewport(
       scene.fog.far = distance * 10 + 1500;
     }
     const look = controls.target.clone().sub(camera.position);
-    const next = Math.atan2(look.dot(east), look.dot(north));
+    const next = Math.atan2(look.dot(frame.east), look.dot(frame.north));
     if (!(Math.abs(next - heading) < 0.005)) {
       heading = next;
       callbacks.onHeading(heading);
@@ -772,13 +771,10 @@ export function createThreeViewport(
 
   /** Fix the local frame and everything that depends on "up" at the first batch. */
   const establishFrame = (origin: Vec3) => {
-    frameOrigin = origin;
+    frame.establish(origin);
     loadPartSideTargets();
-    up = new THREE.Vector3(...origin).normalize();
-    east = new THREE.Vector3(0, 0, 1).cross(up).normalize();
-    north = up.clone().cross(east);
     // OrbitControls reads `up` once, at construction; areas a few km apart differ by < 0.1°.
-    camera.up.copy(up);
+    camera.up.copy(frame.up);
     controls = new OrbitControls(camera, canvas);
     controls.screenSpacePanning = false;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
@@ -798,10 +794,10 @@ export function createThreeViewport(
       invalidate();
       clearTimeout(settle);
       settle = setTimeout(() => {
-        if (frameOrigin === undefined || controls === undefined) return;
+        if (frame.origin === undefined || controls === undefined) return;
         const t = controls.target;
         callbacks.onMoveEnd(
-          [t.x + frameOrigin[0], t.y + frameOrigin[1], t.z + frameOrigin[2]],
+          [t.x + frame.origin[0], t.y + frame.origin[1], t.z + frame.origin[2]],
           camera.position.distanceTo(t),
         );
         refreshCursor();
@@ -809,18 +805,13 @@ export function createThreeViewport(
     });
 
     aimSun();
-    sky.position.copy(up);
+    sky.position.copy(frame.up);
     // The grid and plane lie in their own XZ plane: x east, y up, z south.
     ground.quaternion.setFromRotationMatrix(
-      new THREE.Matrix4().makeBasis(east, up, north.clone().negate()),
+      new THREE.Matrix4().makeBasis(frame.east, frame.up, frame.north.clone().negate()),
     );
     scene.add(sun, sun.target, sky, ground);
     if (tilesetUrl !== undefined) attachTiles(tilesetUrl);
-  };
-
-  const local = (point: Vec3): THREE.Vector3 => {
-    const o = frameOrigin ?? point;
-    return new THREE.Vector3(point[0] - o[0], point[1] - o[1], point[2] - o[2]);
   };
 
   /**
@@ -908,12 +899,12 @@ export function createThreeViewport(
   };
 
   const attachTiles = (url: string) => {
-    if (frameOrigin === undefined || tiles !== undefined) return;
+    if (frame.origin === undefined || tiles !== undefined) return;
     tiles = new TilesRenderer(url);
     tiles.registerPlugin(new ImplicitTilingPlugin());
     tiles.registerPlugin(new GLTFExtensionsPlugin({ metadata: true }));
     tiles.errorTarget = 16;
-    tiles.group.position.set(-frameOrigin[0], -frameOrigin[1], -frameOrigin[2]);
+    tiles.group.position.set(-frame.origin[0], -frame.origin[1], -frame.origin[2]);
     tiles.setCamera(camera);
     tiles.setResolutionFromRenderer(camera, renderer);
     // Tiles leave the scene when out of view and return without reloading: filter both times.
@@ -1058,7 +1049,7 @@ export function createThreeViewport(
       n.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
       const c = openings[next.classIndex[i / 3] ?? 0]
         ? palette.opening
-        : n.dot(up) > ROOF_COSINE
+        : n.dot(frame.up) > ROOF_COSINE
           ? palette.roof
           : palette.surface;
       out.set([c.r, c.g, c.b], i);
@@ -1068,7 +1059,7 @@ export function createThreeViewport(
 
   /** The Earth-centred point under the canvas point: on a shown feature, else on the ground. */
   const pointAt = (clientX: number, clientY: number): Vec3 | undefined => {
-    if (frameOrigin === undefined) return undefined;
+    if (frame.origin === undefined) return undefined;
     const rect = canvas.getBoundingClientRect();
     raycaster.setFromCamera(
       new THREE.Vector2(
@@ -1077,14 +1068,14 @@ export function createThreeViewport(
       ),
       camera,
     );
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, ground.position);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(frame.up, ground.position);
     // Drafts too: a feature shown as its preview is hidden from the model's mesh.
     const shown = [mesh, drafts, ...terrainMeshes].filter((o) => o !== undefined);
     const hit =
       raycaster.intersectObjects(shown, false)[0]?.point ??
       raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ??
       undefined;
-    const o = frameOrigin;
+    const o = frame.origin;
     return hit === undefined ? undefined : [hit.x + o[0], hit.y + o[1], hit.z + o[2]];
   };
 
@@ -1165,7 +1156,10 @@ export function createThreeViewport(
 
   /** Plan coordinates (east, north) of a local point, for the snapping cells. */
   const cellOf = (point: THREE.Vector3) =>
-    [Math.floor(point.dot(east) / SNAP_CELL), Math.floor(point.dot(north) / SNAP_CELL)] as const;
+    [
+      Math.floor(point.dot(frame.east) / SNAP_CELL),
+      Math.floor(point.dot(frame.north) / SNAP_CELL),
+    ] as const;
 
   /**
    * File every corner of the shown buildings by plan cell, and every facade: the plan line of
@@ -1189,7 +1183,7 @@ export function createThreeViewport(
       if (cell === undefined) corners.set(key, [v]);
       else cell.push(v);
     }
-    for (const facade of facadesOf(data, up.toArray(), (i) => plan(vertex(i)))) {
+    for (const facade of facadesOf(data, frame.up.toArray(), (i) => frame.plan(vertex(i)))) {
       const [[x0, y0], [x1, y1]] = facade;
       for (
         let i = Math.floor(Math.min(x0, x1) / SNAP_CELL);
@@ -1259,7 +1253,7 @@ export function createThreeViewport(
 
   /** Meet the fixed drawing plane, or estimate its height at the foot of nearby geometry. */
   const groundPoint = ({ x, y, shift }: DrawPointer): DrawPoint | undefined => {
-    if (frameOrigin === undefined || !ground.visible || partSideDrawing?.state === "loading")
+    if (frame.origin === undefined || !ground.visible || partSideDrawing?.state === "loading")
       return undefined;
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2(x - rect.left, y - rect.top);
@@ -1284,7 +1278,7 @@ export function createThreeViewport(
     const level = drawingAnchor ?? sketch[0];
     const hit = drawingPlaneHit(
       raycaster.ray,
-      { up, level: level ?? ground.position },
+      { up: frame.up, level: level ?? ground.position },
       level === undefined ? { nearby: cornersNear, radius: LOCAL_GROUND_RADIUS } : undefined,
     );
     if (hit === null) return undefined;
@@ -1294,8 +1288,8 @@ export function createThreeViewport(
       {
         corners: snapCornersNear,
         facades: facadesNear,
-        plan,
-        place: toLocal,
+        plan: frame.plan,
+        place: frame.toLocal,
         guide: () =>
           guideOverlay.snap({
             camera,
@@ -1315,12 +1309,12 @@ export function createThreeViewport(
   const loadPartSideTargets = () =>
     partOverlay.setTargets(
       partSideDrawing?.state === "ready" ? partSideDrawing.targets : undefined,
-      local,
+      frame.local,
     );
 
   const partCorner = (hit: PartSideHit): DrawPoint => {
     const level = sketch.length === 0 ? undefined : drawingAnchor;
-    const point = level === undefined ? hit.at : toLocal(plan(hit.at), level);
+    const point = level === undefined ? hit.at : frame.toLocal(frame.plan(hit.at), level);
     return { point, snap: "edge", guide: point.distanceTo(hit.at) > 0.02 ? hit.at : undefined };
   };
   /** How far (m) from `point` snapping reaches: SNAP_PIXELS on screen, at its distance. */
@@ -1331,21 +1325,9 @@ export function createThreeViewport(
       Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
     canvas.getBoundingClientRect().height;
 
-  /** A local point in plan: metres east and north of the frame origin. */
-  const plan = (point: THREE.Vector3): PlanPoint => [point.dot(east), point.dot(north)];
-
-  /** The local point at plan `[x, y]`, at the level of `level`. */
-  const toLocal = ([x, y]: PlanPoint, level: THREE.Vector3): THREE.Vector3 => {
-    const [e, n] = plan(level);
-    return level
-      .clone()
-      .addScaledVector(east, x - e)
-      .addScaledVector(north, y - n);
-  };
-
   /** The edges put down so far, in plan. */
   const drawnEdges = (): PlanSegment[] =>
-    sketch.slice(1).map((p, i): PlanSegment => [plan(sketch[i] ?? p), plan(p)]);
+    sketch.slice(1).map((p, i): PlanSegment => [frame.plan(sketch[i] ?? p), frame.plan(p)]);
 
   /** Whether the next click gives a rectangle: two corners down in rectangle mode. */
   const onRectangleSide = () => tool === "draw" && rectangle && sketch.length === 2;
@@ -1354,12 +1336,12 @@ export function createThreeViewport(
   const rectangleAt = (pointer: THREE.Vector3, depth?: number): THREE.Vector3[] | undefined => {
     const [a, b] = sketch;
     if (!onRectangleSide() || a === undefined || b === undefined) return undefined;
-    const from = plan(b);
-    return rectangleFrom(plan(a), from, plan(pointer), depth)?.map(([x, y]) =>
+    const from = frame.plan(b);
+    return rectangleFrom(frame.plan(a), from, frame.plan(pointer), depth)?.map(([x, y]) =>
       b
         .clone()
-        .addScaledVector(east, x - from[0])
-        .addScaledVector(north, y - from[1]),
+        .addScaledVector(frame.east, x - from[0])
+        .addScaledVector(frame.north, y - from[1]),
     );
   };
 
@@ -1379,7 +1361,9 @@ export function createThreeViewport(
     let partSideLabel: string | undefined;
     // The edge to the pointer, if it would cross the outline, says so before the click.
     const crossing =
-      tool === "draw" && cursor !== undefined && crossesOutline(sketch.map(plan), plan(cursor));
+      tool === "draw" &&
+      cursor !== undefined &&
+      crossesOutline(sketch.map(frame.plan), frame.plan(cursor));
     sketchMaterial.color.copy(crossing ? palette.error : palette.draft);
     if (tool === "draw") {
       points.slice(1).forEach((p, i) => {
@@ -1412,7 +1396,7 @@ export function createThreeViewport(
           .reduce((m, p) => m.add(p), new THREE.Vector3())
           .divideScalar(points.length);
         wanted.push({
-          text: `${planArea(points.map(plan)).toFixed(1)} m²`,
+          text: `${planArea(points.map(frame.plan)).toFixed(1)} m²`,
           at: middle,
           kind: "area",
         });
@@ -1482,22 +1466,26 @@ export function createThreeViewport(
     });
     if (tool === "draw" && cursor !== undefined) {
       const pointer = cursor;
-      const at = plan(pointer);
+      const at = frame.plan(pointer);
       drawingReferences.showTraces(
         {
           at,
           tolerance: snapTolerance(pointer),
-          corners: (radius) => snapCornersNear(pointer, radius).map(plan),
+          corners: (radius) => snapCornersNear(pointer, radius).map(frame.plan),
           edges: (radius) => facadesNear(at, radius),
         },
-        (point) => toLocal(point, pointer),
+        (point) => frame.toLocal(point, pointer),
       );
     } else drawingReferences.hideTraces();
     invalidate();
   };
 
   const showGuides = () => {
-    const coverage = guideOverlay.show(guides, drawingAnchor?.dot(up), { east, north, up });
+    const coverage = guideOverlay.show(guides, drawingAnchor?.dot(frame.up), {
+      east: frame.east,
+      north: frame.north,
+      up: frame.up,
+    });
     callbacks.onGuideCoverage?.(coverage);
   };
 
@@ -1637,7 +1625,7 @@ export function createThreeViewport(
   };
   /** The line of sight under a canvas point, Earth-centred. */
   const rayAt = (clientX: number, clientY: number): PointerRay | undefined => {
-    const o = frameOrigin;
+    const o = frame.origin;
     if (o === undefined) return undefined;
     const rect = canvas.getBoundingClientRect();
     raycaster.setFromCamera(
@@ -1657,9 +1645,9 @@ export function createThreeViewport(
   /** The point under a canvas point, at the nearest corner of the model or a map layer within SNAP_PIXELS. */
   const snappedPointAt = (clientX: number, clientY: number): Vec3 | undefined => {
     const at = pointAt(clientX, clientY);
-    const o = frameOrigin;
+    const o = frame.origin;
     if (at === undefined || o === undefined) return undefined;
-    const hit = local(at);
+    const hit = frame.local(at);
     const tolerance = snapTolerance(hit);
     let best = hit;
     let bestDistance = tolerance;
@@ -1671,7 +1659,7 @@ export function createThreeViewport(
   };
   /** Report a corner put down, Earth-centred. */
   const putCorner = (corner: THREE.Vector3, contact?: PartContactPoint) => {
-    const world = earthPoint(corner);
+    const world = frame.earth(corner);
     if (world === undefined) return;
     if (drawingAnchor === undefined || (contact !== undefined && sketch.length === 0)) {
       setDrawingAnchor(corner, contact?.crs[2]);
@@ -1682,14 +1670,10 @@ export function createThreeViewport(
     }
     callbacks.onDrawPoint(world, contact);
   };
-  const earthPoint = (point: THREE.Vector3): Vec3 | undefined => {
-    const o = frameOrigin;
-    return o === undefined ? undefined : [point.x + o[0], point.y + o[1], point.z + o[2]];
-  };
   const setDrawingAnchor = (anchor: THREE.Vector3 | undefined, elevation?: number) => {
     if (drawingAnchor === anchor) return;
     drawingAnchor = anchor;
-    callbacks.onDrawingPlane?.(anchor === undefined ? undefined : earthPoint(anchor), elevation);
+    callbacks.onDrawingPlane?.(anchor === undefined ? undefined : frame.earth(anchor), elevation);
   };
   // While drawing, the rubber band follows every frame the pointer moves, not a rest.
   let drawFrame = 0;
@@ -1741,7 +1725,7 @@ export function createThreeViewport(
     }
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(
-        tool === "draw" ? cursor && earthPoint(cursor) : pointAt(event.clientX, event.clientY),
+        tool === "draw" ? cursor && frame.earth(cursor) : pointAt(event.clientX, event.clientY),
         tool === "draw",
       );
       if (tool !== "select") return;
@@ -1831,17 +1815,17 @@ export function createThreeViewport(
   const backwards = () => {
     const offset =
       controls === undefined ? undefined : camera.position.clone().sub(controls.target);
-    const flat = offset?.addScaledVector(up, -offset.dot(up));
+    const flat = offset?.addScaledVector(frame.up, -offset.dot(frame.up));
     return flat !== undefined && flat.lengthSq() > 1e-6
       ? flat.normalize()
-      : north.clone().negate().addScaledVector(east, 0.6).normalize();
+      : frame.north.clone().negate().addScaledVector(frame.east, 0.6).normalize();
   };
 
   /** Look at `center` from `distance` metres, keeping the heading the person chose. */
   const frameAt = (center: THREE.Vector3, distance: number, animate: boolean) => {
     const offset = backwards()
       .multiplyScalar(Math.cos(FRAME_PITCH) * distance)
-      .addScaledVector(up, Math.sin(FRAME_PITCH) * distance);
+      .addScaledVector(frame.up, Math.sin(FRAME_PITCH) * distance);
     if (animate) {
       flyTo(center, offset);
     } else if (controls !== undefined) {
@@ -1900,16 +1884,16 @@ export function createThreeViewport(
     const point = new THREE.Vector3();
     for (let i = 0; i < positions.length; i += 3) {
       point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0);
-      lowest = Math.min(lowest, point.dot(up));
+      lowest = Math.min(lowest, point.dot(frame.up));
     }
-    const height = lowest + offset.dot(up);
-    ground.position.copy(center).addScaledVector(up, height - center.dot(up));
+    const height = lowest + offset.dot(frame.up);
+    ground.position.copy(center).addScaledVector(frame.up, height - center.dot(frame.up));
     ground.visible = Number.isFinite(lowest);
   };
 
   const viewport: Viewport = {
     showFeatures(next) {
-      const first = frameOrigin === undefined;
+      const first = frame.origin === undefined;
       if (first) {
         establishFrame(next.origin);
         drawTerrain();
@@ -1943,7 +1927,7 @@ export function createThreeViewport(
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.layers.enable(CONTACT_LAYER);
-      mesh.position.copy(local(next.origin));
+      mesh.position.copy(frame.local(next.origin));
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
       scene.add(mesh, edges);
@@ -2011,14 +1995,17 @@ export function createThreeViewport(
     },
 
     frameExtent(corners) {
-      return frameBox(new THREE.Box3().setFromPoints(corners.map(local)));
+      return frameBox(new THREE.Box3().setFromPoints(corners.map(frame.local)));
     },
 
     faceWall(wall) {
       facing =
         wall === undefined
           ? undefined
-          : { corners: wall.corners.map(local), outwards: new THREE.Vector3(...wall.outwards) };
+          : {
+              corners: wall.corners.map(frame.local),
+              outwards: new THREE.Vector3(...wall.outwards),
+            };
       invalidate();
       if (facing === undefined) return false;
       return frameBox(new THREE.Box3().setFromPoints(facing.corners), facing.outwards);
@@ -2082,8 +2069,8 @@ export function createThreeViewport(
     showEarlier(next) {
       dropOutline(earlier);
       earlier = undefined;
-      if (next !== undefined && next.indices.length > 0 && frameOrigin !== undefined) {
-        earlier = outline(next.positions, next.indices, local(next.origin));
+      if (next !== undefined && next.indices.length > 0 && frame.origin !== undefined) {
+        earlier = outline(next.positions, next.indices, frame.local(next.origin));
       }
       invalidate();
     },
@@ -2098,11 +2085,11 @@ export function createThreeViewport(
     faceNorth() {
       if (controls === undefined) return;
       const offset = camera.position.clone().sub(controls.target);
-      const height = offset.dot(up);
-      const across = offset.addScaledVector(up, -height).length();
+      const height = offset.dot(frame.up);
+      const across = offset.addScaledVector(frame.up, -height).length();
       flyTo(
         controls.target.clone(),
-        north.clone().multiplyScalar(-across).addScaledVector(up, height),
+        frame.north.clone().multiplyScalar(-across).addScaledVector(frame.up, height),
       );
     },
 
@@ -2130,7 +2117,7 @@ export function createThreeViewport(
 
     setPartSideDrawing(drawing) {
       partSideDrawing = drawing;
-      if (frameOrigin !== undefined) loadPartSideTargets();
+      if (frame.origin !== undefined) loadPartSideTargets();
       refreshCursor();
     },
 
@@ -2167,7 +2154,7 @@ export function createThreeViewport(
 
     addGuide(distance) {
       if (tool !== "draw" || cursor === undefined || !(distance >= 0)) return false;
-      const at = plan(cursor);
+      const at = frame.plan(cursor);
       const reach = Math.max(FACADE_REACH, snapTolerance(cursor));
       const line = segmentNear(at, [...facadesNear(at, reach), ...drawnEdges()], reach);
       if (line === undefined) return false;
@@ -2182,10 +2169,10 @@ export function createThreeViewport(
     showLoading(area) {
       loadingLine.geometry.dispose();
       loadingLine.geometry = new THREE.BufferGeometry();
-      if (area !== undefined && frameOrigin !== undefined) {
-        const centre = local(area.centre);
+      if (area !== undefined && frame.origin !== undefined) {
+        const centre = frame.local(area.centre);
         // On the ground, the height the shown features stand on.
-        centre.addScaledVector(up, ground.position.dot(up) - centre.dot(up));
+        centre.addScaledVector(frame.up, ground.position.dot(frame.up) - centre.dot(frame.up));
         const r = area.radius;
         const corners = [
           [-1, -1],
@@ -2195,8 +2182,8 @@ export function createThreeViewport(
         ].map(([e = 0, n = 0]) =>
           centre
             .clone()
-            .addScaledVector(east, e * r)
-            .addScaledVector(north, n * r),
+            .addScaledVector(frame.east, e * r)
+            .addScaledVector(frame.north, n * r),
         );
         loadingLine.geometry.setFromPoints(corners);
         loadingLine.computeLineDistances();
@@ -2215,10 +2202,10 @@ export function createThreeViewport(
       // Straight down, north at the top: a hair to the south keeps "up" defined.
       flyTo(
         controls.target.clone(),
-        up
+        frame.up
           .clone()
           .multiplyScalar(distance)
-          .addScaledVector(north, -distance * 1e-3),
+          .addScaledVector(frame.north, -distance * 1e-3),
       );
     },
 
@@ -2227,12 +2214,12 @@ export function createThreeViewport(
         object.geometry.dispose();
         object.geometry = new THREE.BufferGeometry();
       }
-      if (frameOrigin !== undefined && lines.length > 0) {
+      if (frame.origin !== undefined && lines.length > 0) {
         const segments = lines.flatMap((line) =>
-          line.slice(1).flatMap((to, i) => [local(line[i] as Vec3), local(to)]),
+          line.slice(1).flatMap((to, i) => [frame.local(line[i] as Vec3), frame.local(to)]),
         );
         defectLines.geometry.setFromPoints(segments);
-        defectCorners.geometry.setFromPoints(lines.flat().map(local));
+        defectCorners.geometry.setFromPoints(lines.flat().map(frame.local));
         frameBox(new THREE.Box3().setFromPoints(segments));
       }
       invalidate();
@@ -2287,9 +2274,9 @@ export function createThreeViewport(
     showPlacement(lines) {
       placementLines.geometry.dispose();
       placementLines.geometry = new THREE.BufferGeometry();
-      if (frameOrigin !== undefined && lines.length > 0) {
+      if (frame.origin !== undefined && lines.length > 0) {
         const segments = lines.flatMap((line) =>
-          line.slice(1).flatMap((to, i) => [local(line[i] as Vec3), local(to)]),
+          line.slice(1).flatMap((to, i) => [frame.local(line[i] as Vec3), frame.local(to)]),
         );
         placementLines.geometry.setFromPoints(segments);
         frameBox(new THREE.Box3().setFromPoints(segments));
@@ -2300,7 +2287,7 @@ export function createThreeViewport(
     showSketch(points, closed = false) {
       if (tool === "draw" && points.length === 0 && sketch.length > 0 && guides.length === 0)
         setDrawingAnchor(undefined);
-      sketch = points.map(local);
+      sketch = points.map(frame.local);
       sketchClosed = closed;
       visibleDraw = previewDraw = undefined;
       if (tool !== "draw" || lastPointer === undefined) drawSketch();
@@ -2319,7 +2306,7 @@ export function createThreeViewport(
         draftEdges.geometry.dispose();
         draftEdges = undefined;
       }
-      if (next !== undefined && next.indices.length > 0 && frameOrigin !== undefined) {
+      if (next !== undefined && next.indices.length > 0 && frame.origin !== undefined) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.BufferAttribute(next.positions, 3));
         geometry.setAttribute("normal", new THREE.BufferAttribute(next.normals, 3));
@@ -2334,7 +2321,7 @@ export function createThreeViewport(
         drafts.receiveShadow = true;
         drafts.layers.enable(CONTACT_LAYER);
         draftBatch = next;
-        drafts.position.copy(local(next.origin));
+        drafts.position.copy(frame.local(next.origin));
         draftEdges = new THREE.LineSegments(
           new THREE.EdgesGeometry(geometry, EDGE_ANGLE),
           edgeMaterial,
@@ -2360,7 +2347,7 @@ export function createThreeViewport(
     },
 
     setColors(next) {
-      palette = parse(next);
+      palette = parsePalette(next);
       applyPalette();
       paintDrafts();
       if (batch !== undefined) {
@@ -2482,30 +2469,6 @@ function markedIn(batch: MeshBatch, marks: ReadonlyMap<string, MarkSeverity>) {
     if (mark !== undefined) out.set(feature.id, mark);
   }
   return out;
-}
-
-function parse(colors: ViewportColors) {
-  return {
-    background: new THREE.Color(colors.background),
-    ground: new THREE.Color(colors.ground),
-    groundLight: new THREE.Color(colors.groundLight),
-    sunlight: new THREE.Color(colors.sunlight),
-    surface: new THREE.Color(colors.surface),
-    roof: new THREE.Color(colors.roof),
-    opening: new THREE.Color(colors.opening),
-    edge: new THREE.Color(colors.edge),
-    grid: new THREE.Color(colors.grid),
-    hover: new THREE.Color(colors.hover),
-    selection: new THREE.Color(colors.selection),
-    terrain: new THREE.Color(colors.terrain),
-    error: new THREE.Color(colors.error),
-    warning: new THREE.Color(colors.warning),
-    info: new THREE.Color(colors.info),
-    draft: new THREE.Color(colors.draft),
-    snapTarget: new THREE.Color(colors.snapTarget),
-    before: new THREE.Color(colors.before),
-    reference: new THREE.Color(colors.reference),
-  };
 }
 
 /**
