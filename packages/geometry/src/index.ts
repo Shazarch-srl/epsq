@@ -100,6 +100,7 @@ export {
   type TreePreset,
   treeAttributes,
 } from "./objects.ts";
+export { noWallForOpenings } from "./opening-refusal.ts";
 export {
   carryOpenings,
   FILLING_PROPERTY,

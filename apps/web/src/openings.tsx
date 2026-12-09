@@ -8,6 +8,7 @@
 import { type NewFeature, OPENINGS } from "@epsq/core";
 import {
   inView,
+  noWallForOpenings,
   OPENING_CLASS,
   type Opening,
   type OpeningKind,
@@ -234,6 +235,7 @@ export function useOpener(): Opener {
     setRead({ status: "loading" });
     void (async () => {
       // The nearest of the selection and what contains it whose walls take openings.
+      const shells: Shell3[] = [];
       for (const candidate of [selection, ...[...containers].reverse()]) {
         const read = await get<Shell3>(`/features/${candidate.id}/shell`);
         if (!read.ok) {
@@ -241,6 +243,7 @@ export function useOpener(): Opener {
           return;
         }
         const found = read.data;
+        shells.push(found);
         if (framesOf(found).size === 0) continue;
         const views = await viewsOf(found);
         if (views === undefined) {
@@ -260,11 +263,7 @@ export function useOpener(): Opener {
         else setFocus({ place: wall?.objectid });
         return;
       }
-      setRead({
-        status: "error",
-        message:
-          "It has no wall that takes openings. Select one of its building parts, or a wall: openings go in vertical walls made of one polygon.",
-      });
+      setRead({ status: "error", message: noWallForOpenings(shells) });
     })();
   }, []);
 
