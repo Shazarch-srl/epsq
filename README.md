@@ -36,7 +36,8 @@ through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.m
   adjoining features, or correct a roof while retaining the identifier of the building or part.
   The inspector checks whether a building
   can take another part before you draw and shows any geometry that blocks the edit; a
-  surface the data classifies wrongly, such as a ground stored as a wall, can take its right class. The
+  surface the data classifies wrongly, such as a ground stored as a wall, can take its right class,
+  and so can a construction, such as a bridge stored as a building. The
   LoD 2 terrain intersection curve of a single-volume building follows its envelope to the first part.
 - **Bring your references into the view.** Overlay terrain, map imagery and vector data,
   align a photo to a facade, and compare heights. When you use terrain to set ground

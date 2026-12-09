@@ -1,5 +1,6 @@
 import {
   type AddBuildingPartsParams,
+  type ChangeClassParams,
   type CreateFeatureParams,
   compensation,
   type DomainOperation,
@@ -96,6 +97,10 @@ export interface Editing {
   textureSurface(params: TextureSurfaceParams): Promise<boolean>;
   /** Drop what the change set does to a surface's texture in a theme. */
   revertTexture(objectid: string, theme: string): Promise<boolean>;
+  /** End a current construction; a new one of another class takes its place (ADR-0028). */
+  changeClass(params: ChangeClassParams): Promise<boolean>;
+  /** Drop a class change made in this change set. */
+  revertClassChange(objectid: string): Promise<boolean>;
   /** Make a group of current features (ADR-0019); one step to undo. */
   makeGroup(group: NewGroup): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
@@ -113,6 +118,21 @@ export interface Editing {
 }
 
 const EditingContext = createContext<Editing | undefined>(undefined);
+
+/**
+ * Why a change to `what` ("a class change") cannot be made now: the model is read-only, or
+ * the open change set can no longer change. Undefined when it can, or when no change set is
+ * open and one can be started for it.
+ */
+export function editRefusal(
+  editing: Pick<Editing, "readOnly" | "open" | "canEdit">,
+  what: string,
+): string | undefined {
+  if (editing.readOnly !== undefined) return `Read-only: ${editing.readOnly}`;
+  return editing.open !== undefined && !editing.canEdit
+    ? `This change set is ${editing.open.changeSet.status} and can no longer change; close it to add ${what}`
+    : undefined;
+}
 
 /** The editing state shared by the change-set bar, the Change set tab and the inspector. */
 export function useEditing(): Editing {
@@ -283,6 +303,8 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       revertMerge: (objectid) => operation("revert-merge", { objectid }),
       textureSurface: (params) => operation("texture-surface", params),
       revertTexture: (objectid, theme) => operation("revert-texture", { objectid, theme }),
+      changeClass: (params) => operation("change-feature-class", params),
+      revertClassChange: (objectid) => operation("revert-class-change", { objectid }),
       async makeGroup(group) {
         const operations = groupOperations(group);
         if (!(await append(operations))) return false;
@@ -398,5 +420,9 @@ function stepName(operation: DomainOperation): string {
       return operation.params.image === undefined ? "texture taken off" : "texture laid";
     case "revert-texture":
       return "texture dropped";
+    case "change-feature-class":
+      return `class changed to ${classLabel(operation.params.className).toLowerCase()}`;
+    case "revert-class-change":
+      return "class change dropped";
   }
 }

@@ -36,6 +36,7 @@ import {
   mdiDockLeft,
   mdiDockRight,
   mdiDomain,
+  mdiDomainSwitch,
   mdiDoor,
   mdiDotsGrid,
   mdiDotsHorizontal,
@@ -190,6 +191,8 @@ const PATHS = {
   merge: mdiVectorUnion,
   wall: mdiWall,
   surface: mdiSquareOutline,
+  /** Give a feature or a surface another class: a new one takes its place. */
+  "class-change": mdiDomainSwitch,
   // Boundary surfaces by the side of the volume they bound (OGC 20-010, Construction).
   /** The base a construction stands on. */
   ground: mdiBorderBottomVariant,

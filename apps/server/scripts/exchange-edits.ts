@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import {
+  classChange,
   groupOperations,
   MERGE,
   type NewFeature,
@@ -19,6 +20,7 @@ import {
 import {
   addFacadeImage,
   buildingPartsSource,
+  classChangeSource,
   containedSurfaces,
   featureShell,
   loadRegistry,
@@ -382,6 +384,26 @@ async function editAll(editing: Editing) {
       members: [HOUSE, "exchange-tree"],
     }).map((o) => ({ name: o.name, params: o.params })),
   );
+
+  // The class change (ADR-0028): the shop, with its window and photo, recorded as another
+  // construction; what only a building has stays with its last version.
+  const shopVersion = await currentRow(SHOP);
+  const shop = await classChangeSource(pool, shopVersion);
+  if (shop === undefined) throw new Error(`${SHOP} is not current`);
+  const other = classChange(await loadRegistry(pool), shop, "con:OtherConstruction");
+  if (!other.ok) throw new Error(other.error);
+  await commit("Record the shop as another construction", [
+    {
+      name: "change-feature-class",
+      params: {
+        objectid: SHOP,
+        baseVersion: shopVersion,
+        className: "con:OtherConstruction",
+        newObjectid: `${SHOP}-construction`,
+        dropped: other.value.dropped,
+      },
+    },
+  ]);
 }
 
 /** A rectangle `w` × `d` m at (`dx`, `dy`) m from the origin. */

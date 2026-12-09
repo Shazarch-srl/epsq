@@ -157,7 +157,9 @@ version, its identity, lifespan, classes, properties and geometry (polygons in a
 - Berlin's tile after the case's commits: 765 versions and 95,625 facts read back the same,
   in 43 s.
 - Every editing function (`apps/server/scripts/exchange-edits.ts`), openings placed, moved
-  and removed included: 17 versions and 412 facts read back the same.
+  and removed included: 17 versions and 412 facts read back the same. On 2026-12-09, with
+  surface classes, parts of a building and a building recorded as another construction
+  (ADR-0028): 21 versions and 567 facts read back the same.
 - citydb-tool 1.4.1 cannot import an `insert` or a `delete` transaction (it expects an old
   and a new feature), and 3DCityDB keeps no transitions: the read back leaves them out of the
   file it imports. Parts read back get the import time as creation date and no termination.

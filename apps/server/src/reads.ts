@@ -3,7 +3,10 @@
  * their shapes and meshes, and points between the database CRS and Earth-centred coordinates.
  */
 import {
+  type ClassChangeSource,
   type ClassCount,
+  classChange,
+  classChoices,
   constructionParts,
   type FeatureDetail,
   type FeatureQuery,
@@ -61,6 +64,8 @@ export interface ReadStore {
   /** A current feature's shell with its openings, for the opening tool; undefined if not current. */
   shell(id: number): Promise<Shell3 | undefined>;
   buildingParts(id: number): Promise<BuildingPartsSource>;
+  /** What a current feature holds, for the class change; undefined if not current. */
+  classChangeSource(id: number): Promise<ClassChangeSource | undefined>;
   /** Attributes with values in the current features of a class (top-level ones without). */
   attributes(
     className: string | undefined,
@@ -113,6 +118,8 @@ export function routeRegistry(app: Hono, store: ReadStore) {
         ade: def.ade,
         // The class of the parts the part tool adds to it (ADR-0027).
         part: constructionParts(store.registry, def.name)?.part,
+        // The classes a feature of it can take with the class change (ADR-0028).
+        becomes: classChoices(store.registry, def.name),
       })),
     ),
   );
@@ -259,6 +266,22 @@ export function routeFeatures(app: Hono, store: ReadStore) {
     const id = featureId(c.req.param("id"));
     if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
     return c.json(await store.buildingParts(id));
+  });
+
+  // The classes a construction can take, each with what it drops or why it cannot (ADR-0028).
+  app.get("/features/:id/class-change", async (c) => {
+    const id = featureId(c.req.param("id"));
+    if (id === undefined) return c.json({ error: "Invalid feature id." }, 400);
+    const source = await store.classChangeSource(id);
+    if (source === undefined)
+      return c.json({ error: "It is no longer current: select it again." }, 404);
+    const choices = classChoices(store.registry, source.className).map((className) => {
+      const change = classChange(store.registry, source, className);
+      return change.ok
+        ? { className, dropped: change.value.dropped }
+        : { className, refusal: change.error };
+    });
+    return c.json({ objectid: source.objectid, className: source.className, choices });
   });
 
   app.get("/geometry-check", async (c) => {

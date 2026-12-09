@@ -4,11 +4,11 @@ import { MAKERS, type Maker } from "../makers.ts";
 import {
   attention,
   builderGuide,
+  classGuide,
   type DrawingContext,
   idleClick,
   openingsGuide,
   splitGuide,
-  surfaceClassGuide,
 } from "./tool-guide.ts";
 
 const none = () => undefined;
@@ -193,19 +193,19 @@ describe("openingsGuide", () => {
   });
 });
 
-describe("surfaceClassGuide", () => {
+describe("classGuide", () => {
   const classer = { read: { status: "ok" } as const, built: undefined, cancel: none, add: later };
 
   it("waits, holding clicks, while it reads the surfaces", () => {
-    const guide = surfaceClassGuide({ ...classer, read: { status: "loading" } });
+    const guide = classGuide({ ...classer, read: { status: "loading" } });
     expect(guide).toMatchObject({ where: "waiting", clicks: "hold", step: "Reading" });
   });
 
   it("asks for the new class in the inspector, and lets Enter add only once it is valid", () => {
-    expect(surfaceClassGuide(classer)).toMatchObject({ where: "inspector", add: undefined });
-    const refused = surfaceClassGuide({ ...classer, built: { ok: false, problems: ["no"] } });
+    expect(classGuide(classer)).toMatchObject({ where: "inspector", add: undefined });
+    const refused = classGuide({ ...classer, built: { ok: false, problems: ["no"] } });
     expect(refused).toMatchObject({ fieldProblems: 1, add: undefined });
-    expect(surfaceClassGuide({ ...classer, built: { ok: true } }).add).toBeDefined();
+    expect(classGuide({ ...classer, built: { ok: true } }).add).toBeDefined();
   });
 });
 

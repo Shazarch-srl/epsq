@@ -5,6 +5,7 @@
 import {
   type ChangeSet,
   collectBuildingParts,
+  collectClassChanges,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -44,6 +45,7 @@ export async function commitDraft(
   const splits = [...collectSplits(changeSet.operations).values()];
   const merges = [...collectMerges(changeSet.operations).values()];
   const textures = collectTextures(changeSet.operations);
+  const classChanges = [...collectClassChanges(changeSet.operations).values()];
   if (
     edits.size === 0 &&
     creations.length === 0 &&
@@ -51,7 +53,8 @@ export async function commitDraft(
     reshapes.length === 0 &&
     splits.length === 0 &&
     merges.length === 0 &&
-    textures.length === 0
+    textures.length === 0 &&
+    classChanges.length === 0
   ) {
     return commitRefused("no-operations");
   }
@@ -66,6 +69,7 @@ export async function commitDraft(
     splits,
     merges,
     textures,
+    classChanges,
     now: now(),
   });
   if (!written.ok) {

@@ -50,14 +50,16 @@ every addition passes the checklist at the end of this file.
 
 - **Tools you can see.** A tool bar on the viewport's left edge shows the tools of the current
   context, grouped by what they act on and separated by thin dividers: the pointer (navigate,
-  select), what is made or brought in (make a feature, import), the selection (roof, surface
-  class, split, windows and doors, merge, group), the view (frame, top view, the shape before, heights,
+  select), what is made or brought in (make a feature, import), the selection (roof, split,
+  windows and doors, merge, group), the view (frame, top view, the shape before, heights,
   appearance) and the keys. Tools that make features share one slot, which shows the one under
   way or else the last one used; its corner mark lists them all, each with its key, so the bar
   does not grow with every class. Each is an icon with a tooltip giving its name and shortcut
   on one line (the key never wraps away from the name), and an accessible name; a bar taller
   than the view wraps into a second column. Nothing important lives only in a menu or only
-  behind a key.
+  behind a key. An action on what one feature is, with nothing to draw, such as changing its
+  class, sits in the inspector's header beside the class it changes, and only for the
+  features it applies to; the command bar reaches it too.
 - **Every tool shows its state.** Ready tools look plain. The tool under way is tinted and
   ringed, never dimmed, and its corner carries a dot when its next step waits in the
   inspector, red when it has a problem; its tooltip says so. Unavailable tools are dimmed,

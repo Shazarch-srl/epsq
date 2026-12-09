@@ -4,6 +4,7 @@
  */
 import type { NamedPropertyInput, PropertyInput } from "@epsq/schema";
 import type { Operation } from "./change-set.ts";
+import { type ChangeClassParams, classChangeProblem, collectClassChanges } from "./class-change.ts";
 import {
   type AddBuildingPartsParams,
   buildingPartCreations,
@@ -51,7 +52,9 @@ export type DomainOperation =
   | { readonly name: "add-building-parts"; readonly params: AddBuildingPartsParams }
   | { readonly name: "revert-building-parts"; readonly params: RevertCreationParams }
   | { readonly name: "texture-surface"; readonly params: TextureSurfaceParams }
-  | { readonly name: "revert-texture"; readonly params: RevertTextureParams };
+  | { readonly name: "revert-texture"; readonly params: RevertTextureParams }
+  | { readonly name: "change-feature-class"; readonly params: ChangeClassParams }
+  | { readonly name: "revert-class-change"; readonly params: RevertCreationParams };
 
 /** The operations that give a current feature a new tree (ADR-0017, ADR-0018). */
 export type TreeOperation = Extract<
@@ -83,6 +86,19 @@ export function parseOperation(
   params: unknown,
 ): Result<DomainOperation, OperationError> {
   const invalid = (message: string) => err({ code: "invalid-params" as const, message });
+  if (name === "change-feature-class" || name === "revert-class-change") {
+    if (!isRecord(params)) return invalid("Parameters must be an object.");
+    if (name === "revert-class-change") {
+      const { objectid } = params;
+      if (typeof objectid !== "string" || objectid === "") return invalid("objectid is required.");
+      return ok({ name, params: { objectid } });
+    }
+    const problem = classChangeProblem(params);
+    if (problem !== undefined) return invalid(problem);
+    const { objectid, baseVersion, className, newObjectid, dropped } =
+      params as unknown as ChangeClassParams;
+    return ok({ name, params: { objectid, baseVersion, className, newObjectid, dropped } });
+  }
   if (name === "texture-surface" || name === "revert-texture") {
     if (!isRecord(params)) return invalid("Parameters must be an object.");
     const problem = textureProblem(params);
@@ -324,6 +340,37 @@ export function collectMerges(
       op.name === "merge-features" ? [[id, op.params] as const] : [],
     ),
   );
+}
+
+/**
+ * Why an operation cannot join a change set because of a class change (ADR-0028): a class
+ * change is the only operation on its feature, which ends with it.
+ */
+export function classChangeConflict(
+  operations: readonly Pick<Operation, "name" | "params">[],
+  operation: DomainOperation,
+): string | undefined {
+  const changes = collectClassChanges(operations);
+  if (operation.name === "change-feature-class") {
+    const { objectid } = operation.params;
+    const merged = [...collectMerges(operations).values()].flatMap((m) => m.merged);
+    const other =
+      collectEdits(operations).has(objectid) ||
+      collectTrees(operations).has(objectid) ||
+      merged.includes(objectid);
+    return other
+      ? "This change set already changes this feature another way: its class changes alone."
+      : undefined;
+  }
+  const touched = [
+    ...(operation.name === "set-property" ? operation.params.objectids : []),
+    ...(operation.name === "merge-features" ? operation.params.merged : []),
+    treeTarget(operation),
+  ];
+  const ending = touched.find((id) => id !== undefined && changes.has(id));
+  return ending === undefined
+    ? undefined
+    : `${ending} ends with its class change in this change set: change the feature that takes its place once it is committed.`;
 }
 
 /** The feature whose tree an operation sets or drops, if it does. */

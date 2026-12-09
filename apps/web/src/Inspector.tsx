@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { DefectLines } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
+import { type Classer, useClassChange } from "./class-tool.tsx";
+import { usePublishCommands } from "./commands.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
 import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
 import { CityGmlName, Term } from "./help.tsx";
@@ -32,8 +34,21 @@ export function Inspector(props: {
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
   /** Point the 3D view at the selection. */
   readonly onFrame: () => void;
+  /** Starts the class change of the feature shown (ADR-0017, ADR-0028). */
+  readonly classer: Pick<Classer, "start">;
 }) {
   const { feature } = props;
+  const changeClass = useClassChange(
+    props.classer,
+    feature?.status === "ok" ? feature.data : undefined,
+    props.onNeedChangeSet,
+  );
+  usePublishCommands(
+    "inspector",
+    changeClass === undefined
+      ? []
+      : [{ name: "Change the class of the selection", ...changeClass }],
+  );
 
   if (feature === undefined) {
     return (
@@ -65,6 +80,16 @@ export function Inspector(props: {
             <IconButton icon="frame" label="Frame it in the 3D view (F)" onClick={props.onFrame} />
             <CopyLinkButton />
           </>
+        }
+        classAction={
+          changeClass !== undefined && (
+            <IconButton
+              icon="class-change"
+              label={changeClass.unavailable ?? CHANGE_CLASS}
+              disabled={changeClass.unavailable !== undefined}
+              onClick={changeClass.run}
+            />
+          )
         }
         chips={<StatusChips detail={detail} />}
       />
@@ -168,6 +193,8 @@ export function FeatureHeader(props: {
   readonly ancestors?: readonly FeatureSummary[] | undefined;
   readonly onSelect?: (id: number) => void;
   readonly actions?: ReactNode;
+  /** An action on the class, beside its label: changing it. */
+  readonly classAction?: ReactNode;
   readonly chips?: ReactNode;
 }) {
   const face = faceOf(props.className);
@@ -202,6 +229,7 @@ export function FeatureHeader(props: {
           </h3>
           <p className="feature-class">
             <span className="feature-class-label">{face.label}</span>
+            {props.classAction}
             <CityGmlName name={props.className} />
             {props.objectid !== undefined && (
               <code className="feature-id" title="Object ID">
@@ -404,3 +432,5 @@ function Provenance(props: { readonly provenance: FeatureProvenance }) {
     </Sheet>
   );
 }
+
+const CHANGE_CLASS = "Change its class";

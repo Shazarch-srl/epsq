@@ -18,7 +18,7 @@ import {
   partProblem,
 } from "@epsq/geometry";
 import type { Registry } from "@epsq/schema";
-import { type CreatedFeature, insertChild, type Provenance } from "./create.ts";
+import { type CreatedFeature, type CreationError, insertChild, type Provenance } from "./create.ts";
 import { CURRENT, DISPLAY_NAME } from "./features.ts";
 import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
@@ -352,3 +352,62 @@ export async function moveBuildingEnvelope(
   );
   return part;
 }
+
+/** How each building-parts extension applies to its construction, or why it cannot. */
+export async function planBuildingParts(
+  tx: Queryable,
+  args: {
+    readonly registry: Registry;
+    readonly input: {
+      readonly buildingParts?: readonly AddBuildingPartsParams[];
+      readonly merges: readonly { readonly merged: readonly string[] }[];
+      readonly edits: ReadonlyMap<string, unknown>;
+    };
+    /** The current version of each feature the commit changes. */
+    readonly targets: readonly { readonly id: string; readonly objectid: string }[];
+    /** Every new tree the commit applies as a reshape. */
+    readonly reshapes: readonly NewFeature[];
+  },
+): Promise<
+  | { readonly ok: true; readonly plans: BuildingPartsPlan[] }
+  | { readonly ok: false; readonly error: CreationError | { readonly code: "changed-meanwhile" } }
+> {
+  const { registry, input, targets, reshapes } = args;
+  const plans: BuildingPartsPlan[] = [];
+  for (const extension of input.buildingParts ?? []) {
+    const objectid = extension.feature.objectid;
+    const target = targets.find((t) => t.objectid === objectid);
+    if (target?.id !== String(extension.baseVersion))
+      return { ok: false, error: { code: "changed-meanwhile" } };
+    const source = await buildingPartsSource(tx, registry, extension.baseVersion);
+    if (!source.ok) return failed({ code: "invalid-creation", objectid, message: source.problem });
+    const related = new Set([
+      objectid,
+      ...source.snapshot.members.flatMap((m) => featureObjectids(m.feature)),
+    ]);
+    if (
+      reshapes.some((r) => related.has(r.objectid)) ||
+      input.merges.some((m) => m.merged.some((id) => related.has(id)))
+    ) {
+      return failed({
+        code: "invalid-creation",
+        objectid,
+        message: "Finish the other shape edits to this feature before adding parts.",
+      });
+    }
+    const prepared = buildingPartsPlan(source.snapshot, extension);
+    if (!prepared.ok)
+      return failed({ code: "invalid-creation", objectid, message: prepared.problem });
+    const editedWall = prepared.plan.ended.find((id) => input.edits.has(id));
+    if (editedWall !== undefined)
+      return failed({
+        code: "invalid-creation",
+        objectid: editedWall,
+        message: `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
+      });
+    plans.push(prepared.plan);
+  }
+  return { ok: true, plans };
+}
+
+const failed = (error: CreationError) => ({ ok: false as const, error });

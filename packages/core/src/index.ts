@@ -12,6 +12,14 @@ export {
   reject,
 } from "./change-set.ts";
 export {
+  type ChangeClassParams,
+  type ClassChangeSource,
+  classChange,
+  classChangeRefusal,
+  classChoices,
+  collectClassChanges,
+} from "./class-change.ts";
+export {
   ADD_BUILDING_PARTS,
   type AddBuildingPartsParams,
   buildingPartCreations,
@@ -71,6 +79,7 @@ export {
   type NewGroup,
 } from "./group.ts";
 export {
+  classChangeConflict,
   collectBuildingParts,
   collectCreations,
   collectEdits,

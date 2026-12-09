@@ -6,6 +6,7 @@
 import {
   type AddBuildingPartsParams,
   buildingPartCreations,
+  type ChangeClassParams,
   featureObjectids,
   type MergeFeaturesParams,
   type NewFeature,
@@ -20,12 +21,8 @@ import {
   type Registry,
   toPropertyRows,
 } from "@epsq/schema";
-import {
-  type BuildingPartsPlan,
-  buildingPartsPlan,
-  buildingPartsSource,
-  moveBuildingEnvelope,
-} from "./building-parts.ts";
+import { moveBuildingEnvelope, planBuildingParts } from "./building-parts.ts";
+import { changeClasses } from "./class-change.ts";
 import {
   type CreatedFeature,
   type CreationError,
@@ -64,6 +61,8 @@ export interface CommitInput {
   readonly merges: readonly Pick<MergeFeaturesParams, "feature" | "merged">[];
   /** Textures laid on surfaces or taken off (see `collectTextures`, ADR-0025). */
   readonly textures?: readonly TextureSurfaceParams[];
+  /** Constructions given another class (see `collectClassChanges`, ADR-0028). */
+  readonly classChanges?: readonly ChangeClassParams[];
   readonly now: Date;
 }
 
@@ -177,6 +176,7 @@ export async function writeCommit(
       ...extensions.map((e) => e.feature.objectid),
       ...input.merges.flatMap((m) => m.merged),
       ...(input.textures ?? []).map((t) => t.objectid),
+      ...(input.classChanges ?? []).map((c) => c.objectid),
     ]),
   ];
 
@@ -210,6 +210,8 @@ export async function writeCommit(
     if (copyId === undefined) throw new Error(`Feature ${objectid} was not copied`);
     return copyId;
   };
+  const classed = await changeClasses(tx, registry, input.classChanges ?? []);
+  if (!classed.ok) return fail(classed.error);
   const mainParts: CreatedFeature[] = [];
   for (const plan of plans) {
     if (plan.main === undefined) continue;
@@ -306,6 +308,7 @@ export async function writeCommit(
 
   // 7. Ledger.
   return recordLedger(tx, input, [
+    ...classed.created,
     ...inserted.created,
     ...reshaped.created,
     ...pieces.created,
@@ -392,57 +395,6 @@ async function lockedRoots(
     [rootIds],
   );
   return locked.length === rootIds.length ? rootIds : undefined;
-}
-
-/** How each building-parts extension applies to its construction, or why it cannot. */
-async function planBuildingParts(
-  tx: Queryable,
-  args: {
-    readonly registry: Registry;
-    readonly input: CommitInput;
-    readonly targets: readonly Target[];
-    /** Every new tree the commit applies as a reshape. */
-    readonly reshapes: readonly NewFeature[];
-  },
-): Promise<
-  | { readonly ok: true; readonly plans: BuildingPartsPlan[] }
-  | { readonly ok: false; readonly error: CommitError }
-> {
-  const { registry, input, targets, reshapes } = args;
-  const plans: BuildingPartsPlan[] = [];
-  for (const extension of input.buildingParts ?? []) {
-    const objectid = extension.feature.objectid;
-    const target = targets.find((t) => t.objectid === objectid);
-    if (target?.id !== String(extension.baseVersion)) return fail({ code: "changed-meanwhile" });
-    const source = await buildingPartsSource(tx, registry, extension.baseVersion);
-    if (!source.ok) return fail({ code: "invalid-creation", objectid, message: source.problem });
-    const related = new Set([
-      objectid,
-      ...source.snapshot.members.flatMap((m) => featureObjectids(m.feature)),
-    ]);
-    if (
-      reshapes.some((r) => related.has(r.objectid)) ||
-      input.merges.some((m) => m.merged.some((id) => related.has(id)))
-    ) {
-      return fail({
-        code: "invalid-creation",
-        objectid,
-        message: "Finish the other shape edits to this feature before adding parts.",
-      });
-    }
-    const prepared = buildingPartsPlan(source.snapshot, extension);
-    if (!prepared.ok)
-      return fail({ code: "invalid-creation", objectid, message: prepared.problem });
-    const editedWall = prepared.plan.ended.find((id) => input.edits.has(id));
-    if (editedWall !== undefined)
-      return fail({
-        code: "invalid-creation",
-        objectid: editedWall,
-        message: `The virtual division replaces ${editedWall}, which also has attribute edits in this change set.`,
-      });
-    plans.push(prepared.plan);
-  }
-  return { ok: true, plans };
 }
 
 /**
@@ -592,6 +544,10 @@ async function recordLedger(
         ...input.merges.flatMap((m) =>
           m.merged.map((id) => ({ objectid: m.feature.objectid, derived_from: id })),
         ),
+        ...(input.classChanges ?? []).map((c) => ({
+          objectid: c.newObjectid,
+          derived_from: c.objectid,
+        })),
       ]),
     ],
   );

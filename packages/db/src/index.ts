@@ -11,6 +11,7 @@ export {
   attributesOf,
 } from "./attributes.ts";
 export { buildingPartsPlan, buildingPartsSource } from "./building-parts.ts";
+export { classChangeSource } from "./class-change.ts";
 export { type CodelistInput, registerCodelist } from "./codelists.ts";
 export {
   type CommitError,

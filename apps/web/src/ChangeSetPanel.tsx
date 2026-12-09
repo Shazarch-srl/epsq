@@ -2,6 +2,7 @@ import {
   buildingPartCreations,
   type ChangeSetComparison,
   collectBuildingParts,
+  collectClassChanges,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -18,7 +19,7 @@ import {
 } from "@epsq/core";
 import { containedFeatures } from "@epsq/geometry";
 import { classLabel, label } from "@epsq/schema";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
 import { Proposers, StoredValues } from "./compare.tsx";
@@ -115,6 +116,7 @@ function Changes(props: {
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
   const textures = collectTextures(operations);
+  const classChanges = [...collectClassChanges(operations).values()];
   const partsList = (parts: readonly NewFeature[]) =>
     parts.length === 0 ? null : (
       <ul>
@@ -142,7 +144,8 @@ function Changes(props: {
     reshapes.length === 0 &&
     splits.length === 0 &&
     merges.length === 0 &&
-    textures.length === 0
+    textures.length === 0 &&
+    classChanges.length === 0
   ) {
     return <p className="empty">Nothing changed yet.</p>;
   }
@@ -207,105 +210,55 @@ function Changes(props: {
           </li>
         ))}
         {reshapes.map((feature) => (
-          <li key={`reshape ${feature.objectid}`} className="change">
-            <span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => props.onSelectObject(feature.objectid)}
-              >
-                {feature.objectid}
-              </button>{" "}
-              {extensions.has(feature.objectid) ? "→ building parts added" : "→ new shape"}
-            </span>
-            {editing.canEdit && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={editing.busy}
-                onClick={() =>
-                  void (extensions.has(feature.objectid)
-                    ? editing.revertBuildingParts(feature.objectid)
-                    : editing.revertReshape(feature.objectid))
-                }
-              >
-                Undo
-              </button>
-            )}
+          <Change
+            key={`reshape ${feature.objectid}`}
+            objectid={feature.objectid}
+            what={extensions.has(feature.objectid) ? "building parts added" : "new shape"}
+            onSelect={props.onSelectObject}
+            onUndo={() =>
+              extensions.has(feature.objectid)
+                ? editing.revertBuildingParts(feature.objectid)
+                : editing.revertReshape(feature.objectid)
+            }
+          >
             {partsList(extensionParts.get(feature.objectid) ?? [])}
-          </li>
+          </Change>
         ))}
         {splits.map(({ feature, pieces }) => (
-          <li key={`split ${feature.objectid}`} className="change">
-            <span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => props.onSelectObject(feature.objectid)}
-              >
-                {feature.objectid}
-              </button>{" "}
-              → split, with {pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}
-            </span>
-            {editing.canEdit && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={editing.busy}
-                onClick={() => void editing.revertSplit(feature.objectid)}
-              >
-                Undo
-              </button>
-            )}
-          </li>
+          <Change
+            key={`split ${feature.objectid}`}
+            objectid={feature.objectid}
+            what={`split, with ${pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}`}
+            onSelect={props.onSelectObject}
+            onUndo={() => editing.revertSplit(feature.objectid)}
+          />
         ))}
         {merges.map(({ feature, merged }) => (
-          <li key={`merge ${feature.objectid}`} className="change">
-            <span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => props.onSelectObject(feature.objectid)}
-              >
-                {feature.objectid}
-              </button>{" "}
-              → merged with {merged.join(", ")}, which {merged.length === 1 ? "ends" : "end"}
-            </span>
-            {editing.canEdit && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={editing.busy}
-                onClick={() => void editing.revertMerge(feature.objectid)}
-              >
-                Undo
-              </button>
-            )}
-          </li>
+          <Change
+            key={`merge ${feature.objectid}`}
+            objectid={feature.objectid}
+            what={`merged with ${merged.join(", ")}, which ${merged.length === 1 ? "ends" : "end"}`}
+            onSelect={props.onSelectObject}
+            onUndo={() => editing.revertMerge(feature.objectid)}
+          />
         ))}
         {textures.map(({ objectid, theme, image }) => (
-          <li key={`texture ${objectid} ${theme}`} className="change">
-            <span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => props.onSelectObject(objectid)}
-              >
-                {objectid}
-              </button>{" "}
-              → texture {image === undefined ? "taken off" : "laid"} in “{theme}”
-            </span>
-            {editing.canEdit && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={editing.busy}
-                onClick={() => void editing.revertTexture(objectid, theme)}
-              >
-                Undo
-              </button>
-            )}
-          </li>
+          <Change
+            key={`texture ${objectid} ${theme}`}
+            objectid={objectid}
+            what={`texture ${image === undefined ? "taken off" : "laid"} in “${theme}”`}
+            onSelect={props.onSelectObject}
+            onUndo={() => editing.revertTexture(objectid, theme)}
+          />
+        ))}
+        {classChanges.map(({ objectid, className, dropped }) => (
+          <Change
+            key={`class ${objectid}`}
+            objectid={objectid}
+            what={`ends, and a new ${classLabel(className).toLowerCase()} takes its place${dropped.length === 0 ? "" : `, without the ${new Intl.ListFormat("en").format(dropped.map((d) => label(d).toLowerCase()))} of its former class`}`}
+            onSelect={props.onSelectObject}
+            onUndo={() => editing.revertClassChange(objectid)}
+          />
         ))}
         {creations.map((feature) => (
           <li key={feature.objectid} className="change">
@@ -340,6 +293,42 @@ function Changes(props: {
 }
 
 /** A note that another commit changed the feature after this change set was opened. */
+/** A change to a current feature in the list: the feature, what happens to it, and Undo. */
+function Change(props: {
+  readonly objectid: string;
+  readonly what: string;
+  readonly onSelect: (objectid: string) => void;
+  readonly onUndo: () => Promise<boolean>;
+  readonly children?: ReactNode;
+}) {
+  const editing = useEditing();
+  return (
+    <li className="change">
+      <span>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => props.onSelect(props.objectid)}
+        >
+          {props.objectid}
+        </button>{" "}
+        → {props.what}
+      </span>
+      {editing.canEdit && (
+        <button
+          type="button"
+          className="link-button"
+          disabled={editing.busy}
+          onClick={() => void props.onUndo()}
+        >
+          Undo
+        </button>
+      )}
+      {props.children}
+    </li>
+  );
+}
+
 function ChangedSince(props: { readonly since: FeatureVersionRecord | undefined }) {
   const { since } = props;
   if (since === undefined) return null;
@@ -442,8 +431,12 @@ export function committing(operations: Parameters<typeof collectEdits>[0]): stri
   const merges = [...collectMerges(operations).values()];
   const creations = [...collectCreations(operations).values(), ...splits.flatMap((s) => s.pieces)];
   const createdIds = new Set(creations.flatMap(featureObjectids));
-  // A merge's others end in it: no new version of them.
-  const ended = new Set(merges.flatMap((m) => m.merged));
+  // A merge's others end in it, and a class change ends its feature: no new version of them.
+  const classChanges = [...collectClassChanges(operations).values()];
+  const ended = new Set([
+    ...merges.flatMap((m) => m.merged),
+    ...classChanges.map((c) => c.objectid),
+  ]);
   const edited = new Set(
     [
       ...collectEdits(operations).keys(),
@@ -457,8 +450,10 @@ export function committing(operations: Parameters<typeof collectEdits>[0]): stri
     edited > 0
       ? `${plural(edited, "feature")} as ${edited === 1 ? "a new version" : "new versions"}`
       : undefined,
-    creations.length > 0 ? plural(creations.length, "new feature") : undefined,
-    ended.size > 0 ? `the end of ${plural(ended.size, "merged feature")}` : undefined,
+    creations.length + classChanges.length > 0
+      ? plural(creations.length + classChanges.length, "new feature")
+      : undefined,
+    ended.size > 0 ? `the end of ${plural(ended.size, "feature")}` : undefined,
   ]
     .filter((part) => part !== undefined)
     .join(" and ");

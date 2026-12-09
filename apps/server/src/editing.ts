@@ -6,9 +6,12 @@ import {
   type Agent,
   addSource,
   appendOperation,
+  type ChangeClassParams,
   type ChangeSet,
   type ChangeSetComparison,
   type ChangeSetStatus,
+  classChangeConflict,
+  classChangeRefusal,
   collectEdits,
   createChangeSet,
   type FeatureVersionRecord,
@@ -23,6 +26,7 @@ import {
   buildingPartsPlan,
   buildingPartsSource,
   type ChangeSetSummary,
+  classChangeSource,
   compareChangeSet,
   type FeatureVersion,
   featureHistory,
@@ -306,6 +310,12 @@ async function appendOperations(
           : parsed.error.message,
       );
     }
+    const conflict = classChangeConflict(changeSet.operations, parsed.value);
+    if (conflict !== undefined) return invalid(conflict);
+    if (parsed.value.name === "change-feature-class") {
+      const problem = await classChangeProblem(tx, registry, parsed.value.params);
+      if (problem !== undefined) return invalid(problem);
+    }
     if (parsed.value.name === "add-building-parts") {
       const source = await buildingPartsSource(tx, registry, parsed.value.params.baseVersion);
       if (!source.ok) return invalid(source.problem);
@@ -345,6 +355,19 @@ async function appendOperations(
   await reopen(tx, loaded);
   for (const operation of appended) await insertOperation(tx, loaded.id, operation);
   return ok({});
+}
+
+/** Why a class change cannot join a change set: its feature changed, or the class does not fit. */
+async function classChangeProblem(
+  tx: Queryable,
+  registry: Registry,
+  params: ChangeClassParams,
+): Promise<string | undefined> {
+  const source = await classChangeSource(tx, params.baseVersion);
+  if (source?.objectid !== params.objectid) {
+    return "This version of the feature is no longer current: select it again.";
+  }
+  return classChangeRefusal(registry, source, params);
 }
 
 /** The acting agent; a model is registered together with the person it works for. */

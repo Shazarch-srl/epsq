@@ -1,4 +1,5 @@
 import {
+  collectClassChanges,
   collectCreations,
   collectEdits,
   collectMerges,
@@ -241,8 +242,8 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
 }
 
 /**
- * Properties edited plus features added, reshaped, split or merged and textures laid or taken
- * off: the bar's change count.
+ * Properties edited plus features added, reshaped, split, merged or given another class and
+ * textures laid or taken off: the bar's change count.
  */
 function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
   const creations = [...collectCreations(operations).values()];
@@ -257,6 +258,7 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
     splits.length +
     collectMerges(operations).size +
     collectTextures(operations).length +
+    collectClassChanges(operations).size +
     edits.reduce((n, [, properties]) => n + properties.size, 0)
   );
 }

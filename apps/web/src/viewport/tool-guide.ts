@@ -6,6 +6,7 @@
  */
 import { OPENING_CLASS, type OpeningKind } from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
+import type { Classer } from "../class-tool.tsx";
 import type { Command } from "../commands.tsx";
 import type { Grouper } from "../group.tsx";
 import type { Maker } from "../makers.ts";
@@ -15,7 +16,6 @@ import type { Opener } from "../openings.tsx";
 import type { PointRequest } from "../reference-view.tsx";
 import type { RoofCorrector } from "../roof-correction.tsx";
 import type { Splitter } from "../split.tsx";
-import type { SurfaceClasser } from "../surface-classes.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import type { GuideCoverage } from "./viewport.ts";
 
@@ -403,18 +403,18 @@ const roofGuide = (
     },
   );
 
-/** The surface class: the new class of the selected surface, its building previewed. */
-export const surfaceClassGuide = (
-  classer: Pick<SurfaceClasser, "cancel" | "add"> & {
+/** The class change: the new class of the selected surface or construction. */
+export const classGuide = (
+  classer: Pick<Classer, "cancel" | "add"> & {
     readonly read: Reading;
     readonly built: Outcome;
   },
 ) =>
   fieldsGuide(classer, {
     kind: "surface-class",
-    name: "Surface class change",
+    name: "Class change",
     step: "New class",
-    next: "Choose the surface's new class",
+    next: "Choose the new class",
   });
 
 /** The split (S): a cut drawn across the footprint, then the two pieces' fields. */
@@ -612,7 +612,7 @@ export function pointGuide(request: PointRequest, stop: () => void): ToolGuide {
 export interface Tools {
   readonly builder: Builder;
   readonly corrector: RoofCorrector;
-  readonly classer: SurfaceClasser;
+  readonly classer: Classer;
   readonly splitter: Splitter;
   readonly merger: Merger;
   readonly opener: Opener;
@@ -627,7 +627,7 @@ export function toolUnderWay(tools: Tools, drawing: DrawingContext): ToolGuide |
   const { builder, corrector, classer, splitter, merger, opener, grouper } = tools;
   if (builder.stage !== "idle") return builderGuide(builder, drawing);
   if (corrector.target !== undefined) return roofGuide(corrector);
-  if (classer.target !== undefined) return surfaceClassGuide(classer);
+  if (classer.target !== undefined) return classGuide(classer);
   if (splitter.target !== undefined) return splitGuide(splitter);
   if (merger.targets.length > 0) return mergeGuide(merger);
   if (opener.target !== undefined) return openingsGuide(opener);

@@ -54,6 +54,13 @@ states its rule here:
   LoD 3 shell, openings, attributes, a texture or references is refused, as a new surface
   would not carry them.
 
+- **Construction class** (`change-feature-class`,
+  [ADR-0028](../adr/0028-change-the-class-of-a-construction.md)): a construction given the
+  class of another construction ends, and the commit's copy of its tree takes the new class
+  and a new objectid. Surfaces, openings and textures keep theirs; the properties the old
+  class declares and the new one lacks are left out, as the operation lists them, and the
+  ledger records the new feature as derived from the old.
+
 ## Package responsibilities
 
 See the repository map in `AGENTS.md`. Packages are pure and run in both browser and server;

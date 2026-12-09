@@ -5,6 +5,7 @@
  */
 
 import type { Operation } from "./change-set.ts";
+import { collectClassChanges } from "./class-change.ts";
 import { type CreateFeatureParams, featureObjectids } from "./creation.ts";
 import {
   collectCreations,
@@ -114,6 +115,15 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
           ? { name: "revert-texture", params: { objectid, theme } }
           : { name: "texture-surface", params: earlier },
       ];
+    }
+    case "change-feature-class":
+    case "revert-class-change": {
+      const { objectid } = operation.params;
+      const earlier = collectClassChanges(before).get(objectid);
+      if (earlier !== undefined) return [{ name: "change-feature-class", params: earlier }];
+      return operation.name === "change-feature-class"
+        ? [{ name: "revert-class-change", params: { objectid } }]
+        : [];
     }
     default: {
       // A reshape, split or merge, or a revert of one: the feature's earlier tree comes back.

@@ -18,9 +18,11 @@ import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { get, getBytes, type Sent, send } from "../api.ts";
 import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
+import { PARTS_HINT, useClassChecks } from "../class-checks.ts";
+import type { Classer } from "../class-tool.tsx";
 import { type Command, shortcutLabel, useLastRefusal, usePublishCommands } from "../commands.tsx";
 import { planCenter, useDrafts } from "../drafts.ts";
-import { useEditing } from "../editing.tsx";
+import { editRefusal, useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import type { Grouper } from "../group.tsx";
 import { Term, useHelp, Welcome } from "../help.tsx";
@@ -30,13 +32,11 @@ import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
 import { type Builder, transform } from "../new-feature.tsx";
 import type { Opener } from "../openings.tsx";
-import { PARTS_HINT, usePartsRefusal } from "../part-classes.ts";
 import { useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
-import type { SurfaceClasser } from "../surface-classes.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
 import { useMapLayerView } from "./map-view.ts";
@@ -131,7 +131,7 @@ export function ViewportPanel(props: {
   readonly dataVersion: number;
   readonly builder: Builder;
   readonly corrector: RoofCorrector;
-  readonly classer: SurfaceClasser;
+  readonly classer: Classer;
   readonly splitter: Splitter;
   readonly merger: Merger;
   readonly opener: Opener;
@@ -161,7 +161,7 @@ export function ViewportPanel(props: {
   readonly onStatus: (patch: Partial<ViewStatus>) => void;
 }) {
   const begin = useBeginActivity();
-  const partsRefusal = usePartsRefusal();
+  const classChecks = useClassChecks();
   const references = useReferenceView();
   const { pointRequest, requestPoint, provideSurfaces, drewSurfaces } = references;
   const onPoint = useRef(pointRequest?.onPoint);
@@ -999,12 +999,7 @@ export function ViewportPanel(props: {
   const busy =
     guide === undefined ? undefined : `First finish “${guide.name}”, or press Esc to end it`;
   /** Why a creation tool cannot start; with no change set open, it offers to start one. */
-  const creating = (what: string) =>
-    editing.readOnly !== undefined
-      ? `Read-only: ${editing.readOnly}`
-      : editing.open !== undefined && !editing.canEdit
-        ? `This change set is ${editing.open.changeSet.status} and can no longer change; close it to add ${what}`
-        : busy;
+  const creating = (what: string) => editRefusal(editing, what) ?? busy;
   /** Starts a tool now, or once a change set is started for it. */
   const whenEditable = (purpose: string, start: () => void) => {
     const go = () => {
@@ -1029,13 +1024,6 @@ export function ViewportPanel(props: {
   const startOnSelected = (purpose: string, tool: { start: (target: RoofTarget) => void }) => {
     const target = selectedTarget();
     if (target !== undefined) whenEditable(purpose, () => tool.start(target));
-  };
-  // A surface's owner is the building or part it bounds: the feature that directly contains it.
-  const owner = feature?.ancestors.at(-1);
-  const surfaceHint = "Select a surface of a building or building part first";
-  const startSurfaceClass = () => {
-    if (feature === undefined || owner === undefined) return;
-    whenEditable("A class change", () => classer.start({ surface: feature, owner }));
   };
   const startOpenings = () => {
     const target = selectedTarget();
@@ -1090,7 +1078,7 @@ export function ViewportPanel(props: {
     group: faceOf(BUILDING_PARTS.part).module,
     key: "j",
     ...state("part"),
-    unavailable: onSelected("parts", PARTS_HINT) ?? partsRefusal(feature?.className),
+    unavailable: onSelected("parts", PARTS_HINT) ?? classChecks.parts(feature?.className),
     run: () => {
       const target = selectedTarget();
       if (target === undefined) return;
@@ -1152,15 +1140,6 @@ export function ViewportPanel(props: {
         ...state("roof"),
         unavailable: onSelected("a roof correction"),
         run: () => startOnSelected("A roof correction", corrector),
-      },
-      {
-        name: "Change the class of the selected surface",
-        icon: "surface",
-        ...state("surface-class"),
-        unavailable:
-          onSelected("a class change", surfaceHint) ??
-          (owner === undefined ? surfaceHint : undefined),
-        run: startSurfaceClass,
       },
       {
         name: "Split the selection in two",

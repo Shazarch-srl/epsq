@@ -15,6 +15,7 @@ import type { DefectLines, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
+import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
@@ -37,7 +38,6 @@ import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
-import { SurfaceClassPanel, useSurfaceClasser } from "./surface-classes.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
 import { Textures } from "./Textures.tsx";
 import { TOOL_FIELDS_ID } from "./viewport/ToolGuide.tsx";
@@ -97,7 +97,7 @@ function Editor() {
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
   const builder = useBuilder(selectNew, select, selectedId);
   const corrector = useRoofCorrector();
-  const classer = useSurfaceClasser();
+  const classer = useClasser();
   const splitter = useSplitter();
   const merger = useMerger();
   const opener = useOpener();
@@ -180,7 +180,6 @@ function Editor() {
   );
   const layout = useLayout();
   const { sizes } = layout;
-  // A tool or an import works in the inspector column: unfold it when one starts.
   /** The panel of the tool under way, in the order the guide over the 3D view follows. */
   const toolPanel =
     builder.stage !== "idle" ? (
@@ -188,7 +187,7 @@ function Editor() {
     ) : corrector.target !== undefined ? (
       <RoofCorrectionPanel corrector={corrector} />
     ) : classer.target !== undefined ? (
-      <SurfaceClassPanel classer={classer} />
+      <ClassPanel classer={classer} />
     ) : splitter.target !== undefined ? (
       <SplitPanel splitter={splitter} />
     ) : merger.targets.length > 0 ? (
@@ -203,10 +202,10 @@ function Editor() {
     importer.panel !== undefined ||
     addingService ||
     needing !== undefined;
-  const unfold = layout.toggle;
+  // A tool or an import works in the inspector column: unfold it when one starts.
   useEffect(() => {
-    if (inspectorNeeded && !sizes.rightOpen) unfold("right");
-  }, [inspectorNeeded, sizes.rightOpen, unfold]);
+    if (inspectorNeeded && !sizes.rightOpen) layout.toggle("right");
+  }, [inspectorNeeded, sizes.rightOpen, layout.toggle]);
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
     "Loading feature details",
@@ -438,18 +437,16 @@ function Editor() {
                       a reference: the model does not change. <Term topic="map-layer">More</Term>
                     </>
                   }
-                  aside={
-                    <button
-                      type="button"
-                      className="button small"
-                      disabled={editing.readOnly !== undefined}
-                      title={editing.readOnly ?? "Add imagery from a WMS, WMTS or XYZ service"}
-                      onClick={() => setAddingService(true)}
-                    >
-                      Add a map service…
-                    </button>
-                  }
                 >
+                  <button
+                    type="button"
+                    className="button small"
+                    disabled={editing.readOnly !== undefined}
+                    title={editing.readOnly ?? "Add imagery from a WMS, WMTS or XYZ service"}
+                    onClick={() => setAddingService(true)}
+                  >
+                    Add a map service…
+                  </button>
                   {!mapVisibilitySaved && (
                     <p className="import-problem" role="status">
                       {REFERENCE_PREFERENCE_NOT_SAVED}
@@ -616,6 +613,7 @@ function Editor() {
                 onShowDefect={setDefect}
                 onNeedChangeSet={onNeedChangeSet}
                 onFrame={requestFrame}
+                classer={classer}
               />
             )))}
       </aside>
