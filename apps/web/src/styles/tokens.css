@@ -32,6 +32,9 @@
   --color-viewport-edge: #46505a;
   --color-viewport-grid: #c4cfcb;
   --color-viewport-hover: #a9c7e8;
+  /* What the pointer is on inside the selection or out of sight: far from the selection
+     colour, toward black */
+  --color-viewport-hover-selected: #0f2a4a;
   /* Windows and doors (ADR-0024): glass-like, apart from the walls they sit in */
   --color-viewport-opening: #344b60;
   /* Vector map layers' lines and points (ADR-0022): apart from the model's colours and imagery's */
@@ -101,16 +104,17 @@
     --color-warning: #e0a23e;
     --color-info: #7fb0dd;
     --color-draft: #a597e0;
-    --color-before: #ffd0e8;
+    --color-before: #ffe0f0;
     --color-viewport-background: #222936;
     --color-viewport-ground: #2c373e;
     --color-viewport-ground-light: #9093a3;
     --color-viewport-terrain: #485e58;
-    --color-viewport-surface: #807a82;
+    --color-viewport-surface: #88828a;
     --color-viewport-roof: #9e7878;
     --color-viewport-edge: #161e29;
     --color-viewport-grid: #3c4850;
     --color-viewport-hover: #577aa2;
+    --color-viewport-hover-selected: #e6f0fc;
     --color-viewport-opening: #2d4559;
     --color-viewport-reference: #4dd9e6;
     --color-module-1: #8db4f0;

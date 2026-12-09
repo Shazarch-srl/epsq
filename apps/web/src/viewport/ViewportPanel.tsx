@@ -1675,6 +1675,7 @@ function tokenColors(): ViewportColors {
     edge: token("--color-viewport-edge"),
     grid: token("--color-viewport-grid"),
     hover: token("--color-viewport-hover"),
+    hoverSelected: token("--color-viewport-hover-selected"),
     selection: token("--color-selection"),
     error: token("--color-error"),
     warning: token("--color-warning"),

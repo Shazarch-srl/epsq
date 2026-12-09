@@ -43,6 +43,8 @@ export interface ViewportColors {
   readonly edge: string;
   readonly grid: string;
   readonly hover: string;
+  /** What the pointer is on inside the selection or out of sight, apart from the selection. */
+  readonly hoverSelected: string;
   readonly selection: string;
   /** Finding severities, as in the panels. */
   readonly error: string;

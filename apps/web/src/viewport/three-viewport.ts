@@ -82,8 +82,8 @@ const MARK_MIX = 0.7;
 /** How far selection and hover tint a feature: enough to see, not enough to hide its form. */
 const SELECT_MIX = 0.75;
 const HOVER_MIX = 0.4;
-/** Hover inside the selection deepens its tint, so what is pointed at still reads as selected. */
-const HOVER_SELECTED_MIX = 0.95;
+/** Hover inside the selection: its own colour, strong enough to tell apart, form still read. */
+const HOVER_SELECTED_MIX = 0.85;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
 const GROUND_SIZE = 100_000;
@@ -592,7 +592,7 @@ export function createThreeViewport(
     object.frustumCulled = false;
     scene.add(object);
   }
-  // What a click would select is previewed in the selection's colour, lighter.
+  // What the pointer is on reads in one colour, in view inside the selection or out of sight.
   const selectionOutline = createFeatureOutline({ veil: 0.55 });
   const hoverOutline = createFeatureOutline({ veil: 0.35 });
   scene.add(
@@ -625,7 +625,7 @@ export function createThreeViewport(
     guideOverlay.setColor(palette.draft);
     partOverlay.line.material.color.copy(palette.selection);
     selectionOutline.setColor(palette.selection);
-    hoverOutline.setColor(palette.selection);
+    hoverOutline.setColor(palette.hoverSelected);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
     sky.groundColor.copy(palette.groundLight);
@@ -1028,7 +1028,9 @@ export function createThreeViewport(
       const i = v * 3;
       // A tint over the base colour keeps roofs and walls apart: the form stays readable.
       const [color, mix] = s?.sel
-        ? [palette.selection, s.hov ? HOVER_SELECTED_MIX : SELECT_MIX]
+        ? s.hov
+          ? [palette.hoverSelected, HOVER_SELECTED_MIX]
+          : [palette.selection, SELECT_MIX]
         : s?.hov
           ? [palette.hover, HOVER_MIX]
           : s?.mark !== undefined
@@ -2496,6 +2498,7 @@ function parse(colors: ViewportColors) {
     edge: new THREE.Color(colors.edge),
     grid: new THREE.Color(colors.grid),
     hover: new THREE.Color(colors.hover),
+    hoverSelected: new THREE.Color(colors.hoverSelected),
     selection: new THREE.Color(colors.selection),
     terrain: new THREE.Color(colors.terrain),
     error: new THREE.Color(colors.error),
