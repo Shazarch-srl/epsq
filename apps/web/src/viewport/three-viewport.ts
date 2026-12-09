@@ -1,8 +1,8 @@
 import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { faceOf } from "@epsq/schema";
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PartContactPoint } from "../part-contact.ts";
+import { createCameraRig, MIN_FRAME_DISTANCE } from "./camera-rig.ts";
 import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
 import { createContextTiles } from "./context-tiles.ts";
 import { createDrawingReferences } from "./drawing-references.ts";
@@ -56,17 +56,12 @@ import type {
 } from "./viewport.ts";
 import { parsePalette } from "./viewport-palette.ts";
 
-const MIN_FRAME_DISTANCE = 60;
-const MAX_DISTANCE = 4000;
 /** Clicks that move further than this (pixels) are drags of the camera, not picks. */
 const CLICK_TOLERANCE = 4;
 /** A click this soon after the selection changed is a double-click's second: it goes no deeper. */
 const DOUBLE_CLICK_MS = 450;
-/** The camera counts as stopped after this long without changes. */
-const SETTLE_MS = 300;
 /** Hover is looked up once the pointer rests this long: a raycast per move is wasted work. */
 const HOVER_DELAY_MS = 40;
-const FLY_MS = 550;
 /** Edges between faces bent more than this (degrees) are drawn as lines. */
 const EDGE_ANGLE = 25;
 const EDGE_OPACITY = 0.45;
@@ -79,30 +74,14 @@ const HOVER_MIX = 0.4;
 const HOVER_SELECTED_MIX = 0.95;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
-/** Pitch of the camera when it frames something: high enough to see roofs and walls. */
-const FRAME_PITCH = Math.atan2(0.6, 0.8);
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
 const SNAP_PIXELS = 12;
-/** The camera's near plane (m), but when it looks at a wall straight on. */
-const NEAR = 1;
-/** Looking within this of straight at a faced wall (cos 20°) cuts away what stands before it. */
-const FACING_COS = Math.cos((20 * Math.PI) / 180);
-/** How far (m) in front of a faced wall the cut runs, to keep what sticks out of it. */
-const FACING_MARGIN = 1.5;
 const DRAFT_OPACITY = 0.78;
 /** Faces of a shape before a change: a hint of volume under its edges. */
 const BEFORE_OPACITY = 0.12;
 const CORNER_PIXELS = 9;
 /** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
 const LOCAL_GROUND_RADIUS = 40;
-interface Flight {
-  readonly start: number;
-  readonly fromTarget: THREE.Vector3;
-  readonly fromOffset: THREE.Vector3;
-  readonly toTarget: THREE.Vector3;
-  readonly toOffset: THREE.Vector3;
-}
-
 /**
  * three.js + 3DTilesRendererJS (ADR-0009). Everything is drawn in a local frame centred on
  * the first batch's origin, so float32 positions stay precise; later batches and the tileset
@@ -128,11 +107,23 @@ export function createThreeViewport(
     if (pending === 0) pending = requestAnimationFrame(draw);
   };
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, NEAR, 60_000);
+  const frame = createLocalFrame();
+  const raycaster = new THREE.Raycaster();
+  const rig = createCameraRig({
+    canvas,
+    frame,
+    raycaster,
+    invalidate,
+    onMove: (distance) => backdrop.fadeFrom(distance),
+    onHeading: (heading) => callbacks.onHeading(heading),
+    onMoveEnd: (target, reach) => {
+      callbacks.onMoveEnd(target, reach);
+      refreshCursor();
+    },
+  });
+  const { camera } = rig;
   const contactShading = createContactShading(renderer, scene, camera);
   const sunPenumbra = createSunPenumbra();
-  const raycaster = new THREE.Raycaster();
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let palette = parsePalette(colors);
   let appearance = initialAppearance;
 
@@ -180,7 +171,6 @@ export function createThreeViewport(
     depthTest: false,
     transparent: true,
   });
-  const frame = createLocalFrame();
   const backdrop = createSceneBackdrop({
     scene,
     renderer,
@@ -191,7 +181,6 @@ export function createThreeViewport(
     appearance,
   });
   const { ground, sun } = backdrop;
-  let controls: OrbitControls | undefined;
   let mesh: THREE.Mesh | undefined;
   let edges: THREE.LineSegments | undefined;
   let baseColors = new Float32Array();
@@ -215,8 +204,6 @@ export function createThreeViewport(
     | undefined;
   let marks: ReadonlyMap<string, MarkSeverity> = new Map();
   let marked = new Map<number, MarkSeverity>();
-  let flight: Flight | undefined;
-  let heading = Number.NaN;
   let hiddenClasses: ReadonlySet<string> = new Set();
   /** Features a draft replaces, by objectid: the draft is drawn in their place. */
   let replaced: ReadonlySet<string> = new Set();
@@ -354,50 +341,17 @@ export function createThreeViewport(
   };
   applyAppearance();
 
-  let settle: ReturnType<typeof setTimeout> | undefined;
   function draw(now: number) {
     pending = 0;
-    if (flight !== undefined && controls !== undefined) {
-      const t = Math.min(1, (now - flight.start) / FLY_MS);
-      const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-      // Interpolating the offset's length apart from its direction keeps the camera from
-      // dipping towards the ground halfway through a flight.
-      const length = THREE.MathUtils.lerp(flight.fromOffset.length(), flight.toOffset.length(), k);
-      const offset = flight.fromOffset.clone().lerp(flight.toOffset, k).setLength(length);
-      controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
-      camera.position.copy(controls.target).add(offset);
-      if (t === 1) flight = undefined;
-      controls.update();
-      invalidate();
-    } else if (controls?.update() === true) {
-      // Damping: the camera keeps gliding for a few frames after the pointer stops.
-      invalidate();
-    }
+    rig.step(now);
     contextTiles.update();
-    clipToWall();
-    if (controls !== undefined) backdrop.fitShadows(camera, controls.target);
+    rig.clipToWall();
+    if (rig.controls !== undefined) backdrop.fitShadows(camera, rig.controls.target);
     if (mesh !== undefined && appearance.rendering === "shaded") contactShading.update();
     renderer.render(scene, camera);
     placeLabels();
     visibleDraw = previewDraw;
   }
-
-  // A wall looked at straight on (faceWall): while the view stays on it, whatever stands
-  // between the camera and the wall is cut away, as in an elevation drawing.
-  let facing: { corners: THREE.Vector3[]; outwards: THREE.Vector3 } | undefined;
-  const look = new THREE.Vector3();
-  const clipToWall = () => {
-    camera.getWorldDirection(look);
-    const onWall = facing !== undefined && -look.dot(facing.outwards) > FACING_COS;
-    const depth = onWall
-      ? Math.min(...(facing?.corners ?? []).map((c) => c.clone().sub(camera.position).dot(look)))
-      : 0;
-    const near = Math.max(NEAR, depth - FACING_MARGIN);
-    if (near === camera.near) return;
-    camera.near = near;
-    camera.updateProjectionMatrix();
-    raycaster.near = near;
-  };
 
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -411,53 +365,12 @@ export function createThreeViewport(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
 
-  /** Fog and heading follow the camera. */
-  const onCameraChange = () => {
-    if (controls === undefined) return;
-    const distance = camera.position.distanceTo(controls.target);
-    backdrop.fadeFrom(distance);
-    const look = controls.target.clone().sub(camera.position);
-    const next = Math.atan2(look.dot(frame.east), look.dot(frame.north));
-    if (!(Math.abs(next - heading) < 0.005)) {
-      heading = next;
-      callbacks.onHeading(heading);
-    }
-  };
-
   /** Fix the local frame and everything that depends on "up" at the first batch. */
   const establishFrame = (origin: Vec3) => {
     frame.establish(origin);
     loadPartSideTargets();
-    // OrbitControls reads `up` once, at construction; areas a few km apart differ by < 0.1°.
-    camera.up.copy(frame.up);
-    controls = new OrbitControls(camera, canvas);
-    controls.screenSpacePanning = false;
-    controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    controls.minDistance = 5;
-    controls.maxDistance = MAX_DISTANCE;
-    controls.zoomToCursor = true;
-    controls.enableDamping = !reducedMotion.matches;
-    controls.dampingFactor = 0.12;
-    controls.listenToKeyEvents(canvas);
+    rig.establish();
     applyMode();
-    controls.addEventListener("start", () => {
-      flight = undefined;
-    });
-    // "end" is not sent for keyboard panning, so a pause in camera changes marks the end.
-    controls.addEventListener("change", () => {
-      onCameraChange();
-      invalidate();
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        if (frame.origin === undefined || controls === undefined) return;
-        const t = controls.target;
-        callbacks.onMoveEnd(
-          [t.x + frame.origin[0], t.y + frame.origin[1], t.z + frame.origin[2]],
-          camera.position.distanceTo(t),
-        );
-        refreshCursor();
-      }, SETTLE_MS);
-    });
 
     backdrop.establish();
     contextTiles.establish();
@@ -1010,8 +923,8 @@ export function createThreeViewport(
   /** Dragging draws a box in Select mode, or with Alt held in Navigate mode. */
   const boxing = () => tool === "select" && (mode === "select") !== altHeld;
   const applyMode = () => {
-    if (controls === undefined) return;
-    controls.mouseButtons.LEFT = boxing() ? null : THREE.MOUSE.ROTATE;
+    if (rig.controls === undefined) return;
+    rig.controls.mouseButtons.LEFT = boxing() ? null : THREE.MOUSE.ROTATE;
     canvas.dataset.mode = boxing() ? "select" : "navigate";
   };
   const onAlt = (event: KeyboardEvent) => {
@@ -1300,85 +1213,10 @@ export function createThreeViewport(
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("dblclick", onDoubleClick);
 
-  /** Move the camera so it looks at `target` from `offset`; animated unless motion is reduced. */
-  const flyTo = (target: THREE.Vector3, offset: THREE.Vector3) => {
-    if (controls === undefined) return;
-    if (reducedMotion.matches) {
-      controls.target.copy(target);
-      camera.position.copy(target).add(offset);
-      controls.update();
-      return;
-    }
-    flight = {
-      start: performance.now(),
-      fromTarget: controls.target.clone(),
-      fromOffset: camera.position.clone().sub(controls.target),
-      toTarget: target,
-      toOffset: offset,
-    };
-    invalidate();
-  };
-
-  /** Horizontal direction from the target back to the camera; oblique at the first frame. */
-  const backwards = () => {
-    const offset =
-      controls === undefined ? undefined : camera.position.clone().sub(controls.target);
-    const flat = offset?.addScaledVector(frame.up, -offset.dot(frame.up));
-    return flat !== undefined && flat.lengthSq() > 1e-6
-      ? flat.normalize()
-      : frame.north.clone().negate().addScaledVector(frame.east, 0.6).normalize();
-  };
-
-  /** Look at `center` from `distance` metres, keeping the heading the person chose. */
-  const frameAt = (center: THREE.Vector3, distance: number, animate: boolean) => {
-    const offset = backwards()
-      .multiplyScalar(Math.cos(FRAME_PITCH) * distance)
-      .addScaledVector(frame.up, Math.sin(FRAME_PITCH) * distance);
-    if (animate) {
-      flyTo(center, offset);
-    } else if (controls !== undefined) {
-      controls.target.copy(center);
-      camera.position.copy(center).add(offset);
-      controls.update();
-    }
-  };
-
-  /**
-   * Fit the extent on both axes, including when the side panels leave a narrow scene; from
-   * `facing`, a direction away from it, or else from the heading the person chose.
-   */
-  const frameBox = (box: THREE.Box3, facing?: THREE.Vector3): boolean => {
-    if (controls === undefined || box.isEmpty()) return false;
-    const sphere = box.getBoundingSphere(new THREE.Sphere());
-    const halfVertical = THREE.MathUtils.degToRad(camera.fov) / 2;
-    const halfFov = Math.atan(Math.tan(halfVertical) * Math.min(camera.aspect, 1));
-    const distance = Math.max((1.1 * sphere.radius) / Math.sin(halfFov), MIN_FRAME_DISTANCE);
-    controls.maxDistance = Math.max(MAX_DISTANCE, distance);
-    if (distance + sphere.radius > camera.far) {
-      camera.far = distance + 2 * sphere.radius;
-      camera.updateProjectionMatrix();
-    }
-    if (facing === undefined) frameAt(sphere.center, distance, true);
-    else flyTo(sphere.center, facing.clone().normalize().multiplyScalar(distance));
-    return true;
-  };
-
-  /** Fly to the vertices `range` of `positions`, drawn at `offset`. */
-  const frameRange = (positions: Float32Array, range: FeatureRange, offset: THREE.Vector3) => {
-    const box = new THREE.Box3();
-    const point = new THREE.Vector3();
-    for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-      box.expandByPoint(point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0));
-    }
-    box.translate(offset);
-    const size = box.getSize(new THREE.Vector3()).length();
-    frameAt(box.getCenter(new THREE.Vector3()), Math.max(size * 2.5, MIN_FRAME_DISTANCE), true);
-  };
-
   const frameFeature = (featureId: number): boolean => {
     const range = ranges.get(featureId);
     if (range === undefined || mesh === undefined || batch === undefined) return false;
-    frameRange(batch.positions, range, mesh.position);
+    rig.frameRange(batch.positions, range, mesh.position);
     return true;
   };
 
@@ -1442,7 +1280,7 @@ export function createThreeViewport(
         const center = sphere.center.clone().add(mesh.position);
         backdrop.placeGround(next.positions, mesh.position, center);
         // Until something is framed, show the whole first area rather than the frame origin.
-        if (first) frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
+        if (first) rig.frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
       }
       renderer.shadowMap.needsUpdate = sun.castShadow;
       refreshCursor();
@@ -1486,24 +1324,15 @@ export function createThreeViewport(
         }
       }
       box3.translate(mesh.position);
-      return frameBox(box3);
+      return rig.frameBox(box3);
     },
 
     frameExtent(corners) {
-      return frameBox(new THREE.Box3().setFromPoints(corners.map(frame.local)));
+      return rig.frameBox(new THREE.Box3().setFromPoints(corners.map(frame.local)));
     },
 
     faceWall(wall) {
-      facing =
-        wall === undefined
-          ? undefined
-          : {
-              corners: wall.corners.map(frame.local),
-              outwards: new THREE.Vector3(...wall.outwards),
-            };
-      invalidate();
-      if (facing === undefined) return false;
-      return frameBox(new THREE.Box3().setFromPoints(facing.corners), facing.outwards);
+      return rig.faceWall(wall);
     },
 
     shownFeatures() {
@@ -1534,7 +1363,7 @@ export function createThreeViewport(
           ? undefined
           : featureRanges(draftBatch).get(id);
       if (range === undefined || drafts === undefined || draftBatch === undefined) return false;
-      frameRange(draftBatch.positions, range, drafts.position);
+      rig.frameRange(draftBatch.positions, range, drafts.position);
       return true;
     },
 
@@ -1574,18 +1403,11 @@ export function createThreeViewport(
       if (mesh === undefined) return;
       mesh.geometry.computeBoundingBox();
       const box = mesh.geometry.boundingBox;
-      if (box !== null) frameBox(box.clone().translate(mesh.position));
+      if (box !== null) rig.frameBox(box.clone().translate(mesh.position));
     },
 
     faceNorth() {
-      if (controls === undefined) return;
-      const offset = camera.position.clone().sub(controls.target);
-      const height = offset.dot(frame.up);
-      const across = offset.addScaledVector(frame.up, -height).length();
-      flyTo(
-        controls.target.clone(),
-        frame.north.clone().multiplyScalar(-across).addScaledVector(frame.up, height),
-      );
+      rig.faceNorth();
     },
 
     setTool(next) {
@@ -1692,16 +1514,7 @@ export function createThreeViewport(
     },
 
     topView() {
-      if (controls === undefined) return;
-      const distance = camera.position.distanceTo(controls.target);
-      // Straight down, north at the top: a hair to the south keeps "up" defined.
-      flyTo(
-        controls.target.clone(),
-        frame.up
-          .clone()
-          .multiplyScalar(distance)
-          .addScaledVector(frame.north, -distance * 1e-3),
-      );
+      rig.topView();
     },
 
     showDefect(lines) {
@@ -1715,7 +1528,7 @@ export function createThreeViewport(
         );
         defectLines.geometry.setFromPoints(segments);
         defectCorners.geometry.setFromPoints(lines.flat().map(frame.local));
-        frameBox(new THREE.Box3().setFromPoints(segments));
+        rig.frameBox(new THREE.Box3().setFromPoints(segments));
       }
       invalidate();
     },
@@ -1767,7 +1580,7 @@ export function createThreeViewport(
           line.slice(1).flatMap((to, i) => [frame.local(line[i] as Vec3), frame.local(to)]),
         );
         placementLines.geometry.setFromPoints(segments);
-        frameBox(new THREE.Box3().setFromPoints(segments));
+        rig.frameBox(new THREE.Box3().setFromPoints(segments));
       }
       invalidate();
     },
@@ -1854,7 +1667,6 @@ export function createThreeViewport(
 
     dispose() {
       cancelAnimationFrame(pending);
-      clearTimeout(settle);
       clearTimeout(hoverTimer);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -1871,7 +1683,7 @@ export function createThreeViewport(
       cancelAnimationFrame(drawFrame);
       cancelAnimationFrame(rayFrame);
       labels.remove();
-      controls?.dispose();
+      rig.dispose();
       contactShading.dispose();
       contextTiles.dispose();
       mesh?.geometry.dispose();
