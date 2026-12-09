@@ -1,11 +1,10 @@
 import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometry";
 import { faceOf } from "@epsq/schema";
-import { TilesRenderer } from "3d-tiles-renderer";
-import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/plugins";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PartContactPoint } from "../part-contact.ts";
 import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
+import { createContextTiles } from "./context-tiles.ts";
 import { createDrawingReferences } from "./drawing-references.ts";
 import {
   type DrawPoint,
@@ -30,6 +29,7 @@ import { createLocalFrame } from "./local-frame.ts";
 import { createMapFeatureOverlay } from "./map-feature-overlay.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import { batchCells, cornersAround, edgesAround, emptyCells } from "./plan-cells.ts";
+import { createSceneBackdrop } from "./scene-backdrop.ts";
 import {
   crossesOutline,
   type Guide,
@@ -56,14 +56,6 @@ import type {
 } from "./viewport.ts";
 import { parsePalette } from "./viewport-palette.ts";
 
-/** What GLTFExtensionsPlugin attaches to tile meshes (EXT_mesh_features, EXT_structural_metadata). */
-interface TileMetadata {
-  readonly meshFeatures?: { getFeatureInfo(): { propertyTable?: number | null }[] };
-  readonly structuralMetadata?: {
-    getPropertyTableData(tables: (number | null | undefined)[], ids: (number | null)[]): unknown[];
-  };
-}
-
 const MIN_FRAME_DISTANCE = 60;
 const MAX_DISTANCE = 4000;
 /** Clicks that move further than this (pixels) are drags of the camera, not picks. */
@@ -87,11 +79,6 @@ const HOVER_MIX = 0.4;
 const HOVER_SELECTED_MIX = 0.95;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
-const GROUND_SIZE = 100_000;
-const GRID_SIZE = 4000;
-const GRID_STEP = 50;
-const SHADOW_MAP_SIZE = 2048;
-const SUN_DISTANCE = 2000;
 /** Pitch of the camera when it frames something: high enough to see roofs and walls. */
 const FRAME_PITCH = Math.atan2(0.6, 0.8);
 /** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
@@ -161,9 +148,6 @@ export function createThreeViewport(
     polygonOffsetUnits: 1,
   });
   const edgeMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: EDGE_OPACITY });
-  // The ground is a backdrop: drawn first, never hiding a building that sits below it.
-  const groundMaterial = new THREE.MeshBasicMaterial({ depthWrite: false });
-  const groundShadows = new THREE.ShadowMaterial({ opacity: 0.44, depthWrite: false });
   // Drafts: the draft colour, the selected one the selection colour. The sketch is one colour,
   // always on top so it is never lost behind walls.
   const draftMaterial = new THREE.MeshStandardMaterial({
@@ -177,11 +161,9 @@ export function createThreeViewport(
     polygonOffsetUnits: 1,
   });
   contactShading.receive(material, "beveled");
-  contactShading.receive(groundMaterial);
   contactShading.receive(draftMaterial, "beveled");
   sunPenumbra.receive(material);
   sunPenumbra.receive(draftMaterial);
-  sunPenumbra.receive(groundShadows);
   // A shape before a change: faint faces, and edges seen through everything, so where it
   // differs from the proposal or the current shape shows.
   const beforeMaterial = new THREE.MeshBasicMaterial({
@@ -198,32 +180,17 @@ export function createThreeViewport(
     depthTest: false,
     transparent: true,
   });
-  const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.6);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.7);
-  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-  sun.shadow.camera.far = 2 * SUN_DISTANCE;
-  sun.shadow.intensity = 0.82;
-  const sunOffset = new THREE.Vector3();
-  let shadowReach = 0;
-  scene.fog = new THREE.Fog(0xffffff, 1, 2);
-
-  const ground = new THREE.Group();
-  const groundPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE).rotateX(-Math.PI / 2),
-    groundMaterial,
-  );
-  groundPlane.renderOrder = -2;
-  groundPlane.layers.enable(CONTACT_LAYER);
-  const shadowPlane = new THREE.Mesh(groundPlane.geometry, groundShadows);
-  shadowPlane.receiveShadow = true;
-  shadowPlane.renderOrder = -2;
-  shadowPlane.position.y = -0.02;
-  const grid = makeGrid();
-  grid.renderOrder = -1;
-  ground.add(groundPlane, shadowPlane, grid);
-  ground.visible = false;
-
   const frame = createLocalFrame();
+  const backdrop = createSceneBackdrop({
+    scene,
+    renderer,
+    frame,
+    contactShading,
+    sunPenumbra,
+    palette,
+    appearance,
+  });
+  const { ground, sun } = backdrop;
   let controls: OrbitControls | undefined;
   let mesh: THREE.Mesh | undefined;
   let edges: THREE.LineSegments | undefined;
@@ -250,9 +217,6 @@ export function createThreeViewport(
   let marked = new Map<number, MarkSeverity>();
   let flight: Flight | undefined;
   let heading = Number.NaN;
-  let tiles: TilesRenderer | undefined;
-  let tilesetUrl: string | undefined;
-  let hidden: ReadonlySet<string> = new Set();
   let hiddenClasses: ReadonlySet<string> = new Set();
   /** Features a draft replaces, by objectid: the draft is drawn in their place. */
   let replaced: ReadonlySet<string> = new Set();
@@ -352,14 +316,17 @@ export function createThreeViewport(
     selectionOutline.group,
     hoverOutline.group,
   );
-  const keptIndex = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
-  const objectidsOf = new WeakMap<THREE.Mesh, Map<number, string>>();
+  const contextTiles = createContextTiles({
+    scene,
+    camera,
+    renderer,
+    frame,
+    invalidate,
+    onLoading: (loading) => callbacks.onContextLoading?.(loading),
+  });
 
   const applyPalette = () => {
-    scene.background = palette.background;
-    scene.fog?.color.copy(palette.background);
-    groundMaterial.color.copy(palette.ground);
-    grid.material.color.copy(palette.grid);
+    backdrop.setPalette(palette);
     edgeMaterial.color.copy(palette.edge);
     sketchMaterial.color.copy(palette.draft);
     defectMaterial.color.copy(palette.error);
@@ -376,41 +343,12 @@ export function createThreeViewport(
     selectionOutline.setColor(palette.selection);
     hoverOutline.setColor(palette.selection);
     loadingMaterial.color.copy(palette.selection);
-    sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
-    sky.groundColor.copy(palette.groundLight);
-    if (appearance.rendering === "shaded") sun.color.copy(palette.sunlight);
   };
   applyPalette();
 
-  const aimSun = () => {
-    // Raking daylight in Shaded makes changes of height and setbacks easier to see.
-    sunOffset
-      .copy(frame.up)
-      .multiplyScalar(appearance.rendering === "shaded" ? 0.52 : 0.8)
-      .addScaledVector(frame.north, -0.5)
-      .addScaledVector(frame.east, -0.35)
-      .setLength(SUN_DISTANCE);
-    sun.position.copy(sun.target.position).add(sunOffset);
-  };
-
   const applyAppearance = () => {
+    backdrop.setAppearance(appearance);
     const shaded = appearance.rendering === "shaded";
-    if (sun.castShadow !== shaded) {
-      sun.castShadow = shaded;
-      renderer.shadowMap.needsUpdate = shaded;
-      if (frame.origin !== undefined) aimSun();
-      if (!shaded) {
-        sun.shadow.dispose();
-        sun.shadow.map = null;
-        contactShading.dispose();
-      }
-    }
-    if (shaded) sun.color.copy(palette.sunlight);
-    else sun.color.setScalar(1);
-    sun.intensity = shaded ? 2.25 : 1.7;
-    sky.intensity = shaded ? 1.55 : 1.6;
-    shadowPlane.visible = shaded;
-    grid.visible = appearance.grid;
     edgeMaterial.visible = appearance.edges;
     edgeMaterial.opacity = shaded ? 0.22 : EDGE_OPACITY;
   };
@@ -435,12 +373,9 @@ export function createThreeViewport(
       // Damping: the camera keeps gliding for a few frames after the pointer stops.
       invalidate();
     }
-    if (tiles !== undefined) {
-      camera.updateMatrixWorld();
-      tiles.update();
-    }
+    contextTiles.update();
     clipToWall();
-    fitShadows();
+    if (controls !== undefined) backdrop.fitShadows(camera, controls.target);
     if (mesh !== undefined && appearance.rendering === "shaded") contactShading.update();
     renderer.render(scene, camera);
     placeLabels();
@@ -464,36 +399,13 @@ export function createThreeViewport(
     raycaster.near = near;
   };
 
-  /** Keep shadow detail near the view and reuse the map through small camera movements. */
-  function fitShadows() {
-    if (!sun.castShadow || controls === undefined) return;
-    const distance = camera.position.distanceTo(controls.target);
-    const reach = THREE.MathUtils.clamp(distance * Math.max(1, camera.aspect), 24, 1600);
-    if (
-      reach >= shadowReach * 0.8 &&
-      reach <= shadowReach * 1.25 &&
-      sun.target.position.distanceTo(controls.target) <= shadowReach * 0.25
-    ) {
-      return;
-    }
-    shadowReach = reach;
-    sun.target.position.copy(controls.target);
-    sun.position.copy(controls.target).add(sunOffset);
-    const shadowCamera = sun.shadow.camera;
-    shadowCamera.left = shadowCamera.bottom = -reach;
-    shadowCamera.right = shadowCamera.top = reach;
-    shadowCamera.updateProjectionMatrix();
-    sunPenumbra.fit(sun.shadow);
-    renderer.shadowMap.needsUpdate = true;
-  }
-
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (width === 0 || height === 0) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    tiles?.setResolutionFromRenderer(camera, renderer);
+    contextTiles.resize();
     invalidate();
   };
   const observer = new ResizeObserver(resize);
@@ -503,10 +415,7 @@ export function createThreeViewport(
   const onCameraChange = () => {
     if (controls === undefined) return;
     const distance = camera.position.distanceTo(controls.target);
-    if (scene.fog instanceof THREE.Fog) {
-      scene.fog.near = distance * 2.5;
-      scene.fog.far = distance * 10 + 1500;
-    }
+    backdrop.fadeFrom(distance);
     const look = controls.target.clone().sub(camera.position);
     const next = Math.atan2(look.dot(frame.east), look.dot(frame.north));
     if (!(Math.abs(next - heading) < 0.005)) {
@@ -550,14 +459,8 @@ export function createThreeViewport(
       }, SETTLE_MS);
     });
 
-    aimSun();
-    sky.position.copy(frame.up);
-    // The grid and plane lie in their own XZ plane: x east, y up, z south.
-    ground.quaternion.setFromRotationMatrix(
-      new THREE.Matrix4().makeBasis(frame.east, frame.up, frame.north.clone().negate()),
-    );
-    scene.add(sun, sun.target, sky, ground);
-    if (tilesetUrl !== undefined) attachTiles(tilesetUrl);
+    backdrop.establish();
+    contextTiles.establish();
   };
 
   /**
@@ -612,65 +515,6 @@ export function createThreeViewport(
     renderer.shadowMap.needsUpdate = sun.castShadow;
     invalidate();
   }
-
-  /** Drop the triangles of hidden features from a tile mesh's index (original kept aside). */
-  const applyHidden = (object: THREE.Object3D) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const { meshFeatures, structuralMetadata } = object.userData as TileMetadata;
-    const geometry: THREE.BufferGeometry = object.geometry;
-    const featureIds = geometry.getAttribute("_feature_id_0");
-    const original = keptIndex.get(geometry) ?? geometry.index;
-    if (!meshFeatures || !structuralMetadata || !featureIds || !original) return;
-    keptIndex.set(geometry, original);
-    const table = meshFeatures.getFeatureInfo()[0]?.propertyTable;
-    const names = objectidsOf.get(object) ?? new Map<number, string>();
-    objectidsOf.set(object, names);
-    const objectid = (id: number) => {
-      let name = names.get(id);
-      if (name === undefined) {
-        const row = structuralMetadata.getPropertyTableData([table], [id])[0] as
-          | { objectid?: unknown }
-          | undefined;
-        name = typeof row?.objectid === "string" ? row.objectid : "";
-        names.set(id, name);
-      }
-      return name;
-    };
-    const keep: number[] = [];
-    for (let i = 0; i < original.count; i += 3) {
-      if (hidden.has(objectid(featureIds.getX(original.getX(i))))) continue;
-      keep.push(original.getX(i), original.getX(i + 1), original.getX(i + 2));
-    }
-    geometry.setIndex(keep);
-  };
-
-  const attachTiles = (url: string) => {
-    if (frame.origin === undefined || tiles !== undefined) return;
-    tiles = new TilesRenderer(url);
-    tiles.registerPlugin(new ImplicitTilingPlugin());
-    tiles.registerPlugin(new GLTFExtensionsPlugin({ metadata: true }));
-    tiles.errorTarget = 16;
-    tiles.group.position.set(-frame.origin[0], -frame.origin[1], -frame.origin[2]);
-    tiles.setCamera(camera);
-    tiles.setResolutionFromRenderer(camera, renderer);
-    // Tiles leave the scene when out of view and return without reloading: filter both times.
-    const filter = (event: { scene?: THREE.Object3D }) => {
-      if (hidden.size > 0) event.scene?.traverse(applyHidden);
-    };
-    tiles.addEventListener("load-model", filter);
-    tiles.addEventListener("tile-visibility-change", filter);
-    tiles.addEventListener("needs-update", invalidate);
-    tiles.addEventListener("needs-render", invalidate);
-    tiles.addEventListener("load-root-tileset", () => callbacks.onContextLoading?.(false));
-    tiles.addEventListener("load-error", ({ tile }) => {
-      if (tile === null) callbacks.onContextLoading?.(false);
-    });
-    tiles.addEventListener("tiles-load-start", () => callbacks.onContextLoading?.(true));
-    tiles.addEventListener("tiles-load-end", () => callbacks.onContextLoading?.(false));
-    scene.add(tiles.group);
-    callbacks.onContextLoading?.(true);
-    invalidate();
-  };
 
   /** Every draft in the draft colour, the selected one in the selection colour. */
   const paintDrafts = () => {
@@ -1542,19 +1386,6 @@ export function createThreeViewport(
   const groupIds = (objectids: ReadonlySet<string>) =>
     new Set((batch?.features ?? []).filter((f) => objectids.has(f.objectid)).map((f) => f.id));
 
-  /** Lay the ground under the lowest point of the batch, centred on it. */
-  const placeGround = (positions: Float32Array, offset: THREE.Vector3, center: THREE.Vector3) => {
-    let lowest = Number.POSITIVE_INFINITY;
-    const point = new THREE.Vector3();
-    for (let i = 0; i < positions.length; i += 3) {
-      point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0);
-      lowest = Math.min(lowest, point.dot(frame.up));
-    }
-    const height = lowest + offset.dot(frame.up);
-    ground.position.copy(center).addScaledVector(frame.up, height - center.dot(frame.up));
-    ground.visible = Number.isFinite(lowest);
-  };
-
   const viewport: Viewport = {
     showFeatures(next) {
       const first = frame.origin === undefined;
@@ -1603,12 +1434,13 @@ export function createThreeViewport(
       for (const featureId of group) repaint(featureId);
       showSelection();
 
-      hidden = new Set(next.features.filter((f) => f.parent === undefined).map((f) => f.objectid));
-      tiles?.forEachLoadedModel((model) => model.traverse(applyHidden));
+      contextTiles.hide(
+        new Set(next.features.filter((f) => f.parent === undefined).map((f) => f.objectid)),
+      );
       const sphere = geometry.boundingSphere;
       if (sphere !== null) {
         const center = sphere.center.clone().add(mesh.position);
-        placeGround(next.positions, mesh.position, center);
+        backdrop.placeGround(next.positions, mesh.position, center);
         // Until something is framed, show the whole first area rather than the frame origin.
         if (first) frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
       }
@@ -1618,8 +1450,7 @@ export function createThreeViewport(
     },
 
     showContext(url) {
-      tilesetUrl = url;
-      attachTiles(url);
+      contextTiles.show(url);
     },
 
     select(featureId) {
@@ -2042,7 +1873,7 @@ export function createThreeViewport(
       labels.remove();
       controls?.dispose();
       contactShading.dispose();
-      tiles?.dispose();
+      contextTiles.dispose();
       mesh?.geometry.dispose();
       edges?.geometry.dispose();
       drafts?.geometry.dispose();
@@ -2057,15 +1888,10 @@ export function createThreeViewport(
       selectionOutline.dispose();
       hoverOutline.dispose();
       loadingLine.geometry.dispose();
-      groundPlane.geometry.dispose();
-      grid.geometry.dispose();
-      grid.material.dispose();
-      sun.dispose();
+      backdrop.dispose();
       for (const m of [
         material,
         edgeMaterial,
-        groundMaterial,
-        groundShadows,
         draftMaterial,
         beforeMaterial,
         beforeEdgeMaterial,
@@ -2079,23 +1905,6 @@ export function createThreeViewport(
     },
   };
   return viewport;
-}
-
-/** Subdivide long grid lines so they clip cleanly when the camera is inside the grid. */
-function makeGrid() {
-  const half = GRID_SIZE / 2;
-  const span = 200;
-  const vertices: number[] = [];
-  for (let line = -half; line <= half; line += GRID_STEP) {
-    for (let start = -half; start < half; start += span) {
-      const end = Math.min(start + span, half);
-      vertices.push(start, 0, line, end, 0, line, line, 0, start, line, 0, end);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  const material = new THREE.LineBasicMaterial({ depthWrite: false, transparent: true });
-  return new THREE.LineSegments(geometry, material);
 }
 
 /** Marks by FEATURE id for the features of a batch. */
