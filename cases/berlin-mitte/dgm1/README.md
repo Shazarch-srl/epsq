@@ -14,6 +14,9 @@ converted, to drop on the 3D view as a terrain layer (roadmap R6, ADR-0021).
 | File     | `dgm1_392_5819.tif`, GeoTIFF, Deflate, 1.8 MB                                              |
 | SHA-256  | `d97d4d26ee21b41fe9071ea11505f0cbcbbc43ff51c8dc9011f06e4bcf3dc875`                         |
 
+Berlin's [download service metadata](https://gdi.berlin.de/geonetwork/geonetwork/api/records/fa02f9e1-a0df-3be1-b0aa-bc624c0c7ff5)
+identifies the licence; see also the [licence text](https://www.govdata.de/dl-de/zero-2-0).
+
 ## How it was made
 
 Berlin publishes the DGM in 2 × 2 km sheets of XYZ text (120 MB each). The case tile's

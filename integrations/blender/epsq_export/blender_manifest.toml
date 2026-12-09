@@ -9,6 +9,7 @@ type = "add-on"
 blender_version_min = "4.2.0"
 # Add-ons import bpy, so Blender requires a GPL-compatible licence.
 license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 Shazarch s.r.l."]
 tags = ["Import-Export"]
 
 [permissions]

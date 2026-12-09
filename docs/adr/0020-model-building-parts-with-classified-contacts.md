@@ -28,6 +28,12 @@ Coincident geometry alone provides no evidence about physical walls or interior 
   continue with their IDs. The commit writes the changes with the source and provenance
   in one transaction (ADR-0010 and ADR-0017).
   [3DCityDB v5 Feature module](https://docs.3dcitydb.org/latest/3dcitydb/feature-module/).
+- An existing `core:lod2TerrainIntersectionCurve` follows the single envelope to the first
+  part. Its coordinates and geometry metadata are copied as stored. The curve describes
+  the terrain contact of that original volume. The operation authoring the additional parts
+  leaves their optional intersection curves unspecified. An existing multipart building with
+  geometry on the parent still needs a tool that can update the geometry of the whole building.
+  [OGC 20-010 §§6.4.6 and 8.17.1.7](https://docs.ogc.org/is/20-010/20-010.html).
 - When the author declares the contacts virtual, classify the positive-area, vertical
   contact as `ClosureSurface` on both parts, and keep the exposed portions as
   `WallSurface`. The exposed remainder keeps the wall's object ID when it exists.
@@ -40,6 +46,11 @@ Coincident geometry alone provides no evidence about physical walls or interior 
   or changes to surfaces with recorded detail that the operation cannot preserve.
 
 ## Consequences
+
+The inspector checks the selected building before asking for a footprint or change set.
+It lists geometries that prevent the conversion of a single envelope or conflict with an
+existing set of parts. The user can return to the selected building or select another one.
+A failed geometry read can be retried from the same panel.
 
 Two outline corners snapped to the same stored base side select the shared segment.
 The tool keeps their coordinates in the database CRS and proposes the exact elevation

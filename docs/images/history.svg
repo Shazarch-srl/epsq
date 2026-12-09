@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-labelledby="title desc">
+<title id="title">Trace a model over time</title><desc id="desc">Three versions of a building linked along a timeline to their sources.</desc>
+<rect width="480" height="480" rx="24" fill="#e9edf3"/>
+<path d="M85 241h310" stroke="#8ea2b0" stroke-width="4"/><path d="m382 232 13 9-13 9" fill="none" stroke="#8ea2b0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#66818a" stroke-width="3" stroke-linejoin="round"><path d="M79 204v-57l43-25 43 25v57l-43 25z" fill="#d4e3de"/><path d="m79 147 43 25 43-25M122 172v57" fill="none"/><path d="M197 204v-69l43-25 43 25v69l-43 25z" fill="#add0c0"/><path d="m197 135 43 25 43-25M240 160v69" fill="none"/><path d="M315 204v-69l43-25 43 25v69l-43 25z" fill="#78aa98"/><path d="m315 135 43 25 43-25M358 160v69" fill="none"/></g>
+<g fill="#f8fafb" stroke="#78948e" stroke-width="3"><circle cx="122" cy="241" r="8"/><circle cx="240" cy="241" r="8"/><circle cx="358" cy="241" r="8"/></g>
+<path d="M122 251v40M240 251v40M358 251v40" stroke="#a8b8ba" stroke-width="2"/><g fill="#fff" stroke="#d3dfe1" stroke-width="2"><rect x="82" y="291" width="80" height="66" rx="8"/><rect x="200" y="291" width="80" height="66" rx="8"/><rect x="318" y="291" width="80" height="66" rx="8"/></g><g stroke="#9cb3b0" stroke-width="4" stroke-linecap="round"><path d="M96 310h35m-35 13h51m-51 13h40M214 310h35m-35 13h51m-51 13h40M332 310h35m-35 13h51m-51 13h40"/></g>
+</svg>

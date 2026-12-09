@@ -126,6 +126,11 @@ an onboarding case on a populated model lets a newcomer see that value in the fi
 Each priority ends with a proof that is checked, not hoped. Earlier milestones' open items are
 folded in where they belong.
 
+Current milestone: [R8](#r8--windows-and-openings-lod-3). The opening tools are built,
+with the Berlin case and tutorial still to do.
+[Guided database setup](#choose-and-verify-a-database-connection) is planned, with its place in
+the release schedule still open.
+
 | #   | Capability                                        | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R1  | Open, read and query an existing 3DCityDB v5      | Connected to an institution's database with its own roles, a technician finds a building by area, class, attribute or identifier, explores its parts and surfaces and moves to a neighbourhood selection, with no intermediate files. Reading alone justifies installing EPSq.                                                                                                                                                                      |
@@ -580,3 +585,44 @@ LLM client.
 Exit: as in the table above, on the case's court: a photo of the part's gable end, to be
 added to the case's survey, lies on the wall, matches the door and window placed in R8, and
 still does after the roof correction and an export read back.
+
+## Planned work with no release assigned
+
+### Choose and verify a database connection
+
+Status: planned, with release and priority to be decided. Builds on the database access
+already verified in [R1](#r1--open-read-and-query-an-existing-3dcitydb-v5). The
+[deployment guide](../architecture/deployment.md) already covers both
+the 3DCityDB v5 service in the Docker stack and an existing database configured through the
+server's `PG*` settings. The bundled database runs where the stack is hosted. It is local to
+the user's machine when the stack runs there.
+
+1. **Choose a database during setup.** Give the deployment administrator a guided choice
+   between using the database provided by the stack and connecting to an existing one,
+   whether on the same host or remote. In the first version, each server has one active
+   connection. Show which database the editor is using.
+2. **Test before opening.** Check connectivity and authentication, the supported 3DCityDB v5
+   versions, PostGIS, the `citydb` schema, and whether the project's completeness profile fits
+   the database registry. Report whether the connection is unavailable, incompatible, read-only
+   or ready for editing, with the reason and the next step. Testing a connection is read-only.
+3. **Keep access explicit.** Use the database role's existing grants and verify TLS for remote
+   connections. Keep credentials on the server and out of logs. Browsing remains available
+   without the `epsq` ledger or write permissions when the role can read the model.
+   Ledger setup and upgrades on an existing database are separate administrator actions in the
+   `epsq` schema. Commits still require an identified person.
+4. **Keep a change of database safe.** Check the new connection before replacing the current
+   one, and warn about open drafts. On a successful switch, reload the registry, profile,
+   access rights and editor state for the chosen database. Drafts remain tied to their original
+   database and can be reopened there. A failed check leaves the current connection usable.
+
+Put connection settings and checks in the server so a future desktop app can reuse them with
+the same editor and API. A first desktop prototype could open a deployed EPSq instance. If a
+later app runs the server on the user's machine, it can reuse the connection checks and store
+any saved credentials in the operating system's credential store. Packaging 3DCityDB with the
+app and synchronising offline edits are separate decisions.
+
+Exit: an administrator opens the bundled database, then an existing 3DCityDB v5 with a reader
+role and no `epsq` ledger. The editor identifies each target and explains the read-only mode.
+Testing leaves the existing database unchanged. An incompatible target and a failed login
+leave the working connection available. After explicit ledger setup, an identified person with
+the required grants commits a change to the selected database and can trace it there.

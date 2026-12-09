@@ -49,13 +49,21 @@ professionals already know, without their clutter. Minimalism and clarity stay t
 every addition passes the checklist at the end of this file.
 
 - **Tools you can see.** A tool bar on the viewport's left edge shows the tools of the current
-  context (navigate, select, make a feature, import, frame, help…), grouped and separated by
-  thin dividers. Tools that make features share one slot, which shows the last one used; its
-  corner mark lists them all, each with its key, so the bar does not grow with every class. Each
-  is an icon with a tooltip giving its name and shortcut on one line (the key never wraps
-  away from the name), and an accessible name; a bar taller than the view wraps into a second
-  column. Nothing
-  important lives only in a menu or only behind a key.
+  context, grouped by what they act on and separated by thin dividers: the pointer (navigate,
+  select), what is made or brought in (make a feature, import), the selection (roof, split,
+  windows and doors, merge, group), the view (frame, top view, the shape before, heights,
+  appearance) and the keys. Tools that make features share one slot, which shows the one under
+  way or else the last one used; its corner mark lists them all, each with its key, so the bar
+  does not grow with every class. Each is an icon with a tooltip giving its name and shortcut
+  on one line (the key never wraps away from the name), and an accessible name; a bar taller
+  than the view wraps into a second column. Nothing important lives only in a menu or only
+  behind a key.
+- **Every tool shows its state.** Ready tools look plain. The tool under way is tinted and
+  ringed, never dimmed, and its corner carries a dot when its next step waits in the
+  inspector, red when it has a problem; its tooltip says so. Unavailable tools are dimmed,
+  their tooltip says why, and a click or their key says it again over the 3D view, so a key
+  that does nothing never stays silent. While one tool is under way the others are
+  unavailable: "First finish “Split”, or press Esc to end it".
 - **One icon set.** Material Design Icons (`@mdi/js`), filled glyphs on a 24 px grid in
   `currentColor`, used through `apps/web/src/icons.tsx`, which names each icon by its meaning
   (`frame`, `history`, `tree`…). One icon, one meaning, everywhere; use icons generously
@@ -66,7 +74,7 @@ every addition passes the checklist at the end of this file.
 - **Shortcuts everywhere, and discoverable.** Single keys for frequent tools (H navigate,
   V select, B new building, J add a part to a building, L/G/W/Q/R new land use, plant cover, water, square, road,
   E new tree, U new city furniture, O windows and doors, C correct the roof, S split, M merge,
-  K group, I import, F frame selection, A show all, T top view, Y the shape before the change, D view appearance, / find a feature, [ and ] fold
+  K group, I import, F frame selection, A frame the loaded area, T top view, Y the shape before the change, D view appearance, / find a feature, [ and ] fold
   the panels, ? shortcuts), shown in tooltips, in the command bar next to each command, and
   on one shortcut sheet in the help. One key, one command: the app reports a key claimed
   twice. In the tool bar, the arrow keys, Home and End move between tools.
@@ -106,9 +114,22 @@ every addition passes the checklist at the end of this file.
 - **Help where you are.** Every panel offers its own help (a ? that opens the right section),
   empty states point to the next step and its help, and the help is reachable from the
   command bar, from ? and from the bar. Help is short, searchable and in plain language.
-- **Tools speak where the pointer is.** A tool under way says its step, the keys that help
-  and its problems in a strip over the 3D view, and shows measures (lengths, area) and snaps
-  on the drawing itself; the inspector holds only what is being made. Precision never needs
+- **Tools speak where the pointer is.** Every tool under way has a guide at the foot of the
+  3D view, the same for all tools: its name and step, the next thing to do in one sentence,
+  the keys that help as key caps, facts such as the drawing plane, and its problems; a close
+  button and Esc end it. When the next step is a field, the guide says so, offers to go to
+  the fields, and the inspector outlines them; a tool never waits in the inspector without
+  the 3D view saying so. A step with no field to fill is a button in the guide ("Add a
+  window"), and a consequence of the step is said there, not asked: adding a part to a
+  building says that its LoD 2 envelope and terrain intersection curve move to the first
+  part, and the footprint is drawn at once. The same place says briefly how a tool ended
+  ("added to the change set", "ended without a change"). Measures (lengths, area) and snaps
+  show on the drawing itself; the inspector holds only what is being made. Enter adds what
+  the tool made, wherever the focus is, except in a field or on a button.
+- **A click never ends a tool.** While a tool is under way, a click in the 3D view goes to the
+  tool: a corner, a point, a wall. A click the step has no use for changes nothing, not the
+  selection either; the guide says what the tool waits for and that Esc ends it. Dragging
+  still turns and moves the view. To select something else, end the tool first. Precision never needs
   pixel hunting: Shift for right angles, a typed length for the next edge, a rectangle
   from a side (X), guides at a typed distance (P), a top view (T).
   When drawing on the ground, show nearby snap targets as small round dots and thin dashed
@@ -119,8 +140,9 @@ every addition passes the checklist at the end of this file.
   Pick the visible guide in screen space, show its point on the drawing plane, and connect
   the two marks where perspective separates them. Place the corner exactly where it previews.
   When adding a building part, highlight the candidate base edge with its owner and
-  elevation. The first snap fixes the drawing plane and a second snap on that side sets
-  the shared segment. Ask which part only where edges at different heights overlap in the view.
+  elevation in a compact caption above the tool guide. The first snap fixes the drawing plane
+  and a second snap on that side sets the shared segment. Ask which part only where edges at
+  different heights overlap in the view.
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.
@@ -144,6 +166,11 @@ keep every tool understandable at first sight.
 - **Problems name the thing and the way out.** "A door no longer fits in its wall: move or
   remove it first", not "Invalid geometry". Each problem appears once, next to the field or
   on the drawing it concerns.
+- **Check the selection before asking for work.** If the tool can determine eligibility from
+  stored data, check it before asking for a sketch or a change set. Keep the selection visible.
+  Show which feature or properties block the edit and give a next step the editor supports.
+  Offer retry for a failed read and return to the selection for an unsupported edit. Check
+  sketch-dependent problems alongside the sketch and verify the operation again on the server.
 - **Same word, same place.** An action, a field or a concept has one label across tools,
   panels, help and messages, as the glossary names it, and the same action sits in the same
   place in every tool.
@@ -198,8 +225,8 @@ keep every tool understandable at first sight.
 
 ## Visual language
 
-- Neutral, cartographic palette; colour is reserved for meaning: selection, severity
-  (error / warning / info), state (draft / committed).
+- Calm, cartographic interface palette; selection, severity (error / warning / info) and
+  state (draft / committed) have distinct colours. The 3D view has its own restrained palette.
 - Severity is never colour-only: icon + text as well.
 - One type family, a tight type scale (14 px body in panels, 12 px secondary). Space is
   airy: panels padded 16–20 px, controls and rows at least 32 px high, sections apart by
@@ -217,17 +244,23 @@ keep every tool understandable at first sight.
 
 - **Readable form.** Soft daylight from a fixed direction, gentle ambient light, crisp edges
   between surfaces and an oblique opening view that shows roofs and walls. A ground reference
-  (plane or terrain context) so nothing floats. The 50 m grid uses a tone that stays discreet
-  in both themes.
-- **View appearance.** Shaded is the default and gives editable features and drafts soft
-  shadows on each other and the ground. Fast uses simpler lighting and skips the shadow
-  map. The two modes and the independent ground grid and surface edge controls are on the
-  tool bar (D) and in the command bar. The editor remembers these preferences.
-- **Meaningful colour only.** Neutral surfaces; hover, selection, draft and findings use the
-  same tokens as the panels. Roofs and walls get their own neutral tones by which way a face
-  points, not by class, so no CityGML class is named in the view.
+  (plane or terrain context) so nothing floats. Diffuse light from below keeps shaded walls
+  readable even over a dark ground. The 50 m grid uses a tone that stays discreet in both themes.
+- **View appearance.** Shaded is the default. Warm, low daylight brings out height changes
+  and casts shadows on editable features, drafts and the ground. Shadow edges soften with
+  distance from the object casting them. Ambient occlusion makes contact with the ground
+  clearer and uses a smaller depth buffer when supported. The same buffer softens the light
+  along visible convex edges and fades the effect as the model gets smaller on screen.
+  The model's shape and snapping stay precise.
+  Fast uses simpler lighting. The two modes and the independent ground grid and surface
+  edge controls are on the tool bar (D) and in the command bar. The editor remembers these
+  preferences.
+- **A distinctive, readable palette.** Cool atmosphere and ground, warm surfaces and muted
+  terracotta roofs adapt to light and dark themes. Hover gives a lighter tint than selection.
+  Selection, drafts and findings use the same tokens as the panels. Roof and wall tones
+  follow face orientation, not class, so no CityGML class is named in the view.
 - **Navigation that cannot get lost.** Orbit, pan and zoom with mouse, trackpad and keyboard;
-  the controls are explained in the view; a north indicator and "frame selection / frame all"
+  the controls are explained in the view; a north indicator and "frame selection / frame the loaded area"
   are always one action away; the camera never goes underground.
 - **Motion explains.** Selecting from the tree or a finding flies to the feature (under
   600 ms, eased; instant with `prefers-reduced-motion`). Clicking a completeness count

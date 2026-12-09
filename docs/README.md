@@ -20,6 +20,14 @@
 | [glossary.md](glossary.md)                                           | Whenever naming something.                            |
 | [adr/](adr/)                                                         | To understand or change a decision.                   |
 
+## Licensing and publication
+
+EPSq's own code and documentation are licensed under [Apache-2.0](../LICENSE), except for
+the Blender add-on, which is licensed separately under
+[GPL-3.0-or-later](../integrations/blender/epsq_export/LICENSE). Third-party materials retain
+their own terms. See the [third-party notices and inventory](../THIRD_PARTY_NOTICES.md) for
+sources, distributed notices and checks still needed before release.
+
 ## References
 
 EPSq targets CityGML 3.0 only; older data reaches it already mapped to the 3.0 model by

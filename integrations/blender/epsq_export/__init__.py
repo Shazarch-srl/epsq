@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shazarch s.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Export selected Blender objects as an EPSq import package (ADR-0008).
 
 Blender prepares the geometry; EPSq classifies, validates and sources it. This add-on

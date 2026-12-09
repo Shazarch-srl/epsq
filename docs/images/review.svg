@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-labelledby="title desc">
+<title id="title">Review a change</title><desc id="desc">A proposed building shape compared with an earlier outline, beside a review checklist.</desc>
+<rect width="480" height="480" rx="24" fill="#f5eee5"/>
+<rect x="46" y="78" width="388" height="324" rx="16" fill="#fffdfa" stroke="#e1d5c7" stroke-width="2"/>
+<path d="M46 128h388" stroke="#e1d5c7" stroke-width="2"/><circle cx="76" cy="103" r="5" fill="#d78656"/><circle cx="94" cy="103" r="5" fill="#dbbd92"/><circle cx="112" cy="103" r="5" fill="#9bb9ad"/>
+<path d="m83 296 67-39 67 34-67 39z" fill="#d4e5dc"/><path d="M83 296v-76l67-38v148z" fill="#a3c4b5"/><path d="m150 182 67 34v75l-67 39z" fill="#6c9c8b"/><path d="m83 220 67-38 67 34-67 38z" fill="#c1d9cb"/>
+<path d="m75 223 76-67 74 64M75 223v75l76 39 74-43v-74" fill="none" stroke="#d78656" stroke-width="3" stroke-dasharray="6 6" stroke-linejoin="round"/>
+<path d="M271 180h112M271 219h112M271 258h112M271 297h80" stroke="#ded8cf" stroke-width="8" stroke-linecap="round"/><circle cx="252" cy="180" r="8" fill="#568a77"/><circle cx="252" cy="219" r="8" fill="#568a77"/><circle cx="252" cy="258" r="8" fill="#d78656"/><circle cx="252" cy="297" r="8" fill="#9bb9ad"/>
+</svg>

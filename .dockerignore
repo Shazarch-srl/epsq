@@ -1,6 +1,7 @@
 **/node_modules
 **/dist
 **/coverage
+cases/*/.cache/
 .git
 .claude
 .env

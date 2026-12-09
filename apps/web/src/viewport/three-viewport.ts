@@ -5,6 +5,7 @@ import { GLTFExtensionsPlugin, ImplicitTilingPlugin } from "3d-tiles-renderer/pl
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PartContactPoint } from "../part-contact.ts";
+import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
 import { createDrawingReferences } from "./drawing-references.ts";
 import {
   type DrawPoint,
@@ -34,6 +35,7 @@ import {
   rectangleFrom,
   segmentNear,
 } from "./sketch.ts";
+import { createSunPenumbra } from "./sun-penumbra.ts";
 import type {
   Drape,
   ImageryLayer,
@@ -76,7 +78,7 @@ const EDGE_OPACITY = 0.45;
 /** How much of a marked feature's colour is its severity colour; the rest stays shaded form. */
 const MARK_MIX = 0.7;
 /** How far selection and hover tint a feature: enough to see, not enough to hide its form. */
-const SELECT_MIX = 0.6;
+const SELECT_MIX = 0.75;
 const HOVER_MIX = 0.4;
 /** Faces whose normal is closer to up than this read as roofs; it is a look, not a class. */
 const ROOF_COSINE = 0.35;
@@ -133,8 +135,12 @@ export function createThreeViewport(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
+  // The penumbra filter reads blocker depths from the existing sun map.
+  renderer.shadowMap.type = THREE.BasicShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, NEAR, 60_000);
+  const contactShading = createContactShading(renderer, scene, camera);
+  const sunPenumbra = createSunPenumbra();
   const raycaster = new THREE.Raycaster();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let palette = parse(colors);
@@ -144,6 +150,8 @@ export function createThreeViewport(
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.8,
+    // Measure the penumbra from the first surface hit, including thin or open shells.
+    shadowSide: THREE.DoubleSide,
     metalness: 0,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -158,12 +166,19 @@ export function createThreeViewport(
   const draftMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.92,
+    shadowSide: THREE.DoubleSide,
     transparent: true,
     opacity: DRAFT_OPACITY,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
+  contactShading.receive(material, "beveled");
+  contactShading.receive(groundMaterial);
+  contactShading.receive(draftMaterial, "beveled");
+  sunPenumbra.receive(material);
+  sunPenumbra.receive(draftMaterial);
+  sunPenumbra.receive(groundShadows);
   // A shape before a change: faint faces, and edges seen through everything, so where it
   // differs from the proposal or the current shape shows.
   const beforeMaterial = new THREE.MeshBasicMaterial({
@@ -184,10 +199,7 @@ export function createThreeViewport(
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   sun.shadow.camera.far = 2 * SUN_DISTANCE;
-  sun.shadow.radius = 4;
   sun.shadow.intensity = 0.82;
-  sun.shadow.bias = -0.00004;
-  sun.shadow.normalBias = 0.08;
   const sunOffset = new THREE.Vector3();
   let shadowReach = 0;
   scene.fog = new THREE.Fog(0xffffff, 1, 2);
@@ -198,6 +210,7 @@ export function createThreeViewport(
     groundMaterial,
   );
   groundPlane.renderOrder = -2;
+  groundPlane.layers.enable(CONTACT_LAYER);
   const shadowPlane = new THREE.Mesh(groundPlane.geometry, groundShadows);
   shadowPlane.receiveShadow = true;
   shadowPlane.renderOrder = -2;
@@ -318,6 +331,9 @@ export function createThreeViewport(
   );
   const terrainMaterial = (detail: boolean, seeThrough: boolean) =>
     terrainMaterials[(detail ? 2 : 0) + (seeThrough ? 1 : 0)] as THREE.MeshStandardMaterial;
+  contactShading.receive(terrainMaterial(false, false));
+  contactShading.receive(terrainMaterial(true, false));
+  for (const material of terrainMaterials) sunPenumbra.receive(material);
   const terrainBatches = new Map<string, MeshBatch>();
   const terrainDetails = new Map<string, TerrainDetail>();
   let seeThroughTerrains: ReadonlySet<string> = new Set();
@@ -330,7 +346,7 @@ export function createThreeViewport(
     }
     terrainMeshes.length = 0;
     if (frameOrigin === undefined) return;
-    const add = (batch: MeshBatch, indices: Uint32Array, material: THREE.Material) => {
+    const add = (batch: MeshBatch, indices: Uint32Array, material: THREE.MeshStandardMaterial) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(batch.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(batch.normals, 3));
@@ -339,6 +355,7 @@ export function createThreeViewport(
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(local(batch.origin));
       mesh.receiveShadow = true;
+      if (!material.transparent) mesh.layers.enable(CONTACT_LAYER);
       scene.add(mesh);
       terrainMeshes.push(mesh);
     };
@@ -592,26 +609,42 @@ export function createThreeViewport(
     partOverlay.line.material.color.copy(palette.selection);
     loadingMaterial.color.copy(palette.selection);
     sky.color.copy(palette.background).lerp(new THREE.Color(0xffffff), 0.6);
-    sky.groundColor.copy(palette.ground);
+    sky.groundColor.copy(palette.groundLight);
+    if (appearance.rendering === "shaded") sun.color.copy(palette.sunlight);
   };
   applyPalette();
+
+  const aimSun = () => {
+    // Raking daylight in Shaded makes changes of height and setbacks easier to see.
+    sunOffset
+      .copy(up)
+      .multiplyScalar(appearance.rendering === "shaded" ? 0.52 : 0.8)
+      .addScaledVector(north, -0.5)
+      .addScaledVector(east, -0.35)
+      .setLength(SUN_DISTANCE);
+    sun.position.copy(sun.target.position).add(sunOffset);
+  };
 
   const applyAppearance = () => {
     const shaded = appearance.rendering === "shaded";
     if (sun.castShadow !== shaded) {
       sun.castShadow = shaded;
       renderer.shadowMap.needsUpdate = shaded;
+      if (frameOrigin !== undefined) aimSun();
       if (!shaded) {
         sun.shadow.dispose();
         sun.shadow.map = null;
+        contactShading.dispose();
       }
     }
-    sun.intensity = shaded ? 2.1 : 1.7;
-    sky.intensity = shaded ? 1.45 : 1.6;
+    if (shaded) sun.color.copy(palette.sunlight);
+    else sun.color.setScalar(1);
+    sun.intensity = shaded ? 2.25 : 1.7;
+    sky.intensity = shaded ? 1.55 : 1.6;
     shadowPlane.visible = shaded;
     grid.visible = appearance.grid;
     edgeMaterial.visible = appearance.edges;
-    edgeMaterial.opacity = shaded ? 0.27 : EDGE_OPACITY;
+    edgeMaterial.opacity = shaded ? 0.22 : EDGE_OPACITY;
   };
   applyAppearance();
 
@@ -644,6 +677,7 @@ export function createThreeViewport(
     }
     clipToWall();
     fitShadows();
+    if (mesh !== undefined && appearance.rendering === "shaded") contactShading.update();
     renderer.render(scene, camera);
     placeLabels();
     visibleDraw = previewDraw;
@@ -670,7 +704,7 @@ export function createThreeViewport(
   function fitShadows() {
     if (!sun.castShadow || controls === undefined) return;
     const distance = camera.position.distanceTo(controls.target);
-    const reach = THREE.MathUtils.clamp(distance * Math.max(1, camera.aspect), 80, 1600);
+    const reach = THREE.MathUtils.clamp(distance * Math.max(1, camera.aspect), 24, 1600);
     if (
       reach >= shadowReach * 0.8 &&
       reach <= shadowReach * 1.25 &&
@@ -685,6 +719,7 @@ export function createThreeViewport(
     shadowCamera.left = shadowCamera.bottom = -reach;
     shadowCamera.right = shadowCamera.top = reach;
     shadowCamera.updateProjectionMatrix();
+    sunPenumbra.fit(sun.shadow);
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -754,14 +789,7 @@ export function createThreeViewport(
       }, SETTLE_MS);
     });
 
-    // A late-morning sun from the south-west: south and west walls lit, the rest in soft shade.
-    sunOffset
-      .copy(up)
-      .multiplyScalar(0.8)
-      .addScaledVector(north, -0.5)
-      .addScaledVector(east, -0.35)
-      .setLength(SUN_DISTANCE);
-    sun.position.copy(sunOffset);
+    aimSun();
     sky.position.copy(up);
     // The grid and plane lie in their own XZ plane: x east, y up, z south.
     ground.quaternion.setFromRotationMatrix(
@@ -1277,10 +1305,12 @@ export function createThreeViewport(
     return { points: onRectangleSide() ? sketch : [...sketch, cursor], closed: false };
   };
 
+  let lastPartSideLabel: string | undefined;
   /** Lengths beside each edge, the area inside, and the snap mark, over the canvas. */
   const placeLabels = () => {
     const { points, closed } = shownCorners();
     const wanted: { text: string; at: THREE.Vector3; kind: string }[] = [];
+    let partSideLabel: string | undefined;
     // The edge to the pointer, if it would cross the outline, says so before the click.
     const crossing =
       tool === "draw" && cursor !== undefined && crossesOutline(sketch.map(plan), plan(cursor));
@@ -1334,15 +1364,15 @@ export function createThreeViewport(
           height === undefined
             ? `${metres(side.side.ends[0][2])} to ${metres(side.side.ends[1][2])}`
             : metres(height);
-        wanted.push({
-          text:
-            (sides?.length ?? 0) > 1
-              ? "Click to choose a base edge"
-              : `${side.side.label} · ${detail}`,
-          at: side.at,
-          kind: "part-side-label",
-        });
+        partSideLabel =
+          (sides?.length ?? 0) > 1
+            ? "Click to choose a base edge"
+            : `${side.side.label} · ${detail}`;
       }
+    }
+    if (partSideLabel !== lastPartSideLabel) {
+      lastPartSideLabel = partSideLabel;
+      callbacks.onPartSideLabel?.(partSideLabel);
     }
     // A rectangle placed with the point tool (an opening in a wall): its width and height.
     if (tool === "point" && closed && points.length === 4) {
@@ -1514,6 +1544,11 @@ export function createThreeViewport(
       const point = snappedPointAt(event.clientX, event.clientY);
       const ray = rayAt(event.clientX, event.clientY);
       if (point !== undefined && ray !== undefined) callbacks.onPointPick?.(point, ray);
+      else callbacks.onIdleClick?.();
+      return;
+    }
+    if (tool === "hold") {
+      callbacks.onIdleClick?.();
       return;
     }
     const picked = pick(event.clientX, event.clientY, {
@@ -1821,6 +1856,7 @@ export function createThreeViewport(
       mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.layers.enable(CONTACT_LAYER);
       mesh.position.copy(local(next.origin));
       edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, EDGE_ANGLE), edgeMaterial);
       edges.position.copy(mesh.position);
@@ -1963,14 +1999,10 @@ export function createThreeViewport(
     },
 
     frameAll() {
-      const sphere = mesh?.geometry.boundingSphere;
-      if (mesh === undefined || sphere == null) return;
-      const center = sphere.center.clone().add(mesh.position);
-      frameAt(
-        center,
-        Math.min(Math.max(sphere.radius * 1.6, MIN_FRAME_DISTANCE), MAX_DISTANCE),
-        true,
-      );
+      if (mesh === undefined) return;
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox;
+      if (box !== null) frameBox(box.clone().translate(mesh.position));
     },
 
     faceNorth() {
@@ -2210,6 +2242,7 @@ export function createThreeViewport(
         drafts = new THREE.Mesh(geometry, draftMaterial);
         drafts.castShadow = true;
         drafts.receiveShadow = true;
+        drafts.layers.enable(CONTACT_LAYER);
         draftBatch = next;
         drafts.position.copy(local(next.origin));
         draftEdges = new THREE.LineSegments(
@@ -2276,6 +2309,7 @@ export function createThreeViewport(
       cancelAnimationFrame(rayFrame);
       labels.remove();
       controls?.dispose();
+      contactShading.dispose();
       tiles?.dispose();
       mesh?.geometry.dispose();
       edges?.geometry.dispose();
@@ -2361,6 +2395,8 @@ function parse(colors: ViewportColors) {
   return {
     background: new THREE.Color(colors.background),
     ground: new THREE.Color(colors.ground),
+    groundLight: new THREE.Color(colors.groundLight),
+    sunlight: new THREE.Color(colors.sunlight),
     surface: new THREE.Color(colors.surface),
     roof: new THREE.Color(colors.roof),
     opening: new THREE.Color(colors.opening),

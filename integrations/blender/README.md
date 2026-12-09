@@ -4,6 +4,13 @@ Exports selected Blender mesh objects as an EPSq import package (`manifest.json`
 `geometry.glb` in a ZIP). EPSq then classifies, validates and sources them as a draft
 change set. The contract is in `docs/architecture/blender-interop.md` and ADR-0008.
 
+## Licence
+
+Copyright 2026 Shazarch s.r.l. The add-on in `epsq_export/` is licensed under the GNU
+General Public License, version 3 or (at your option) any later version. See
+[`epsq_export/LICENSE`](epsq_export/LICENSE). The rest of EPSq is licensed separately;
+see the [repository licence notes](../../README.md#licence).
+
 ## Install (Blender 4.2 or later)
 
 Build the extension and install it from disk:

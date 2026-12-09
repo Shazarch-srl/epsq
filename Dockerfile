@@ -29,6 +29,8 @@ RUN pnpm --filter @epsq/web build
 
 FROM nginx:stable-alpine AS web
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY LICENSE /usr/share/nginx/html/epsq-license.txt
+COPY THIRD_PARTY_NOTICES.md /usr/share/nginx/html/third-party-notices.md
 COPY --from=web-build /app/apps/web/dist /usr/share/nginx/html
 
 FROM manifests AS server
@@ -36,6 +38,8 @@ ENV NODE_ENV=production
 RUN pnpm install --frozen-lockfile --prod --filter "@epsq/server..."
 COPY packages packages
 COPY apps/server apps/server
+COPY LICENSE ./LICENSE
+COPY THIRD_PARTY_NOTICES.md ./THIRD_PARTY_NOTICES.md
 USER node
 EXPOSE 4310
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

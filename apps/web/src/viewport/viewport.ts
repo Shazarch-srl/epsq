@@ -27,6 +27,10 @@ export interface ViewportColors {
   /** Sky; the horizon fades into it. */
   readonly background: string;
   readonly ground: string;
+  /** Diffuse light from below, independent of the visible ground. */
+  readonly groundLight: string;
+  /** Direct light in Shaded. */
+  readonly sunlight: string;
   /** Terrain reference layers (ADR-0021), shaded under the model. */
   readonly terrain: string;
   /** Walls and other faces that do not point up. */
@@ -55,10 +59,11 @@ export interface ViewportColors {
 }
 
 /**
- * What a click in the view does: select a feature, put down a footprint corner, or give a
- * point on what is shown (snapped to a corner near it).
+ * What a click in the view does: select a feature, put down a footprint corner, give a point
+ * on what is shown (snapped to a corner near it), or nothing while a tool under way waits for
+ * its next step elsewhere, so a stray click never changes the selection under it.
  */
-export type Tool = "select" | "draw" | "point";
+export type Tool = "select" | "draw" | "point" | "hold";
 
 /** What dragging does: turn the view (navigate) or draw a selection box (select). */
 export type PointerMode = "navigate" | "select";
@@ -117,8 +122,12 @@ export interface ViewportCallbacks {
   /** With the draw tool: a corner was put down, on the ground, snapped (Earth-centred). */
   readonly onDrawPoint: (point: Vec3, contact?: PartContactPoint) => void;
   readonly onPartSideChoices?: (choices: PartSideChoices | undefined) => void;
+  /** The candidate base edge's owner and elevation, or a prompt to choose one. */
+  readonly onPartSideLabel?: (label: string | undefined) => void;
   /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred), and the line of sight there. */
   readonly onPointPick?: (point: Vec3, ray: PointerRay) => void;
+  /** A click the tool has no use for: with the hold tool, or the point tool off everything shown. */
+  readonly onIdleClick?: () => void;
   /** With the point tool: the line of sight under the pointer, each frame it moves; undefined when it leaves. */
   readonly onPointerRay?: (ray: PointerRay | undefined) => void;
   /** A vector map layer's feature under a click where no feature of the model is. */

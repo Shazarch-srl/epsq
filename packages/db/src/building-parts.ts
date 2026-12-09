@@ -24,6 +24,10 @@ import { CURRENT, DISPLAY_NAME } from "./features.ts";
 import { idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 
+// The curve describes where the original LoD 2 volume meets the terrain (OGC 20-010 §6.4.6).
+const TERRAIN_INTERSECTION_CURVE = "core:lod2TerrainIntersectionCurve";
+const ENVELOPE_GEOMETRIES = [PART_SOLID_PROPERTY, TERRAIN_INTERSECTION_CURVE];
+
 interface PartRow {
   readonly id: string;
   readonly objectid: string;
@@ -31,11 +35,11 @@ interface PartRow {
   readonly owner: string | null;
   readonly className: string;
   readonly property: string | null;
-  readonly spatial: boolean;
+  readonly representations: readonly string[];
   readonly solid: boolean;
   readonly protected: boolean;
   readonly textured: boolean;
-  readonly incompatible: boolean;
+  readonly incompatible: readonly string[];
   readonly rings: Omit<NewPolygon, "objectid">[];
 }
 
@@ -56,15 +60,21 @@ export async function buildingPartsSource(
                or (t.depth = 1 and t.property = $2 and n.alias || ':' || p.name = $3)))
      select f.id::text, f.objectid, t.owner::text, t.property, n.alias || ':' || c.classname as "className",
             case when t.depth = 0 or t.property = $2 then ${DISPLAY_NAME} end as name,
-            exists (select 1 from citydb.property p where p.feature_id = f.id
-                     and (p.val_geometry_id is not null or p.val_implicitgeom_id is not null)) as spatial,
+            array(select distinct pn.alias || ':' || p.name
+                    from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
+                   where p.feature_id = f.id
+                     and (p.val_geometry_id is not null or p.val_implicitgeom_id is not null)
+                   order by 1) as representations,
             exists (select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
                      where p.feature_id = f.id and pn.alias || ':' || p.name = $4) as solid,
             exists (select 1 from citydb.geometry_data g join citydb.surface_data_mapping m
                      on m.geometry_data_id = g.id where g.feature_id = f.id) as textured,
-            exists (select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
-                     where p.feature_id = f.id and (p.val_implicitgeom_id is not null or
-                      (p.val_geometry_id is not null and pn.alias || ':' || p.name <> $4))) as incompatible,
+            array(select distinct pn.alias || ':' || p.name
+                    from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
+                   where p.feature_id = f.id and (p.val_implicitgeom_id is not null or
+                     (p.val_geometry_id is not null and
+                       (p.parent_id is not null or pn.alias || ':' || p.name <> all($6::text[]))))
+                   order by 1) as incompatible,
             (exists (select 1 from citydb.property p join citydb.namespace pn on pn.id = p.namespace_id
                       where p.feature_id = f.id and pn.alias || ':' || p.name <> $5)
               or exists (select 1 from citydb.property r where r.val_feature_id = f.id and r.val_relation_type = 0)
@@ -94,24 +104,31 @@ export async function buildingPartsSource(
       BUILDING_BOUNDARY_PROPERTY,
       PART_SOLID_PROPERTY,
       PART_SURFACE_PROPERTY,
+      ENVELOPE_GEOMETRIES,
     ],
   );
   const root = rows.find((r) => r.owner === null);
-  const refuse = (problem: string): BuildingPartsSource => ({ ok: false, problem });
-  if (root?.className !== BUILDING_CLASS) return refuse("Choose a current building to add parts.");
+  const refuse = (problem: string, properties: readonly string[] = []): BuildingPartsSource => ({
+    ok: false,
+    problem,
+    ...(properties.length === 0 ? {} : { properties }),
+  });
+  if (root?.className !== BUILDING_CLASS)
+    return refuse("Parts can be added to the current version of a building.");
   const parts = rows.filter((r) => r.owner === root.id && r.property === BUILDING_PART_PROPERTY);
   const main = parts.length === 0;
-  if (main && root.incompatible)
+  if (main && root.incompatible.length > 0)
     return refuse(
-      "Review the building’s other representations before turning its LoD 2 shell into a part.",
+      "Adding the first part moves the existing LoD 2 envelope into a part. This tool cannot carry the building’s additional geometry into that edit.",
+      root.incompatible,
     );
-  if (
-    !main &&
-    (root.spatial ||
-      rows.some((r) => r.owner === root.id && r.property === BUILDING_BOUNDARY_PROPERTY))
-  ) {
+  const parentBoundary = rows.some(
+    (r) => r.owner === root.id && r.property === BUILDING_BOUNDARY_PROPERTY,
+  );
+  if (!main && (root.representations.length > 0 || parentBoundary)) {
     return refuse(
-      "This building has both its own envelope geometry and parts. Review the parent geometry before extending it.",
+      "This building already has parts and geometry of its own. The tool would need to update the parent geometry to extend it.",
+      parentBoundary ? [...root.representations, BUILDING_BOUNDARY_PROPERTY] : root.representations,
     );
   }
   const members: BuildingPartsSnapshot["members"][number][] = [];
@@ -131,7 +148,11 @@ export async function buildingPartsSource(
           ),
       )
     ) {
-      return refuse("The building needs complete LoD 2 boundary surfaces before adding parts.");
+      return refuse(
+        main
+          ? "The building needs complete LoD 2 boundary surfaces before adding parts."
+          : `Building part ${owner.objectid} needs complete LoD 2 boundary surfaces before the building can be extended.`,
+      );
     }
     const children = surfaces.map((r) => ({
       property: BUILDING_BOUNDARY_PROPERTY,
@@ -188,7 +209,12 @@ export async function buildingPartsSource(
           )),
     });
   }
-  return { ok: true, snapshot: { objectid: root.objectid, version, members, main } };
+  return {
+    ok: true,
+    snapshot: { objectid: root.objectid, version, members, main },
+    movesTerrainIntersectionCurve:
+      main && root.representations.includes(TERRAIN_INTERSECTION_CURVE),
+  };
 }
 
 /** An existing solid must agree with the thematic shell before the tool can rebuild it. */
@@ -267,7 +293,7 @@ export function buildingPartsPlan(snapshot: BuildingPartsSnapshot, params: AddBu
   return { ok: true as const, plan };
 }
 
-/** Give the first part ownership of the copied building's existing envelope and boundaries. */
+/** Move the copied envelope, including its terrain intersection curve, to the first part. */
 export async function moveBuildingEnvelope(
   tx: Queryable,
   registry: Registry,
@@ -284,7 +310,8 @@ export async function moveBuildingEnvelope(
     `with recursive selected (id) as (
        select p.id from citydb.property p join citydb.namespace n on n.id = p.namespace_id
         where p.feature_id = $1 and p.parent_id is null
-          and (n.alias || ':' || p.name = $3 or p.val_geometry_id is not null)
+          and (n.alias || ':' || p.name = $3 or
+               (p.val_geometry_id is not null and n.alias || ':' || p.name = any($4::text[])))
        union all
        select p.id from selected s join citydb.property p on p.parent_id = s.id
      ), moved as (
@@ -293,7 +320,7 @@ export async function moveBuildingEnvelope(
      )
      update citydb.geometry_data set feature_id = $2
       where feature_id = $1 and id in (select val_geometry_id from moved)`,
-    [root, part, BUILDING_BOUNDARY_PROPERTY],
+    [root, part, BUILDING_BOUNDARY_PROPERTY, ENVELOPE_GEOMETRIES],
   );
   return part;
 }

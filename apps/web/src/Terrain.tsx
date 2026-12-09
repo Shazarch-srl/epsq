@@ -295,6 +295,7 @@ export function TerrainPanel(props: {
 
 /** The Model panel's terrain layers: each one shown or hidden, its details and retiring nested. */
 export function TerrainLayers(props: {
+  readonly onImport: () => void;
   readonly layers: readonly TerrainLayer[];
   readonly hidden: ReadonlySet<string>;
   readonly onHidden: (hidden: ReadonlySet<string>) => void;
@@ -309,9 +310,12 @@ export function TerrainLayers(props: {
   usePendingActivity("Retiring the terrain", retiring !== undefined);
   if (props.layers.length === 0) {
     return (
-      <p className="muted section-empty">
-        No terrain yet. Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view, or use Import….
-      </p>
+      <div className="section-empty">
+        <p className="muted">Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view.</p>
+        <button type="button" className="button" onClick={props.onImport}>
+          Choose a file…
+        </button>
+      </div>
     );
   }
 
@@ -326,6 +330,9 @@ export function TerrainLayers(props: {
 
   return (
     <>
+      <button type="button" className="button" onClick={props.onImport}>
+        Choose a file…
+      </button>
       {problem !== undefined && (
         <p className="import-problem" role="alert">
           {problem}

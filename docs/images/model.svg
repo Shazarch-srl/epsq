@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-labelledby="title desc">
+<title id="title">Model in context</title><desc id="desc">Isometric buildings above terrain with drawing guides.</desc>
+<rect width="480" height="480" rx="24" fill="#e9f1ef"/>
+<path d="M38 327 228 219 442 330 251 442Z" fill="#cadcd5" stroke="#9bb9ad" stroke-width="2"/>
+<path d="M76 321 232 232 406 325M127 351 284 259M179 381 336 286M228 412 388 313" fill="none" stroke="#adc7bb" stroke-width="2"/>
+<path d="M104 290 185 245 244 275 163 321Z" fill="#234d4b"/><path d="M104 290v-96l59 30v97z" fill="#5a8b7e"/><path d="M163 224 244 179v96l-81 46z" fill="#386e65"/><path d="m104 194 82-45 58 30-81 45z" fill="#8eb8a9"/>
+<path d="m247 285 55-31 70 35-55 32z" fill="#e5b582"/><path d="M247 285v-71l70 36v71z" fill="#d78656"/><path d="m317 250 55-31v70l-55 32z" fill="#b96440"/><path d="m247 214 55-31 70 36-55 31z" fill="#f1c79a"/>
+<path d="m71 363 123-71M207 398l125-72" stroke="#f8fbf8" stroke-width="3" stroke-dasharray="7 7"/><circle cx="194" cy="292" r="6" fill="#fff" stroke="#346b5d" stroke-width="3"/><circle cx="332" cy="326" r="6" fill="#fff" stroke="#346b5d" stroke-width="3"/>
+<path d="M76 92h58M76 106h37" stroke="#598378" stroke-width="4" stroke-linecap="round"/>
+</svg>

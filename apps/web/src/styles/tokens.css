@@ -21,19 +21,21 @@
   /* A shape as it was before a change, drawn as an outline over the proposal (R4) */
   --color-before: #a3326c;
 
-  /* 3D view: neutral sky, ground and buildings; colour stays for selection and severity */
-  --color-viewport-background: #e3e9ec;
-  --color-viewport-ground: #d5dad6;
-  --color-viewport-terrain: #b8bfa8;
-  --color-viewport-surface: #f2f0eb;
-  --color-viewport-roof: #b9aca2;
-  --color-viewport-edge: #46504b;
-  --color-viewport-grid: #c1c7c3;
+  /* 3D view: cool atmosphere, warm stone and muted terracotta roofs. */
+  --color-viewport-background: #e5e9f0;
+  --color-viewport-ground: #d9e0dc;
+  --color-viewport-ground-light: #c7c2bb;
+  --color-viewport-sunlight: #fff3e7;
+  --color-viewport-terrain: #a5b8ab;
+  --color-viewport-surface: #eee8e2;
+  --color-viewport-roof: #bd8e83;
+  --color-viewport-edge: #46505a;
+  --color-viewport-grid: #c4cfcb;
   --color-viewport-hover: #a9c7e8;
   /* Windows and doors (ADR-0024): glass-like, apart from the walls they sit in */
-  --color-viewport-opening: #34495a;
+  --color-viewport-opening: #344b60;
   /* Vector map layers' lines and points (ADR-0022): apart from the model's colours and imagery's */
-  --color-viewport-reference: #00838f;
+  --color-viewport-reference: #006573;
 
   /* Faces of CityGML modules (presentation layer, ADR-0016): a mark and its tint */
   --color-module-1: #2f5fa7;
@@ -99,15 +101,16 @@
     --color-info: #7fb0dd;
     --color-draft: #a597e0;
     --color-before: #ffd0e8;
-    --color-viewport-background: #1a2023;
-    --color-viewport-ground: #22292b;
-    --color-viewport-terrain: #3d4538;
-    --color-viewport-surface: #7a7975;
-    --color-viewport-roof: #574f4a;
-    --color-viewport-edge: #0d1112;
-    --color-viewport-grid: #333c3e;
-    --color-viewport-hover: #4f7299;
-    --color-viewport-opening: #1c2a36;
+    --color-viewport-background: #222936;
+    --color-viewport-ground: #2c373e;
+    --color-viewport-ground-light: #9093a3;
+    --color-viewport-terrain: #485e58;
+    --color-viewport-surface: #807a82;
+    --color-viewport-roof: #9e7878;
+    --color-viewport-edge: #161e29;
+    --color-viewport-grid: #3c4850;
+    --color-viewport-hover: #577aa2;
+    --color-viewport-opening: #2d4559;
     --color-viewport-reference: #4dd9e6;
     --color-module-1: #8db4f0;
     --color-module-1-tint: #1d2a3b;

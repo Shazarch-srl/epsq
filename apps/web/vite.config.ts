@@ -6,6 +6,9 @@ const apiUrl = process.env.EPSQ_API_URL ?? "http://localhost:4310";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    license: { fileName: "third-party-licenses.txt" },
+  },
   server: {
     port: 4300,
     // Same path as production (nginx): the editor calls /api/... and the prefix is stripped.

@@ -209,6 +209,30 @@ body {
   height: 100%;
 }
 
+.file-drop-overlay {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--color-accent);
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+}
+
+.file-drop-message {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+  text-align: center;
+}
+
 /* Work under way of unknown length: a short stretch running along a thin line. */
 .progress-bar {
   position: relative;
@@ -1543,14 +1567,42 @@ code {
   background: var(--color-bg);
 }
 
+/* Under way: tinted and ringed, unlike the plain hover. */
 .tool[aria-pressed="true"] {
   color: var(--color-selection);
-  background: var(--color-bg);
+  background: color-mix(in srgb, var(--color-selection) 16%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-selection) 50%, transparent);
 }
 
+/* Unavailable: dimmed, and still answering a click with why. */
 .tool[aria-disabled="true"] {
   color: var(--color-text-muted);
-  cursor: default;
+  cursor: not-allowed;
+}
+
+.tool:where([aria-disabled="true"]) > .icon {
+  opacity: var(--opacity-disabled-icon);
+}
+
+.tool[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+/* The tool under way waits in the inspector, or has a problem: a mark in its corner. */
+.tool[data-attention]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-selection);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.tool[data-attention="problem"]::after {
+  background: var(--color-error);
 }
 
 .tool:focus-visible {
@@ -1618,6 +1670,20 @@ code {
 
 .new-building .checkbox {
   align-items: baseline;
+}
+
+.tool-preparation {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.tool-preparation p,
+.tool-preparation ul {
+  margin-block: 0;
+}
+
+.tool-preparation ul {
+  padding-inline-start: var(--space-4);
 }
 
 .metres {
@@ -1852,23 +1918,138 @@ code {
 }
 
 /* The tool under way, over the 3D view (guidelines, "Tools speak where the pointer is") */
-.tool-strip {
+.tool-guide-stack,
+.tool-guide.only-notice {
   bottom: var(--space-3);
   left: 50%;
   translate: -50% 0;
-  max-width: min(560px, calc(100% - 2 * var(--space-3)));
-  padding: var(--space-2) var(--space-3);
+  position: absolute;
+  width: min(var(--panel-width), calc(100% - 2 * var(--space-3)));
+}
+
+.tool-guide-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tool-guide {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-raised);
+}
+
+.tool-guide-stack .tool-guide {
+  position: static;
+}
+
+.part-side-caption {
+  justify-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-selection);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
-.tool-strip p {
+.tool-guide p {
   margin: 0;
 }
 
-.tool-strip .bar-problem {
-  margin: var(--space-1) 0 0;
+.tool-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tool-guide-close.icon-button {
+  width: 24px;
+  height: 24px;
+  margin-right: calc(-1 * var(--space-1));
+}
+
+.tool-guide-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.tool-guide-next:where(.inspector) > .icon {
+  color: var(--color-selection);
+}
+
+.tool-guide-next.waiting {
+  color: var(--color-text-muted);
+}
+
+.tool-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tool-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
   padding: 0;
   list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.tool-keys .shortcut {
+  margin-left: 0;
+  padding: 0 var(--space-1);
+}
+
+.tool-guide-problems {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-error);
+}
+
+.tool-guide-problems li,
+.tool-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.tool-notice {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+}
+
+.tool-guide.only-notice .tool-notice {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.tool-notice:where(.problem) > .icon {
+  flex: none;
+  color: var(--color-warning);
+}
+
+/* The tool's fields in the inspector, pointed at from the guide over the 3D view. */
+.tool-fields {
+  border-radius: var(--radius-md);
+  outline: none;
+  transition: box-shadow var(--duration-fast);
+}
+
+.tool-fields.attention {
+  box-shadow: 0 0 0 2px var(--color-selection);
 }
 
 /* Lengths, area and snap mark while drawing; positioned by the 3D view. */
@@ -1896,11 +2077,6 @@ code {
 .sketch-label.area {
   color: var(--color-draft);
   font-weight: 600;
-}
-
-.sketch-label.part-side-label {
-  transform: translate(-50%, calc(-100% - var(--space-2)));
-  color: var(--color-selection);
 }
 
 .part-side-picker {

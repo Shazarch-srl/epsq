@@ -458,8 +458,12 @@ export interface BuildingPartsSnapshot {
 }
 
 export type BuildingPartsSource =
-  | { readonly ok: true; readonly snapshot: BuildingPartsSnapshot }
-  | { readonly ok: false; readonly problem: string };
+  | {
+      readonly ok: true;
+      readonly snapshot: BuildingPartsSnapshot;
+      readonly movesTerrainIntersectionCurve: boolean;
+    }
+  | { readonly ok: false; readonly problem: string; readonly properties?: readonly string[] };
 
 /** The id of the first part when an existing shell becomes a part. */
 export const mainPartId = (firstPart: string) => `${firstPart}-main`;

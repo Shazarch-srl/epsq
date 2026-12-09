@@ -44,7 +44,7 @@ import {
   treeOf,
 } from "./tool-inputs.ts";
 
-type Stage = "idle" | "drawing" | "shaping";
+type Stage = "idle" | "checking" | "drawing" | "shaping";
 
 interface AssemblyTarget {
   readonly id: number;
@@ -86,6 +86,7 @@ export interface Builder {
   /** Two corners give a side, and the next click or a typed depth the rectangle on it. */
   readonly rectangle: boolean;
   start(maker: Maker): void;
+  /** Check the building can take a part; its footprint is drawn at once when it can. */
   startExtension(target: AssemblyTarget): void;
   readonly assembly: Assembly | undefined;
   readonly assemblySource: Resource<BuildingPartsSource> | undefined;
@@ -131,14 +132,17 @@ const startShape = (maker: Maker): Shape => ({ ...DEFAULT_SHAPE, ...presetsOf(ma
 export function useBuilder(
   onAdded: (objectid: string) => void,
   onExtended: (id: number) => void,
+  selectedId: number | undefined,
 ): Builder {
   const editing = useEditing();
   const track = useTrackActivity();
+  const [stage, setStage] = useState<Stage>("idle");
   const [assembly, setAssembly] = useState<Assembly>();
   const target = assembly?.target;
+  const changedSelection = stage === "checking" && target?.id !== selectedId;
   const assemblySource = useResource<BuildingPartsSource>(
-    target === undefined ? null : `/features/${target.id}/building-parts`,
-    "Reading the building’s parts",
+    target === undefined || changedSelection ? null : `/features/${target.id}/building-parts`,
+    "Checking whether the building can take a part",
   );
   const snapshot =
     assemblySource?.status === "ok" &&
@@ -146,7 +150,14 @@ export function useBuilder(
     assemblySource.data.snapshot.version === target?.id
       ? assemblySource.data.snapshot
       : undefined;
-  const [stage, setStage] = useState<Stage>("idle");
+  // Another selection, or a change set that can no longer change, ends the check: the part
+  // would have nowhere to go.
+  const stale = stage === "checking" && (changedSelection || !editing.canEdit);
+  useEffect(() => {
+    if (!stale) return;
+    setAssembly(undefined);
+    setStage("idle");
+  }, [stale]);
   const [maker, setMaker] = useState<Maker>(MAKERS[0] as Maker);
   const [corners, setCornersState] = useState<Corner[]>([]);
   // Mirrors `corners` for the queued corner work, which runs outside a render.
@@ -303,6 +314,32 @@ export function useBuilder(
     setStage("drawing");
   };
 
+  // Once the building is known to take a part, its footprint is drawn at once: what the part
+  // does to the stored shape is said over the 3D view, not asked for in the inspector.
+  const drawable = stage === "checking" && !stale && snapshot !== undefined;
+  const drawExtension = useRef<() => void>(undefined);
+  drawExtension.current = () => {
+    const building = MAKERS.find((m) => m.kind === "building");
+    if (building === undefined || target === undefined) return;
+    const previous = collectBuildingParts(editing.open?.changeSet.operations ?? []).get(
+      target.objectid,
+    );
+    setMaker(building);
+    setShapeState(startShape(building));
+    rectangleRef.current = false;
+    setRectangleState(false);
+    setAssembly({
+      root: target.objectid,
+      target,
+      parts: previous?.parts ?? [],
+      virtual: previous?.virtual ?? false,
+    });
+    drawPart();
+  };
+  useEffect(() => {
+    if (drawable) drawExtension.current?.();
+  }, [drawable]);
+
   return {
     stage,
     objectid,
@@ -330,22 +367,8 @@ export function useBuilder(
     assembled,
     stagedPreview,
     startExtension(selected) {
-      const building = MAKERS.find((m) => m.kind === "building");
-      if (building === undefined) return;
-      const previous = collectBuildingParts(editing.open?.changeSet.operations ?? []).get(
-        selected.objectid,
-      );
-      setMaker(building);
-      setShapeState(startShape(building));
-      rectangleRef.current = false;
-      setRectangleState(false);
-      setAssembly({
-        root: selected.objectid,
-        target: selected,
-        parts: previous?.parts ?? [],
-        virtual: previous?.virtual ?? false,
-      });
-      drawPart();
+      setAssembly({ root: selected.objectid, target: selected, parts: [], virtual: false });
+      setStage("checking");
     },
     stagePart() {
       if (drawn?.ok !== true || shape.lod !== 2 || editing.busy) return;

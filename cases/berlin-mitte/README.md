@@ -21,6 +21,8 @@ around the Littenstraße court (763 buildings, 962 building parts, CityGML 1.0, 
 The file is downloaded, not committed: `load.sh` fetches it once and refuses a file with
 another checksum, so everyone works on the same model. If Berlin replaces the tile, the case
 needs a new checksum and its assignment checked again.
+Berlin's [dataset record](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af)
+identifies the licence; see also the [licence text](https://www.govdata.de/dl-de/zero-2-0).
 
 ## The code lists
 
@@ -38,7 +40,11 @@ and checks every code against its list.
 | Roof types         | `https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/RoofTypeTypeAdV.xml`         | `8b2e2c9eba33f383b9fcd4b6a3f28c8804347c58547b4c2349eeacf394970254` |
 
 Both are GML dictionaries of the AdV CityGML profile, published by the GDI-DE repository.
-`load.sh` downloads them like the tile and refuses another version.
+`load.sh` downloads them into the local `.cache/` directory and checks their SHA-256, like
+the tile. EPSq releases exclude those XML files and database snapshots containing the
+imported lists. The public sources reviewed so far identify the dictionaries and where to
+download them. The terms for reusing the files are still unconfirmed. See the
+[third-party notices](../../THIRD_PARTY_NOTICES.md#material-and-provenance).
 
 ## The survey
 

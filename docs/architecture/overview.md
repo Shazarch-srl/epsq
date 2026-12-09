@@ -41,8 +41,9 @@ states its rule here:
 
 - **Adding building parts** ([ADR-0020](../adr/0020-model-building-parts-with-classified-contacts.md)):
   the parent and existing parts continue. A first part takes ownership of the copied
-  envelope of a building previously modeled as one volume. A wall keeps its ID on its exposed
-  remainder. The virtual closure has a new ID, and a wall fully replaced by it ends.
+  envelope of a building previously modeled as one volume, including its LoD 2 terrain
+  intersection curve when present. A wall keeps its ID on its exposed remainder. The virtual
+  closure has a new ID, and a wall fully replaced by it ends.
 
 ## Package responsibilities
 

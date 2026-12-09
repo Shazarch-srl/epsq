@@ -1,45 +1,119 @@
 # EPSq
 
-_Effigies Parvae Simulacraque_ — CityGML editor
+**A CityGML 3.0 editor for keeping city models up to date in 3DCityDB v5.**
 
-A native editor for CityGML city models stored in **3DCityDB v5** — class-first modelling,
-continuous validation, and a provenance record for every change.
+EPSq gives people a place to create, explore and maintain CityGML city models together.
+Work directly with the model in 3D, bring in the sources that inform it, and check its
+geometry and meaning as it evolves. Every change can be reviewed and traced to the people,
+reasons and evidence behind it, so the model remains useful and trustworthy over time.
 
-> Status: foundations (M0). See [docs/product/roadmap.md](docs/product/roadmap.md).
+_EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”._
 
-## Why
+**[Try it on Berlin Mitte](#try-it-with-a-real-city-model)** · [See the editor](#see-the-editor-in-action) · [Check format support](#citygml-and-interoperability)
 
-City models are built for years from many sources. EPSq edits them where they live — in the
-database — with the CityGML classes as the modelling vocabulary, and keeps track of who changed
-what, why, and from which source. Start with [docs/product/vision.md](docs/product/vision.md).
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/model.svg" alt="" /><br /><strong>Model in context</strong><br />Draw from surveys, terrain and maps.</td>
+    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/review.svg" alt="" /><br /><strong>Review each change</strong><br />Check the proposal before committing.</td>
+    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/history.svg" alt="" /><br /><strong>Keep the history</strong><br />Trace each revision to its sources.</td>
+  </tr>
+</table>
 
-## Quick start
+EPSq is in pre-release. The Berlin case exercises the workflow from an existing model
+through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.md)
 
-Everything runs in Docker; only Node 22 + corepack are needed on the host for `pnpm check`.
+## What you can do
+
+- **Find and edit the features you need.** Combine class, area, name, identifier and
+  attribute filters. Inspect building parts and surfaces in 3D, edit attributes in
+  forms driven by the database schema and code lists, or update a selection in bulk.
+  Shaded view adds soft daylight and contact shadows where surfaces meet.
+- **Draw to survey measurements.** See nearby corners, facades and vector edges projected
+  onto the drawing plane, and snap to them. Set guides at measured offsets and follow them
+  over visible terrain. Type exact lengths and preview flat, shed, gable and hip roofs.
+  Add a building part by snapping its first side to an existing base edge. Split or merge
+  adjoining features, or correct a roof while retaining the identifier of the building or part.
+  The inspector checks whether a building
+  can take another part before you draw and shows any geometry that blocks the edit. The
+  LoD 2 terrain intersection curve of a single-volume building follows its envelope to the first part.
+- **Bring your references into the view.** Overlay terrain, map imagery and vector data,
+  align a photo to a facade, and compare heights. When you use terrain to set ground
+  height, EPSq records the terrain file as a source of the edit.
+- **Check the model as you work.** Locate geometry findings in 3D and distinguish existing
+  defects from those an edit introduces. A project profile can flag missing attributes
+  and check values against local code lists.
+- **Review and trace changes.** Compare the old and proposed shapes in 3D. For changed
+  attributes, see the original, proposed and current values if another edit landed in
+  the meantime. Record a reason and sources before committing, then revisit earlier
+  versions and see who proposed and committed each change. A person reviews and commits
+  every change, including imports and proposals from AI clients.
+
+## See the editor in action
+
+These workflows use an official city model of Berlin Mitte. Select any screenshot to enlarge it.
+
+<table>
+  <tr>
+    <th colspan="3" align="left">Update and review an existing model</th>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/images/01-find-a-building.webp"><img width="260" src="docs/images/01-find-a-building.webp" alt="The Berlin court selected in the 3D view, with search results and attributes on either side" /></a><br /><strong>Find a building</strong></td>
+    <td width="33%" valign="top"><a href="docs/images/02-compare-roofs.webp"><img width="260" src="docs/images/02-compare-roofs.webp" alt="A proposed gable roof in blue with the previous shape outlined in magenta" /></a><br /><strong>Compare roofs</strong></td>
+    <td width="33%" valign="top"><a href="docs/images/03-review-sources.webp"><img width="260" src="docs/images/03-review-sources.webp" alt="Review panel showing a proposed storey count, the proposer and the building register cited as its source" /></a><br /><strong>Review sources</strong></td>
+  </tr>
+  <tr>
+    <th colspan="3" align="left">Draw and check geometry</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/images/04-read-terrain.webp"><img width="260" src="docs/images/04-read-terrain.webp" alt="A height comparison over the Berlin city model and its terrain reference" /></a><br /><strong>Compare heights</strong></td>
+    <td valign="top"><a href="docs/images/05-draw-from-survey.webp"><img width="260" src="docs/images/05-draw-from-survey.webp" alt="A dashed guide draped on the Berlin DGM1 near the court, with a marked snap and the drawing-plane elevation" /></a><br /><strong>Draw to scale</strong></td>
+    <td valign="top"><a href="docs/images/06-check-geometry.webp"><img width="260" src="docs/images/06-check-geometry.webp" alt="A folded surface outlined in red in the 3D view beside the geometry findings" /></a><br /><strong>Find a defect</strong></td>
+  </tr>
+</table>
+
+<sub>Model and terrain from the [Berlin Mitte case](cases/berlin-mitte/README.md).</sub>
+
+## CityGML and interoperability
+
+| Area                     | Available today                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **CityGML authoring**    | LoD 1 and LoD 2 buildings, building parts and classified ground, roof, wall and closure surfaces. Dedicated tools also cover land use, plant cover, water bodies, roads and squares, trees, street furniture and generic occupied spaces. Organise features with CityObjectGroups.                     |
+| **Existing models**      | Browse registered classes and properties in **3DCityDB v5**, including with a read-only role. EPSq stores its change ledger in a separate schema and writes committed features in 3DCityDB's own format.                                                                                               |
+| **File exchange**        | Use citydb-tool to load CityGML. The exchange scripts export **CityGML 3.0 with Versioning** and **CityJSON 2.0** for the current model, then import both into fresh databases and compare. CityJSON carries fewer properties and omits version history. Provenance can also be exported as PROV-JSON. |
+| **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings. Optional 3D Tiles provide read-only context in development.                                                          |
+| **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar and MCP endpoint support querying the model and proposing edits.                                                                                                                                             |
+
+The roadmap tracks work on LoD 3 openings, road networks and Relief authoring. Support for registered classes and forms has been exercised with a
+test Application Domain Extension (ADE). Importing ADE data and extending existing
+classes through ADE hooks remain open.
+
+[Exchange checks and known differences](docs/architecture/data-reliability.md) · [Blender add-on](integrations/blender/README.md) · [MCP tools](docs/architecture/llm-tools.md)
+
+## Try it with a real city model
+
+Make a survey correction on an official LoD 2 tile of Berlin Mitte, then export the
+model with its history. The survey is fictional and the guided exercise takes about
+50 minutes. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
+
+With Docker Compose, Node.js 22.18 or later and Corepack installed, run from a local checkout:
 
 ```bash
-corepack enable && pnpm install
-pnpm check          # lint, typecheck, tests
-cp .env.dev.example .env.dev   # once; .env.dev is not committed
-pnpm docker:dev     # 3DCityDB v5 + migrations + server + editor, with live reload (.env.dev)
+corepack enable
+pnpm install
+pnpm case:load
+pnpm case:up
 ```
 
-Editor on <http://localhost:4300>, API on <http://localhost:4310>, database on
-`localhost:54320`. Production: copy `.env.example` to `.env`, fill it in, then
-`pnpm docker:prod`. Details in [docs/architecture/deployment.md](docs/architecture/deployment.md).
+Open <http://localhost:4330> once the server starts. The initial load downloads the
+Berlin tile and its code lists. For an empty stack or an existing database, see the
+[deployment guide](docs/architecture/deployment.md).
 
-To learn EPSq on a real model, follow the Berlin Mitte case: a square kilometre of Berlin's
-LoD 2 buildings, a survey to bring into it, and a guided assignment, in a stack of its own
-(`pnpm case:load`, `pnpm case:up`). Start at
-[docs/tutorial/berlin-mitte.md](docs/tutorial/berlin-mitte.md).
+[Project vision](docs/product/vision.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
 
-When drawing a footprint, use P to add an alignment guide at a measured offset. Guides
-follow visible terrain and show where a snapped corner will land on the drawing plane.
-[See an example on the Berlin Mitte DGM1](docs/images/05-draw-from-survey.webp).
-Add a building part by snapping its first side to an existing base edge.
+## Licence
 
-## Repository
-
-`packages/` pure libraries (schema registry, geometry, domain core, validation, db access) ·
-`apps/` server and web editor · `integrations/blender` Blender add-on · `docs/` everything
-else. Contributors and coding agents: read [AGENTS.md](AGENTS.md).
+Copyright 2026 Shazarch s.r.l. EPSq's own code and documentation are licensed under the
+[Apache License 2.0](LICENSE), except for the Blender add-on in
+[`integrations/blender/epsq_export`](integrations/blender/README.md), which is licensed under
+GPL-3.0-or-later. Third-party data and components retain their own terms; see the
+[third-party notices and inventory](THIRD_PARTY_NOTICES.md).

@@ -3,7 +3,16 @@
  * publish what they can do now; the command bar lists them, the help lists their keys, and
  * single-key shortcuts run them anywhere except where you type.
  */
-import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 export interface Command {
   readonly name: string;
@@ -22,9 +31,30 @@ interface Registry {
   readonly all: () => readonly Command[];
 }
 
+/** A command asked for while it cannot run, and why; each refusal has its own number. */
+export interface Refusal {
+  readonly id: number;
+  readonly name: string;
+  readonly reason: string;
+}
+
+interface Refusals {
+  readonly last: Refusal | undefined;
+  readonly refuse: (command: Command) => void;
+}
+
 const RegistryContext = createContext<Registry | undefined>(undefined);
+const RefusalContext = createContext<Refusals | undefined>(undefined);
 
 export function CommandsProvider(props: { readonly children: ReactNode }) {
+  const [last, setLast] = useState<Refusal>();
+  const refusals = useRef(0);
+  const refuse = useCallback((command: Command) => {
+    if (command.unavailable === undefined) return;
+    refusals.current += 1;
+    setLast({ id: refusals.current, name: command.name, reason: command.unavailable });
+  }, []);
+  const refused = useMemo(() => ({ last, refuse }), [last, refuse]);
   const sources = useRef(new Map<string, readonly Command[]>());
   const registry = useRef<Registry>({
     publish: (source, commands) => {
@@ -46,16 +76,38 @@ export function CommandsProvider(props: { readonly children: ReactNode }) {
         return;
       }
       const command = commandFor(registry.current.all(), event.key);
-      if (command === undefined || command.unavailable !== undefined) return;
+      // Esc with nothing left to close stays quiet.
+      if (command === undefined || (command.unavailable !== undefined && event.key === "Escape"))
+        return;
       event.preventDefault();
-      command.run();
+      // A key that cannot act now still answers: the view says why.
+      if (command.unavailable === undefined) command.run();
+      else refuse(command);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [refuse]);
   return (
-    <RegistryContext.Provider value={registry.current}>{props.children}</RegistryContext.Provider>
+    <RegistryContext.Provider value={registry.current}>
+      <RefusalContext.Provider value={refused}>{props.children}</RefusalContext.Provider>
+    </RegistryContext.Provider>
   );
+}
+
+function useRefusals(): Refusals {
+  const refusals = useContext(RefusalContext);
+  if (refusals === undefined) throw new Error("commands need a CommandsProvider");
+  return refusals;
+}
+
+/** The last command asked for while it could not run, to say why where the person looks. */
+export function useLastRefusal(): Refusal | undefined {
+  return useRefusals().last;
+}
+
+/** Reports a command asked for while it cannot run; one that can is left alone. */
+export function useRefuse(): (command: Command) => void {
+  return useRefusals().refuse;
 }
 
 function useRegistry(): Registry {

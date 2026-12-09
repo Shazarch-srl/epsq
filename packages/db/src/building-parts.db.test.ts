@@ -3,6 +3,7 @@ import {
   assembleBuilding,
   BUILDING_CLASS,
   BUILDING_PART_PROPERTY,
+  buildBuilding,
   buildBuildingPart,
   extendBuilding,
   toFootprint,
@@ -22,8 +23,15 @@ const ROOT = "epsq-test-compound-building";
 const WEST = `${ROOT}-west`;
 const EAST = `${ROOT}-east`;
 const NORTH = `${ROOT}-north`;
+const TERRAIN_CURVE = "lod2TerrainIntersectionCurve";
+const CURVE_WKT = "MULTILINESTRING Z ((390000 5820000 34,390010 5820000 35,390010 5820010 34))";
+const CURVE_METADATA = {
+  type: 4,
+  objectId: `${ROOT}-terrain`,
+  children: [{ type: 3, objectId: `${ROOT}-terrain-line`, geometryIndex: 0 }],
+};
 
-function block(objectid: string, dx: number, dy: number, w: number, d: number, h: number) {
+function blockInput(objectid: string, dx: number, dy: number, w: number, d: number, h: number) {
   const x = 390000 + dx;
   const y = 5820000 + dy;
   const input = toFootprint([
@@ -33,13 +41,17 @@ function block(objectid: string, dx: number, dy: number, w: number, d: number, h
     [x, y + d],
   ]);
   if (!input.ok) throw new Error("Bad test footprint");
-  const part = buildBuildingPart({
+  return {
     objectid,
     footprint: input.footprint,
     baseHeight: 34,
     eavesHeight: h,
-    roof: { type: "flat" },
-  });
+    roof: { type: "flat" as const },
+  };
+}
+
+function block(objectid: string, dx: number, dy: number, w: number, d: number, h: number) {
+  const part = buildBuildingPart(blockInput(objectid, dx, dy, w, d, h));
   if (!part.ok) throw new Error("Bad test part");
   return part.feature;
 }
@@ -110,6 +122,43 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     return source.snapshot.members.map(({ feature }) => feature.objectid);
   };
 
+  async function seedTerrainCurve(version: number) {
+    await tx.query(
+      `with curve as (
+         insert into citydb.geometry_data (feature_id, geometry, geometry_properties)
+         select $1, st_geomfromtext($2, srid), $3::jsonb from citydb.database_srs
+         returning id
+       )
+       insert into citydb.property (feature_id, namespace_id, datatype_id, name, val_geometry_id, val_lod)
+       select $1, n.id, d.id, $4, curve.id, '2'
+         from curve cross join citydb.namespace n
+         join citydb.datatype d on d.namespace_id = n.id and d.typename = 'GeometryProperty'
+        where n.alias = 'core'`,
+      [version, CURVE_WKT, JSON.stringify(CURVE_METADATA), TERRAIN_CURVE],
+    );
+  }
+
+  async function terrainCurves(versions: readonly number[]) {
+    const { rows } = await tx.query<{
+      feature: number;
+      owner: number;
+      id: string;
+      coords: string;
+      metadata: unknown;
+      lod: string;
+    }>(
+      `select p.feature_id::int as feature, g.feature_id::int as owner, g.id::text,
+              encode(st_asewkb(g.geometry), 'hex') as coords, g.geometry_properties as metadata,
+              p.val_lod as lod
+         from citydb.property p join citydb.geometry_data g on g.id = p.val_geometry_id
+         join citydb.namespace n on n.id = p.namespace_id
+        where p.feature_id = any($1::bigint[]) and n.alias = 'core' and p.name = $2
+        order by p.feature_id`,
+      [versions, TERRAIN_CURVE],
+    );
+    return rows;
+  }
+
   it("moves an existing building envelope into its first part on the new version only", async () => {
     const original = block(ROOT, 0, 0, 10, 10, 10);
     const version = await create({ ...original, className: BUILDING_CLASS });
@@ -128,6 +177,55 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
     expect(owners.rows).toEqual([{ id: version }]);
     expect((await buildingPartsSource(tx, version)).ok).toBe(false);
   }, 20_000);
+
+  it("preserves the LoD 2 terrain intersection curve on the part that inherits the envelope", async () => {
+    const original = block(ROOT, 0, 0, 10, 10, 10);
+    const version = await create({ ...original, className: BUILDING_CLASS });
+    await seedTerrainCurve(version);
+    const [curve] = await terrainCurves([version]);
+    if (curve === undefined) throw new Error("No terrain curve was seeded");
+    expect(await buildingPartsSource(tx, version)).toMatchObject({
+      ok: true,
+      movesTerrainIntersectionCurve: true,
+    });
+
+    const planned = await proposed(version, block(EAST, 10, 2, 5, 6, 6));
+    const written = await commit(EXTEND, { buildingParts: [planned] });
+    if (!written.ok) throw new Error(JSON.stringify(written.error));
+    const latest = written.versions.find((r) => r.objectid === ROOT)?.newId;
+    const main = written.created.find((r) => r.objectid === `${EAST}-main`)?.id;
+    const added = written.created.find((r) => r.objectid === EAST)?.id;
+    if (latest === undefined || main === undefined || added === undefined)
+      throw new Error("The extended building was not written");
+
+    const curves = await terrainCurves([version, latest, main, added]);
+    expect(curves).toEqual([
+      curve,
+      { ...curve, feature: main, owner: main, id: expect.any(String) },
+    ]);
+    expect(curves[1]?.id).not.toBe(curve.id);
+    expect(await partIds(latest)).toEqual([`${EAST}-main`, EAST]);
+  }, 20_000);
+
+  it("identifies the additional geometry that blocks adding a first part", async () => {
+    const original = block(ROOT, 0, 0, 10, 10, 10);
+    const simplified = buildBuilding({
+      ...blockInput(`${ROOT}-simplified`, 0, 0, 10, 10, 10),
+      lod: 1,
+    });
+    if (!simplified.ok) throw new Error("Bad simplified test building");
+    const version = await create({
+      ...original,
+      className: BUILDING_CLASS,
+      geometries: [...original.geometries, ...simplified.feature.geometries],
+    });
+    await seedTerrainCurve(version);
+
+    expect(await buildingPartsSource(tx, version)).toMatchObject({
+      ok: false,
+      properties: ["core:lod1Solid"],
+    });
+  });
 
   it("writes a newly composed building and later extends it without replacing the other parts", async () => {
     const initial = assembleBuilding(

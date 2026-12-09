@@ -116,8 +116,8 @@ export interface Opener {
   chooseWall(wall: string): void;
   /** Leave the opening under way; the tool stays open. */
   discard(): void;
-  /** A click in the 3D view: a corner, or where an opening of known size goes. */
-  pick(ray: PointerRay): void;
+  /** A click in the 3D view: a corner, or where an opening of known size goes; false when it met no wall of the target. */
+  pick(ray: PointerRay): boolean;
   /** What the 3D view shows with the pointer on this line of sight, or off the view. */
   sketchAt(ray: PointerRay | undefined): OpeningSketch;
   /** The wall the opening is in, else the one under the pointer: its corners and outside. */
@@ -350,16 +350,17 @@ export function useOpener(): Opener {
     (ray: PointerRay) => {
       const current = draftRef.current;
       const found = locate(ray);
-      if (current === undefined || found === undefined) return;
+      if (current === undefined || found === undefined) return false;
       if (found.corner !== undefined) {
         cornerRef.current = found.corner;
         setCorner(found.corner);
         draftRef.current = { ...current, wall: found.wall };
         setDraftState(draftRef.current);
-        return;
+        return true;
       }
       const r = found.rectangle;
-      if (r === undefined || !(r.width > 0 && r.height > 0)) return;
+      // A second corner on the first one's line gives no opening yet: the click still counts.
+      if (r === undefined || !(r.width > 0 && r.height > 0)) return true;
       cornerRef.current = undefined;
       setCorner(undefined);
       setPlacing(false);
@@ -371,6 +372,7 @@ export function useOpener(): Opener {
         width: metres(r.width),
         height: metres(r.height),
       });
+      return true;
     },
     [locate],
   );

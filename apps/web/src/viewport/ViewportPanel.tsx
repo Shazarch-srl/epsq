@@ -19,14 +19,14 @@ import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { get, getBytes, type Sent, send } from "../api.ts";
 import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
-import { type Command, shortcutLabel, usePublishCommands } from "../commands.tsx";
+import { type Command, shortcutLabel, useLastRefusal, usePublishCommands } from "../commands.tsx";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
 import type { Grouper } from "../group.tsx";
 import { Term, useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
-import { MAKERS, type Maker } from "../makers.ts";
+import { MAKERS } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
 import { type Builder, transform } from "../new-feature.tsx";
@@ -37,13 +37,29 @@ import type { ViewStatus } from "../StatusBar.tsx";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
+import { FileDropStage } from "./FileDropStage.tsx";
 import { useMapLayerView } from "./map-view.ts";
 import { PartSidePicker } from "./PartSidePicker.tsx";
 import { usePartSideView } from "./part-side-view.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
+import {
+  showToolFields,
+  ToolGuidePanel,
+  useEnterAdds,
+  useNotice,
+  useToolEnded,
+} from "./ToolGuide.tsx";
 import { useTerrainView } from "./terrain-view.ts";
 import { useModelTextures } from "./texture-view.ts";
 import { createThreeViewport } from "./three-viewport.ts";
+import {
+  attention,
+  idleClick,
+  makerLabel,
+  pointGuide,
+  type ToolKind,
+  toolUnderWay,
+} from "./tool-guide.ts";
 import type {
   GuideCoverage,
   MarkSeverity,
@@ -176,8 +192,10 @@ export function ViewportPanel(props: {
   const [drawingPlane, setDrawingPlane] = useState<number | "fixed" | "unavailable">();
   const [guideCoverage, setGuideCoverage] = useState<GuideCoverage>();
   const [partSideChoices, setPartSideChoices] = useState<PartSideChoices>();
+  const [partSideLabel, setPartSideLabel] = useState<string>();
   const [mode, setMode] = useState<PointerMode>("navigate");
-  const [lastMade, setLastMade] = useState<Maker>(MAKERS[0] as Maker);
+  /** The creation tool last started, by name, which the tool bar's slot shows. */
+  const [lastMade, setLastMade] = useState<string>();
   const onStatus = useRef(props.onStatus);
   onStatus.current = props.onStatus;
   const builder = useRef(props.builder);
@@ -186,6 +204,8 @@ export function ViewportPanel(props: {
   splitter.current = props.splitter;
   const opener = useRef(props.opener);
   opener.current = props.opener;
+  /** Says what a click the tool under way has no use for is waiting for. */
+  const onIdleClick = useRef<() => void>(undefined);
   const lastRay = useRef<PointerRay | undefined>(undefined);
   // The last line of sight over the view: the wall to look at once the pointer is on a button.
   const lastWallRay = useRef<PointerRay | undefined>(undefined);
@@ -344,9 +364,13 @@ export function ViewportPanel(props: {
       },
       onGuideCoverage: setGuideCoverage,
       onPartSideChoices: setPartSideChoices,
+      onPartSideLabel: setPartSideLabel,
       // Openings take the point on the wall under the pointer, not on the ground.
-      onPointPick: (point, ray) =>
-        opener.current.placing ? opener.current.pick(ray) : onPoint.current?.(point),
+      onPointPick: (point, ray) => {
+        if (!opener.current.placing) onPoint.current?.(point);
+        else if (!opener.current.pick(ray)) onIdleClick.current?.();
+      },
+      onIdleClick: () => onIdleClick.current?.(),
       // While an opening is placed, its rectangle follows the pointer on the wall.
       onPointerRay: (ray) => {
         lastRay.current = ray;
@@ -464,11 +488,6 @@ export function ViewportPanel(props: {
   }, [pickingContact, partSideView, contactSide, contactPosition]);
   const { drawing: cutting, cut } = props.splitter;
   const { placing: opening, sketchAt: openingSketchAt, preview: openingPreview } = props.opener;
-  useEffect(() => {
-    viewportRef.current?.setTool(
-      drawing || cutting ? "draw" : opening || pointRequest !== undefined ? "point" : "select",
-    );
-  }, [drawing, cutting, opening, pointRequest]);
   const { rectangle } = props.builder;
   useEffect(() => {
     viewportRef.current?.setRectangle(rectangle);
@@ -625,6 +644,40 @@ export function ViewportPanel(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the next corner clears it.
   useEffect(() => setGuideMissed(false), [drawing, corners.length]);
 
+  // The tool under way, described once for the guide over the view, the tool bar and the keys.
+  const guide =
+    toolUnderWay(
+      {
+        builder: props.builder,
+        corrector,
+        splitter: props.splitter,
+        merger: props.merger,
+        opener: props.opener,
+        grouper: props.grouper,
+      },
+      { typed, guides, guideMissed, plane: drawingPlane, coverage: guideCoverage },
+    ) ??
+    (pointRequest === undefined
+      ? undefined
+      : pointGuide(pointRequest, () => requestPoint(undefined)));
+  // While a tool is under way, a click goes to it, never to the selection under it.
+  const clicks = guide?.clicks ?? "select";
+  useEffect(() => {
+    viewportRef.current?.setTool(clicks);
+  }, [clicks]);
+  const { notice, say } = useNotice();
+  useToolEnded(guide, say);
+  const refusal = useLastRefusal();
+  useEffect(() => {
+    if (refusal !== undefined) say(`${refusal.name}. ${refusal.reason}.`, true);
+  }, [refusal, say]);
+  useEnterAdds(guide?.add);
+  onIdleClick.current = () => {
+    if (guide === undefined) return;
+    say(idleClick(guide));
+    if (guide.where === "inspector") showToolFields(false);
+  };
+
   // While drawing, the keys work wherever focus is, except where they type or press.
   useEffect(() => {
     if (!drawing) return;
@@ -677,43 +730,6 @@ export function ViewportPanel(props: {
   useEffect(() => {
     if (faceRequests > 0) faceWall();
   }, [faceRequests]);
-  // An opening put down, Enter adds it wherever focus is, except where it types or presses.
-  const openingReady =
-    props.opener.draft !== undefined && !opening && props.opener.built?.ok === true;
-  useEffect(() => {
-    if (!openingReady) return;
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if (target instanceof HTMLSelectElement || target instanceof HTMLButtonElement) return;
-      if (target instanceof HTMLAnchorElement) return;
-      if (target instanceof HTMLElement && target.tagName === "SUMMARY") return;
-      event.preventDefault();
-      void opener.current.add();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [openingReady]);
-
-  // While shaping, Enter adds the feature wherever focus is, except where it types or presses.
-  const shaping = stage === "shaping";
-  useEffect(() => {
-    if (!shaping) return;
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if (target instanceof HTMLSelectElement || target instanceof HTMLButtonElement) return;
-      if (target instanceof HTMLAnchorElement) return;
-      if (target instanceof HTMLElement && target.tagName === "SUMMARY") return;
-      event.preventDefault();
-      void builder.current.add();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [shaping]);
-
   const { selectedId, feature, dataVersion, hiddenClasses } = props;
   // An earlier version opened from the history is outlined over the current shape.
   const earlierId =
@@ -973,69 +989,49 @@ export function ViewportPanel(props: {
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
+  /** Why no other tool can start while one is under way, and the way out. */
+  const busy =
+    guide === undefined ? undefined : `First finish “${guide.name}”, or press Esc to end it`;
   /** Why a creation tool cannot start; with no change set open, it offers to start one. */
   const creating = (what: string) =>
     editing.readOnly !== undefined
       ? `Read-only: ${editing.readOnly}`
       : editing.open !== undefined && !editing.canEdit
         ? `This change set is ${editing.open.changeSet.status} and can no longer change; close it to add ${what}`
-        : stage === "idle"
-          ? undefined
-          : "A new feature is under way: add it to the change set or press Esc first";
-  const startTool = (maker: Maker) => {
-    setLastMade(maker);
-    const start = () => {
-      props.builder.start(maker);
+        : busy;
+  /** Starts a tool now, or once a change set is started for it. */
+  const whenEditable = (purpose: string, start: () => void) => {
+    const go = () => {
+      start();
       canvasRef.current?.focus();
     };
-    if (editing.canEdit) start();
-    else props.onNeedChangeSet(`A new ${makerLabel(maker)}`, start);
+    if (editing.canEdit) go();
+    else props.onNeedChangeSet(purpose, go);
   };
-
-  /** The reshaping tool under way, which the others wait for, and how to end it. */
-  const reshaping =
-    corrector.target !== undefined
-      ? "A roof correction is under way: add it to the change set or cancel it first"
-      : props.splitter.target !== undefined
-        ? "A split is under way: add it to the change set or cancel it first"
-        : props.merger.targets.length > 0
-          ? "A merge is under way: add it to the change set or cancel it first"
-          : props.opener.target !== undefined
-            ? "Openings are being edited: press Done first"
-            : undefined;
   /** Why a tool that works on the selected building or part cannot start. */
   const onSelected = (what: string, selectionHint = "Select one building or building part first") =>
     creating(what) ??
-    reshaping ??
     (feature === undefined || feature.id !== selectedId || group.size > 0
       ? selectionHint
       : feature.provenance.terminationDate !== undefined
         ? "This is an earlier version: select the current one to change it"
         : undefined);
+  const selectedTarget = () =>
+    feature === undefined
+      ? undefined
+      : { id: feature.id, objectid: feature.objectid, className: feature.className };
   const startOnSelected = (purpose: string, tool: { start: (target: RoofTarget) => void }) => {
-    if (feature === undefined) return;
-    const target = { id: feature.id, objectid: feature.objectid, className: feature.className };
-    const start = () => {
-      tool.start(target);
-      canvasRef.current?.focus();
-    };
-    if (editing.canEdit) start();
-    else props.onNeedChangeSet(purpose, start);
+    const target = selectedTarget();
+    if (target !== undefined) whenEditable(purpose, () => tool.start(target));
   };
   const startOpenings = () => {
-    if (feature === undefined) return;
-    const selection = { id: feature.id, objectid: feature.objectid, className: feature.className };
-    const start = () => {
-      props.opener.start(selection, feature.ancestors);
-      canvasRef.current?.focus();
-    };
-    if (editing.canEdit) start();
-    else props.onNeedChangeSet("Windows and doors", start);
+    const target = selectedTarget();
+    if (target === undefined || feature === undefined) return;
+    whenEditable("Windows and doors", () => props.opener.start(target, feature.ancestors));
   };
   const members = props.members;
   const mergeable =
     creating("a merge") ??
-    reshaping ??
     (members.length < 2
       ? "Select two or more parts, or buildings, that touch (Shift+click)"
       : members.some((m) => m.className !== members[0]?.className)
@@ -1047,27 +1043,17 @@ export function ViewportPanel(props: {
     const targets = members.flatMap((m) =>
       m.id === undefined ? [] : [{ id: m.id, objectid: m.objectid, className: m.className }],
     );
-    const start = () => props.merger.start(targets);
-    if (editing.canEdit) start();
-    else props.onNeedChangeSet("A merge", start);
+    whenEditable("A merge", () => props.merger.start(targets));
   };
   const groupable =
     creating("a group") ??
-    (props.grouper.members.length > 0
-      ? "A group is under way: make it or cancel it first"
-      : members.length < 2
-        ? "Select two or more features to group (Shift+click)"
-        : undefined);
-  const startGroup = () => {
-    const start = () => props.grouper.start(members);
-    if (editing.canEdit) start();
-    else props.onNeedChangeSet("A group", start);
-  };
-  const pointerTool = (next: PointerMode) => () => {
-    if (drawing) props.builder.cancel();
-    setMode(next);
-  };
-  // What can be made, grouped by module; the slot shows the last one used and lists them all.
+    (members.length < 2 ? "Select two or more features to group (Shift+click)" : undefined);
+  const pointerTool = (next: PointerMode) => () => setMode(next);
+  /** How a tool shows on the bar: pressed while under way, with what its guide marks. */
+  const state = (kind: ToolKind, also = true) =>
+    guide?.kind === kind && also ? { pressed: true, attention: attention(guide) } : {};
+  // What can be made, grouped by module; the slot shows the tool under way, else the last one
+  // used, and lists them all.
   const makers: Tool[] = MAKERS.map((maker) => {
     const face = faceOf(maker.className);
     return {
@@ -1076,27 +1062,36 @@ export function ViewportPanel(props: {
       className: maker.className,
       group: face.module,
       key: maker.key,
-      pressed:
-        stage !== "idle" &&
-        assembly?.target === undefined &&
-        props.builder.maker.className === maker.className,
+      ...state("make", props.builder.maker.className === maker.className),
       unavailable: creating("new features"),
-      run: () => startTool(maker),
+      run: () => {
+        setLastMade(`New ${makerLabel(maker)}`);
+        whenEditable(`A new ${makerLabel(maker)}`, () => props.builder.start(maker));
+      },
     };
   });
-  const slot = makers.find((m) => m.className === lastMade.className) ?? makers[0];
   const addBuildingPart: Tool = {
     name: "Add part to selected",
     icon: "building-part",
     className: BUILDING_PART_CLASS,
     group: faceOf(BUILDING_PART_CLASS).module,
     key: "j",
+    ...state("part"),
     unavailable:
       onSelected("a building part", "Select one building first") ??
       (feature?.className === BUILDING_CLASS ? undefined : "Select one building first"),
-    run: () => startOnSelected("Add a building part", { start: props.builder.startExtension }),
+    run: () => {
+      const target = selectedTarget();
+      if (target === undefined) return;
+      setLastMade("Add part to selected");
+      whenEditable("A building part", () => props.builder.startExtension(target));
+    },
   };
   const creationTools = [...makers, addBuildingPart];
+  const slot =
+    creationTools.find((tool) => tool.pressed) ??
+    creationTools.find((tool) => tool.name === lastMade) ??
+    creationTools[0];
   const otherCreationTools = creationTools.filter((tool) => tool.name !== slot?.name);
   const appearanceTool: Tool = {
     name: "View appearance",
@@ -1109,31 +1104,41 @@ export function ViewportPanel(props: {
       content: <AppearanceOptions appearance={appearance} onChange={setAppearance} />,
     },
   };
+  // Grouped by what they act on: the pointer, what is made or brought in, the selection, the view.
   const tools: Tool[][] = [
     [
       {
         name: "Navigate · drag turns the view",
         icon: "navigate",
         key: "h",
-        pressed: !drawing && mode === "navigate",
+        // A tool under way turns the view on a drag, whatever the mode.
+        pressed: mode === "navigate" || clicks !== "select",
         run: pointerTool("navigate"),
       },
       {
         name: "Select · drag draws a box",
         icon: "select",
         key: "v",
-        pressed: !drawing && mode === "select",
+        pressed: mode === "select" && clicks === "select",
         run: pointerTool("select"),
       },
-      appearanceTool,
     ],
     [
       ...(slot === undefined ? [] : [{ ...slot, more: creationTools }]),
       {
+        name: "Import a file: Blender, GeoJSON, terrain, map data…",
+        icon: "import",
+        key: "i",
+        unavailable: editing.readOnly === undefined ? busy : `Read-only: ${editing.readOnly}`,
+        run: props.onImport,
+      },
+    ],
+    [
+      {
         name: "Correct the roof of the selection",
         icon: "roof",
         key: "c",
-        pressed: corrector.target !== undefined,
+        ...state("roof"),
         unavailable: onSelected("a roof correction"),
         run: () => startOnSelected("A roof correction", corrector),
       },
@@ -1141,7 +1146,7 @@ export function ViewportPanel(props: {
         name: "Split the selection in two",
         icon: "split",
         key: "s",
-        pressed: props.splitter.target !== undefined,
+        ...state("split"),
         unavailable: onSelected("a split"),
         run: () => startOnSelected("A split", props.splitter),
       },
@@ -1149,7 +1154,7 @@ export function ViewportPanel(props: {
         name: "Windows and doors in the walls of the selection",
         icon: "window",
         key: "o",
-        pressed: props.opener.target !== undefined,
+        ...state("openings"),
         unavailable: onSelected("openings", "Select a building, a building part or a wall first"),
         run: startOpenings,
       },
@@ -1157,7 +1162,7 @@ export function ViewportPanel(props: {
         name: "Merge the selected parts or buildings into one",
         icon: "merge",
         key: "m",
-        pressed: props.merger.targets.length > 0,
+        ...state("merge"),
         unavailable: mergeable,
         run: startMerge,
       },
@@ -1165,16 +1170,9 @@ export function ViewportPanel(props: {
         name: "Group the selected features",
         icon: "group",
         key: "k",
-        pressed: props.grouper.members.length > 0,
+        ...state("group"),
         unavailable: groupable,
-        run: startGroup,
-      },
-      {
-        name: "Import a file: Blender, GeoJSON, terrain, map data…",
-        icon: "import",
-        key: "i",
-        unavailable: editing.readOnly === undefined ? undefined : `Read-only: ${editing.readOnly}`,
-        run: props.onImport,
+        run: () => whenEditable("A group", () => props.grouper.start(members)),
       },
     ],
     [
@@ -1189,7 +1187,7 @@ export function ViewportPanel(props: {
           }
         : { name: "Look at the wall from outside", icon: "frame", key: "f", run: faceWall },
       {
-        name: "Show the whole area",
+        name: "Frame the loaded area",
         icon: "area",
         key: "a",
         also: ["Home"],
@@ -1219,7 +1217,7 @@ export function ViewportPanel(props: {
         icon: "heights",
         key: "z",
         pressed: measuring,
-        unavailable: nothingShown ?? (drawing || cutting ? "Finish drawing first" : undefined),
+        unavailable: nothingShown ?? (measuring ? undefined : busy),
         run: () => {
           if (measuring) {
             requestPoint(undefined);
@@ -1228,6 +1226,7 @@ export function ViewportPanel(props: {
           requestPoint({ purpose: HEIGHTS_PURPOSE, onPoint: readHeights });
         },
       },
+      appearanceTool,
     ],
     [
       {
@@ -1255,34 +1254,22 @@ export function ViewportPanel(props: {
   // to what contains it, then the selection clears.
   const onEscape: Command = helpOpen
     ? { name: "Close the keys", key: "Escape", run: closeHelp }
-    : pointRequest !== undefined
-      ? { name: "Stop picking a point", key: "Escape", run: () => requestPoint(undefined) }
-      : typed !== ""
-        ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
-        : stage !== "idle"
-          ? { name: "Cancel the new feature", key: "Escape", run: props.builder.cancel }
-          : corrector.target !== undefined
-            ? { name: "Cancel the roof correction", key: "Escape", run: corrector.cancel }
-            : props.splitter.target !== undefined
-              ? { name: "Cancel the split", key: "Escape", run: props.splitter.cancel }
-              : props.merger.targets.length > 0
-                ? { name: "Cancel the merge", key: "Escape", run: props.merger.cancel }
-                : props.opener.draft !== undefined
-                  ? { name: "Leave the opening", key: "Escape", run: props.opener.discard }
-                  : props.opener.target !== undefined
-                    ? { name: "Close the openings tool", key: "Escape", run: props.opener.cancel }
-                    : container !== undefined
-                      ? {
-                          name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
-                          key: "Escape",
-                          run: () => props.onSelect(container.id),
-                        }
-                      : {
-                          name: "Clear the selection",
-                          key: "Escape",
-                          unavailable: nothingSelected,
-                          run: () => props.onSelect(undefined),
-                        };
+    : typed !== ""
+      ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
+      : guide !== undefined
+        ? guide.end
+        : container !== undefined
+          ? {
+              name: `Select the containing ${classLabel(container.className).toLowerCase()}`,
+              key: "Escape",
+              run: () => props.onSelect(container.id),
+            }
+          : {
+              name: "Clear the selection",
+              key: "Escape",
+              unavailable: nothingSelected,
+              run: () => props.onSelect(undefined),
+            };
   const outlining = drawing && !isPointKind(props.builder.maker.kind);
   const guideCommand: Command = {
     name:
@@ -1325,21 +1312,7 @@ export function ViewportPanel(props: {
   ]);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: dropping a file is a shortcut for the Import… button, which the keyboard reaches.
-    <div
-      className="viewport-stage"
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-      }}
-      onDrop={(e) => {
-        const files = [...e.dataTransfer.files];
-        if (files.length === 0) return;
-        e.preventDefault();
-        props.onDropFile(files);
-      }}
-    >
+    <FileDropStage onDropFile={props.onDropFile}>
       <canvas
         ref={canvasRef}
         className="viewport-canvas"
@@ -1355,9 +1328,11 @@ export function ViewportPanel(props: {
                 ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
                 : drawing
                   ? "3D view, drawing an outline. Dots and dashed lines show nearby corners and edges you can snap to at the drawing height. Click the ground to put down corners. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
-                  : mode === "select"
-                    ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
-                    : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
+                  : guide !== undefined && clicks === "hold"
+                    ? `3D view, ${guide.name.toLowerCase()} under way: ${guide.next}. Clicks here leave the selection as it is; drag to turn the view; Escape ends the tool.`
+                    : mode === "select"
+                      ? "3D view, Select mode. Drag to draw a selection box, Shift to add to the selection; Alt+drag turns the view, right-drag or arrow keys pan, scroll zooms. Question mark lists the keys."
+                      : "3D view. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom. Click a feature to select it, Shift+click to add it, double-click to fly to it. Question mark lists the keys."
         }
       />
       <ViewportStatus load={load} />
@@ -1368,23 +1343,7 @@ export function ViewportPanel(props: {
           {classLabel(hover.feature.className)} · {hover.feature.objectid}
         </div>
       )}
-      {stage !== "idle" && (
-        <ToolStrip
-          name={
-            assembly === undefined
-              ? `${props.builder.replacing ? "Reshape" : "New"} ${makerLabel(props.builder.maker)}`
-              : assembly.target === undefined
-                ? `${props.builder.replacing ? "Reshape" : "New"} building part`
-                : "Add a building part"
-          }
-          builder={props.builder}
-          typed={typed}
-          guides={guides}
-          guideMissed={guideMissed}
-          drawingPlane={drawingPlane}
-          guideCoverage={guideCoverage}
-        />
-      )}
+      <ToolGuidePanel guide={guide} notice={notice} partSideLabel={partSideLabel} />
       {partSideChoices !== undefined && (
         <PartSidePicker
           choices={partSideChoices}
@@ -1423,11 +1382,6 @@ export function ViewportPanel(props: {
               {frameProblem.message}
             </p>
           ))}
-        {pointRequest !== undefined && (
-          <p className="viewport-overlay" role="status">
-            {pointRequest.purpose}. <kbd className="shortcut">Esc</kbd> stops.
-          </p>
-        )}
         {heights !== undefined && (
           <HeightsCard
             heights={heights}
@@ -1569,7 +1523,7 @@ export function ViewportPanel(props: {
       {helpOpen && (
         <NavigationHelp tools={[...tools.flat(), ...otherCreationTools]} onClose={closeHelp} />
       )}
-    </div>
+    </FileDropStage>
   );
 }
 
@@ -1612,87 +1566,6 @@ function AppearanceOptions(props: {
         Surface edges
       </label>
     </>
-  );
-}
-
-/**
- * What the tool under way needs now, where the pointer is (docs/ux/guidelines.md, "Tools
- * speak where the pointer is"): its step, the keys that help, a typed length, and problems.
- */
-function ToolStrip(props: {
-  readonly name: string;
-  readonly builder: Builder;
-  readonly typed: string;
-  readonly guides: number;
-  readonly guideMissed: boolean;
-  readonly drawingPlane: number | "fixed" | "unavailable" | undefined;
-  readonly guideCoverage: GuideCoverage | undefined;
-}) {
-  const { builder, typed, guides, drawingPlane, guideCoverage } = props;
-  const count = builder.corners.length;
-  const point = isPointKind(builder.maker.kind);
-  const outline = builder.maker.kind === "building" ? "footprint" : "outline";
-  const hint =
-    builder.stage === "shaping"
-      ? `Set the ${point ? "size" : builder.maker.kind === "area" ? "height" : "heights and roof"} in the inspector · Enter adds · Esc cancels`
-      : point
-        ? "Click the ground where it stands · Esc stops"
-        : typed !== ""
-          ? builder.rectangle && count === 2
-            ? `Depth ${typed} m · Enter puts the rectangle · Esc clears`
-            : `Next edge ${typed} m · Enter puts the corner · P a guide that far from the facade · Esc clears`
-          : builder.rectangle && count === 2
-            ? "Click or type the depth on the pointer's side · X draws freely · Esc cancels"
-            : count === 1 && builder.corners[0]?.side !== undefined
-              ? "Click again on the same edge to set the shared side · Backspace removes the corner"
-              : count === 0
-                ? builder.contactSides.length > 0
-                  ? "Click a part’s base edge to start a shared side · Esc cancels"
-                  : "Click the first corner · snap to dots, dashed edges or guides · Esc cancels"
-                : count === 1
-                  ? "Shift runs along the nearest facade · type a length · Backspace removes the last · Esc cancels"
-                  : `Shift keeps a right angle · type a length · Enter finishes · Backspace removes the last · Esc cancels`;
-  const progress =
-    builder.stage === "shaping"
-      ? "step 2 of 2"
-      : point
-        ? builder.placed > 0
-          ? `${builder.placed} placed`
-          : "step 1 of 2"
-        : `${builder.rectangle ? "rectangular " : ""}${outline} · ${count} corner${count === 1 ? "" : "s"}${guides > 0 ? ` · ${guides} guide${guides === 1 ? "" : "s"}` : ""}`;
-  const problems = props.guideMissed
-    ? [...builder.problems, "No facade or drawn edge near the pointer to guide by."]
-    : builder.problems;
-  return (
-    <section className="viewport-overlay tool-strip" aria-label={props.name}>
-      <p>
-        <strong>{props.name}</strong> <span className="muted">· {progress}</span>
-        {builder.stage === "drawing" && builder.sharedSide !== undefined && (
-          <span className="muted"> · Shared side with {builder.sharedSide.label}</span>
-        )}
-      </p>
-      <p className="muted" aria-live="polite">
-        {hint}
-      </p>
-      {builder.stage === "drawing" && !point && drawingPlane !== undefined && (
-        <p className="muted" aria-live="polite">
-          {typeof drawingPlane === "number"
-            ? `Drawing plane ${metres(drawingPlane)}`
-            : "Drawing plane fixed"}
-          {drawingPlane === "unavailable" && " · elevation unavailable"}
-          {guideCoverage === "terrain" && " · Guides on terrain"}
-          {guideCoverage === "mixed" && " · Guides follow the terrain where available"}
-          {guideCoverage === "plane" && " · Guides on the drawing plane"}
-        </p>
-      )}
-      {problems.length > 0 && (
-        <ul className="bar-problem" role="alert">
-          {problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -1770,6 +1643,8 @@ function tokenColors(): ViewportColors {
   return {
     background: token("--color-viewport-background"),
     ground: token("--color-viewport-ground"),
+    groundLight: token("--color-viewport-ground-light"),
+    sunlight: token("--color-viewport-sunlight"),
     terrain: token("--color-viewport-terrain"),
     surface: token("--color-viewport-surface"),
     roof: token("--color-viewport-roof"),
@@ -1844,9 +1719,6 @@ function savedAppearance(): ViewAppearance {
     return DEFAULT_APPEARANCE;
   }
 }
-
-/** What a tool makes, in lower case: "tree or plant". */
-const makerLabel = (maker: Maker) => faceOf(maker.className).label.toLowerCase();
 
 const metres = (n: number) => `${n.toFixed(2)} m`;
 

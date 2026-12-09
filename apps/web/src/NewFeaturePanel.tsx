@@ -6,6 +6,7 @@ import {
   squareUp,
   type Vec2,
 } from "@epsq/geometry";
+import { label } from "@epsq/schema";
 import { useEffect } from "react";
 import { useResource } from "./api.ts";
 import { type Command, shortcutLabel } from "./commands.tsx";
@@ -13,6 +14,7 @@ import { useEditing } from "./editing.tsx";
 import { CityGmlName, Term } from "./help.tsx";
 import type { Builder } from "./new-feature.tsx";
 import { PointPanel } from "./new-object.tsx";
+import { ToolPreparation } from "./ToolPreparation.tsx";
 import type { RoofType } from "./tool-inputs.ts";
 import {
   GroundNote,
@@ -38,6 +40,7 @@ export const ROOFS: readonly {
 export function NewFeaturePanel(props: { readonly builder: Builder }) {
   const { builder } = props;
   if (builder.stage === "idle") return null;
+  if (builder.stage === "checking") return <BuildingPartPreparation builder={builder} />;
   switch (builder.maker.kind) {
     case "building":
       return <NewBuildingPanel builder={builder} />;
@@ -46,6 +49,56 @@ export function NewFeaturePanel(props: { readonly builder: Builder }) {
     default:
       return <PointPanel builder={builder} />;
   }
+}
+
+/**
+ * While the building-parts tool checks the selected building: the check, or what stops it.
+ * A building that can take a part goes straight to drawing its footprint.
+ */
+function BuildingPartPreparation(props: { readonly builder: Builder }) {
+  const { assembly, assemblySource: source, cancel } = props.builder;
+  const result = source?.status === "ok" ? source.data : undefined;
+  const properties = result?.ok === false ? result.properties : undefined;
+  return (
+    <section
+      className="new-building tool-preparation"
+      aria-labelledby="building-part-preparation-title"
+    >
+      <ToolHeader
+        id="building-part-preparation-title"
+        className={BUILDING_PART_CLASS}
+        replacing={false}
+        verb="Add"
+        step="Selected building"
+      />
+      <p className="muted">
+        <code>{assembly?.target?.objectid}</code>
+      </p>
+      <ToolPreparation
+        source={source}
+        checking="Checking the building’s stored geometry…"
+        blockedDetails={
+          <>
+            {properties !== undefined && (
+              <ul>
+                {properties.map((name) => (
+                  <li key={name}>
+                    {label(name)} · <code>{name}</code>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted">
+              Choose <strong>Back to selection</strong> to see <strong>Structure and shape</strong>{" "}
+              in the building’s inspector. To try another building, select it and press <kbd>J</kbd>
+              .
+            </p>
+          </>
+        }
+        onCancel={cancel}
+      />
+    </section>
+  );
 }
 
 /** X: draw a rectangle from a side, or draw freely again; only before the third corner. */
@@ -66,11 +119,8 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
   return (
     <>
       <p className="muted">
-        Click the corners of the {props.outline} in order. Dots and dashed lines show nearby snap
-        targets. P adds a guide along the edge at the pointer. Type a distance first for a parallel
-        guide. Guides follow visible terrain and mark where the corner will land on the drawing
-        plane. Shift aligns the first edge with the nearest facade. Press X to draw a rectangle from
-        one side and a depth.
+        Click the corners of the {props.outline} in the 3D view; its guide shows the keys that help.
+        Dots and dashed lines show nearby snap targets.
       </p>
       <label className="checkbox" title={rectangle.unavailable}>
         <input
@@ -109,7 +159,7 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
 
 function NewBuildingPanel(props: { readonly builder: Builder }) {
   const { builder } = props;
-  const { stage, shape, footprint, assembly, assemblySource, assembled } = builder;
+  const { stage, shape, footprint, assembly, assembled } = builder;
   const editing = useEditing();
   const rectangle = footprint !== undefined && isRectangle(footprint.points);
   const squarable =
@@ -146,17 +196,6 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
           <Term topic="building-parts">Building parts help</Term>
         </p>
       )}
-      {assembly?.target !== undefined && assemblySource?.status === "error" && (
-        <>
-          <ToolProblems problems={[assemblySource.message]} />
-          <button type="button" className="link-button" onClick={assemblySource.retry}>
-            Retry loading the building
-          </button>
-        </>
-      )}
-      {assembly?.target !== undefined &&
-        assemblySource?.status === "ok" &&
-        !assemblySource.data.ok && <ToolProblems problems={[assemblySource.data.problem]} />}
       {stage === "drawing" ? (
         <OutlineStep builder={builder} outline="footprint" />
       ) : (

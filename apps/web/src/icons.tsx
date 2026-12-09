@@ -32,6 +32,7 @@ import {
   mdiCylinder,
   mdiDockLeft,
   mdiDockRight,
+  mdiDomain,
   mdiDoor,
   mdiDotsGrid,
   mdiDotsHorizontal,
@@ -50,7 +51,6 @@ import {
   mdiGroup,
   mdiHelpCircleOutline,
   mdiHistory,
-  mdiHomeGroup,
   mdiHomeRoof,
   mdiImageOutline,
   mdiInformationOutline,
@@ -111,7 +111,7 @@ const PATHS = {
   import: mdiTrayArrowDown,
   /** Frame the selection. */
   frame: mdiFitToScreenOutline,
-  /** Show the whole area. */
+  /** Frame the loaded area. */
   area: mdiFitToPageOutline,
   /** The top (plan) view. */
   top: mdiFloorPlan,
@@ -177,7 +177,7 @@ const PATHS = {
 
   // Faces of modules and classes (presentation layer, ADR-0016)
   building: mdiOfficeBuildingOutline,
-  "building-part": mdiHomeGroup,
+  "building-part": mdiDomain,
   roof: mdiHomeRoof,
   /** Cut a feature in pieces along a line. */
   split: mdiScissorsCutting,

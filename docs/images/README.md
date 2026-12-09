@@ -1,0 +1,28 @@
+# README gallery
+
+The three opening illustrations represent modelling, review and history. The screenshots
+show EPSq with the official LoD 2 tile and terrain of Berlin Mitte. The survey and building
+register are training examples. [Dataset source and case files](../../cases/berlin-mitte/README.md)
+
+To refresh the gallery, run the [Berlin tutorial](../tutorial/berlin-mitte.md) and open the
+editor in light mode. Capture the following views at a square viewport, about 1040 × 1040 px:
+
+1. **Find a building.** Search for `Landgericht` and select `DEBE01YYK000019h`. Leave the
+   Model and Inspector panels open.
+2. **Compare roof shapes.** Select part `DEBE3DHRvSUoxIfN`, open the roof correction tool,
+   choose Gable and turn on **Show the shape before the change**. Fold the Model panel to
+   make room for the preview.
+3. **Review the evidence.** Open the case colleague's draft about the court's storeys and
+   select **Review and commit**. Show the proposed value and the source in the Change set panel.
+
+4. **Compare heights.** Add the case's DGM1 GeoTIFF and use **Heights here** to pick a point
+   on a roof. Frame both the city model and the card with the model and terrain values.
+5. **Draw from measurements.** Show the case's DGM1. Select `DEBE01YYK000017e`, fold the
+   Model panel and frame the selection in the oblique view. Start a new building and use
+   `5.7` then P near a courtyard facade. Hover over the draped guide to show the snap
+   and the drawing-plane elevation.
+6. **Locate a geometry defect.** Run **Check the geometry** on `DEBE01YYK000019h`.
+   Use **Show in the view** on a folded surface and show its finding in the Inspector.
+
+Use the current interface and wait for the viewport to finish loading. Save the captures
+as WebP at their original size, and check that the README thumbnails link to the full images.

@@ -1,16 +1,20 @@
 /**
  * The tool bar on the 3D view's left edge (docs/ux/guidelines.md, "Tools you can see"): the
- * tools of the moment as icons, grouped, each with its name and shortcut in a tooltip. A tool
- * with `more` is a slot: it shows the last one used, and its corner mark lists the others.
+ * tools of the moment as icons, grouped, each with its name and shortcut in a tooltip. Each
+ * shows its state: ready, under way (with a mark when it waits in the inspector or has a
+ * problem), or unavailable, dimmed, saying why on hover and, when pressed, over the 3D view.
+ * A tool with `more` is a slot: it shows the last one used, and its corner mark lists the others.
  */
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { type Command, shortcutLabel } from "../commands.tsx";
+import { type Command, shortcutLabel, useRefuse } from "../commands.tsx";
 import { ClassTile } from "../face.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 
 export interface Tool extends Command {
   readonly icon: IconName;
   readonly pressed?: boolean | undefined;
+  /** While under way: its next step waits in the inspector, or it has a problem. */
+  readonly attention?: "inspector" | "problem" | undefined;
   /** The tools this slot stands for, listed by its corner mark. */
   readonly more?: readonly Tool[] | undefined;
   /** The class a tool makes: the menu shows its face. */
@@ -73,9 +77,12 @@ function ToolButton(props: { readonly tool: Tool }) {
   const { tool } = props;
   const { panel } = tool;
   const button = useRef<HTMLButtonElement>(null);
+  const refuse = useRefuse();
   const tipId = `tool-tip-${tool.icon}`;
   const panelId = `tool-panel-${tool.icon}`;
-  const off = tool.unavailable !== undefined;
+  // The tool under way is never shown as unavailable, though another start of it is.
+  const off = tool.unavailable !== undefined && tool.pressed !== true;
+  const state = toolState(tool);
   useEffect(() => {
     if (panel?.open) button.current?.focus();
   }, [panel?.open]);
@@ -84,15 +91,19 @@ function ToolButton(props: { readonly tool: Tool }) {
       ref={button}
       type="button"
       className="tool"
+      data-attention={tool.pressed ? tool.attention : undefined}
       aria-label={tool.name}
       aria-keyshortcuts={shortcutLabel(tool)}
       aria-pressed={tool.pressed}
       aria-expanded={panel?.open}
       aria-controls={panel?.open ? panelId : undefined}
       aria-disabled={off || undefined}
-      aria-describedby={off ? tipId : undefined}
+      aria-describedby={state === undefined ? undefined : tipId}
       onClick={() => {
-        if (off) return;
+        if (tool.unavailable !== undefined) {
+          if (off) refuse(tool);
+          return;
+        }
         if (panel?.open) panel.close();
         else tool.run();
       }}
@@ -103,7 +114,7 @@ function ToolButton(props: { readonly tool: Tool }) {
           <span>{tool.name}</span>
           <kbd className="shortcut">{shortcutLabel(tool)}</kbd>
         </span>
-        {off && <span className="tool-tip-note">{tool.unavailable}</span>}
+        {state !== undefined && <span className="tool-tip-note">{state}</span>}
       </span>
     </button>
   );
@@ -112,6 +123,16 @@ function ToolButton(props: { readonly tool: Tool }) {
     <fieldset
       className="tool-slot"
       aria-label={tool.name}
+      onMouseDown={(event) => {
+        // Keep the panel open until a label can forward its click to its input.
+        if (
+          event.target instanceof Element &&
+          event.target.closest("label") !== null &&
+          event.target.closest("input, button, select, textarea, a") === null
+        ) {
+          event.preventDefault();
+        }
+      }}
       onBlur={(event) => {
         if (panel.open && !event.currentTarget.contains(event.relatedTarget)) panel.close();
       }}
@@ -130,6 +151,17 @@ function ToolButton(props: { readonly tool: Tool }) {
       )}
     </fieldset>
   );
+}
+
+/** What the tooltip adds to the name: why the tool is unavailable, or how it is under way. */
+function toolState(tool: Tool): string | undefined {
+  if (tool.pressed !== true) return tool.unavailable;
+  if (tool.unavailable === undefined) return undefined;
+  return tool.attention === "problem"
+    ? "Under way, with a problem to fix · Esc ends it"
+    : tool.attention === "inspector"
+      ? "Under way: its next step is in the inspector · Esc ends it"
+      : "Under way · Esc ends it";
 }
 
 /** The slot's tool, and a menu of every tool it stands for, each with its key. */

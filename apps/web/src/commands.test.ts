@@ -4,7 +4,7 @@ import { type Command, commandFor, matching, sharedKeys, shortcutLabel } from ".
 const run = () => undefined;
 const commands: Command[] = [
   { name: "Select", key: "v", run },
-  { name: "Show the whole area", key: "a", also: ["Home"], run },
+  { name: "Frame the loaded area", key: "a", also: ["Home"], run },
   { name: "Keys and navigation", key: "?", run },
   { name: "Validate the change set", run },
 ];
@@ -13,7 +13,7 @@ describe("commandFor", () => {
   it("matches a letter in either case, a symbol and an extra key", () => {
     expect(commandFor(commands, "V")?.name).toBe("Select");
     expect(commandFor(commands, "?")?.name).toBe("Keys and navigation");
-    expect(commandFor(commands, "Home")?.name).toBe("Show the whole area");
+    expect(commandFor(commands, "Home")?.name).toBe("Frame the loaded area");
   });
 
   it("finds nothing for a key no command has", () => {
@@ -35,7 +35,7 @@ describe("sharedKeys", () => {
 
 describe("matching", () => {
   it("keeps commands holding every word, in any order and case", () => {
-    expect(matching(commands, "AREA whole").map((c) => c.name)).toEqual(["Show the whole area"]);
+    expect(matching(commands, "AREA loaded").map((c) => c.name)).toEqual(["Frame the loaded area"]);
     expect(matching(commands, "  ")).toHaveLength(commands.length);
   });
 

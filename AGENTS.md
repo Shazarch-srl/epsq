@@ -127,6 +127,29 @@ code it touches at least as clear as it found it.
 - Cite the spec when implementing CityGML semantics (OGC 20-010 section, or 3DCityDB docs URL).
   The key references are listed in `docs/README.md`.
 
+## Keep licences and notices current
+
+- In the same PR that adds, updates, replaces or removes a dependency or third-party asset,
+  update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Review transitive changes in the
+  lockfile and changes to container images, bundled code, icons, datasets and fixtures. Review
+  the notices again when a build or release changes what EPSq ships.
+- Record the exact version or source revision, provenance, applicable licence and required
+  notices using the upstream materials for that version. Record unresolved terms and exclude
+  the affected material from the distribution until the terms are established.
+- Regenerate affected licence reports and verify that the actual release artifacts carry the
+  required licence texts, notices and attributions. Keep EPSq's [Apache-2.0 licence](LICENSE)
+  and the Blender add-on's [GPL-3.0-or-later licence](integrations/blender/epsq_export/LICENSE)
+  separate.
+
+## GitHub presentation
+
+- In the same change, update the root README when a capability, supported format, setup step
+  or project status changes. Check claims against the implementation and verified workflows.
+  Keep planned work in the roadmap and link to it for limits and details.
+- Refresh the gallery when the featured workflow or interface changes. Use reproducible
+  demo data from the [gallery notes](docs/images/README.md), keep captions and alt text
+  accurate, and check the rendered layout.
+
 ## Be proactive, within limits
 
 - If you notice a bug, a doc/code contradiction or a missing test near your change, fix it if
@@ -140,6 +163,7 @@ code it touches at least as clear as it found it.
 - [ ] `pnpm check` passes, and you have read your own diff ("Keeping the code clean").
 - [ ] Invariants above still hold; tests cover new behaviour and its failure cases.
 - [ ] Docs, glossary and ADRs updated where affected.
+- [ ] Licence inventory and notices updated for affected dependencies, assets and distributions.
 - [ ] UI changes: tried in the running editor and checked against `docs/ux/guidelines.md`
       (clarity, states, keyboard and shortcuts, labels, icons, help, a11y), in light and
       dark themes.

@@ -252,6 +252,20 @@ dark, keyboard only, 800 × 600 and 1280 × 800.
   with no modes, and tools stay visible, saying what they need, rather than appear only in
   a mode. "Code list unknown" now says why: the data names no code list, nor does the profile.
 
+- Review of 2026-12-09 (the tools), dark, 1280 × 800, by using every tool: the bar could not
+  tell an unavailable tool from a ready one, and dimmed the tool under way like an unavailable
+  one; a key or a click on an unavailable tool did nothing visible. Only the drawing tools
+  spoke over the 3D view: a split, a roof correction, a merge, a group or windows and doors
+  waited in the inspector in silence, and adding a part to a building stopped on a
+  confirmation there before the footprint could be drawn. A click beside the target selected
+  another feature while a tool was open, which left the tool and the selection apart (adding
+  a part ended at once). Now every tool has one guide over the view (step, next action and
+  where, keys, problems, how it ended); the bar shows ready, under way, waiting in the
+  inspector, problem and unavailable; unavailable tools say why when pressed; a click in the
+  view goes to the tool under way and never changes the selection; adding a part draws at
+  once and says what moves to the first part. Esc ends every tool, the group tool included,
+  and Enter adds for every tool that has a valid result.
+
 ## Gaps, in order of impact
 
 The gaps found on 2026-12-04 after M4.4, and the phases that close them (R8–R13), are in

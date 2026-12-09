@@ -38,6 +38,7 @@ import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState } from "./states.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
 import { Textures } from "./Textures.tsx";
+import { TOOL_FIELDS_ID } from "./viewport/ToolGuide.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** No defect shown in the 3D view. */
@@ -91,7 +92,7 @@ function Editor() {
   /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
   const [defect, setDefect] = useState<DefectLines>(NO_DEFECT);
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
-  const builder = useBuilder(selectNew, select);
+  const builder = useBuilder(selectNew, select, selectedId);
   const corrector = useRoofCorrector();
   const splitter = useSplitter();
   const merger = useMerger();
@@ -177,12 +178,23 @@ function Editor() {
   const layout = useLayout();
   const { sizes } = layout;
   // A tool or an import works in the inspector column: unfold it when one starts.
+  /** The panel of the tool under way, in the order the guide over the 3D view follows. */
+  const toolPanel =
+    builder.stage !== "idle" ? (
+      <NewFeaturePanel builder={builder} />
+    ) : corrector.target !== undefined ? (
+      <RoofCorrectionPanel corrector={corrector} />
+    ) : splitter.target !== undefined ? (
+      <SplitPanel splitter={splitter} />
+    ) : merger.targets.length > 0 ? (
+      <MergePanel merger={merger} />
+    ) : opener.target !== undefined ? (
+      <OpeningsPanel opener={opener} />
+    ) : grouper.members.length > 0 ? (
+      <GroupPanel grouper={grouper} />
+    ) : undefined;
   const inspectorNeeded =
-    builder.stage !== "idle" ||
-    corrector.target !== undefined ||
-    splitter.target !== undefined ||
-    merger.targets.length > 0 ||
-    opener.target !== undefined ||
+    toolPanel !== undefined ||
     importer.panel !== undefined ||
     addingService ||
     needing !== undefined;
@@ -393,6 +405,7 @@ function Editor() {
                     <ErrorState what="terrain" message={terrains.message} retry={terrains.retry} />
                   ) : (
                     <TerrainLayers
+                      onImport={importer.pick}
                       layers={terrains?.status === "ok" ? terrains.data : NO_TERRAINS}
                       hidden={hiddenTerrains}
                       onHidden={setHiddenTerrains}
@@ -550,18 +563,11 @@ function Editor() {
                 onClose={() => setAddingService(false)}
                 onAdded={() => setMapLayerVersion((n) => n + 1)}
               />
-            ) : builder.stage !== "idle" ? (
-              <NewFeaturePanel builder={builder} />
-            ) : corrector.target !== undefined ? (
-              <RoofCorrectionPanel corrector={corrector} />
-            ) : splitter.target !== undefined ? (
-              <SplitPanel splitter={splitter} />
-            ) : merger.targets.length > 0 ? (
-              <MergePanel merger={merger} />
-            ) : opener.target !== undefined ? (
-              <OpeningsPanel opener={opener} />
-            ) : grouper.members.length > 0 ? (
-              <GroupPanel grouper={grouper} />
+            ) : toolPanel !== undefined ? (
+              // The guide over the 3D view points here when the tool's next step is a field.
+              <div id={TOOL_FIELDS_ID} className="tool-fields" tabIndex={-1}>
+                {toolPanel}
+              </div>
             ) : group.length > 0 ? (
               <ManyInspector
                 members={group}
