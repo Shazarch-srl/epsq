@@ -15,12 +15,20 @@ export interface BoundaryPolygon<T> {
   readonly ring: readonly Vec3[];
 }
 
+/**
+ * What a class change can do for a feature without ground: give the ground class to its level
+ * base, named by objectid, or nothing, as under a sloping underside.
+ */
+export type GroundRemedy =
+  | { readonly kind: "classify-base"; readonly base: string }
+  | { readonly kind: "none" };
+
 /** Why a feature has no single ground polygon for the part tools to stand on. */
 export interface GroundProblem {
   readonly code: "ground";
   readonly message: string;
-  /** The objectid of a level base classified otherwise: given the ground class, it would do. */
-  readonly base?: string;
+  /** Given when the shape decides it; absent when its geometry needs checking instead. */
+  readonly remedy?: GroundRemedy;
 }
 
 /** How far (m) the corners of a level polygon may stray from one height. */
@@ -47,10 +55,10 @@ export function standingGround<T>(
 
 /** Why nothing is a ground surface, and which polygon could be one, if any. */
 function withoutGround(polygons: readonly BoundaryPolygon<unknown>[]): GroundProblem {
-  const problem = (message: string, base?: string): GroundProblem => ({
+  const problem = (message: string, remedy?: GroundRemedy): GroundProblem => ({
     code: "ground",
     message,
-    ...(base === undefined ? {} : { base }),
+    ...(remedy === undefined ? {} : { remedy }),
   });
   const down = polygons.filter((p) => facingOf(p.ring) === "down");
   if (down.length === 0) {
@@ -67,7 +75,7 @@ function withoutGround(polygons: readonly BoundaryPolygon<unknown>[]): GroundPro
   if (base !== undefined && bases.length === 1) {
     return problem(
       `Its base, a level polygon facing down at ${metres(lowest)} m, is a ${base.className}, not a ${CLASS_OF.ground}.`,
-      base.objectid,
+      { kind: "classify-base", base: base.objectid },
     );
   }
   if (bases.length > 1) {
@@ -90,6 +98,7 @@ function sloping(down: readonly BoundaryPolygon<unknown>[]): GroundProblem {
   return {
     code: "ground",
     message: `It does not stand on level ground: its underside is ${underside} ${where}, and none is a ground surface. The tools need one level ground polygon, which no class change would give it.`,
+    remedy: { kind: "none" },
   };
 }
 

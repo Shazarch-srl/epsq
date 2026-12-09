@@ -16,7 +16,7 @@ import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import type { Vec2 } from "./footprint.ts";
 import { newellNormal, openRing, type Vec3 } from "./planarity.ts";
 import { analyseShell } from "./shell.ts";
-import { standingGround } from "./standing-ground.ts";
+import { type GroundRemedy, standingGround } from "./standing-ground.ts";
 
 import { triangulate } from "./triangulate.ts";
 
@@ -187,11 +187,10 @@ interface Part {
   readonly faces: readonly Face[];
 }
 
-/** Why a feature cannot be a part, and the surface that would fix it, if one would. */
+/** Why a feature cannot be a part, and what a class change can do about it, when the shape says. */
 export interface PartRefusal {
   readonly problem: string;
-  /** A level base classified otherwise, which as a ground surface would let it stand. */
-  readonly base?: string;
+  readonly remedy?: GroundRemedy;
 }
 
 type ReadMember =
@@ -205,7 +204,7 @@ type ReadMember =
 export function partProblem(feature: NewFeature): PartRefusal | undefined {
   const read = readMember(feature);
   if (read.ok) return undefined;
-  return { problem: read.problem, ...(read.base === undefined ? {} : { base: read.base }) };
+  return { problem: read.problem, ...(read.remedy === undefined ? {} : { remedy: read.remedy }) };
 }
 
 /** The surfaces two parts can touch along: walls, interior walls and closures. */
@@ -228,8 +227,8 @@ function readMember(feature: NewFeature): ReadMember {
     ),
   );
   if (!standing.ok) {
-    const { message, base } = standing.problem;
-    return { ok: false, problem: message, ...(base === undefined ? {} : { base }) };
+    const { message, remedy } = standing.problem;
+    return { ok: false, problem: message, ...(remedy === undefined ? {} : { remedy }) };
   }
   const footprint = standing.ground.surface;
   const base = Math.min(...footprint.exterior.map((p) => p[2]));

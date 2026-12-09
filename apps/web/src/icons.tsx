@@ -13,6 +13,9 @@ import {
   mdiAxisZArrow,
   mdiBench,
   mdiBookOpenPageVariantOutline,
+  mdiBorderBottomVariant,
+  mdiBorderNoneVariant,
+  mdiBorderVertical,
   mdiBridge,
   mdiBullseye,
   mdiBusStop,
@@ -46,6 +49,8 @@ import {
   mdiFitToScreenOutline,
   mdiFloorPlan,
   mdiFormatListBulleted,
+  mdiFormatVerticalAlignBottom,
+  mdiFormatVerticalAlignTop,
   mdiFountain,
   mdiGrass,
   mdiGroup,
@@ -185,6 +190,17 @@ const PATHS = {
   merge: mdiVectorUnion,
   wall: mdiWall,
   surface: mdiSquareOutline,
+  // Boundary surfaces by the side of the volume they bound (OGC 20-010, Construction).
+  /** The base a construction stands on. */
+  ground: mdiBorderBottomVariant,
+  /** A division inside, such as a wall shared with an adjoining building. */
+  "interior-wall": mdiBorderVertical,
+  /** A virtual surface, dotted like one: nothing is built there. */
+  closure: mdiBorderNoneVariant,
+  /** A level surface facing up that is stood on: a floor, a terrace. */
+  floor: mdiFormatVerticalAlignBottom,
+  /** A level surface facing down, seen from below: a ceiling, an overhang's underside. */
+  ceiling: mdiFormatVerticalAlignTop,
   window: mdiWindowClosedVariant,
   door: mdiDoor,
   storey: mdiLayersTriple,

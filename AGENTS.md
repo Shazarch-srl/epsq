@@ -26,6 +26,8 @@ and the ADRs in `docs/adr/` that touch your area.
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
 | `profiles/`            | Completeness profiles: project data the server reads (ADR-0013)        | —                                  |
+| `cases/`               | Real models for the tutorial and end-to-end checks (Berlin Mitte)      | apps/server scripts                |
+| `scripts/`             | Repository checks run by `pnpm check` (module size)                    | —                                  |
 | `spikes/`              | Throwaway experiments backing an ADR; nothing imports them             | any package                        |
 | `docs/`                | Product, UX, architecture, ADRs, glossary                              | —                                  |
 
@@ -47,6 +49,16 @@ pnpm exchange --edits             # every editing function exported and read bac
 
 `compose-dev.yaml` + `.env.dev` (copied from `.env.dev.example`) are for development; `compose.yaml` + `.env` are production.
 Never point a dev command at `.env`, and never commit `.env`.
+
+The development database is disposable: discard its leftover change sets (the editor's
+Discard, `POST /change-sets/:id/reject`) when they get in a test's way. The Berlin case
+database (`epsq-case`, `pnpm case:load`) is what the tutorial ships with: do not edit it by
+hand, and before writing to it keep a dump to restore.
+
+In the editor, an editing tool is one module named for it, its hook and its panel
+(`split.tsx`, `openings.tsx`, `surface-classes.tsx`), with its pure logic in a package; what
+draws in the 3D view lives in `apps/web/src/viewport/`, one module per overlay or concern
+(`guide-overlay.ts`, `feature-outline.ts`), wired into `three-viewport.ts`.
 
 ## Non-negotiable invariants
 
@@ -104,8 +116,9 @@ code it touches at least as clear as it found it.
   60 lines of logic (a component's markup does not count) it is usually two. A module holds
   one concept; past about 600 lines, or when it mixes concerns (state, geometry, layout,
   network), split it along the concern in the same change or list the split under Follow-ups.
-  A file already past that size (`three-viewport.ts`, `ViewportPanel.tsx` above all) does
-  not grow: a new concern gets its own module.
+  A file already past that size does not grow: a new concern gets its own module.
+  `pnpm check` enforces both (`scripts/module-size.ts`; the files past 600 lines and their
+  sizes are in `scripts/module-size.json`, lowered whenever a split shrinks one).
 - **Interfaces that are hard to misuse.** Exported functions take few parameters (an options
   object past three), say what they return in their doc comment, and encode required data in
   their types rather than in runtime checks. No boolean flag that switches a function between
@@ -123,6 +136,14 @@ code it touches at least as clear as it found it.
 - **Finish by reading your diff.** Before `pnpm check`, read the whole diff as a reviewer
   would: remove leftovers, unused exports and debug code, check names and comments, and make
   sure the docs describe what the code now does.
+
+## Working alongside other agents
+
+- Agents working at the same time each use their own git worktree. Two agents never edit the
+  same checkout: one's `pnpm check`, formatting or commit would take in the other's half-done
+  work.
+- Commit what you changed, by path (`git add <files>`), never `git add -A` in a tree you
+  share, and read `git status` first: changes you did not make are someone else's.
 
 ## Documentation is part of the change
 

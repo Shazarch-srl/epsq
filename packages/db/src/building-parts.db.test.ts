@@ -247,7 +247,7 @@ describe.skipIf(process.env.PGHOST === undefined)("building parts in 3DCityDB", 
       problem: expect.stringMatching(
         /^The building cannot become the first part\. Its base, a level polygon facing down/,
       ),
-      base: ground?.feature.objectid,
+      remedy: { kind: "classify-base", base: ground?.feature.objectid },
     });
   });
 

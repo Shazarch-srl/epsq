@@ -46,7 +46,7 @@ describe("standingGround", () => {
     expect(standingGround([base, roof])).toMatchObject({
       ok: false,
       problem: {
-        base: "base",
+        remedy: { kind: "classify-base", base: "base" },
         message:
           "Its base, a level polygon facing down at 36.45 m, is a con:WallSurface, not a con:GroundSurface.",
       },
@@ -60,7 +60,7 @@ describe("standingGround", () => {
       ok: false,
       problem: { message: expect.stringContaining("2 level polygons") },
     });
-    expect(result.ok || result.problem.base).toBeUndefined();
+    expect(result.ok || result.problem.remedy).toBeUndefined();
   });
 
   it("says no class change helps a sloping underside, as under a bridge deck", () => {
@@ -79,16 +79,18 @@ describe("standingGround", () => {
     const result = standingGround([end, slope("deck", 36.45, 37.52), roof]);
     expect(result).toMatchObject({
       ok: false,
-      problem: { message: expect.stringContaining("which no class change would give it") },
+      problem: {
+        message: expect.stringContaining("which no class change would give it"),
+        remedy: { kind: "none" },
+      },
     });
-    expect(result.ok || result.problem.base).toBeUndefined();
   });
 
   it("still names the base under an overhang's sloping underside, higher up", () => {
     const base = square("base", CLASS_OF.wall, 0);
     expect(standingGround([base, slope("overhang", 3, 4), roof])).toMatchObject({
       ok: false,
-      problem: { base: "base" },
+      problem: { remedy: { kind: "classify-base", base: "base" } },
     });
   });
 

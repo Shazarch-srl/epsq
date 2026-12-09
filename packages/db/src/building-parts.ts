@@ -199,14 +199,14 @@ export async function buildingPartsSource(
     // Refused here, before anything is drawn, rather than when the new part is assembled.
     const refusal = partProblem(feature);
     if (refusal !== undefined) {
-      const { problem, base } = refusal;
+      const { problem, remedy } = refusal;
       return {
         ...refuse(
           main
             ? `The building cannot become the first part. ${problem}`
             : `Building part ${owner.name ?? owner.objectid}: ${problem}`,
         ),
-        ...(base === undefined ? {} : { base }),
+        ...(remedy === undefined ? {} : { remedy }),
       };
     }
     members.push({

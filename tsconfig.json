@@ -22,6 +22,7 @@
     "apps/server/scripts",
     "apps/web/vite.config.ts",
     "vitest.config.ts",
+    "scripts",
     "spikes/renderer/*.ts"
   ]
 }

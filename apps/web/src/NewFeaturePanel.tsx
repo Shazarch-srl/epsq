@@ -68,7 +68,7 @@ function BuildingPartPreparation(props: {
   const { assembly, assemblySource: source, cancel } = props.builder;
   const result = source?.status === "ok" ? source.data : undefined;
   const properties = result?.ok === false ? result.properties : undefined;
-  const base = result?.ok === false ? result.base : undefined;
+  const remedy = result?.ok === false ? result.remedy : undefined;
   return (
     <section
       className="new-building tool-preparation"
@@ -98,21 +98,29 @@ function BuildingPartPreparation(props: {
                 ))}
               </ul>
             )}
-            {base === undefined ? (
+            {remedy === undefined && (
               <p className="muted">
                 Choose <strong>Back to selection</strong>: <strong>Structure and shape</strong> in
                 the building’s inspector lists its geometries, and{" "}
                 <strong>Check the geometry</strong> there outlines its defects in the 3D view. To
                 try another building, select it and press <kbd>J</kbd>.
               </p>
-            ) : (
+            )}
+            {remedy?.kind === "none" && (
+              <p className="muted">
+                It is probably not a building standing on the ground, such as a bridge recorded as
+                one: its attributes and surfaces can still be edited, but it cannot take parts. To
+                try another building, select it and press <kbd>J</kbd>.
+              </p>
+            )}
+            {remedy?.kind === "classify-base" && (
               <div className="editor-actions">
                 <button
                   type="button"
                   className="button"
                   onClick={() => {
                     cancel();
-                    props.onSelect(base);
+                    props.onSelect(remedy.base);
                   }}
                 >
                   Select its base

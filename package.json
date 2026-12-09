@@ -8,7 +8,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "check": "biome check . && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p spikes/renderer/tsconfig.json && vitest run",
+    "check": "biome check . && node scripts/module-size.ts && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p spikes/renderer/tsconfig.json && vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "test": "vitest run",
     "test:db": "PGHOST=localhost PGPORT=54320 PGUSER=epsq PGPASSWORD=epsq-dev-only PGDATABASE=epsq vitest run .db.test --no-file-parallelism",

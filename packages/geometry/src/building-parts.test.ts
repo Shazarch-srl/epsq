@@ -234,7 +234,7 @@ describe("building parts", () => {
     expect(partProblem(walls)).toEqual({
       problem:
         "Its base, a level polygon facing down at 0.00 m, is a con:WallSurface, not a con:GroundSurface.",
-      base: ground?.feature.objectid,
+      remedy: { kind: "classify-base", base: ground?.feature.objectid },
     });
   });
 
