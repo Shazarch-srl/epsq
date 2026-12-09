@@ -1,18 +1,10 @@
-import { buildingPartSideHeight, type MeshBatch, type Vec3 } from "@epsq/geometry";
+import type { MeshBatch, Vec3 } from "@epsq/geometry";
 import * as THREE from "three";
-import type { PartContactPoint } from "../part-contact.ts";
 import { createAnnotationLines } from "./annotation-lines.ts";
 import { createCameraRig, MIN_FRAME_DISTANCE } from "./camera-rig.ts";
 import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
 import { createContextTiles } from "./context-tiles.ts";
-import { createDrawingReferences } from "./drawing-references.ts";
-import {
-  type DrawPoint,
-  drawingPlaneHit,
-  FACADE_REACH,
-  type Snap,
-  snapDrawPoint,
-} from "./drawing-snap.ts";
+import { createDrawingTool } from "./drawing-tool.ts";
 import { createFeatureOutline, type OutlinedFeatures } from "./feature-outline.ts";
 import { baseColorsOf, markedIn, paintDrafts, paintFeature } from "./feature-paint.ts";
 import {
@@ -24,29 +16,17 @@ import {
   rootsOf,
   visibleIndices,
 } from "./feature-ranges.ts";
-import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
 import { createImageryLayers } from "./imagery-layers.ts";
 import { createLocalFrame } from "./local-frame.ts";
 import { createMapFeatureOverlay } from "./map-feature-overlay.ts";
-import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
 import { batchCells, cornersAround, edgesAround, emptyCells } from "./plan-cells.ts";
 import { createSceneBackdrop } from "./scene-backdrop.ts";
 import { createShapeOutlines } from "./shape-outlines.ts";
-import {
-  crossesOutline,
-  type Guide,
-  guideFrom,
-  type PlanPoint,
-  type PlanSegment,
-  planArea,
-  rectangleFrom,
-  segmentNear,
-} from "./sketch.ts";
+import type { PlanPoint } from "./sketch.ts";
 import { createSunPenumbra } from "./sun-penumbra.ts";
 import { createTerrainLayers } from "./terrain-layers.ts";
 import type {
   MarkSeverity,
-  PartSideDrawing,
   PickedFeature,
   PointerMode,
   PointerRay,
@@ -67,12 +47,7 @@ const HOVER_DELAY_MS = 40;
 /** Edges between faces bent more than this (degrees) are drawn as lines. */
 const EDGE_ANGLE = 25;
 const EDGE_OPACITY = 0.45;
-/** A drawn corner snaps to a building corner or the first corner this close, in pixels. */
-const SNAP_PIXELS = 12;
 const DRAFT_OPACITY = 0.78;
-const CORNER_PIXELS = 9;
-/** A drawn corner sits at the foot of the buildings within this distance (m), if any. */
-const LOCAL_GROUND_RADIUS = 40;
 /**
  * three.js + 3DTilesRendererJS (ADR-0009). Everything is drawn in a local frame centred on
  * the first batch's origin, so float32 positions stay precise; later batches and the tileset
@@ -109,7 +84,7 @@ export function createThreeViewport(
     onHeading: (heading) => callbacks.onHeading(heading),
     onMoveEnd: (target, reach) => {
       callbacks.onMoveEnd(target, reach);
-      refreshCursor();
+      drawing.refreshCursor();
     },
   });
   const { camera } = rig;
@@ -147,13 +122,6 @@ export function createThreeViewport(
   sunPenumbra.receive(material);
   sunPenumbra.receive(draftMaterial);
   const outlines = createShapeOutlines(scene);
-  const sketchMaterial = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
-  const cornerMaterial = new THREE.PointsMaterial({
-    size: CORNER_PIXELS,
-    sizeAttenuation: false,
-    depthTest: false,
-    transparent: true,
-  });
   const backdrop = createSceneBackdrop({
     scene,
     renderer,
@@ -193,18 +161,6 @@ export function createThreeViewport(
   /** Whether the replaced features are outlined over the drafts. */
   let showingBefore = false;
   let tool: Tool = "select";
-  let sketch: THREE.Vector3[] = [];
-  let sketchClosed = false;
-  let rectangle = false;
-  /** Guides made while drawing; they go when the drawing ends. */
-  let guides: Guide[] = [];
-  let drawingAnchor: THREE.Vector3 | undefined;
-  let cursor: THREE.Vector3 | undefined;
-  let guideAnchor: THREE.Vector3 | undefined;
-  let visibleDraw: { pointer: DrawPointer; point: DrawPoint } | undefined;
-  let previewDraw: typeof visibleDraw;
-  let partSideDrawing: PartSideDrawing | undefined;
-  let pendingPart: { readonly hits: readonly PartSideHit[]; active: number } | undefined;
   let drafts: THREE.Mesh | undefined;
   let draftBatch: MeshBatch | undefined;
   let draftEdges: THREE.LineSegments | undefined;
@@ -212,18 +168,35 @@ export function createThreeViewport(
   /** Corners and facades of the shown buildings and drafts by plan cell, for snapping. */
   let modelCells = emptyCells();
   let draftCells = emptyCells();
-  /** What the cursor snapped to while drawing, if anything. */
-  let snapped: Snap | undefined;
-  // Lengths, the area and the snap mark are HTML over the canvas: crisp text at any zoom.
-  const labels = document.createElement("div");
-  labels.className = "sketch-labels";
-  labels.setAttribute("aria-hidden", "true");
-  canvas.parentElement?.append(labels);
-  const sketchLine = new THREE.Line(new THREE.BufferGeometry(), sketchMaterial);
-  const sketchCorners = new THREE.Points(new THREE.BufferGeometry(), cornerMaterial);
-  const drawingReferences = createDrawingReferences(renderer.getPixelRatio());
-  const guideOverlay = createGuideOverlay(renderer.getPixelRatio());
-  const partOverlay = createPartSideOverlay();
+  /** Facades of the shown buildings and drafts, and vector layers' edges, near a plan point. */
+  const facadesNear = (at: PlanPoint, radius: number) =>
+    edgesAround([modelCells, draftCells, mapOverlay.cells], at, radius);
+
+  /** Building corners within `radius` (m, in plan) of a local point. */
+  const cornersNear = (point: THREE.Vector3, radius: number) =>
+    cornersAround([modelCells, draftCells], frame.plan(point), radius);
+
+  /** Building corners and vector layers' vertices near a local point: these snap, they do not set the foot. */
+  const snapCornersNear = (point: THREE.Vector3, radius: number) => [
+    ...cornersNear(point, radius),
+    ...cornersAround([mapOverlay.cells], frame.plan(point), radius),
+  ];
+  const drawing = createDrawingTool({
+    scene,
+    camera,
+    canvas,
+    renderer,
+    frame,
+    raycaster,
+    ground,
+    palette,
+    tool: () => tool,
+    snapTargets: { cornersNear, snapCornersNear, facadesNear },
+    occluders: () => [mesh, drafts],
+    terrainMeshes: () => terrain.meshes,
+    callbacks,
+    invalidate,
+  });
   const annotations = createAnnotationLines({ scene, frame, frameBox: rig.frameBox, invalidate });
   const terrain = createTerrainLayers({
     scene,
@@ -231,30 +204,17 @@ export function createThreeViewport(
     contactShading,
     sunPenumbra,
     onDrawn: () => {
-      guideOverlay.setTerrain(terrain.meshes);
-      showGuides();
-      refreshCursor();
+      drawing.setTerrain(terrain.meshes);
       imagery.draw();
     },
   });
   const imagery = createImageryLayers({ scene, renderer, frame, terrain, invalidate });
 
   const mapOverlay = createMapFeatureOverlay({ scene, camera, canvas, frame, invalidate });
-  for (const object of [sketchLine, sketchCorners]) {
-    object.renderOrder = 10;
-    object.frustumCulled = false;
-    scene.add(object);
-  }
   // What a click would select is previewed in the selection's colour, lighter.
   const selectionOutline = createFeatureOutline({ veil: 0.55 });
   const hoverOutline = createFeatureOutline({ veil: 0.35 });
-  scene.add(
-    drawingReferences.group,
-    guideOverlay.group,
-    partOverlay.line,
-    selectionOutline.group,
-    hoverOutline.group,
-  );
+  scene.add(selectionOutline.group, hoverOutline.group);
   const contextTiles = createContextTiles({
     scene,
     camera,
@@ -267,15 +227,11 @@ export function createThreeViewport(
   const applyPalette = () => {
     backdrop.setPalette(palette);
     edgeMaterial.color.copy(palette.edge);
-    sketchMaterial.color.copy(palette.draft);
     annotations.setPalette(palette);
     terrain.setColor(palette.terrain);
     mapOverlay.setColor(palette.reference);
     outlines.setColor(palette.before);
-    cornerMaterial.color.copy(palette.draft);
-    drawingReferences.setColor(palette.snapTarget);
-    guideOverlay.setColor(palette.draft);
-    partOverlay.line.material.color.copy(palette.selection);
+    drawing.setPalette(palette);
     selectionOutline.setColor(palette.selection);
     hoverOutline.setColor(palette.selection);
   };
@@ -297,8 +253,7 @@ export function createThreeViewport(
     if (rig.controls !== undefined) backdrop.fitShadows(camera, rig.controls.target);
     if (mesh !== undefined && appearance.rendering === "shaded") contactShading.update();
     renderer.render(scene, camera);
-    placeLabels();
-    visibleDraw = previewDraw;
+    drawing.afterRender();
   }
 
   const resize = () => {
@@ -316,7 +271,7 @@ export function createThreeViewport(
   /** Fix the local frame and everything that depends on "up" at the first batch. */
   const establishFrame = (origin: Vec3) => {
     frame.establish(origin);
-    loadPartSideTargets();
+    drawing.establish();
     rig.establish();
     applyMode();
 
@@ -517,258 +472,6 @@ export function createThreeViewport(
       ? indexOf.get(selected)
       : [...group].flatMap((id) => indexOf.get(id) ?? []);
 
-  /** Facades of the shown buildings and drafts, and vector layers' edges, near a plan point. */
-  const facadesNear = (at: PlanPoint, radius: number) =>
-    edgesAround([modelCells, draftCells, mapOverlay.cells], at, radius);
-
-  /** Building corners within `radius` (m, in plan) of a local point. */
-  const cornersNear = (point: THREE.Vector3, radius: number) =>
-    cornersAround([modelCells, draftCells], frame.plan(point), radius);
-
-  /** Building corners and vector layers' vertices near a local point: these snap, they do not set the foot. */
-  const snapCornersNear = (point: THREE.Vector3, radius: number) => [
-    ...cornersNear(point, radius),
-    ...cornersAround([mapOverlay.cells], frame.plan(point), radius),
-  ];
-
-  /** Meet the fixed drawing plane, or estimate its height at the foot of nearby geometry. */
-  const groundPoint = ({ x, y, shift }: DrawPointer): DrawPoint | undefined => {
-    if (frame.origin === undefined || !ground.visible || partSideDrawing?.state === "loading")
-      return undefined;
-    const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(x - rect.left, y - rect.top);
-    const size = new THREE.Vector2(rect.width, rect.height);
-    camera.updateMatrixWorld();
-    if (partSideDrawing?.state === "ready") {
-      const hits = partOverlay.picks({
-        camera,
-        pointer,
-        size,
-        radius: SNAP_PIXELS,
-        ...(partSideDrawing.first === undefined ? {} : { first: partSideDrawing.first }),
-        occluded: (at) => guideOcclusion(camera, guideRay, [mesh, drafts], at),
-      });
-      const first = hits[0];
-      if (first !== undefined) return { ...partCorner(first), parts: hits };
-    }
-    raycaster.setFromCamera(
-      new THREE.Vector2((pointer.x / rect.width) * 2 - 1, 1 - (pointer.y / rect.height) * 2),
-      camera,
-    );
-    const level = drawingAnchor ?? sketch[0];
-    const hit = drawingPlaneHit(
-      raycaster.ray,
-      { up: frame.up, level: level ?? ground.position },
-      level === undefined ? { nearby: cornersNear, radius: LOCAL_GROUND_RADIUS } : undefined,
-    );
-    if (hit === null) return undefined;
-    return snapDrawPoint(
-      hit,
-      { sketch, square: shift, tolerance: snapTolerance(hit) },
-      {
-        corners: snapCornersNear,
-        facades: facadesNear,
-        plan: frame.plan,
-        place: frame.toLocal,
-        guide: () =>
-          guideOverlay.snap({
-            camera,
-            size,
-            pointer,
-            radius: SNAP_PIXELS,
-            occluded: (point) =>
-              guideOcclusion(camera, guideRay, [mesh, drafts, ...terrain.meshes], point),
-            tolerance: snapTolerance,
-            nearbyLines: (at, reach) => [...facadesNear(at, reach), ...drawnEdges()],
-          }),
-      },
-    );
-  };
-
-  const guideRay = new THREE.Raycaster();
-  const loadPartSideTargets = () =>
-    partOverlay.setTargets(
-      partSideDrawing?.state === "ready" ? partSideDrawing.targets : undefined,
-      frame.local,
-    );
-
-  const partCorner = (hit: PartSideHit): DrawPoint => {
-    const level = sketch.length === 0 ? undefined : drawingAnchor;
-    const point = level === undefined ? hit.at : frame.toLocal(frame.plan(hit.at), level);
-    return { point, snap: "edge", guide: point.distanceTo(hit.at) > 0.02 ? hit.at : undefined };
-  };
-  /** How far (m) from `point` snapping reaches: SNAP_PIXELS on screen, at its distance. */
-  const snapTolerance = (point: THREE.Vector3) =>
-    (SNAP_PIXELS *
-      2 *
-      camera.position.distanceTo(point) *
-      Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
-    canvas.getBoundingClientRect().height;
-
-  /** The edges put down so far, in plan. */
-  const drawnEdges = (): PlanSegment[] =>
-    sketch.slice(1).map((p, i): PlanSegment => [frame.plan(sketch[i] ?? p), frame.plan(p)]);
-
-  /** Whether the next click gives a rectangle: two corners down in rectangle mode. */
-  const onRectangleSide = () => tool === "draw" && rectangle && sketch.length === 2;
-
-  /** The other two corners of the rectangle `pointer` (or a typed `depth`) gives, if any. */
-  const rectangleAt = (pointer: THREE.Vector3, depth?: number): THREE.Vector3[] | undefined => {
-    const [a, b] = sketch;
-    if (!onRectangleSide() || a === undefined || b === undefined) return undefined;
-    const from = frame.plan(b);
-    return rectangleFrom(frame.plan(a), from, frame.plan(pointer), depth)?.map(([x, y]) =>
-      b
-        .clone()
-        .addScaledVector(frame.east, x - from[0])
-        .addScaledVector(frame.north, y - from[1]),
-    );
-  };
-
-  /** The corners shown while drawing: those put down, then the pointer's or its rectangle. */
-  const shownCorners = (): { points: THREE.Vector3[]; closed: boolean } => {
-    if (tool !== "draw" || cursor === undefined) return { points: sketch, closed: sketchClosed };
-    const rest = rectangleAt(cursor);
-    if (rest !== undefined) return { points: [...sketch, ...rest], closed: true };
-    return { points: onRectangleSide() ? sketch : [...sketch, cursor], closed: false };
-  };
-
-  let lastPartSideLabel: string | undefined;
-  /** Lengths beside each edge, the area inside, and the snap mark, over the canvas. */
-  const placeLabels = () => {
-    const { points, closed } = shownCorners();
-    const wanted: { text: string; at: THREE.Vector3; kind: string }[] = [];
-    let partSideLabel: string | undefined;
-    // The edge to the pointer, if it would cross the outline, says so before the click.
-    const crossing =
-      tool === "draw" &&
-      cursor !== undefined &&
-      crossesOutline(sketch.map(frame.plan), frame.plan(cursor));
-    sketchMaterial.color.copy(crossing ? palette.error : palette.draft);
-    if (tool === "draw") {
-      points.slice(1).forEach((p, i) => {
-        const q = points[i];
-        if (q === undefined) return;
-        if (crossing && i === points.length - 2) {
-          wanted.push({
-            text: `${metres(p.distanceTo(q))} · crosses the outline`,
-            at: p.clone().add(q).multiplyScalar(0.5),
-            kind: "length crossing",
-          });
-          return;
-        }
-        wanted.push({
-          text: metres(p.distanceTo(q)),
-          at: p.clone().add(q).multiplyScalar(0.5),
-          kind: "length",
-        });
-      });
-      const [first, last] = [points[0], points.at(-1)];
-      if (closed && first !== undefined && last !== undefined) {
-        wanted.push({
-          text: metres(first.distanceTo(last)),
-          at: first.clone().add(last).multiplyScalar(0.5),
-          kind: "length",
-        });
-      }
-      if (points.length >= 3) {
-        const middle = points
-          .reduce((m, p) => m.add(p), new THREE.Vector3())
-          .divideScalar(points.length);
-        wanted.push({
-          text: `${planArea(points.map(frame.plan)).toFixed(1)} m²`,
-          at: middle,
-          kind: "area",
-        });
-      }
-      if (cursor !== undefined && snapped !== undefined) {
-        wanted.push({ text: "", at: cursor, kind: `snap snap-${snapped}` });
-      }
-      if (guideAnchor !== undefined)
-        wanted.push({ text: "", at: guideAnchor, kind: "guide-anchor" });
-      const sides = previewDraw?.point.parts;
-      const side = sides?.[0];
-      if (side !== undefined && pendingPart === undefined) {
-        const height = buildingPartSideHeight(side.side);
-        const detail =
-          height === undefined
-            ? `${metres(side.side.ends[0][2])} to ${metres(side.side.ends[1][2])}`
-            : metres(height);
-        partSideLabel =
-          (sides?.length ?? 0) > 1
-            ? "Click to choose a base edge"
-            : `${side.side.label} · ${detail}`;
-      }
-    }
-    if (partSideLabel !== lastPartSideLabel) {
-      lastPartSideLabel = partSideLabel;
-      callbacks.onPartSideLabel?.(partSideLabel);
-    }
-    // A rectangle placed with the point tool (an opening in a wall): its width and height.
-    if (tool === "point" && closed && points.length === 4) {
-      for (const [p, q] of [
-        [points[0], points[1]],
-        [points[1], points[2]],
-      ]) {
-        if (p === undefined || q === undefined) continue;
-        const at = p.clone().add(q).multiplyScalar(0.5);
-        wanted.push({ text: metres(p.distanceTo(q)), at, kind: "length" });
-      }
-    }
-    while (labels.children.length > wanted.length) labels.lastChild?.remove();
-    while (labels.children.length < wanted.length) labels.append(document.createElement("span"));
-    const { clientWidth: width, clientHeight: height } = canvas;
-    wanted.forEach((label, i) => {
-      const element = labels.children[i] as HTMLElement;
-      const screen = label.at.clone().project(camera);
-      element.className = `sketch-label ${label.kind}`;
-      element.textContent = label.text;
-      element.hidden = screen.z > 1;
-      element.style.translate = `${((screen.x + 1) / 2) * width}px ${((1 - screen.y) / 2) * height}px`;
-    });
-  };
-
-  /** The drawn corners, a line through them, and one on to the pointer. */
-  const drawSketch = () => {
-    const { points, closed } = shownCorners();
-    const first = points[0];
-    // setFromPoints cannot grow an existing buffer, so each change gets a new geometry.
-    sketchLine.geometry.dispose();
-    sketchLine.geometry = new THREE.BufferGeometry().setFromPoints(
-      closed && first !== undefined ? [...points, first] : points,
-    );
-    sketchCorners.geometry.dispose();
-    sketchCorners.geometry = new THREE.BufferGeometry().setFromPoints(points);
-    partOverlay.show(pendingPart?.hits[pendingPart.active] ?? previewDraw?.point.parts?.[0]);
-    guideOverlay.showAttachment(guideAnchor, cursor, {
-      camera,
-      size: new THREE.Vector2(canvas.clientWidth, canvas.clientHeight),
-    });
-    if (tool === "draw" && cursor !== undefined) {
-      const pointer = cursor;
-      const at = frame.plan(pointer);
-      drawingReferences.showTraces(
-        {
-          at,
-          tolerance: snapTolerance(pointer),
-          corners: (radius) => snapCornersNear(pointer, radius).map(frame.plan),
-          edges: (radius) => facadesNear(at, radius),
-        },
-        (point) => frame.toLocal(point, pointer),
-      );
-    } else drawingReferences.hideTraces();
-    invalidate();
-  };
-
-  const showGuides = () => {
-    const coverage = guideOverlay.show(guides, drawingAnchor?.dot(frame.up), {
-      east: frame.east,
-      north: frame.north,
-      up: frame.up,
-    });
-    callbacks.onGuideCoverage?.(coverage);
-  };
-
   const setHovered = (featureId: number | undefined) => {
     if (featureId === hovered) return;
     const previous = hovered;
@@ -848,33 +551,7 @@ export function createThreeViewport(
       return;
     }
     if (tool === "draw") {
-      if (pendingPart !== undefined) return;
-      const pointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
-      const shown = visibleDraw;
-      // If the pointer stayed put, place the preview the user actually saw.
-      const target =
-        shown !== undefined && sameDrawPointer(pointer, shown.pointer)
-          ? shown.point
-          : groundPoint(pointer);
-      if (target === undefined) return;
-      const { point: corner, parts } = target;
-      if (parts !== undefined && parts.length > 1) {
-        const rect = canvas.getBoundingClientRect();
-        pendingPart = { hits: parts, active: 0 };
-        callbacks.onPartSideChoices?.({
-          options: parts.map(({ side }) => side),
-          x: pointer.x - rect.left,
-          y: pointer.y - rect.top,
-        });
-        drawSketch();
-        return;
-      }
-      // On a rectangle's side, a click puts its other two corners, or none when it has no depth.
-      if (onRectangleSide()) {
-        rectangleAt(corner)?.forEach((point) => {
-          putCorner(point);
-        });
-      } else putCorner(corner, parts?.[0]);
+      drawing.click({ x: event.clientX, y: event.clientY, shift: event.shiftKey });
       return;
     }
     if (tool === "point") {
@@ -920,7 +597,7 @@ export function createThreeViewport(
     return {
       origin: [origin.x + o[0], origin.y + o[1], origin.z + o[2]],
       direction: [direction.x, direction.y, direction.z],
-      snap: snapTolerance(origin.clone().add(direction)),
+      snap: drawing.snapTolerance(origin.clone().add(direction)),
     };
   };
   /** The point under a canvas point, at the nearest corner of the model or a map layer within SNAP_PIXELS. */
@@ -929,7 +606,7 @@ export function createThreeViewport(
     const o = frame.origin;
     if (at === undefined || o === undefined) return undefined;
     const hit = frame.local(at);
-    const tolerance = snapTolerance(hit);
+    const tolerance = drawing.snapTolerance(hit);
     let best = hit;
     let bestDistance = tolerance;
     for (const v of snapCornersNear(hit, tolerance)) {
@@ -937,44 +614,6 @@ export function createThreeViewport(
       if (d < bestDistance) [best, bestDistance] = [v, d];
     }
     return [best.x + o[0], best.y + o[1], best.z + o[2]];
-  };
-  /** Report a corner put down, Earth-centred. */
-  const putCorner = (corner: THREE.Vector3, contact?: PartContactPoint) => {
-    const world = frame.earth(corner);
-    if (world === undefined) return;
-    if (drawingAnchor === undefined || (contact !== undefined && sketch.length === 0)) {
-      setDrawingAnchor(corner, contact?.crs[2]);
-      if (guides.length > 0) showGuides();
-    }
-    if (contact !== undefined && partSideDrawing?.state === "ready") {
-      partSideDrawing = sketch.length === 0 ? { ...partSideDrawing, first: contact } : undefined;
-    }
-    callbacks.onDrawPoint(world, contact);
-  };
-  const setDrawingAnchor = (anchor: THREE.Vector3 | undefined, elevation?: number) => {
-    if (drawingAnchor === anchor) return;
-    drawingAnchor = anchor;
-    callbacks.onDrawingPlane?.(anchor === undefined ? undefined : frame.earth(anchor), elevation);
-  };
-  // While drawing, the rubber band follows every frame the pointer moves, not a rest.
-  let drawFrame = 0;
-  let lastPointer: DrawPointer | undefined;
-  const followCursor = () => {
-    drawFrame = 0;
-    if (pendingPart !== undefined) return;
-    const found = lastPointer === undefined ? undefined : groundPoint(lastPointer);
-    previewDraw =
-      found === undefined || lastPointer === undefined
-        ? undefined
-        : { pointer: lastPointer, point: found };
-    cursor = found?.point;
-    snapped = found?.snap;
-    guideAnchor = found?.guide;
-    drawSketch();
-  };
-  const refreshCursor = () => {
-    if (tool === "draw" && lastPointer !== undefined && drawFrame === 0)
-      drawFrame = requestAnimationFrame(followCursor);
   };
   // With the point tool, the line of sight goes out every frame the pointer moves.
   let rayFrame = 0;
@@ -997,8 +636,7 @@ export function createThreeViewport(
     }
     if (event.buttons !== 0 || event.pointerType === "touch") return;
     if (tool === "draw") {
-      lastPointer = { x: event.clientX, y: event.clientY, shift: event.shiftKey };
-      refreshCursor();
+      drawing.move({ x: event.clientX, y: event.clientY, shift: event.shiftKey });
     }
     if (tool === "point" && callbacks.onPointerRay !== undefined) {
       rayPointer = { x: event.clientX, y: event.clientY };
@@ -1006,7 +644,7 @@ export function createThreeViewport(
     }
     hoverTimer = setTimeout(() => {
       callbacks.onPointer(
-        tool === "draw" ? cursor && frame.earth(cursor) : pointAt(event.clientX, event.clientY),
+        tool === "draw" ? drawing.cursorPoint() : pointAt(event.clientX, event.clientY),
         tool === "draw",
       );
       if (tool !== "select") return;
@@ -1026,14 +664,6 @@ export function createThreeViewport(
     const rect = canvas.getBoundingClientRect();
     callbacks.onHover(feature, { x: at.x - rect.left, y: at.y - rect.top });
   };
-  // Shift pressed or let go with the pointer at rest still changes where the corner goes.
-  const onShift = (event: KeyboardEvent) => {
-    if (event.key !== "Shift" || tool !== "draw" || lastPointer === undefined) return;
-    lastPointer = { ...lastPointer, shift: event.type === "keydown" };
-    refreshCursor();
-  };
-  document.addEventListener("keydown", onShift);
-  document.addEventListener("keyup", onShift);
   const onPointerLeave = () => {
     clearTimeout(hoverTimer);
     cancelAnimationFrame(rayFrame);
@@ -1044,12 +674,7 @@ export function createThreeViewport(
     callbacks.onHover(undefined, { x: 0, y: 0 });
     setHovered(undefined);
     restingAt = undefined;
-    lastPointer = undefined;
-    cursor = undefined;
-    snapped = undefined;
-    guideAnchor = undefined;
-    visibleDraw = previewDraw = undefined;
-    drawSketch();
+    drawing.leave();
   };
   const onDoubleClick = (event: MouseEvent) => {
     if (tool !== "select") return;
@@ -1143,7 +768,7 @@ export function createThreeViewport(
         if (first) rig.frameAt(center, Math.max(sphere.radius, MIN_FRAME_DISTANCE), false);
       }
       renderer.shadowMap.needsUpdate = sun.castShadow;
-      refreshCursor();
+      drawing.refreshCursor();
       invalidate();
     },
 
@@ -1276,80 +901,20 @@ export function createThreeViewport(
         setHovered(undefined);
         canvas.dataset.tool = tool;
       } else delete canvas.dataset.tool;
-      if (tool !== "draw") {
-        pendingPart = undefined;
-        callbacks.onPartSideChoices?.(undefined);
-        lastPointer = undefined;
-        cursor = undefined;
-        snapped = undefined;
-        guideAnchor = undefined;
-        visibleDraw = previewDraw = undefined;
-        guides = [];
-        setDrawingAnchor(undefined);
-        showGuides();
-      }
-      drawSketch();
+      drawing.followTool();
     },
 
-    setPartSideDrawing(drawing) {
-      partSideDrawing = drawing;
-      if (frame.origin !== undefined) loadPartSideTargets();
-      refreshCursor();
-    },
-
-    previewPartSide(index) {
-      if (pendingPart?.hits[index] === undefined || pendingPart.active === index) return;
-      pendingPart.active = index;
-      drawSketch();
-    },
-
-    choosePartSide(index) {
-      const hit = index === undefined ? undefined : pendingPart?.hits[index];
-      pendingPart = undefined;
-      callbacks.onPartSideChoices?.(undefined);
-      if (hit !== undefined) putCorner(partCorner(hit).point, hit);
-      refreshCursor();
-      drawSketch();
-    },
-
-    putCornerAlong(distance) {
-      const last = sketch.at(-1);
-      if (last === undefined || cursor === undefined || !(distance > 0)) return false;
-      if (onRectangleSide()) {
-        const rest = rectangleAt(cursor, distance);
-        rest?.forEach((point) => {
-          putCorner(point);
-        });
-        return rest !== undefined;
-      }
-      const direction = cursor.clone().sub(last);
-      if (direction.lengthSq() === 0) return false;
-      putCorner(last.clone().addScaledVector(direction.normalize(), distance));
-      return true;
-    },
-
-    addGuide(distance) {
-      if (tool !== "draw" || cursor === undefined || !(distance >= 0)) return false;
-      const at = frame.plan(cursor);
-      const reach = Math.max(FACADE_REACH, snapTolerance(cursor));
-      const line = segmentNear(at, [...facadesNear(at, reach), ...drawnEdges()], reach);
-      if (line === undefined) return false;
-      if (drawingAnchor === undefined) setDrawingAnchor(cursor);
-      guides = [...guides, guideFrom(line, at, distance)];
-      showGuides();
-      refreshCursor();
-      drawSketch();
-      return true;
-    },
+    setPartSideDrawing: drawing.setPartSideDrawing,
+    previewPartSide: drawing.previewPartSide,
+    choosePartSide: drawing.choosePartSide,
+    putCornerAlong: drawing.putCornerAlong,
+    addGuide: drawing.addGuide,
 
     showLoading(area) {
       annotations.showLoading(area, ground.position);
     },
 
-    setRectangle(on) {
-      rectangle = on;
-      drawSketch();
-    },
+    setRectangle: drawing.setRectangle,
 
     topView() {
       rig.topView();
@@ -1377,7 +942,7 @@ export function createThreeViewport(
 
     showMapFeatures(layers) {
       mapOverlay.show(layers);
-      refreshCursor();
+      drawing.refreshCursor();
     },
 
     surfaceOf(objectid) {
@@ -1402,15 +967,7 @@ export function createThreeViewport(
       annotations.showPlacement(lines);
     },
 
-    showSketch(points, closed = false) {
-      if (tool === "draw" && points.length === 0 && sketch.length > 0 && guides.length === 0)
-        setDrawingAnchor(undefined);
-      sketch = points.map(frame.local);
-      sketchClosed = closed;
-      visibleDraw = previewDraw = undefined;
-      if (tool !== "draw" || lastPointer === undefined) drawSketch();
-      else refreshCursor();
-    },
+    showSketch: drawing.showSketch,
 
     showDrafts(next) {
       if (drafts !== undefined) {
@@ -1451,7 +1008,7 @@ export function createThreeViewport(
       draftCells = batchCells(draftBatch, drafts?.position, frame);
       showSelection();
       renderer.shadowMap.needsUpdate = sun.castShadow;
-      refreshCursor();
+      drawing.refreshCursor();
       invalidate();
     },
 
@@ -1491,15 +1048,11 @@ export function createThreeViewport(
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("dblclick", onDoubleClick);
-      document.removeEventListener("keydown", onShift);
-      document.removeEventListener("keyup", onShift);
       document.removeEventListener("keydown", onAlt);
       document.removeEventListener("keyup", onAlt);
       window.removeEventListener("blur", onBlur);
       box.remove();
-      cancelAnimationFrame(drawFrame);
       cancelAnimationFrame(rayFrame);
-      labels.remove();
       rig.dispose();
       contactShading.dispose();
       contextTiles.dispose();
@@ -1507,19 +1060,15 @@ export function createThreeViewport(
       edges?.geometry.dispose();
       drafts?.geometry.dispose();
       draftEdges?.geometry.dispose();
-      sketchLine.geometry.dispose();
-      sketchCorners.geometry.dispose();
       mapOverlay.dispose();
       imagery.dispose();
-      drawingReferences.dispose();
-      guideOverlay.dispose();
-      partOverlay.dispose();
+      drawing.dispose();
       selectionOutline.dispose();
       hoverOutline.dispose();
       annotations.dispose();
       outlines.dispose();
       backdrop.dispose();
-      for (const m of [material, edgeMaterial, draftMaterial, sketchMaterial, cornerMaterial]) {
+      for (const m of [material, edgeMaterial, draftMaterial]) {
         m.dispose();
       }
       renderer.dispose();
@@ -1530,11 +1079,3 @@ export function createThreeViewport(
 
 /** What a click found: a feature of the model, or a draft by objectid. */
 type Picked = { readonly feature: PickedFeature } | { readonly draft: string };
-
-type DrawPointer = { readonly x: number; readonly y: number; readonly shift: boolean };
-
-const sameDrawPointer = (a: DrawPointer, b: DrawPointer) =>
-  a.x === b.x && a.y === b.y && a.shift === b.shift;
-
-/** A length as the panels show it: metres to the centimetre. */
-const metres = (m: number) => `${m.toFixed(2)} m`;
