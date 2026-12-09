@@ -126,6 +126,22 @@ an onboarding case on a populated model lets a newcomer see that value in the fi
 Each priority ends with a proof that is checked, not hoped. Earlier milestones' open items are
 folded in where they belong.
 
+Before making the repository public, review its current files and Git history for material
+that should not be published. Suggestions for that review:
+
+- Check commit author and committer email addresses, and choose a public address for future
+  commits. If needed, replace personal addresses throughout the history.
+- Check the old `.env.dev` in the history and confirm that its development password was not
+  reused elsewhere; remove the file from history if appropriate.
+- Decide whether the preprint and its earlier versions are ready to publish; if not, keep
+  `work/epsq-preprint/` out of Git and remove it from history.
+- Review commit messages and older project names for internal information, along with other
+  files, credentials, personal data and documents that may need to stay private. Preserve
+  third-party licence notices and their required attributions.
+
+If history needs rewriting, work on a separate copy, verify it before publishing and
+coordinate with anyone who has a clone.
+
 Current milestone: [R8](#r8--windows-and-openings-lod-3). The opening tools are built,
 with the Berlin case and tutorial still to do.
 [Guided database setup](#choose-and-verify-a-database-connection) is planned, with its place in
