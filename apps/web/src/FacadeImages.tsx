@@ -26,17 +26,20 @@ import { Icon } from "./icons.tsx";
 import { IconButton, Section } from "./inspector-parts.tsx";
 import { groundFrame } from "./map-imagery.ts";
 import { useReferenceView } from "./reference-view.tsx";
+import { TextureLaying } from "./TextureLaying.tsx";
 import { sha256Of } from "./vector-import.ts";
+import { textureCanvas } from "./viewport/texture-view.ts";
 import type { Drape, ImageryLayer } from "./viewport/viewport.ts";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
-/** The longest side (px) an image is drawn with in the 3D view: what graphics cards hold. */
-const TEXTURE_SIDE = 4096;
 /** The tallest an image shows in the panel (CSS px). */
 const PANEL_HEIGHT = 360;
 
 /** Images laid on one surface, when it is planar; nothing otherwise. */
-export function FacadeImages(props: { readonly objectid: string }) {
+export function FacadeImages(props: {
+  readonly objectid: string;
+  readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
+}) {
   const { objectid } = props;
   const editing = useEditing();
   const { surfaceOf, surfacesDrawn, facades, showFacade } = useReferenceView();
@@ -54,6 +57,8 @@ export function FacadeImages(props: { readonly objectid: string }) {
     version,
   );
   const [laying, setLaying] = useState<{ file: File } | { image: FacadeImage }>();
+  /** The image being laid as a texture of the model (ADR-0025). */
+  const [texturing, setTexturing] = useState<FacadeImage>();
   const [problem, setProblem] = useState<string>();
   const [working, setWorking] = useState(false);
   usePendingActivity("Laying the facade image", working);
@@ -182,6 +187,15 @@ export function FacadeImages(props: { readonly objectid: string }) {
                         type="button"
                         className="button"
                         disabled={readOnly !== undefined || working}
+                        title={readOnly ?? "Lay it on the wall as a texture of the model"}
+                        onClick={() => setTexturing(image)}
+                      >
+                        Lay as texture…
+                      </button>
+                      <button
+                        type="button"
+                        className="button"
+                        disabled={readOnly !== undefined || working}
                         title="Removes the image from the view; the ledger keeps who laid and retired it."
                         onClick={() => void retire(image)}
                       >
@@ -211,6 +225,18 @@ export function FacadeImages(props: { readonly objectid: string }) {
             );
           })}
         </ul>
+      )}
+      {texturing !== undefined && laying === undefined && (
+        <TextureLaying
+          key={texturing.id}
+          objectid={objectid}
+          image={texturing}
+          frame={frame}
+          bitmap={() => bitmapOf(texturing.id)}
+          onNeedChangeSet={props.onNeedChangeSet}
+          onStored={() => setVersion((n) => n + 1)}
+          onClose={() => setTexturing(undefined)}
+        />
       )}
       {laying !== undefined && (
         <PointMatcher
@@ -469,12 +495,7 @@ interface Picture {
 }
 
 function pictureOf(bitmap: ImageBitmap): Picture {
-  const k = Math.min(1, TEXTURE_SIDE / Math.max(bitmap.width, bitmap.height));
-  const texture = document.createElement("canvas");
-  texture.width = Math.max(1, Math.round(bitmap.width * k));
-  texture.height = Math.max(1, Math.round(bitmap.height * k));
-  texture.getContext("2d")?.drawImage(bitmap, 0, 0, texture.width, texture.height);
-  return { width: bitmap.width, height: bitmap.height, bitmap, texture };
+  return { width: bitmap.width, height: bitmap.height, bitmap, texture: textureCanvas(bitmap) };
 }
 
 /** The image and its points, numbered, and the keyboard's cross. */

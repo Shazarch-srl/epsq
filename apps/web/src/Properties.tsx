@@ -365,7 +365,11 @@ export function Properties(props: {
       )}
 
       {detail.id !== 0 && detail.provenance.terminationDate === undefined && (
-        <FacadeImages key={detail.objectid} objectid={detail.objectid} />
+        <FacadeImages
+          key={detail.objectid}
+          objectid={detail.objectid}
+          onNeedChangeSet={props.onNeedChangeSet}
+        />
       )}
     </>
   );

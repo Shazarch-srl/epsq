@@ -1740,7 +1740,9 @@ code {
 
 .import-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 /* The command bar: anchored near the top, so its input stays put while the list changes. */

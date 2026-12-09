@@ -14,7 +14,8 @@ import {
   type PlaneFrame,
   planeFrameOf,
 } from "./image-map.ts";
-import { newellNormal, type Vec3 } from "./planarity.ts";
+import { newellNormal, openRing, type Vec3 } from "./planarity.ts";
+import { triangulate } from "./triangulate.ts";
 import { add, cross, dot, magnitude, scale, sub, unit } from "./vector.ts";
 
 /** Texture coordinates as an affine function of a point on a plane. */
@@ -240,4 +241,40 @@ export function rectifiedCorners(box: Rectification): { image: Vec2; plane: Vec2
     { image: [0, height], plane: [min[0], min[1]] },
     { image: [width, height], plane: [max[0], min[1]] },
   ];
+}
+
+/** A polygon with its texture coordinates, [s, t] per point of each ring. */
+export interface TexturedRings {
+  readonly rings: readonly (readonly Vec3[])[];
+  readonly coordinates: readonly (readonly Vec2[])[];
+}
+
+/**
+ * Triangles of textured polygons, to draw: their points, [s, t] per point and three indices
+ * per triangle. A polygon without area is left out.
+ */
+export function texturedMesh(polygons: readonly TexturedRings[]): {
+  points: Vec3[];
+  uvs: number[];
+  indices: number[];
+} {
+  const points: Vec3[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const { rings, coordinates } of polygons) {
+    const [exterior, ...interiors] = rings;
+    if (exterior === undefined) continue;
+    const triangles = triangulate({
+      exterior: [...exterior],
+      interiors: interiors.map((r) => [...r]),
+    });
+    if (triangles.indices.length === 0) continue;
+    // Each ring as `triangulate` opens it: its closing point repeats the first.
+    const st = rings.flatMap((ring, r) => (coordinates[r] ?? []).slice(0, openRing(ring).length));
+    const offset = points.length;
+    points.push(...triangles.vertices);
+    for (const [s = 0, t = 0] of st) uvs.push(s, t);
+    indices.push(...triangles.indices.map((i) => i + offset));
+  }
+  return { points, uvs, indices };
 }

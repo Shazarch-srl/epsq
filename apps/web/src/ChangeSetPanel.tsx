@@ -7,6 +7,7 @@ import {
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectTextures,
   type FeatureVersionRecord,
   featureObjectids,
   NAME_PROPERTY,
@@ -113,6 +114,7 @@ function Changes(props: {
   const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.[0]?.value;
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
+  const textures = collectTextures(operations);
   const partsList = (parts: readonly NewFeature[]) =>
     parts.length === 0 ? null : (
       <ul>
@@ -139,7 +141,8 @@ function Changes(props: {
     creations.length === 0 &&
     reshapes.length === 0 &&
     splits.length === 0 &&
-    merges.length === 0
+    merges.length === 0 &&
+    textures.length === 0
   ) {
     return <p className="empty">Nothing changed yet.</p>;
   }
@@ -274,6 +277,30 @@ function Changes(props: {
                 className="link-button"
                 disabled={editing.busy}
                 onClick={() => void editing.revertMerge(feature.objectid)}
+              >
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+        {textures.map(({ objectid, theme, image }) => (
+          <li key={`texture ${objectid} ${theme}`} className="change">
+            <span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => props.onSelectObject(objectid)}
+              >
+                {objectid}
+              </button>{" "}
+              → texture {image === undefined ? "taken off" : "laid"} in “{theme}”
+            </span>
+            {editing.canEdit && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={editing.busy}
+                onClick={() => void editing.revertTexture(objectid, theme)}
               >
                 Undo
               </button>
@@ -427,6 +454,7 @@ export function committing(operations: Parameters<typeof collectEdits>[0]): stri
       ...collectReshapes(operations).keys(),
       ...collectSplits(operations).keys(),
       ...collectMerges(operations).keys(),
+      ...collectTextures(operations).map((t) => t.objectid),
     ].filter((id) => !createdIds.has(id) && !ended.has(id)),
   ).size;
   return [

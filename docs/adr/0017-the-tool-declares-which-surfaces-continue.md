@@ -81,7 +81,8 @@ decide. Three rules were weighed:
 - Adjacent parts stay adjacent: the footprint and so the shared edges do not change. Each part
   closes itself, so a neighbour's closure surface is not touched by the correction.
 - Textures and materials mapped on replaced geometry are not carried over: the new polygons
-  do not match their texture coordinates. Earlier versions keep them.
+  do not match their texture coordinates. Earlier versions keep them. Since ADR-0025 a texture
+  whose coordinates are affine in its plane (a rectified facade image) is recomputed on them.
 - Gable roofs, which needed a rectangle, are built over any footprint whose ridge line crosses
   the outline exactly twice; hip roofs still need a rectangle.
 - A face-by-face roof modeler (later) and rule (A) both fit point 2: either can keep a face's

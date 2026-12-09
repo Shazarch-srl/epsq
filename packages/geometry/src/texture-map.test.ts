@@ -9,6 +9,7 @@ import {
   rectifiedCorners,
   rectifyPixels,
   textureCoordinate,
+  texturedMesh,
   textureMapOfImage,
   texturePolygon,
 } from "./texture-map.ts";
@@ -143,5 +144,23 @@ describe("rectifyPixels", () => {
     const texture = textureMapOfImage(frame, laid, box);
     expect(texture).toBeDefined();
     close(texture === undefined ? undefined : textureCoordinate(texture, corner(5, 4)), [1, 1]);
+  });
+});
+
+describe("texturedMesh", () => {
+  it("triangulates a textured wall with a hole, one [s, t] per point", () => {
+    const window = [corner(2, 2), corner(2, 4), corner(4, 4), corner(4, 2), corner(2, 2)];
+    const st = [wall, window].map((ring) => ring.map(stOf));
+    const mesh = texturedMesh([{ rings: [wall, window], coordinates: st }]);
+    expect(mesh.points).toHaveLength(8);
+    expect(mesh.uvs).toHaveLength(16);
+    expect(mesh.uvs.slice(4, 6)).toEqual([1, 1]);
+    // Two triangles per side of the hole: the wall less the window.
+    expect(mesh.indices).toHaveLength(8 * 3);
+  });
+
+  it("leaves out a polygon without area", () => {
+    const flat = [corner(0, 0), corner(5, 0), corner(10, 0), corner(0, 0)];
+    expect(texturedMesh([{ rings: [flat], coordinates: [flat.map(stOf)] }]).points).toEqual([]);
   });
 });

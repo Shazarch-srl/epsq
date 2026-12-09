@@ -152,13 +152,24 @@ export interface PlacedMapFeatures {
 export interface FacadeImage {
   readonly id: string;
   readonly name: string;
-  readonly source: { readonly title: string; readonly capturedAt?: string };
+  readonly source: {
+    readonly id: string;
+    readonly kind: string;
+    readonly title: string;
+    readonly capturedAt?: string;
+  };
   readonly surface: string;
   readonly width: number;
   readonly height: number;
   readonly points: readonly { readonly image: readonly [number, number]; readonly at: Vec3 }[];
   readonly addedBy: string;
   readonly addedAt: string;
+}
+
+/** An appearance theme of current features (ADR-0025); `null` names those without one. */
+export interface TextureTheme {
+  readonly theme: string | null;
+  readonly features: number;
 }
 
 /** Heights at a point side by side (`POST /heights`, roadmap R6 step 6). */

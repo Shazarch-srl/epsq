@@ -66,4 +66,5 @@ that: photos aligned to facades kept as textures, through edits and exports.
   not the images seen then. A layer that must be kept as seen needs a file.
 - Other 3DCityDB clients see none of this, as with terrain.
 - A facade image helps modelling but leaves no texture in the model; R9 will decide how one
-  becomes a CityGML texture, which may reuse the matched points.
+  becomes a CityGML texture, which may reuse the matched points. ADR-0025 decides it: a copy
+  rectified to the wall's plane, laid by a change set.

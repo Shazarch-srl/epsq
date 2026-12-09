@@ -2,10 +2,13 @@
 -- its export (exchange.sh, ADR-0023). Each line starts with the top-level feature version it
 -- belongs to: its identity, creation and termination. Identity is the objectid, or the
 -- gml:identifier the Versioning export gives a past version whose gml:id it renamed.
--- A geometry is its polygons, in any order. Ids, row order, children's lifespans and the
--- columns citydb-tool fills on import
--- (last_modification_date, updating_person, reason_for_update, lineage) are left out: they
--- are the database's, not the model's.
+-- A geometry is its polygons, in any order. A texture is its image and the coordinates of the
+-- polygons it maps, to 1e-4, per version and theme, in any order (ADR-0025): a polygon counts
+-- once, though citydb-tool's import maps it in every geometry that holds it (the wall's surface
+-- and the building's solid) where EPSq maps it in the surface's. Ids, row order,
+-- children's lifespans and the columns citydb-tool fills on import (last_modification_date,
+-- updating_person, reason_for_update, lineage) are left out: they are the database's, not the
+-- model's.
 \pset format unaligned
 \pset tuples_only on
 \pset footer off
@@ -60,6 +63,24 @@ with recursive
       join path on path.id = p.id
       left join citydb.geometry_data g on g.id = p.val_geometry_id
       left join identity target on target.id = p.val_feature_id
+    union all
+    select root, name || ' texture ' || coalesce(theme, '(no theme)') || ' = image ' || image ||
+             ' polygons ' || md5(string_agg(distinct polygon, ';' order by polygon))
+      from (select a.feature_id as root, r.name, a.theme,
+                   md5(ti.image_data) || ' ' || ti.mime_type as image,
+                   (select string_agg(round(c::text::numeric, 4)::text, ' ' order by n)
+                      from jsonb_path_query(k.rings, '$[*][*][*]') with ordinality q(c, n))
+                     as polygon
+              from citydb.appearance a
+              join identity r on r.id = a.feature_id
+              join citydb.appear_to_surface_data ats on ats.appearance_id = a.id
+              join citydb.surface_data sd on sd.id = ats.surface_data_id
+              join citydb.tex_image ti on ti.id = sd.tex_image_id
+              join citydb.surface_data_mapping m on m.surface_data_id = sd.id
+              join citydb.geometry_data g on g.id = m.geometry_data_id
+              join tree t on t.root = a.feature_id and t.id = g.feature_id
+              cross join lateral jsonb_each(m.texture_mapping) k(polygon, rings)) textured
+     group by root, name, theme, image
   )
 select root.version || ' | ' || fact.line
   from fact join root on root.id = fact.root

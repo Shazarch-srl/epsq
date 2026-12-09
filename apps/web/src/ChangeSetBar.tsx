@@ -4,6 +4,7 @@ import {
   collectMerges,
   collectReshapes,
   collectSplits,
+  collectTextures,
   featureObjectids,
 } from "@epsq/core";
 import { useEffect, useRef, useState } from "react";
@@ -239,7 +240,10 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
   );
 }
 
-/** Properties edited plus features added, reshaped, split or merged: the bar's change count. */
+/**
+ * Properties edited plus features added, reshaped, split or merged and textures laid or taken
+ * off: the bar's change count.
+ */
 function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
   const creations = [...collectCreations(operations).values()];
   const splits = [...collectSplits(operations).values()];
@@ -252,6 +256,7 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
     collectReshapes(operations).size +
     splits.length +
     collectMerges(operations).size +
+    collectTextures(operations).length +
     edits.reduce((n, [, properties]) => n + properties.size, 0)
   );
 }

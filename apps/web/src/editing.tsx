@@ -11,6 +11,7 @@ import {
   parseOperation,
   type Source,
   type SplitFeatureParams,
+  type TextureSurfaceParams,
 } from "@epsq/core";
 import { type CodelistView, classLabel, label, type TypeView } from "@epsq/schema";
 import {
@@ -91,6 +92,10 @@ export interface Editing {
   mergeFeatures(params: MergeFeaturesParams): Promise<boolean>;
   /** Drop a merge made in this change set. */
   revertMerge(objectid: string): Promise<boolean>;
+  /** Lay a rectified facade image on a surface as a texture, or take it off (ADR-0025). */
+  textureSurface(params: TextureSurfaceParams): Promise<boolean>;
+  /** Drop what the change set does to a surface's texture in a theme. */
+  revertTexture(objectid: string, theme: string): Promise<boolean>;
   /** Make a group of current features (ADR-0019); one step to undo. */
   makeGroup(group: NewGroup): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
@@ -276,6 +281,8 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       revertSplit: (objectid) => operation("revert-split", { objectid }),
       mergeFeatures: (params) => operation("merge-features", params),
       revertMerge: (objectid) => operation("revert-merge", { objectid }),
+      textureSurface: (params) => operation("texture-surface", params),
+      revertTexture: (objectid, theme) => operation("revert-texture", { objectid, theme }),
       async makeGroup(group) {
         const operations = groupOperations(group);
         if (!(await append(operations))) return false;

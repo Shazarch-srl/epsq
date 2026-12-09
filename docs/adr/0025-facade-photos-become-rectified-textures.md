@@ -50,19 +50,19 @@ recommended one is first, and the maintainer confirms or changes it on acceptanc
    Every texture coordinate is then an affine function of the point's place in the plane, so
    any ring in that plane, made later by an edit, gets its coordinates from the same function:
    textures follow reshapes, openings and splits without asking the person again.
-   *Alternative*: keep the original photo and map it by `app:TexCoordGen`
+   _Alternative_: keep the original photo and map it by `app:TexCoordGen`
    (`world_to_texture_mapping`): exact without resampling, but CityJSON cannot carry it and
    viewers that ignore the matrix draw the wall untextured.
 3. **Images are stored in the database** (`tex_image.image_data`, with `image_uri` set to
    the file name), so 3DCityDB stays the system of record (ADR-0001) and a CityGML or
-   CityJSON export carries them. *Alternative*: only `image_uri`, linking files kept
+   CityJSON export carries them. _Alternative_: only `image_uri`, linking files kept
    elsewhere, which the database then does not guard.
 4. **Appearances are local to the top-level feature** (`appearance.feature_id`), one per
    theme, as citydb-tool writes them on import. A theme is named by the person when the first
    texture is applied; the editor proposes the last one used in the project.
 5. **Every geometry of the surface in that plane is textured**: the wall's LoD 2 polygons and,
    where R8 made one, its LoD 3 polygons and the openings in it (a window's glass shows the
-   photo of the window). *Alternative*: only the LoD the person is editing.
+   photo of the window). _Alternative_: only the LoD the person is editing.
 6. **The commit recomputes texture coordinates of rings it changes.** Applying a reshape, an
    opening or a split, the commit keeps each textured surface's affine function (fitted on
    its old ring's coordinates) and writes the new rings' coordinates from it; a surface that

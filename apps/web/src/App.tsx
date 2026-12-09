@@ -37,6 +37,7 @@ import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
 import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState } from "./states.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
+import { Textures } from "./Textures.tsx";
 import { ViewportPanel } from "./viewport/ViewportPanel.tsx";
 
 /** No defect shown in the 3D view. */
@@ -439,6 +440,7 @@ function Editor() {
                     />
                   )}
                 </Section>
+                <Textures version={dataVersion} />
                 <Section
                   id="missing"
                   icon="missing"

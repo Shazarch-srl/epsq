@@ -29,8 +29,9 @@ esac
 
 compose="docker compose -p $project -f $root/compose-dev.yaml --env-file $root/$env_file"
 out="$root/.cache/exchange/$project"
+# Exports write texture images into a folder beside the files: start from an empty one.
+rm -rf "$out"
 mkdir -p "$out"
-rm -f "$out"/*
 
 sql() {
   $compose exec -T -e PGOPTIONS="-c client_min_messages=warning" db \

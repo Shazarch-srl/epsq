@@ -5,6 +5,7 @@
  * it. `node apps/server/scripts/exchange-edits.ts`
  */
 import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import {
   groupOperations,
   MERGE,
@@ -14,7 +15,14 @@ import {
   ROOF_CORRECTION,
   SPLIT,
 } from "@epsq/core";
-import { buildingPartsSource, containedSurfaces, featureShell, loadRegistry } from "@epsq/db";
+import {
+  addFacadeImage,
+  buildingPartsSource,
+  containedSurfaces,
+  featureShell,
+  loadRegistry,
+  transformBetween,
+} from "@epsq/db";
 import {
   buildArea,
   buildBuilding,
@@ -32,6 +40,7 @@ import {
   splitPart,
   standingOpenings,
   toFootprint,
+  type Vec3,
 } from "@epsq/geometry";
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
@@ -276,6 +285,36 @@ async function editAll(editing: Editing) {
   await commit("Put a door and a window in the shop", [
     await opened([door, pane], { opening: pane.objectid }),
   ]);
+  // A rectified image of the shop's south wall laid as a texture (ADR-0025), 10 px per metre:
+  // the edits that follow keep it on the wall's new rings and on the window.
+  const [top, base] = [GROUND + 6, GROUND];
+  // Top left, top right, bottom left, bottom right: the image's corners in that order.
+  const corners: Vec3[] = [
+    [X + 90, Y, top],
+    [X + 102, Y, top],
+    [X + 90, Y, base],
+    [X + 102, Y, base],
+  ];
+  const facade = await addFacadeImage(pool, {
+    name: "Shop, south facade",
+    surface: `${SHOP}-wall-1`,
+    mediaType: "image/png",
+    image: png(120, 60),
+    width: 120,
+    height: 60,
+    points: (await transformBetween(pool, corners, "database", 4978)).map((at, i) => ({
+      image: [(i % 2) * 120, Math.floor(i / 2) * 60],
+      at,
+    })),
+    source: { kind: "derived", title: "Shop, south facade, rectified" },
+    person: PERSON,
+  });
+  await commit("Lay a photo on the shop's south wall", [
+    {
+      name: "texture-surface",
+      params: { objectid: `${SHOP}-wall-1`, theme: "Facade photos", image: facade.id },
+    },
+  ]);
   await commit("Move the shop's window", [
     await opened([door, { ...pane, offset: 8 }], { opening: pane.objectid }),
   ]);
@@ -383,6 +422,37 @@ async function shapeWithOpenings(objectid: string) {
   const read = readPart((await containedSurfaces(pool, row)) ?? [], {}, standing.openings);
   if (!read.ok) throw new Error(`${objectid}: ${JSON.stringify(read.problems)}`);
   return read.part;
+}
+
+/** A `width` × `height` PNG, a gradient: an image small enough to read back byte for byte. */
+function png(width: number, height: number): Uint8Array {
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const o = y * (width * 3 + 1) + 1 + x * 3;
+      rows[o] = Math.round((x * 255) / width);
+      rows[o + 1] = Math.round((y * 255) / height);
+      rows[o + 2] = 160;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8); // 8 bits per channel, RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 /** The editing API's value, or a thrown error: this script stops at the first refusal. */

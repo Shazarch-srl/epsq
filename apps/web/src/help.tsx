@@ -86,7 +86,12 @@ const TOPICS = [
   {
     id: "facade-image",
     term: "Facade image",
-    text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference, not a texture of the model; the points can be matched again later.",
+    text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference until it is laid as a texture of the model; the points can be matched again later.",
+  },
+  {
+    id: "texture",
+    term: "Texture",
+    text: "An image on a surface of the model, part of it as a CityGML appearance and exported with it. A facade image laid on a wall becomes one: open the image under Images laid on it, choose Lay as texture and name the theme, such as Facade photos. The photo is straightened onto the wall's plane, kept as an image derived from it, and laid on the wall, its LoD 3 copy and the windows and doors in it, in the open change set. Its texture coordinates follow the wall's plane, so cutting an opening, correcting the roof or splitting keeps it aligned; a surface that leaves the plane loses it. Themes group textures, as other tools read them: choose under Textures which one the 3D view draws.",
   },
   {
     id: "openings",

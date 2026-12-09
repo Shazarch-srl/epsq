@@ -185,8 +185,10 @@ export {
   rectifiedCorners,
   rectifyPixels,
   type TexturedPoint,
+  type TexturedRings,
   type TextureMap,
   textureCoordinate,
+  texturedMesh,
   textureMapOfImage,
   texturePolygon,
 } from "./texture-map.ts";

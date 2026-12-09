@@ -1,6 +1,7 @@
 /**
  * What the panels ask of the 3D view for references (ADR-0022): a point clicked in it instead
- * of a selection, images laid on walls, and the corners of a shown surface.
+ * of a selection, images laid on walls, the corners of a shown surface, and the model's
+ * textures of one appearance theme (ADR-0025).
  */
 import type { Vec3 } from "@epsq/geometry";
 import {
@@ -34,6 +35,9 @@ interface ReferenceView {
   /** Counts the times the view drew other features: a surface not shown may be now. */
   readonly surfacesDrawn: number;
   readonly drewSurfaces: () => void;
+  /** The appearance theme whose textures the view draws (`null`: those without a theme). */
+  readonly textureTheme: { readonly theme: string | null } | undefined;
+  readonly showTextures: (shown: { readonly theme: string | null } | undefined) => void;
 }
 
 const Context = createContext<ReferenceView | undefined>(undefined);
@@ -51,6 +55,7 @@ export function ReferenceViewProvider(props: { readonly children: ReactNode }) {
     });
   }, []);
   const [surfacesDrawn, setSurfacesDrawn] = useState(0);
+  const [textureTheme, showTextures] = useState<{ readonly theme: string | null }>();
   const drewSurfaces = useCallback(() => setSurfacesDrawn((n) => n + 1), []);
   const surfaceOf = useCallback((objectid: string) => surfaces.current(objectid), []);
   const provideSurfaces = useCallback((read: (objectid: string) => ShownSurface | undefined) => {
@@ -66,8 +71,19 @@ export function ReferenceViewProvider(props: { readonly children: ReactNode }) {
       provideSurfaces,
       surfacesDrawn,
       drewSurfaces,
+      textureTheme,
+      showTextures,
     }),
-    [pointRequest, facades, showFacade, surfaceOf, provideSurfaces, surfacesDrawn, drewSurfaces],
+    [
+      pointRequest,
+      facades,
+      showFacade,
+      surfaceOf,
+      provideSurfaces,
+      surfacesDrawn,
+      drewSurfaces,
+      textureTheme,
+    ],
   );
   return <Context.Provider value={value}>{props.children}</Context.Provider>;
 }

@@ -42,6 +42,7 @@ import { PartSidePicker } from "./PartSidePicker.tsx";
 import { usePartSideView } from "./part-side-view.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
 import { useTerrainView } from "./terrain-view.ts";
+import { useModelTextures } from "./texture-view.ts";
 import { createThreeViewport } from "./three-viewport.ts";
 import type {
   GuideCoverage,
@@ -910,10 +911,20 @@ export function ViewportPanel(props: {
     view: terrainView,
     begin,
   });
+  const textures = useModelTextures({
+    shown: references.textureTheme,
+    view: terrainView,
+    version: dataVersion,
+    begin,
+  });
   const { facades } = references;
   useEffect(() => {
-    viewportRef.current?.showImagery([...mapView.imagery, ...facades.values()]);
-  }, [mapView.imagery, facades]);
+    viewportRef.current?.showImagery([
+      ...mapView.imagery,
+      ...textures.imagery,
+      ...facades.values(),
+    ]);
+  }, [mapView.imagery, textures.imagery, facades]);
   useEffect(() => {
     if (
       identified === undefined ||
@@ -1472,6 +1483,15 @@ export function ViewportPanel(props: {
               what={`the map layer “${mapView.problem.name}”`}
               message={mapView.problem.message}
               retry={mapView.retry}
+            />
+          </div>
+        )}
+        {textures.problem !== undefined && (
+          <div className="viewport-overlay viewport-status-action">
+            <ErrorState
+              what="the model's textures"
+              message={textures.problem}
+              retry={textures.retry}
             />
           </div>
         )}
