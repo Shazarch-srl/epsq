@@ -89,6 +89,13 @@ alone. In particular:
   each of the five GeoTIFF fixtures against this formula. The integer LZW variant scales the
   valid heights by 100. Git introduced the six files together in `26700e1`. The real Berlin
   terrain is the separate DGM1 file documented above.
+- **Compatibility cases:** `cases/compat.sh` downloads models from other producers into each
+  case's `.cache/` (excluded by `.gitignore` and `.dockerignore`), pinned by SHA-256: OGC's
+  CityGML 3.0 building examples, a 3DBAG tile and a PLATEAU mesh of Chiyoda, Tokyo, with
+  sources in each case's README. They are used for local checks and are not committed or
+  distributed. Their terms have not been reviewed for this inventory: the OGC examples state
+  none beside them, and 3DBAG and PLATEAU publish their own. Only the URLs, checksums and
+  figures counted from the files are in the repository.
 - **External services:** WMS, WMTS, XYZ and 3D Tiles sources are chosen by users and remain
   subject to their own terms and attribution requirements. EPSq does not grant rights to them.
 

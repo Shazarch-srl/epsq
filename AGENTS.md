@@ -26,7 +26,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
 | `profiles/`            | Completeness profiles: project data the server reads (ADR-0013)        | —                                  |
-| `cases/`               | Real models for the tutorial and end-to-end checks (Berlin Mitte)      | apps/server scripts                |
+| `cases/`               | Real models: the tutorial (Berlin Mitte) and compatibility checks      | apps/server scripts                |
 | `scripts/`             | Repository checks run by `pnpm check` (module size)                    | —                                  |
 | `spikes/`              | Throwaway experiments backing an ADR; nothing imports them             | any package                        |
 | `docs/`                | Product, UX, architecture, ADRs, glossary                              | —                                  |

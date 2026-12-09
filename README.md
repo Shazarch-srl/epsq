@@ -91,7 +91,10 @@ The roadmap tracks work on LoD 3 openings, road networks and Relief authoring. S
 test Application Domain Extension (ADE). Importing ADE data and extending existing
 classes through ADE hooks remain open.
 
-[Exchange checks and known differences](docs/architecture/data-reliability.md) · [Blender add-on](integrations/blender/README.md) · [MCP tools](docs/architecture/llm-tools.md)
+Besides Berlin's CityGML 1.0, EPSq is checked on OGC's CityGML 3.0 examples, a 3DBAG tile
+(CityJSON, three LoDs) and a PLATEAU mesh (a geographic CRS, opened read-only).
+
+[Compatibility with existing models](docs/architecture/compatibility.md) · [Exchange checks and known differences](docs/architecture/data-reliability.md) · [Blender add-on](integrations/blender/README.md) · [MCP tools](docs/architecture/llm-tools.md)
 
 ## Try it with a real city model
 

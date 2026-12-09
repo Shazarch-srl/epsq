@@ -1,0 +1,6 @@
+# SHA-256, URL, citydb-tool import format and options (cases/compat.sh). The files give
+# latitude before longitude, as EPSG:6697 orders its axes; PostGIS takes longitude first, so
+# citydb-tool swaps them. The textures are only in the full archive and are left out.
+70328f364d0cc8bac7d8a86341597c0ef02bc761b55513b1ac0dcd6a54a60d71 https://assets.cms.plateau.reearth.io/assets/5d/dc07c5-ace7-465a-9c99-53f6d78f6164/13101_chiyoda-ku_pref_2025_citygml_1_op/udx/bldg/53394620_bldg_6697_op.gml citygml --transform=swap-xy --no-appearances
+4312a679ea3a9fe384c5d99faf4cdd8069c6f834d5532feb39fef5bc1ac0d3b0 https://assets.cms.plateau.reearth.io/assets/5d/dc07c5-ace7-465a-9c99-53f6d78f6164/13101_chiyoda-ku_pref_2025_citygml_1_op/udx/brid/53394620_brid_6697_op.gml citygml --transform=swap-xy --no-appearances
+aa883285315bc7e762c203c78f63e24c2a4f1e8c305bd9ab6a17babd83c7cc86 https://assets.cms.plateau.reearth.io/assets/5d/dc07c5-ace7-465a-9c99-53f6d78f6164/13101_chiyoda-ku_pref_2025_citygml_1_op/udx/tran/53394620_tran_6697_op.gml citygml --transform=swap-xy --no-appearances

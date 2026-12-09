@@ -16,6 +16,7 @@
 | [architecture/llm-tools.md](architecture/llm-tools.md)               | Before touching MCP or the command bar.               |
 | [architecture/blender-interop.md](architecture/blender-interop.md)   | Before touching imports or the add-on.                |
 | [architecture/footprint-import.md](architecture/footprint-import.md) | Before touching the GeoJSON footprint import.         |
+| [architecture/compatibility.md](architecture/compatibility.md)       | Before assuming what existing models hold.            |
 | [architecture/deployment.md](architecture/deployment.md)             | Before touching Docker, compose files or env files.   |
 | [glossary.md](glossary.md)                                           | Whenever naming something.                            |
 | [adr/](adr/)                                                         | To understand or change a decision.                   |

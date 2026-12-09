@@ -25,6 +25,7 @@
     "case:load": "sh cases/berlin-mitte/load.sh",
     "case:check": "sh cases/berlin-mitte/check.sh",
     "case:export": "sh packages/db/scripts/exchange.sh epsq-case .env.case",
+    "compat:load": "sh cases/compat.sh",
     "exchange": "sh packages/db/scripts/exchange.sh epsq-dev .env.dev"
   },
   "devDependencies": {

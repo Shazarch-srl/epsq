@@ -1,0 +1,5 @@
+# SHA-256, URL, citydb-tool import format and options (cases/compat.sh).
+ff9a40ccb170b4a0d4c26b36dba5d51b9c7a8dab54f82fbdd245a805adcdce84 https://raw.githubusercontent.com/opengeospatial/CityGML3.0-GML-Encoding/main/resources/examples/Building/FZK-Haus_CityGML3.0_LOD3_with_interior.gml citygml
+cc361dc2284cf4dc7444ddacb50ef91f8232bfc7f3e1ad4ecd5bfa092be0f984 https://raw.githubusercontent.com/opengeospatial/CityGML3.0-GML-Encoding/main/resources/examples/Building/BuildingUnits_Storeys_xlink.gml citygml
+413802afd76c4ed3721d7f1f115231435fcba241faeabc233d45f932aafe063d https://raw.githubusercontent.com/opengeospatial/CityGML3.0-GML-Encoding/main/resources/examples/Building/Building_CityGML3.0_LOD2_with_several_attributes.gml citygml
+f4e2966177cc6a775c6a9f8abe4e9cc4f3927354cd55b3cfd95075e405e7dae2 https://raw.githubusercontent.com/opengeospatial/CityGML3.0-GML-Encoding/main/resources/examples/Building/Opera-Lyon_CityGML3.0_LOD2_with_xAL3_FreeText.gml citygml
