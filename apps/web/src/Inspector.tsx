@@ -1,6 +1,6 @@
 import type { FeatureDetail, FeatureProvenance, FeatureSummary } from "@epsq/core";
 import { classLabel, faceOf, label, moduleFace } from "@epsq/schema";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Resource, useResource } from "./api.ts";
 import type { DefectLines } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
@@ -63,11 +63,7 @@ export function Inspector(props: {
         actions={
           <>
             <IconButton icon="frame" label="Frame it in the 3D view (F)" onClick={props.onFrame} />
-            <IconButton
-              icon="link"
-              label="Copy a link to it"
-              onClick={() => void navigator.clipboard?.writeText(window.location.href)}
-            />
+            <CopyLinkButton />
           </>
         }
         chips={<StatusChips detail={detail} />}
@@ -129,6 +125,32 @@ export function Inspector(props: {
         </Sheet>
       </Section>
     </div>
+  );
+}
+
+function CopyLinkButton() {
+  const [message, setMessage] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  async function copy() {
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setMessage("Copied!");
+    } catch {
+      setMessage("Could not copy. Try again.");
+    }
+    timer.current = setTimeout(() => setMessage(""), 3000);
+  }
+
+  return (
+    <span className="copy-link">
+      <IconButton icon="link" label="Copy a link to it" onClick={() => void copy()} />
+      <span className="copy-link-message" role="status">
+        {message}
+      </span>
+    </span>
   );
 }
 
