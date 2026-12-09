@@ -24,8 +24,10 @@ export interface OpeningSubject {
 
 /**
  * A filling surface seals an opening of its host surface (OGC 20-010, Construction module,
- * AbstractConstructionSurface.fillingSurface): each of its polygons lies in the plane of one of
- * the host's polygons, every corner on that polygon's outline or the edge of one of its holes.
+ * AbstractConstructionSurface.fillingSurface): every corner of its polygons lies in the plane
+ * of a polygon of the host, on that polygon's outline or the edge of one of its holes. The
+ * host may be one polygon with a hole for it, as the opening tool draws, or several polygons
+ * that leave a gap around it, as LoD 3 models from BIM often are.
  * No val3dity code: val3dity does not read CityGML semantics.
  */
 export const openingOutsideHost: Rule<
@@ -33,29 +35,25 @@ export const openingOutsideHost: Rule<
   { readonly planeToleranceMeters: number; readonly snapToleranceMeters: number }
 > = {
   id: "geometry.opening-outside-host",
-  version: 1,
+  version: 2,
   category: "geometry",
   severity: "error",
   title: "Opening does not seal a hole in its host surface",
   defaults: { planeToleranceMeters: 0.01, snapToleranceMeters: 0.001 },
   check(subject, { planeToleranceMeters, snapToleranceMeters }) {
+    const hosts = subject.hostPolygons.flatMap((host) => {
+      const plane = planeOf(host);
+      return plane === undefined ? [] : [{ plane, edges: edgesOf(host) }];
+    });
+    const onHost = (p: Vec3) =>
+      hosts.some(
+        ({ plane, edges }) =>
+          Math.abs(dot(sub(p, plane.point), plane.normal)) <= planeToleranceMeters &&
+          edges.some(([a, b]) => toSegment(p, a, b) <= snapToleranceMeters),
+      );
     const findings: Finding[] = [];
     subject.polygons.forEach((polygon, index) => {
-      const corners = openRing(polygon.exterior);
-      const sealed = subject.hostPolygons.some((host) => {
-        const plane = planeOf(host);
-        if (plane === undefined) return false;
-        const edges = [host.exterior, ...(host.interiors ?? [])].flatMap((r) => {
-          const ring = openRing(r);
-          return ring.map((a, i) => [a, ring[(i + 1) % ring.length] as Vec3] as const);
-        });
-        return corners.every(
-          (p) =>
-            Math.abs(dot(sub(p, plane.point), plane.normal)) <= planeToleranceMeters &&
-            edges.some(([a, b]) => toSegment(p, a, b) <= snapToleranceMeters),
-        );
-      });
-      if (sealed) return;
+      if (openRing(polygon.exterior).every(onHost)) return;
       findings.push({
         ruleId: this.id,
         ruleVersion: this.version,
@@ -78,6 +76,13 @@ function planeOf(polygon: Polygon): { point: Vec3; normal: Vec3 } | undefined {
   const point = polygon.exterior[0];
   if (magnitude(n) === 0 || point === undefined) return undefined;
   return { point, normal: unit(n) };
+}
+
+function edgesOf(polygon: Polygon): (readonly [Vec3, Vec3])[] {
+  return [polygon.exterior, ...(polygon.interiors ?? [])].flatMap((r) => {
+    const ring = openRing(r);
+    return ring.map((a, i) => [a, ring[(i + 1) % ring.length] as Vec3] as const);
+  });
 }
 
 function toSegment(p: Vec3, a: Vec3, b: Vec3): number {

@@ -44,7 +44,10 @@ shell self-intersection (306), interior rings (201, 205–208) and overlapping b
 `geometry.opening-outside-host` (ADR-0024) checks that each window or door seals an opening of
 the wall it fills (`con:fillingSurface`): every corner of its polygons lies within 1 cm of the
 plane of one of the wall's polygons and within 1 mm of that polygon's outline or the edge of
-one of its holes. It runs wherever the geometry rules do and has no val3dity code: val3dity
+one of its holes. The wall may be one polygon with a hole, as the opening tool draws it, or
+several polygons leaving a gap around the opening, as LoD 3 models converted from BIM often
+are (version 2, 2026-12-09: version 1 wanted every corner on one polygon, and found 29 of the
+FZK-Haus's 32 openings, which seal their gaps, outside their walls). It runs wherever the geometry rules do and has no val3dity code: val3dity
 does not read which surface fills which. The holes themselves are checked as rings
 (`geometry.invalid-ring`); their placement inside the outline (201, 205–208) is not yet.
 

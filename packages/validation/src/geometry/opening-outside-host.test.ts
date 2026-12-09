@@ -40,6 +40,20 @@ describe("openingOutsideHost", () => {
     expect(check(out)).toHaveLength(1);
   });
 
+  it("accepts an opening sealing a gap left by the pieces its host is made of", () => {
+    // The wall in four polygons around the window, as LoD 3 models from BIM often are.
+    const piece = (corners: Vec3[]): Polygon => ({ exterior: [...corners, corners[0] as Vec3] });
+    const pieces = [
+      piece([at(0, 0), at(12, 0), at(12, 1), at(0, 1)]),
+      piece([at(0, 2.5), at(12, 2.5), at(12, 6), at(0, 6)]),
+      piece([at(0, 1), at(2, 1), at(2, 2.5), at(0, 2.5)]),
+      piece([at(3.2, 1), at(12, 1), at(12, 2.5), at(3.2, 2.5)]),
+    ];
+    expect(check(window1, pieces)).toEqual([]);
+    const moved = window1.map(([x, y, z]): Vec3 => [x + 0.5, y, z + 0.2]);
+    expect(check(moved, pieces)).toHaveLength(1);
+  });
+
   it("finds an opening whose host has no hole for it", () => {
     const plain = {
       exterior: wall.exterior.slice(0, 1).concat([at(12, 0), at(12, 6), at(0, 6), at(0, 0)]),
