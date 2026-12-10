@@ -494,12 +494,24 @@ body {
 /* Classes as layers (guidelines, "Layers and classes at hand") */
 .tree-class {
   display: flex;
-  align-items: center;
 }
 
 .tree-class .tree-row {
   flex: 1;
   min-width: 0;
+}
+
+.tree-class .tree-label {
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.class-layer-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
 }
 
 /* Terrain layers (ADR-0021): a row like a class's, its details unfolding under the name. */
@@ -2374,12 +2386,6 @@ code {
 .tree-row .citygml-name {
   flex: 0 1 auto;
   min-width: 2.5rem;
-}
-
-.tree-class .tree-label {
-  flex: none;
-  max-width: 60%;
-  font-weight: 500;
 }
 
 .standard-link {

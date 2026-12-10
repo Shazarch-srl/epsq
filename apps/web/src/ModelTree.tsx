@@ -253,28 +253,30 @@ function ClassNode(props: {
           <CityGmlName name={className} />
           <span className="count">{count.toLocaleString()}</span>
         </button>
-        <button
-          type="button"
-          className="layer-button"
-          aria-pressed={!props.hidden}
-          aria-label={`Show ${name} in the 3D view`}
-          title={props.hidden ? `Show ${name} in the 3D view` : `Hide ${name} in the 3D view`}
-          onClick={props.onToggle}
-        >
-          <Icon name={props.hidden ? "hidden" : "eye"} />
-        </button>
-        {props.canIsolate && (
+        <div className="class-layer-actions">
           <button
             type="button"
             className="layer-button"
-            aria-pressed={props.alone}
-            aria-label={`Show only ${name}`}
-            title={props.alone ? "Show every class again" : `Show only ${name} in the 3D view`}
-            onClick={props.onIsolate}
+            aria-pressed={!props.hidden}
+            aria-label={`Show ${name} in the 3D view`}
+            title={props.hidden ? `Show ${name} in the 3D view` : `Hide ${name} in the 3D view`}
+            onClick={props.onToggle}
           >
-            <Icon name="isolate" />
+            <Icon name={props.hidden ? "hidden" : "eye"} />
           </button>
-        )}
+          {props.canIsolate && (
+            <button
+              type="button"
+              className="layer-button"
+              aria-pressed={props.alone}
+              aria-label={`Show only ${name}`}
+              title={props.alone ? "Show every class again" : `Show only ${name} in the 3D view`}
+              onClick={props.onIsolate}
+            >
+              <Icon name="isolate" />
+            </button>
+          )}
+        </div>
       </div>
       {open && features !== undefined && (
         <div className="tree-children" ref={list}>
