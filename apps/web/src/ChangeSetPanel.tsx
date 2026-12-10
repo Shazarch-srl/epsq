@@ -22,6 +22,7 @@ import { classLabel, label } from "@epsq/schema";
 import { type ReactNode, useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
+import { changeSetSectionId, PanelSection } from "./change-set-sections.tsx";
 import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
@@ -55,32 +56,19 @@ export function ChangeSetPanel(props: {
   }
   return (
     <div className="change-set-panel">
-      <Section title="Changes">
+      <PanelSection title="Changes">
         <Changes onSelectObject={props.onSelectObject} onSelectNew={props.onSelectNew} />
-      </Section>
-      <Section title="Findings">
+      </PanelSection>
+      <PanelSection title="Findings" section="findings">
         <Findings onSelectObject={props.onSelectObject} />
-      </Section>
-      <Section title="Sources" id="change-set-sources">
+      </PanelSection>
+      <PanelSection title="Sources" section="sources">
         <Sources />
-      </Section>
-      <Section title="Review and commit" id="change-set-review">
+      </PanelSection>
+      <PanelSection title="Review and commit" section="review">
         <Review onCommitted={props.onCommitted} />
-      </Section>
+      </PanelSection>
     </div>
-  );
-}
-
-function Section(props: {
-  readonly title: string;
-  readonly id?: string;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <section className="inspector-section" id={props.id}>
-      <h3 className="section-title">{props.title}</h3>
-      {props.children}
-    </section>
   );
 }
 
@@ -527,7 +515,7 @@ function Finding(props: {
           type="button"
           className="link-button"
           onClick={() => {
-            const sources = document.getElementById("change-set-sources");
+            const sources = document.getElementById(changeSetSectionId("sources"));
             sources?.scrollIntoView({ block: "nearest" });
             sources?.querySelector<HTMLElement>("select, button")?.focus();
           }}

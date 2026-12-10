@@ -201,7 +201,8 @@ keep every tool understandable at first sight.
 3. **Provenance one click away.** Every value in the inspector can reveal its source,
    operation and author.
 4. **Problems are shown where they are.** Findings appear on the feature in the viewport, in
-   the tree and in the inspector, not only in a list.
+   the tree and in the inspector, not only in a list. The viewport's legend of finding tints
+   counts them and leads to that list.
 5. **No modal dialogs in the main flow.** Use inline panels; modals only for destructive or
    irreversible confirmations.
 6. **Keyboard first, mouse friendly.** Every action has a command; frequent ones have shortcuts

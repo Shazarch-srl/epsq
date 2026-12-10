@@ -23,7 +23,7 @@ import type { Classer } from "../class-tool.tsx";
 import { type Command, shortcutLabel, useLastRefusal, usePublishCommands } from "../commands.tsx";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { editRefusal, useEditing } from "../editing.tsx";
-import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
+import { useOpenFindings, worst } from "../findings.tsx";
 import type { Grouper } from "../group.tsx";
 import { Term, useHelp, Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
@@ -39,6 +39,7 @@ import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
+import { FindingsLegend } from "./findings-legend.tsx";
 import { useMapLayerView } from "./map-view.ts";
 import { PartSidePicker } from "./PartSidePicker.tsx";
 import { usePartSideView } from "./part-side-view.ts";
@@ -160,6 +161,8 @@ export function ViewportPanel(props: {
   readonly onNeedChangeSet: (purpose: string, then: () => void) => void;
   /** Reports what the view shows and where the pointer is, for the status bar. */
   readonly onStatus: (patch: Partial<ViewStatus>) => void;
+  /** Shows the open change set's findings in its panel. */
+  readonly onShowFindings: () => void;
 }) {
   const begin = useBeginActivity();
   const classChecks = useClassChecks();
@@ -467,7 +470,6 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.mark(new Map(JSON.parse(marksKey) as [string, MarkSeverity][]));
   }, [marksKey]);
-  const severities = [...new Set(marks.values())];
 
   const { stage, corners, built, objectid: buildingDraft } = props.builder;
   const drawing = stage === "drawing";
@@ -1478,22 +1480,7 @@ export function ViewportPanel(props: {
             />
           </div>
         )}
-        {severities.length > 0 && (
-          <ul
-            className="viewport-overlay viewport-legend"
-            aria-label="Open findings in the 3D view"
-          >
-            <li className="muted">Open findings</li>
-            {(["error", "warning", "info"] as const)
-              .filter((s) => severities.includes(s))
-              .map((s) => (
-                <li key={s}>
-                  <span className={`swatch mark-${s}`} aria-hidden="true" />
-                  {SEVERITY[s]}
-                </li>
-              ))}
-          </ul>
-        )}
+        <FindingsLegend onShowFindings={props.onShowFindings} />
       </div>
       {shownSomething && (
         <button

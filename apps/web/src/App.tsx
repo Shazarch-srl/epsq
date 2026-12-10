@@ -15,6 +15,7 @@ import type { DefectLines, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
+import { type ChangeSetSection, showChangeSetSection } from "./change-set-sections.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { EditingProvider, useEditing } from "./editing.tsx";
@@ -284,12 +285,10 @@ function Editor() {
   };
   const selectFeatures = (members: readonly Member[], add: boolean) =>
     selectMany(add ? [...current(), ...members] : members);
-  const review = () => {
+  const showInChangeSet = (section: ChangeSetSection) => {
     setLeftTab("change-set");
     if (!sizes.leftOpen) layout.toggle("left");
-    requestAnimationFrame(() =>
-      document.getElementById("change-set-review")?.scrollIntoView({ block: "nearest" }),
-    );
+    showChangeSetSection(section);
   };
 
   // The address names the selected feature, so a selection can be shared or bookmarked.
@@ -335,7 +334,7 @@ function Editor() {
 
   return (
     <div className="frame" style={layout.style}>
-      <ChangeSetBar onReview={review} />
+      <ChangeSetBar onReview={() => showInChangeSet("review")} />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
@@ -537,6 +536,7 @@ function Editor() {
           hiddenClasses={hiddenClasses}
           onStatus={onViewStatus}
           onNeedChangeSet={onNeedChangeSet}
+          onShowFindings={() => showInChangeSet("findings")}
         />
         {sizes.rightOpen && (
           <Splitter

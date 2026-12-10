@@ -130,7 +130,7 @@ const PLACES = [
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. Features with open findings are tinted by the most severe; the count in the legend opens their list in the change set. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
   },
   {
     id: "inspector",

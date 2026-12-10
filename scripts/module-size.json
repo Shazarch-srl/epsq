@@ -1,11 +1,11 @@
 {
   "apps/web/src/App.tsx": 625,
-  "apps/web/src/ChangeSetPanel.tsx": 708,
+  "apps/web/src/ChangeSetPanel.tsx": 696,
   "apps/web/src/FacadeImages.tsx": 634,
   "apps/web/src/MapLayers.tsx": 876,
   "apps/web/src/new-feature.tsx": 633,
   "apps/web/src/openings.tsx": 864,
-  "apps/web/src/viewport/ViewportPanel.tsx": 1794,
+  "apps/web/src/viewport/ViewportPanel.tsx": 1781,
   "apps/web/src/viewport/three-viewport.ts": 965,
   "apps/web/src/viewport/tool-guide.ts": 637,
   "packages/db/src/commit.ts": 726,
