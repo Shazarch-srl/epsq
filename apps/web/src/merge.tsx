@@ -15,6 +15,7 @@ import type { RoofTarget } from "./roof-correction.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
 import {
   JoinCorners,
+  LowerLodNote,
   Metres,
   RidgeChoice,
   ToolActions,
@@ -205,6 +206,7 @@ export function MergePanel(props: { readonly merger: Merger }) {
       {parts?.status === "error" && parts.joinable && (
         <JoinCorners onJoin={() => merger.start(targets, { joinCloseCorners: true })} />
       )}
+      {parts?.status === "ok" && <LowerLodNote parts={parts.parts} />}
       {parts?.status === "ok" && (
         <form
           className="fields"

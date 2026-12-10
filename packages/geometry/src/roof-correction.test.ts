@@ -74,18 +74,9 @@ describe("readPart", () => {
     expect(readPart(without)).toMatchObject({ ok: false, problems: [{ code: "ground" }] });
   });
 
-  it("refuses a feature that also has a lower LoD shape, which a new LoD 2 would leave behind", () => {
-    const withLod1 = surfaces.map((s) => ({ ...s, lowerLod: "1" }));
-    expect(readPart(withLod1)).toEqual({
-      ok: false,
-      problems: [
-        {
-          code: "lower-lod",
-          message:
-            "It also has an LoD 1 shape, which the tools do not redraw: a new LoD 2 shape would leave the two out of step.",
-        },
-      ],
-    });
+  it("reads a feature that also has a lower LoD shape, and says which", () => {
+    expect(read(surfaces.map((s) => ({ ...s, lowerLod: "1" }))).lowerLod).toBe("1");
+    expect(read(surfaces).lowerLod).toBeUndefined();
   });
 });
 
@@ -192,6 +183,12 @@ describe("correctRoof", () => {
     expect(polygonsOf("east")).toBe(1);
     // The west edge had no wall: it gets a new one.
     expect(children(reshaped).filter(([, c]) => c === "con:WallSurface")).toHaveLength(4);
+  });
+
+  it("ends the lower LoD of a part that has one, and only then", () => {
+    const withLod1 = read(surfaces.map((s) => ({ ...s, lowerLod: "1" })));
+    expect(corrected(withLod1).endsBelowLod).toBe("2");
+    expect(corrected(read(surfaces)).endsBelowLod).toBeUndefined();
   });
 
   it("says why a roof cannot be built", () => {

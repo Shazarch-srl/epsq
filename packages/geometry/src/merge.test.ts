@@ -154,6 +154,13 @@ describe("mergeParts", () => {
     expectClosed(result.feature);
   });
 
+  it("ends the continuing part's lower LoD when it has one", () => {
+    const merged = merge({ ...west, lowerLod: "1" }, [east]);
+    expect(merged.ok && merged.feature.endsBelowLod).toBe("2");
+    const plain = merge(west, [east]);
+    expect(plain.ok && plain.feature.endsBelowLod).toBeUndefined();
+  });
+
   it("gives the merged part's walls new objectids of their own class", () => {
     const closedEast = block("e", 10, 0, 20, 8, 3);
     const withClosure = {

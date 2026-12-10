@@ -86,6 +86,18 @@ describe("create-feature", () => {
     });
   });
 
+  it("takes the LoD a reshape ends geometry below, and refuses one that is not an LoD", () => {
+    const reshape = (endsBelowLod: unknown) =>
+      parseOperation("reshape-feature", { feature: { ...building, endsBelowLod } });
+    expect(reshape("2").ok).toBe(true);
+    for (const lod of ["0", "5", 2]) {
+      expect(reshape(lod)).toMatchObject({
+        ok: false,
+        error: { message: "endsBelowLod must be 1 to 4." },
+      });
+    }
+  });
+
   it("rejects coordinates that are not numbers", () => {
     const bad = {
       ...square("p3"),

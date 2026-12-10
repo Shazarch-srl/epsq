@@ -206,6 +206,14 @@ describe("splitPart", () => {
     expectClosed(continuing);
   });
 
+  it("ends the lower LoD on the piece that continues; the new piece has none", () => {
+    const withLod1 = read(surfaces.map((s) => ({ ...s, lowerLod: "1" })));
+    const { continuing, created } = split({ part: withLod1, cut });
+    expect(continuing.endsBelowLod).toBe("2");
+    expect(created.endsBelowLod).toBeUndefined();
+    expect(split({ part, cut }).continuing.endsBelowLod).toBeUndefined();
+  });
+
   it("gives the other piece new surfaces of the classes it was cut from", () => {
     const { created } = split({ part, cut });
     expect(created.objectid).toBe("piece");

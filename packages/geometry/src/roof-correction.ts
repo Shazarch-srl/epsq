@@ -67,6 +67,8 @@ export interface PartShape {
   readonly lod3?: true;
   /** Its openings as they stand, when they were read; the rebuild carries them. */
   readonly openings?: readonly StandingOpening[];
+  /** It also has a shape at this lower LoD, which a rebuild of LoD 2 ends (ADR-0029). */
+  readonly lowerLod?: string;
 }
 
 export interface ReadOptions {
@@ -107,10 +109,7 @@ function joinCorners(ring: readonly Vec2[]): { points: Vec2[]; joined: number } 
   return { points: kept, joined: open.length - kept.length };
 }
 
-export type PartProblem =
-  | GroundProblem
-  | FootprintProblem
-  | { readonly code: "lower-lod"; readonly message: string };
+export type PartProblem = GroundProblem | FootprintProblem;
 
 const ROOF = CLASS_OF.roof;
 /** How far apart (m) a wall's corner and a footprint corner may be and still meet. */
@@ -127,12 +126,7 @@ export function readPart(
 ):
   | { readonly ok: true; readonly part: PartShape }
   | { readonly ok: false; readonly problems: PartProblem[] } {
-  // The tools redraw LoD 2: a lower LoD would be left out of step, or lost (ADR-0024 point 5).
   const lower = surfaces.find((s) => s.lowerLod !== undefined)?.lowerLod;
-  if (lower !== undefined) {
-    const message = `It also has an LoD ${lower} shape, which the tools do not redraw: a new LoD 2 shape would leave the two out of step.`;
-    return { ok: false, problems: [{ code: "lower-lod", message }] };
-  }
   const standing = standingGround(
     surfaces.flatMap((surface) => surface.rings.map((ring) => ({ ...surface, surface, ring }))),
   );
@@ -171,8 +165,14 @@ export function readPart(
       joined: corners.joined,
       ...(surfaces.some((s) => s.lod3 === true) ? { lod3: true as const } : {}),
       ...(openings === undefined ? {} : { openings }),
+      ...(lower === undefined ? {} : { lowerLod: lower }),
     },
   };
+}
+
+/** The rebuilt tree of `part`, ending its lower LoD when it has one (ADR-0029). */
+export function endingLowerLod(feature: NewFeature, part: PartShape): NewFeature {
+  return part.lowerLod === undefined ? feature : { ...feature, endsBelowLod: "2" };
 }
 
 /**
@@ -282,5 +282,7 @@ export function correctRoof(
   );
   const carried = withOpenings([{ feature, lod3: part.lod3 === true }], [part], newId);
   // One tree in, one out.
-  return carried.ok ? { ok: true, feature: carried.features[0] ?? feature } : carried;
+  return carried.ok
+    ? { ok: true, feature: endingLowerLod(carried.features[0] ?? feature, part) }
+    : carried;
 }

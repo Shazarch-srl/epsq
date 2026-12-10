@@ -25,6 +25,7 @@ import type { RoofTarget } from "./roof-correction.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
 import {
   JoinCorners,
+  LowerLodNote,
   Metres,
   RidgeChoice,
   ToolActions,
@@ -283,6 +284,7 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
       {part?.status === "error" && part.joinable && (
         <JoinCorners onJoin={() => splitter.start(target, { joinCloseCorners: true })} />
       )}
+      {part?.status === "ok" && <LowerLodNote parts={[part.part]} />}
       {part?.status === "ok" && splitter.cut.length < 2 && (
         <p>
           Draw the cut in the 3D view: click outside the footprint on one side, then outside it on

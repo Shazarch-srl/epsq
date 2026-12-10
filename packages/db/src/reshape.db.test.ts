@@ -114,6 +114,38 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
   const rows = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
     (await tx.query<T>(sql, params)).rows;
 
+  /**
+   * The building's LoD 2 again as LoD 1, a metre lower, as 3DBAG stores both: each surface's
+   * polygons and the solid.
+   */
+  const addLod1 = (id: number) =>
+    tx.query(
+      `with src as (
+         select p.feature_id, p.namespace_id, p.datatype_id, g.geometry,
+                replace(p.name, 'lod2', 'lod1') as name
+           from citydb.property p
+           join citydb.geometry_data g on g.id = p.val_geometry_id
+          where p.val_lod = '2' and (p.feature_id = $1 or p.feature_id in
+                  (select val_feature_id from citydb.property where feature_id = $1 and val_relation_type = 1))),
+       added as (
+         insert into citydb.geometry_data (geometry, feature_id)
+         select st_translate(geometry, 0, 0, -1), feature_id from src returning id, feature_id)
+       insert into citydb.property (feature_id, namespace_id, datatype_id, name, val_geometry_id, val_lod)
+       select a.feature_id, s.namespace_id, s.datatype_id, s.name, a.id, '1'
+         from added a join src s using (feature_id)`,
+      [id],
+    );
+  /** Geometry properties at `lod` in the building's tree, current or ended. */
+  const atLod = async (lod: string, current: boolean) =>
+    (
+      await rows<{ n: number }>(
+        `select count(*)::int as n from citydb.feature f
+           join citydb.property p on p.feature_id = f.id and p.val_lod = $2 and p.val_geometry_id is not null
+          where f.objectid like $1 and (f.termination_date is null) = $3`,
+        [`${ID}%`, lod, current],
+      )
+    )[0]?.n;
+
   it("keeps the building, its ground and walls, ends the old roof and adds the new one", async () => {
     const building = flatBuilding();
     const first = await commit(CREATE, created, {
@@ -200,22 +232,7 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     const first = await commit(CREATE, created, { creations: [flatBuilding()] });
     if (!first.ok) throw new Error(JSON.stringify(first.error));
     const id = Number(first.created.find((c) => c.objectid === ID)?.id);
-    // Each surface's LoD 2 polygons again as LoD 1, a metre lower, as 3DBAG stores both.
-    await tx.query(
-      `with src as (
-         select p.feature_id, p.namespace_id, p.datatype_id, g.geometry
-           from citydb.property b
-           join citydb.property p on p.feature_id = b.val_feature_id and p.name = 'lod2MultiSurface'
-           join citydb.geometry_data g on g.id = p.val_geometry_id
-          where b.feature_id = $1 and b.val_relation_type = 1),
-       added as (
-         insert into citydb.geometry_data (geometry, feature_id)
-         select st_translate(geometry, 0, 0, -1), feature_id from src returning id, feature_id)
-       insert into citydb.property (feature_id, namespace_id, datatype_id, name, val_geometry_id, val_lod)
-       select a.feature_id, s.namespace_id, s.datatype_id, 'lod1MultiSurface', a.id, '1'
-         from added a join src s using (feature_id)`,
-      [id],
-    );
+    await addLod1(id);
     const lowest = (surfaces: Awaited<ReturnType<typeof containedSurfaces>>) =>
       Math.min(...(surfaces ?? []).flatMap((s) => s.rings.flat().map((p) => p[2])));
     const both = await containedSurfaces(tx, id);
@@ -231,6 +248,26 @@ describe.skipIf(!configured)("reshaping features on 3DCityDB", () => {
     const lod1 = await containedSurfaces(tx, id);
     expect(lowest(lod1)).toBeCloseTo(33, 6);
     expect(lod1?.some((s) => s.lowerLod !== undefined)).toBe(false);
+  });
+
+  it("ends the lower LoD when it corrects the roof; the earlier version keeps it", async () => {
+    const building = flatBuilding();
+    const first = await commit(CREATE, created, { creations: [building] });
+    if (!first.ok) throw new Error(JSON.stringify(first.error));
+    await addLod1(Number(first.created.find((c) => c.objectid === ID)?.id));
+    const surfaces = await containedSurfaces(
+      tx,
+      Number(first.created.find((c) => c.objectid === ID)?.id),
+    );
+    const reshaped = gabled(building, surfaces ?? []);
+    expect(reshaped.endsBelowLod).toBe("2");
+    const second = await commit(RESHAPE, corrected, { reshapes: [reshaped] });
+    if (!second.ok) throw new Error(JSON.stringify(second.error));
+
+    expect(await atLod("1", true)).toBe(0);
+    expect(await atLod("2", true)).toBe(8);
+    // The solid and the six surfaces' LoD 1, on the versions the correction ended.
+    expect(await atLod("1", false)).toBe(7);
   });
 
   it("gives a surface another class as a new surface, keeping the others and the solid", async () => {

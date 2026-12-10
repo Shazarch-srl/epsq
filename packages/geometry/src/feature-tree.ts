@@ -46,6 +46,11 @@ export interface NewFeature {
    * (ADR-0024).
    */
   readonly emptied?: readonly string[];
+  /**
+   * On the root of a reshape: every geometry below this LoD in the feature and the features
+   * it keeps ends, as a redrawn LoD 2 would leave an older LoD 1 out of step (ADR-0029).
+   */
+  readonly endsBelowLod?: string;
 }
 
 /**

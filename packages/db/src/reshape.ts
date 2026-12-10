@@ -111,6 +111,7 @@ export async function applyReshapes(
   for (const { tree, copyId } of targets) {
     const error = await reshape(tree, copyId);
     if (error !== undefined) return { ok: false, error };
+    if (tree.endsBelowLod !== undefined) await endLowerLods(tx, copyId, tree.endsBelowLod);
     await recomputeEnvelopes(tx, copyId);
   }
   return { ok: true, removed, created };
@@ -134,6 +135,31 @@ async function dropProperties(tx: Queryable, featureId: string, names: readonly 
     rows.map((r) => r.id),
   ]);
   await deleteGeometries(tx, geometries);
+}
+
+/**
+ * Remove every geometry below `lod` from a reshaped copy and the features it holds, which the
+ * tree has already settled (ADR-0029): their earlier versions keep them.
+ */
+async function endLowerLods(tx: Queryable, featureId: string, lod: string) {
+  const { rows } = await tx.query<{ id: string; geometry: string | null }>(
+    `with recursive tree (id) as (
+       select $1::bigint
+       union
+       select p.val_feature_id from tree t
+         join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1)
+     select p.id::text, p.val_geometry_id::text as geometry
+       from tree t join citydb.property p on p.feature_id = t.id
+      where p.val_lod < $2 and (p.val_geometry_id is not null or p.val_implicitgeom_id is not null)`,
+    [featureId, lod],
+  );
+  await tx.query("delete from citydb.property where id = any($1::bigint[])", [
+    rows.map((r) => r.id),
+  ]);
+  await deleteGeometries(
+    tx,
+    rows.flatMap((r) => (r.geometry === null ? [] : [r.geometry])),
+  );
 }
 
 async function deleteGeometries(tx: Queryable, ids: readonly string[]) {

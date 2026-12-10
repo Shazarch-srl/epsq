@@ -14,6 +14,7 @@ import { ROOFS } from "./NewFeaturePanel.tsx";
 import { type RoofType, roofOf } from "./tool-inputs.ts";
 import {
   JoinCorners,
+  LowerLodNote,
   Metres,
   RidgeChoice,
   ToolActions,
@@ -182,6 +183,7 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
             roof now {metres(part.part.eavesHeight)}–{metres(part.part.ridgeHeight)} m above the
             ground
           </p>
+          <LowerLodNote parts={[part.part]} />
           <fieldset className="value-fields">
             <legend>Roof</legend>
             {ROOFS.map((roof) => (

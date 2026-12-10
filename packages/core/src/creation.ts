@@ -230,6 +230,13 @@ function featureProblem(
   ) {
     return "emptied must list qualified property names.";
   }
+  const { endsBelowLod } = value;
+  if (
+    endsBelowLod !== undefined &&
+    (typeof endsBelowLod !== "string" || !/^[1-4]$/.test(endsBelowLod))
+  ) {
+    return "endsBelowLod must be 1 to 4.";
+  }
   for (const c of children as unknown[]) {
     if (!isRecord(c) || typeof c.property !== "string" || !QUALIFIED.test(c.property)) {
       return "Each child needs a qualified property name.";

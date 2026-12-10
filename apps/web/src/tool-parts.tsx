@@ -321,3 +321,15 @@ export function GroundNote(props: { readonly builder: Builder }) {
     </p>
   );
 }
+
+/** Says that rebuilding LoD 2 ends the lower LoD the parts have (ADR-0029); nothing otherwise. */
+export function LowerLodNote(props: { readonly parts: readonly PartShape[] }) {
+  const lower = props.parts.find((p) => p.lowerLod !== undefined)?.lowerLod;
+  if (lower === undefined) return null;
+  return (
+    <p className="muted">
+      Its LoD {lower} shape ends with this change, as the new LoD 2 would no longer match it; the
+      earlier version keeps it.
+    </p>
+  );
+}

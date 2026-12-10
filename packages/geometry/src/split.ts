@@ -23,6 +23,7 @@ import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from ".
 import type { OpeningProblem } from "./openings.ts";
 import {
   type ExistingSurface,
+  endingLowerLod,
   type PartShape,
   sharedBoundaryProblem,
   withOpenings,
@@ -196,7 +197,7 @@ export function splitPart(
   );
   if (!carried.ok) return carried;
   const [kept = continuing.feature, cutOff = created.feature] = carried.features;
-  return { ok: true, continuing: kept, created: cutOff };
+  return { ok: true, continuing: endingLowerLod(kept, input.part), created: cutOff };
 }
 
 /** One piece's tree: on the continuing piece, kept surfaces carry their objectid. */

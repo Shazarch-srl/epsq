@@ -20,6 +20,7 @@ import { type Footprint, type FootprintProblem, toFootprint, type Vec2 } from ".
 import type { OpeningProblem } from "./openings.ts";
 import {
   type ExistingSurface,
+  endingLowerLod,
   type PartShape,
   sharedBoundaryProblem,
   withOpenings,
@@ -228,5 +229,8 @@ export function mergeParts(
   );
   // The merged ones end with their LoD 3 shells; their openings come along in the new walls.
   const carried = withOpenings([{ feature, lod3: part.lod3 === true }], [part, ...merged], newId);
-  return carried.ok ? { ok: true, feature: carried.features[0] ?? feature } : carried;
+  // The merged ones end whole; only the continuing one's lower LoD needs ending.
+  return carried.ok
+    ? { ok: true, feature: endingLowerLod(carried.features[0] ?? feature, part) }
+    : carried;
 }

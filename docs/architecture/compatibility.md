@@ -39,10 +39,9 @@ Fixed in EPSq, each with a test:
 - **Several LoDs of the same surfaces.** 3DBAG stores each surface once per LoD. The shape
   tools read LoD 1 and LoD 2 together and saw two ground polygons. They now read one LoD,
   the highest below 3 (`containedSurfaces`): 315 of 315 sampled parts read.
-- **A lower LoD left behind.** Redrawing LoD 2 would end the LoD 1 surfaces and keep the
-  LoD 1 solid. As with LoD 3 made elsewhere (ADR-0024 point 5), the tools refuse a feature
-  with a lower LoD instead of losing it: "It also has an LoD 1 shape, which the tools do not
-  redraw".
+- **A lower LoD left behind.** Redrawing LoD 2 ended the LoD 1 surfaces and kept the LoD 1
+  solid, out of step. Now the roof, split and merge tools end the whole lower LoD of what they
+  redraw, say so before the change, and the earlier version keeps it (ADR-0029).
 - **A geographic database CRS.** In degrees, every tolerance and length in metres is wrong
   (a centimetre would be a kilometre). EPSq opens such a database read-only and says why, and
   does not run the geometry checks; reading, the view and the exchange work.
@@ -68,19 +67,19 @@ Found in the data or in citydb-tool, not in EPSq:
 
 ## Edits on existing features
 
-| Case            | Attribute | Surface class                        | Roof               | Class change                  |
-| --------------- | --------- | ------------------------------------ | ------------------ | ----------------------------- |
-| berlin-mitte    | committed | committed                            | committed          | committed                     |
-| ogc-examples    | committed | committed; refused on attributed one | committed          | committed; refused with rooms |
-| 3dbag-tile      | committed | refused: surfaces carry attributes   | refused: lower LoD | refused: holds building parts |
-| plateau-chiyoda | read-only | read-only                            | read-only          | read-only                     |
+| Case            | Attribute | Surface class                        | Roof                  | Class change                  |
+| --------------- | --------- | ------------------------------------ | --------------------- | ----------------------------- |
+| berlin-mitte    | committed | committed                            | committed             | committed                     |
+| ogc-examples    | committed | committed; refused on attributed one | committed             | committed; refused with rooms |
+| 3dbag-tile      | committed | refused: surfaces carry attributes   | committed; LoD 1 ends | refused: holds building parts |
+| plateau-chiyoda | read-only | read-only                            | read-only             | read-only                     |
 
 Every refusal names its reason in the tool. On 3DBAG, 19 committed versions read back the same.
 
 ## Open
 
-- **A lower LoD under an edit.** End it, rebuild it from the new LoD 2 (an LoD 1 block), or
-  keep it as it was. A CityGML question for a maintainer; until then the tools refuse.
+- **LoD 1 after an edit.** A redrawn feature has no LoD 1 any more (ADR-0029); a tool could
+  derive an LoD 1 block from the new LoD 2 for models whose users need it.
 - **Editing in a geographic CRS.** Measuring and drawing in a local metric frame, converted at
   the database's edge. Until then such a database is read-only.
 - **ADEs.** citydb-tool drops ADEs it has no module for (PLATEAU's i-UR); EPSq can only show
