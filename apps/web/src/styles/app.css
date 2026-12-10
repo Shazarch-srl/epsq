@@ -511,7 +511,6 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-1);
 }
 
 /* Terrain layers (ADR-0021): a row like a class's, its details unfolding under the name. */
