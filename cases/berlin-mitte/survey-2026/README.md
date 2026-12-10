@@ -20,6 +20,7 @@ observations are made up for training and must not be taken as facts about the b
 | 2   | Building `DEBE01YYK000019h` (Landgericht)     | No number of storeys   | **5** storeys above ground                   |
 | 3   | New: an annex in the court's second courtyard | Not in the model       | See below                                    |
 | 4   | Building part `DEBE3DHRvSUoxIfN`              | No doors or windows    | A door and a window in its gable end         |
+| 5   | Building part `DEBE3DHRvSUoxIfN`              | No texture             | A photo of its gable end (see below)         |
 
 ### 1. The part's roof
 
@@ -52,5 +53,16 @@ window above it, both measured with tape, seen from the courtyard:
 | Window  | **1.5 m**                | **3.6 m**             | **1.2 m** | **1.8 m** |
 
 The window stands right above the door: their sides line up.
+
+### 5. A photo of the gable end
+
+[`gable-end.jpg`](gable-end.jpg), 1200 × 1800 px, taken from the courtyard, low and to the
+right of the wall's middle, so the wall leans away as in any photo taken from the ground. It
+shows the gable end with its door and window. **The photo is constructed too**: rendered from
+the model's wall as the survey describes it, plaster on the gable end, brick on its
+neighbours, with a pinhole camera (focal length 1040 px, centre (600, 900)) 12.0 m out from
+the wall, 1.2 m to the right of its middle and 1.6 m above its base, looking at a point 8 m up
+it. From that camera `check.sql` knows where each corner of the wall is in the photo, and
+measures how far the points matched in the editor are from it.
 
 Codes are the AdV codes the Berlin data uses, without a code space.

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { OPENINGS, ROOF_CORRECTION } from "@epsq/core";
 import {
+  addFacadeImage,
   addTerrain,
   containedSurfaces,
   featureShell,
@@ -22,16 +23,24 @@ import {
   readGeometryTree,
   reprojectPlan,
   retireTerrain,
+  transformBetween,
 } from "@epsq/db";
 import {
   buildBuilding,
   correctRoof,
+  fitImageMap,
   type Opening,
+  offPlane,
+  onPlane,
+  planeFrameOf,
   readGeoTiff,
   readPart,
+  rectificationOf,
+  rectifiedCorners,
   shapeOpenings,
   toFootprint,
   type Vec2,
+  type Vec3,
 } from "@epsq/geometry";
 import {
   checkGeometry,
@@ -58,6 +67,18 @@ const COURT = "DEBE01YYK000019h";
 const GAPPED = "DEBE3DhP1MBX8AsD";
 /** The part's gable end on the courtyard, where the survey taped a door and a window. */
 const GABLE_END = "ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf";
+/**
+ * Five points of the survey's photo of the gable end (survey-2026/gable-end.jpg) and where they
+ * are on the wall, as the trainee matches them: the wall's base corners and left eaves, the
+ * door's bottom left corner and the window's top right one.
+ */
+const PHOTO_POINTS: readonly { readonly image: Vec2; readonly at: Vec3 }[] = [
+  { image: [196, 1639], at: [392409.543, 5819972.412, 35.306] },
+  { image: [960, 1648], at: [392404.881, 5819978.035, 35.306] },
+  { image: [403, 260], at: [392409.543, 5819972.412, 57.9465] },
+  { image: [347, 1641], at: [392408.5856, 5819973.5667, 35.306] },
+  { image: [496, 1095], at: [392407.8197, 5819974.4905, 40.706] },
+];
 
 /**
  * The annex as the survey's tape gives it (survey-2026/README.md) and the editor draws it: a
@@ -126,7 +147,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     // the transaction the test rolls back.
     for (const layer of await listTerrains(tx)) await retireTerrain(tx, layer.id, "Case setup");
     expect(await steps()).toBe(
-      "done to do to do to do to do to do to do to do to do to do to do to do",
+      "done to do to do to do to do to do to do to do to do to do to do to do to do",
     );
 
     const registry = await loadRegistry(tx);
@@ -436,6 +457,93 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     expect((await post(`/change-sets/${openings}/validate`)).findings).toEqual([]);
     expect((await post(`/change-sets/${openings}/commit`)).changeSet.status).toBe("committed");
 
-    expect(await steps()).toBe("done done done done done done done done done done done done");
+    // The survey's photo of the gable end laid on it by matched points (ADR-0022), then made a
+    // texture as the editor makes one (ADR-0025): rectified over the wall's extent in its plane,
+    // kept as an image derived from the photo, and laid in a theme by a change set. The points
+    // go to the store in EPSG:4978, as the editor sends them.
+    const photoBytes = await readFile(new URL("survey-2026/gable-end.jpg", CASE));
+    // Each image point with its place on the wall, sent in EPSG:4978.
+    const matched = async (pairs: readonly { readonly image: Vec2; readonly at: Vec3 }[]) => {
+      const ecef = await transformBetween(
+        tx,
+        pairs.map((p) => p.at),
+        "database",
+        4978,
+      );
+      return pairs.map((p, i) => {
+        const at = ecef[i];
+        if (at === undefined) throw new Error("a point was not transformed");
+        return { image: p.image, at };
+      });
+    };
+    const photo = await addFacadeImage(tx, {
+      name: "Gable end",
+      surface: GABLE_END,
+      mediaType: "image/jpeg",
+      image: photoBytes,
+      width: 1200,
+      height: 1800,
+      points: await matched(PHOTO_POINTS),
+      source: {
+        kind: "survey",
+        title: "gable-end.jpg",
+        checksum: `sha256:${createHash("sha256").update(photoBytes).digest("hex")}`,
+      },
+      person: "Tina Trainee",
+    });
+    const { rows: ring } = await tx.query<{ x: number; y: number; z: number }>(
+      `select st_x(d.geom) as x, st_y(d.geom) as y, st_z(d.geom) as z
+         from citydb.feature w
+         join citydb.property p on p.feature_id = w.id and p.val_lod = '2'
+         join citydb.geometry_data g on g.id = p.val_geometry_id
+         cross join lateral st_dumppoints(g.geometry) d
+        where w.objectid = $1 and w.termination_date is null`,
+      [GABLE_END],
+    );
+    const corners = ring.map((r): Vec3 => [r.x, r.y, r.z]);
+    // It faces north-east, onto the courtyard.
+    const frame = planeFrameOf(corners, [0.77, 0.64, 0], [0, 0, 1]);
+    if (frame === undefined) throw new Error("the gable end is not planar");
+    const map = fitImageMap(
+      PHOTO_POINTS.map((p) => ({ image: p.image, plane: onPlane(frame, p.at) })),
+    );
+    const box =
+      map === undefined
+        ? undefined
+        : rectificationOf(
+            map,
+            corners.map((c) => onPlane(frame, c)),
+            2048,
+          );
+    if (box === undefined) throw new Error("the photo does not place");
+    const edges = rectifiedCorners(box);
+    const rectified = await addFacadeImage(tx, {
+      name: "Gable end, rectified",
+      surface: GABLE_END,
+      mediaType: "image/jpeg",
+      // The editor's canvas resamples the photo; its bytes stand in for the result here.
+      image: photoBytes,
+      width: box.width,
+      height: box.height,
+      points: await matched(edges.map((c) => ({ image: c.image, at: offPlane(frame, c.plane) }))),
+      source: {
+        kind: "derived",
+        title: "Gable-end-rectified.jpg",
+        uri: `epsq:facade_image:${photo.id}`,
+      },
+      person: "Tina Trainee",
+    });
+    const textured = (
+      await post("/change-sets", { intent: "Gable end photo from the 2026 survey" })
+    ).changeSet.id;
+    await post(`/change-sets/${textured}/sources`, { sourceId: rectified.source.id });
+    await post(`/change-sets/${textured}/operations`, {
+      name: "texture-surface",
+      params: { objectid: GABLE_END, theme: "Facade photos", image: rectified.id },
+    });
+    expect((await post(`/change-sets/${textured}/validate`)).findings).toEqual([]);
+    expect((await post(`/change-sets/${textured}/commit`)).changeSet.status).toBe("committed");
+
+    expect(await steps()).toBe("done done done done done done done done done done done done done");
   }, 120_000);
 });

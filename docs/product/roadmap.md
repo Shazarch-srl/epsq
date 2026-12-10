@@ -142,8 +142,9 @@ that should not be published. Suggestions for that review:
 If history needs rewriting, work on a separate copy, verify it before publishing and
 coordinate with anyone who has a clone.
 
-Current milestone: [R8](#r8--windows-and-openings-lod-3). The opening tools are built,
-with the Berlin case and tutorial still to do.
+Current milestone: R10. R8 and R9 met their exits on the Berlin case (2026-12-10): the
+tutorial puts a door and a window in the court's gable end, then lays the survey's photo on it
+as a texture.
 [Guided database setup](#choose-and-verify-a-database-connection) is planned, with its place in
 the release schedule still open.
 
@@ -275,7 +276,8 @@ Done through the editor on a clean case stack, it found:
 5. **The case grows with the release**: each priority adds its steps to the assignment and
    to `check.sql` — R3 a roof corrected with the drawing tools, R4 the comparison before
    approval, R5 a defect already in the data told from one introduced, R6 the DTM under the
-   annex, R7 the court exported and read back, R8 a door and a window in a part's gable end.
+   annex, R7 the court exported and read back, R8 a door and a window in a part's gable end,
+   R9 the survey's photo of that wall laid on it as a texture.
 
 Exit: someone who has not used EPSq completes the assignment from a clean stack with the
 tutorial alone, and `pnpm case:check` reads "done" for every step.
@@ -548,7 +550,7 @@ Exit: as in the table above, on the case and on every editing function.
 
 ### R8 — Windows and openings (LoD 3)
 
-Status: built 2026-12-08 (ADR-0024). CityGML 3.0 lets a wall's
+Status: built 2026-12-08 (ADR-0024), exit met 2026-12-10. CityGML 3.0 lets a wall's
 `con:fillingSurface` hold a `con:WindowSurface` or `con:DoorSurface`, in LoD 2 as in LoD 3;
 CityGML 2.0 and Berlin's LoD 2 profile allow openings only from LoD 3. The maintainer chose an
 LoD 3 shell beside the surveyed LoD 2 one: the first opening copies the feature's boundary
@@ -575,7 +577,8 @@ the opening, so the LoD 3 solid stays closed and LoD 2 clients see the survey un
    it ("Added: door, window").
 3. **Check it**: `geometry.opening-outside-host` finds an opening that does not seal its hole;
    the geometry rules check the LoD 3 shell like any other. A facade image (R6) laid on the
-   wall is the reference to place them by; not yet tried together.
+   wall is the reference to place them by: the case's photo of the gable end, matched by the
+   wall's corners, shows its door and window where the tool placed them.
 4. **Consistent in the database and the export**: tested on 3DCityDB (placed, read back, moved,
    removed) and in the exchange check (placed, moved, one removed): the history reads back the
    same as CityGML 3.0. CityJSON keeps the LoD 3 solid but citydb-tool reads it back without the
@@ -586,13 +589,15 @@ now holds it, and stop when one would lose its wall or no longer fit. Openings i
 non-rectangular openings and LoD 3 made elsewhere wait for a case that needs them. The Berlin
 case's survey adds a door and a window, taped in the gable end of the part whose roof the
 trainee redrew; the tutorial's step 6 places them with the tool and `check.sql` step 12
-measures them from the wall's left end.
+measures them from the wall's left end. Trying it with the photo found the 3D view drawing
+no wall that has an opening, since a feature holding drawn features was left out of the mesh;
+a wall is now drawn around the doors and windows that fill it.
 
 Exit: as in the table above, on the case's court.
 
 ### R9 — Textures and photos aligned to facades
 
-Status: built (ADR-0025, accepted 2026-12-09), short of the case's exit. R6 lays a facade
+Status: built (ADR-0025, accepted 2026-12-09), exit met on the case 2026-12-10. R6 lays a facade
 photo on a wall by matching points and keeps it as a reference (ADR-0022); R9 makes it a
 CityGML texture. In the wall's inspector, **Lay as texture** straightens the photo onto the
 wall's plane over the wall's extent, keeps the result as a facade image derived from it, and
@@ -606,9 +611,21 @@ Undo; the model panel's **Textures** section chooses the theme the
 3D view draws. `pnpm exchange --edits` lays one on a wall with a window, edits the wall three
 times and reads every version back the same from CityGML, and the current one from CityJSON.
 
-Open: the case's photo of the part's gable end; a split, built but not yet exercised by a
-test; textures through a merge and on surfaces made in the same change set; laying one from an
-LLM client.
+The case's survey now has a photo of the part's gable end, taken at an angle from the
+courtyard (constructed from the model, so `check.sql` step 13 knows where its corners are).
+The tutorial's step 7 matches the wall's corners, lays it as a texture and commits it; the
+points land within 7 px of where the photo shows them, the wall, door and window are
+textured, and `pnpm case:export` reads the history back the same, the texture included.
+CityJSON reads it back without the texture, as it does the openings it lies on. Matching
+found that a click just off the wall, on the ground before its base, was moved onto the
+wall's plane square to it, metres from where the person pointed: it now takes where the line
+of sight meets the plane. A texture through a split has its test: each piece keeps its own
+stretch of the image. In the case the roof correction comes before the photo; a texture
+kept through a later roof correction, the window in its wall carried along, is in
+`pnpm exchange --edits`.
+
+Open: textures through a merge and on surfaces made in the same change set; laying one from
+an LLM client.
 
 Exit: as in the table above, on the case's court: a photo of the part's gable end, to be
 added to the case's survey, lies on the wall, matches the door and window placed in R8, and

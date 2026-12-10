@@ -41,7 +41,8 @@ alone. In particular:
   to the exact exported rows and their CityGML-derived content.
 - **Berlin LoD 2 buildings:** the model is downloaded for the case; the committed
   `packages/geometry/src/roof-correction.fixture.json` is derived from building part
-  `DEBE3DHRvSUoxIfN`. Source: Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen
+  `DEBE3DHRvSUoxIfN`, and `cases/berlin-mitte/survey-2026/gable-end.jpg` is EPSq's own
+  rendering of that part's gable end and its neighbours from the model's coordinates. Source: Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen
   Berlin. Berlin's [LoD 2 dataset record](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af)
   specifies [Datenlizenz Deutschland – Zero – Version 2.0](https://www.govdata.de/dl-de/zero-2-0).
   The download, checksum and context are recorded in [the case](cases/berlin-mitte/README.md).

@@ -1,13 +1,16 @@
 /**
  * Textures (ADR-0025) against a real 3DCityDB (the dev stack), in a transaction that is rolled
  * back: a rectified facade image laid on a wall as a texture, kept on the rings an opening
- * makes, and taken off. Skipped when no database is configured: run with `pnpm test:db`.
+ * or a split makes, and taken off. Skipped when no database is configured: run with
+ * `pnpm test:db`.
  */
 import type { NewFeature } from "@epsq/core";
 import {
   buildBuilding,
   type Opening,
+  readPart,
   shapeOpenings,
+  splitPart,
   toFootprint,
   type Vec2,
   type Vec3,
@@ -18,7 +21,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { readTexturedPolygons, readTextureImage, readThemes } from "./appearances.ts";
 import { writeCommit } from "./commit.ts";
 import { loadRegistry } from "./metadata.ts";
-import { featureShell } from "./surfaces.ts";
+import { containedSurfaces, featureShell } from "./surfaces.ts";
 import { readStoredTextures } from "./textures.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -242,6 +245,44 @@ describe.skipIf(!configured)("textures on 3DCityDB", () => {
     expect(expected.some(([a = 0, b = 0]) => Math.abs(low - a) + Math.abs(high - b) < 1e-6)).toBe(
       true,
     );
+  });
+
+  it("keeps the texture on both pieces of a split wall, each on its own stretch of the image", async () => {
+    await commit(0, { creations: [building()] });
+    await commit(1, lay(await store(rectified)));
+    const read = readPart((await containedSurfaces(tx, Number(await currentId()))) ?? []);
+    if (!read.ok) throw new Error(JSON.stringify(read.problems));
+    let n = 0;
+    const flat = { eavesHeight: TOP - BASE, roof: { type: "flat" } } as const;
+    // Across the south wall 5 m from its west end: the west piece continues.
+    const split = splitPart({
+      objectid: ID,
+      className: "bldg:Building",
+      part: read.part,
+      cut: [
+        [X + 5, Y - 1],
+        [X + 5, Y + 9],
+      ],
+      continuing: "left",
+      roofs: { left: flat, right: flat },
+      newObjectid: `${ID}-piece`,
+      newId: () => `${ID}-s${++n}`,
+    });
+    if (!split.ok) throw new Error(JSON.stringify(split.problems));
+    const done = await commit(2, {
+      splits: [{ feature: split.continuing, pieces: [split.created], notInherited: [] }],
+    });
+    if (!done.ok) throw new Error(JSON.stringify(done.error));
+
+    const stretch = async (top: string) => {
+      const s = (await mapped(top)).flatMap((r) => sOf(r.mapping));
+      return [Math.min(...s), Math.max(...s)];
+    };
+    const [west, east] = [await stretch(ID), await stretch(`${ID}-piece`)];
+    expect(west[0]).toBeCloseTo(0, 9);
+    expect(west[1]).toBeCloseTo(5 / 12, 9);
+    expect(east[0]).toBeCloseTo(5 / 12, 9);
+    expect(east[1]).toBeCloseTo(1, 9);
   });
 
   it("reads each textured geometry of a feature's building, with its map, for the checks", async () => {

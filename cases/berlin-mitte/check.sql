@@ -79,6 +79,42 @@ opening as (
     join citydb.geometry_data g on g.id = gp.val_geometry_id
    where w.objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf' and w.termination_date is null
 ),
+-- The survey's photo of the gable end (survey-2026/gable-end.jpg) as the trainee laid it on the
+-- wall, by matched points: how far, in pixels, each point clicked in the photo is from where the
+-- photo shows the place clicked on the wall. The photo is constructed, rendered from the model
+-- through this camera: at (8.684, 8.806, 1.6) m from (392407, 5819975, 35.306), looking along
+-- f, with axes r and u, a focal length of 1040 px and its centre at (600, 900).
+photo as (
+  select i.id, count(*) as points,
+         max(sqrt((600 + 1040 * c.r / c.f - (pt -> 'image' ->> 0)::float8) ^ 2
+                + (900 - 1040 * c.u / c.f - (pt -> 'image' ->> 1)::float8) ^ 2)) as off
+    from epsq.facade_image i
+    join epsq.source s on s.id = i.source_id and s.kind = 'survey'
+     and s.checksum = 'sha256:48fb9c465b1a312070de1c2903baa6a79f3f355bd429404bea72d0b33392472d'
+    cross join lateral jsonb_array_elements(i.points) pt
+    cross join lateral (select (pt -> 'at' ->> 0)::float8 - 392407 - 8.683975 as x,
+                               (pt -> 'at' ->> 1)::float8 - 5819975 - 8.806369 as y,
+                               (pt -> 'at' ->> 2)::float8 - 35.306 - 1.6 as z) d
+    cross join lateral (select -0.694044 * d.x + 0.719932 * d.y as r,
+                               0.338052 * d.x + 0.325896 * d.y + 0.8829 * d.z as u,
+                               -0.635628 * d.x - 0.612772 * d.y + 0.469561 * d.z as f) c
+   where i.surface_objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf' and i.retired_at is null
+   group by i.id
+),
+-- The gable end and its door and window, as they are now, where they carry a texture.
+gable_textured as (
+  select distinct f.objectid
+    from citydb.feature f
+    join citydb.property gp on gp.feature_id = f.id and gp.val_geometry_id is not null
+    join citydb.surface_data_mapping m on m.geometry_data_id = gp.val_geometry_id
+     and m.texture_mapping is not null
+   where f.termination_date is null
+     and (f.objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf'
+          or f.id in (select fp.val_feature_id from citydb.feature w
+                        join citydb.property fp on fp.feature_id = w.id and fp.name = 'fillingSurface'
+                       where w.objectid = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf'
+                         and w.termination_date is null))
+),
 -- The current values the steps read: the court's, its part's and the annex's.
 value as (
   select f.objectid, p.name, coalesce(p.val_string, p.val_int::text) as v
@@ -162,6 +198,19 @@ select n as "#", step as "Step", case when done then 'done' else 'to do' end as 
      and exists (select 1 from opening where kind = 'DoorSurface' and abs("offset" - 1.5) <= 0.05
                     and abs(sill) <= 0.05 and abs(width - 1.2) <= 0.05 and abs(height - 2.4) <= 0.05)
      and exists (select 1 from opening where kind = 'WindowSurface' and abs("offset" - 1.5) <= 0.05
-                    and abs(sill - 3.6) <= 0.05 and abs(width - 1.2) <= 0.05 and abs(height - 1.8) <= 0.05))
+                    and abs(sill - 3.6) <= 0.05 and abs(width - 1.2) <= 0.05 and abs(height - 1.8) <= 0.05)),
+    -- The photo made a texture (roadmap R9, ADR-0025): its copy rectified onto the wall laid by a
+    -- committed change set, on the wall and on the door and window in it, with four or more
+    -- points each within 30 px of where the photo shows them.
+    (13, 'The survey''s photo of the gable end lies on it as a texture, matching its door and window',
+     exists (select 1 from photo p
+               join epsq.source s on s.uri = 'epsq:facade_image:' || p.id
+               join epsq.facade_image rectified on rectified.source_id = s.id
+               join epsq.operation op on op.name = 'texture-surface'
+                and op.params ->> 'objectid' = 'ID_7ff3fc9d-d361-415e-a6dc-c3b773a532bf'
+                and op.params ->> 'image' = rectified.id::text
+               join epsq.change_set cs on cs.id = op.change_set_id and cs.status = 'committed'
+              where p.points >= 4 and p.off <= 30)
+     and (select count(*) from gable_textured) = 3)
   ) as steps (n, step, done)
  order by n;

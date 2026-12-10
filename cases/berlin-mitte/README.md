@@ -49,8 +49,9 @@ download them. The terms for reusing the files are still unconfirmed. See the
 ## The survey
 
 [`survey-2026/`](survey-2026/README.md): observations on the court that the model does not
-have yet, a part's roof to redraw, and a new annex measured with tape (and GNSS). **The survey
-is constructed for training**; the model is real.
+have yet, a part's roof to redraw, a new annex measured with tape (and GNSS), a door and a
+window, and a photo of the wall they are in. **The survey, its photo included, is constructed
+for training**; the model is real.
 
 ## The terrain
 

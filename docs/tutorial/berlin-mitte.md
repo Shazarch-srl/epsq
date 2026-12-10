@@ -2,10 +2,10 @@
 
 A guided assignment on a real model. You take a survey of the Littenstraße court in Berlin and
 bring the city model up to date with it: corrections to existing buildings, a roof redrawn, a
-new annex drawn from tape measurements, and a door and a window put in a wall. You find
-features, edit them, draw with precise tools, deal with what validation says, commit, decide
-between your proposal and a colleague's, check the result from outside EPSq and export it. About
-an hour; no CityGML knowledge is needed beyond knowing what a building is.
+new annex drawn from tape measurements, a door and a window put in a wall and a photo laid on
+it. You find features, edit them, draw with precise tools, deal with what validation says,
+commit, decide between your proposal and a colleague's, check the result from outside EPSq and
+export it. About an hour; no CityGML knowledge is needed beyond knowing what a building is.
 
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
@@ -234,7 +234,33 @@ The part keeps its identifier once more; the door and the window are new feature
 wall, each with its own identifier, so a later change can move one without touching the
 other.
 
-## 7. Check from outside EPSq
+## 7. Lay the survey's photo on the gable end
+
+The survey also photographed that gable end from the courtyard (observation 5,
+`survey-2026/gable-end.jpg`). Taken from the ground, the wall leans away in it. EPSq
+straightens it onto the wall by points you match, then lays it on the wall, its door and its
+window as a texture, CityGML's appearance, which other clients draw too.
+
+1. Search `DEBE3DHRvSUoxIfN`, pick it and press F to frame it. ⌘-click (Ctrl-click) its gable
+   end on the courtyard, above the window: the inspector shows a wall with a door and a window
+   under **Filling surface**.
+2. Under **Images laid on it**, choose **Lay an image on it…** and choose `gable-end.jpg`. The
+   view turns to face the wall from outside, as it did for the openings; F faces it again.
+3. Match at least four points: click a corner in the image, then the same corner in the view.
+   The wall's own corners are the easiest: its base at each end, the two eaves and the apex.
+   A click that misses the wall, on the ground in front of its base, still finds the wall
+   where your line of sight meets it. Each point says how far it is from where the others put
+   it: a few centimetres is good. The photo lies on the wall as you go.
+4. Keep the name and choose **Lay the image**. The photo is now a reference, as a map layer
+   is, recorded as a source with its checksum.
+5. Open `gable-end` under **Images laid on it** and choose **Lay as texture…**. Keep the theme
+   `Facade photos` and choose **Lay as texture**. EPSq asks for a change set: call it
+   `Gable end photo from the 2026 survey`.
+6. **Review and commit** lists the straightened photo as the source, derived from yours.
+   **Commit**. In the Model panel, under **Textures**, choose **Facade photos**: the 3D view
+   draws the photo on the wall, its door and window over the ones you placed.
+
+## 8. Check from outside EPSq
 
 EPSq writes to the 3DCityDB as it is, so any other client sees the result. With `psql` in the
 case's database:
@@ -243,9 +269,10 @@ case's database:
 docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case exec db psql -U epsq -d epsq -c "select f.id, f.termination_date, p.val_string as roof_type from citydb.feature f join citydb.property p on p.feature_id = f.id and p.name = 'roofType' where f.objectid = 'DEBE3DHRvSUoxIfN' order by f.id"
 ```
 
-Three rows: the version from the tile, closed today, with `9999`; the one with the gable,
-closed when the door and the window came in; and the current one. All three have the same
-identifier, `DEBE3DHRvSUoxIfN`: neither the new roof nor the openings made it a new part. Then:
+Four rows: the version from the tile, closed today, with `9999`; the one with the gable,
+closed when the door and the window came in; the one with them, closed when the photo was
+laid; and the current one. All four have the same identifier, `DEBE3DHRvSUoxIfN`: neither the
+new roof, the openings nor the texture made it a new part. Then:
 
 ```bash
 pnpm case:check
@@ -253,7 +280,7 @@ pnpm case:check
 
 Every step should read "done". If one does not, its line says what is missing.
 
-## 8. Export the model and read it back
+## 9. Export the model and read it back
 
 The model is not locked in EPSq: it leaves with its history as CityGML 3.0, written by
 citydb-tool, 3DCityDB's own exporter, and comes back the same.
@@ -271,15 +298,15 @@ facts, all read back the same."
 Open `.cache/exchange/epsq-case/history.gml` and search for `DEBE3DHRvSUoxIfN`. The part is
 there once for each of its versions: first as `DEBE3DHRvSUoxIfN_t1` inside
 `DEBE01YYK000019h_t1`, the court as the tile had it, with its stepped roof; last as
-`DEBE3DHRvSUoxIfN` inside the current court, with the gable, the door and the window.
+`DEBE3DHRvSUoxIfN` inside the current court, with the gable, the door and the window; the
+photo is the court's `app:Appearance` of the theme `Facade photos`.
 The renamed one keeps its objectid as `gml:identifier`. At the end of the file, each `vers:Version` lists
 the versions that belong together, and each `vers:VersionTransition` names your change set's
 intent and what it replaced.
 
 CityJSON keeps no history and less than CityGML: the command lists, by property, what did not
-come back the same, such as the external references Berlin gives every building and, for now, the door and
-the window, without
-calling it a failure.
+come back the same, such as the external references Berlin gives every building and, for
+now, the door, the window and the photo on them, without calling it a failure.
 
 ## Start again
 
@@ -295,7 +322,7 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 You found features by name and by attribute, checked what was already wrong with a shape before
 touching it, edited a building part and a building, redrew a roof keeping the part's identity,
 put the official terrain under the model, drew a building from tape measurements, put a door and
-a window where the survey taped them, recorded where the changes came from, answered validation,
-committed, compared a colleague's draft with what was committed since and decided with the
+a window where the survey taped them, laid the survey's photo on their wall, recorded where the
+changes came from, answered validation, committed, compared a colleague's draft with what was committed since and decided with the
 survey, and read the result in the history and from another client, and exported it with its
 history and read it back. That is the daily work of keeping a city model current.

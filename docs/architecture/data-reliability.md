@@ -170,7 +170,8 @@ version, its identity, lifespan, classes, properties and geometry (polygons in a
   truncated rather than rounded, so about one surface in a hundred moves by 1 mm. Openings
   (ADR-0024) are written as `Window` and `Door` semantic surfaces of the LoD 3 solid, but citydb-tool
   reads them back without the openings and with the LoD 3 surfaces turned into a second set
-  of LoD 2 ones; the LoD 3 solid stays.
+  of LoD 2 ones; the LoD 3 solid stays. A texture on such a wall, the Berlin case's photo of
+  its gable end, comes back as an empty appearance of the building part.
 
 The first run found that EPSq wrote an external reference's `targetResource` as a nested row,
 which citydb-tool does not read. 3DCityDB's mapping keeps a data type's part that has a type
