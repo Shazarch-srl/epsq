@@ -3,6 +3,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -12,9 +13,9 @@ import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
-import { plural } from "./ChangeSetPanel.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
 import { usePublishCommands } from "./commands.tsx";
+import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
 
@@ -257,6 +258,7 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
     collectReshapes(operations).size +
     splits.length +
     collectMerges(operations).size +
+    collectRemovals(operations).size +
     collectTextures(operations).length +
     collectClassChanges(operations).size +
     edits.reduce((n, [, properties]) => n + properties.size, 0)

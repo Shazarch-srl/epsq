@@ -11,6 +11,7 @@ import {
   type MergeFeaturesParams,
   type NewFeature,
   type PropertyInput,
+  type RemoveFeatureParams,
   type SplitFeatureParams,
   type TextureSurfaceParams,
 } from "@epsq/core";
@@ -23,6 +24,7 @@ import {
 } from "@epsq/schema";
 import { moveBuildingEnvelope, planBuildingParts } from "./building-parts.ts";
 import { changeClasses } from "./class-change.ts";
+import { currentRows, lockedRoots } from "./commit-targets.ts";
 import {
   type CreatedFeature,
   type CreationError,
@@ -34,6 +36,7 @@ import {
 import { idsByName } from "./ids.ts";
 import { endMerged } from "./merge.ts";
 import type { Queryable } from "./queryable.ts";
+import { lockRemovalWindow, removalTree, stageRemovals } from "./removal.ts";
 import { applyReshapes, recomputeEnvelopes } from "./reshape.ts";
 import { insertPieces } from "./split.ts";
 import {
@@ -63,6 +66,7 @@ export interface CommitInput {
   readonly textures?: readonly TextureSurfaceParams[];
   /** Constructions given another class (see `collectClassChanges`, ADR-0028). */
   readonly classChanges?: readonly ChangeClassParams[];
+  readonly removals?: readonly RemoveFeatureParams[];
   readonly now: Date;
 }
 
@@ -78,6 +82,7 @@ export type CommitError =
   | { readonly code: "not-current"; readonly objectids: readonly string[] }
   | { readonly code: "ambiguous"; readonly objectids: readonly string[] }
   | { readonly code: "changed-meanwhile" }
+  | { readonly code: "removal-blocked"; readonly message: string }
   | { readonly code: "not-validated" }
   | {
       readonly code: "invalid-edit";
@@ -150,6 +155,8 @@ export async function writeCommit(
   registry: Registry,
   input: CommitInput,
 ): Promise<CommitResult> {
+  const removals = input.removals ?? [];
+  await lockRemovalWindow(tx, removals);
   const extensions = input.buildingParts ?? [];
   const created = new Set(
     [
@@ -180,12 +187,28 @@ export async function writeCommit(
     ]),
   ];
 
+  const removedIds = new Set<string>();
+  const touched = new Set(objectids);
+  for (const removal of removals) {
+    const tree = await removalTree(tx, removal);
+    if (!tree.ok) return fail({ code: "removal-blocked", message: tree.error });
+    const overlap = tree.value.find((row) => row.objectid !== null && touched.has(row.objectid));
+    if (overlap !== undefined) {
+      return fail({
+        code: "removal-blocked",
+        message: `Undo the other changes to ${overlap.objectid} before removing ${removal.objectid}.`,
+      });
+    }
+    for (const row of tree.value) removedIds.add(row.id);
+  }
+
   // 1. The current rows of the edited features, and their top-level roots, locked.
   const current = await currentRows(tx, objectids);
   if (!current.ok) return current;
   const { targets } = current;
-  const rootIds = await lockedRoots(tx, targets);
-  if (rootIds === undefined) return fail({ code: "changed-meanwhile" });
+  const locked = await lockedRoots(tx, targets);
+  if (locked === undefined) return fail({ code: "changed-meanwhile" });
+  const rootIds = locked.filter((id) => !removedIds.has(id));
   const kept = await readKeptTextures(tx, rootIds);
   const planned = await planBuildingParts(tx, { registry, input, targets, reshapes });
   if (!planned.ok) return planned;
@@ -300,6 +323,10 @@ export async function writeCommit(
     ...new Set([...kept.flatMap((k) => tops.get(k.root) ?? []), ...laid.tops]),
   ]);
 
+  const removalProblem = await stageRemovals(tx, [...removedIds]);
+  if (removalProblem !== undefined)
+    return fail({ code: "removal-blocked", message: removalProblem });
+
   // 6. Terminate the old rows: only termination_date changes (data-reliability.md).
   await tx.query(
     "update citydb.feature set termination_date = $1 where id in (select old_id from fmap)",
@@ -314,87 +341,6 @@ export async function writeCommit(
     ...pieces.created,
     ...mainParts,
   ]);
-}
-
-/** A current feature row an edit applies to. */
-interface Target {
-  readonly id: string;
-  readonly objectid: string;
-  readonly class_name: string;
-}
-
-/** The current row of each objectid, with its class; an error when one has none or several. */
-async function currentRows(
-  tx: Queryable,
-  objectids: readonly string[],
-): Promise<
-  | { readonly ok: true; readonly targets: Target[] }
-  | { readonly ok: false; readonly error: CommitError }
-> {
-  const { rows: targets } = await tx.query<Target>(
-    `select f.id::text, f.objectid, n.alias || ':' || o.classname as class_name
-       from citydb.feature f
-       join citydb.objectclass o on o.id = f.objectclass_id
-       join citydb.namespace n on n.id = o.namespace_id
-      where f.objectid = any($1) and f.termination_date is null`,
-    [objectids],
-  );
-  const found = Map.groupBy(targets, (t) => t.objectid);
-  const missing = objectids.filter((id) => !found.has(id));
-  if (missing.length > 0) return fail({ code: "not-current", objectids: missing });
-  const ambiguous = objectids.filter((id) => (found.get(id)?.length ?? 0) > 1);
-  if (ambiguous.length > 0) return fail({ code: "ambiguous", objectids: ambiguous });
-
-  return { ok: true, targets };
-}
-
-/**
- * The top-level features containing `targets`, and those of the current features that refer
- * to them, locked for update; undefined when one changed meanwhile.
- */
-async function lockedRoots(
-  tx: Queryable,
-  targets: readonly Target[],
-): Promise<string[] | undefined> {
-  const rootIds = await rootsOf(
-    tx,
-    targets.map((t) => t.id),
-  );
-  // A current feature that relates to a copied one (a group to its members) gets a new version
-  // too, its reference moved to the copy: every reference in the current model stays on a
-  // current row, which is all other tools such as citydb-tool follow (ADR-0019).
-  for (let added = rootIds; added.length > 0; ) {
-    const { rows: referring } = await tx.query<{ id: string }>(
-      `with recursive tree (id) as (
-         select unnest($1::bigint[])
-         union
-         select p.val_feature_id
-           from tree t
-           join citydb.property p on p.feature_id = t.id and p.val_relation_type = 1
-           join citydb.feature c on c.id = p.val_feature_id and c.termination_date is null)
-       select distinct r.feature_id::text as id
-         from citydb.property r
-         join tree t on t.id = r.val_feature_id
-         join citydb.feature f on f.id = r.feature_id and f.termination_date is null
-        where r.val_relation_type = 0`,
-      [added],
-    );
-    const known = new Set(rootIds);
-    added = (
-      await rootsOf(
-        tx,
-        referring.map((r) => r.id),
-      )
-    ).filter((id) => !known.has(id));
-    rootIds.push(...added);
-  }
-  const { rows: locked } = await tx.query<{ id: string }>(
-    `select id::text from citydb.feature
-      where id = any($1::bigint[]) and termination_date is null
-      order by id for update`,
-    [rootIds],
-  );
-  return locked.length === rootIds.length ? rootIds : undefined;
 }
 
 /**
@@ -512,6 +458,7 @@ async function recordLedger(
   input: CommitInput,
   created: readonly CreatedFeature[],
 ): Promise<CommitResult> {
+  // An unnamed contained row can end, but has no objectid to index separately in the ledger.
   const { rows: changes } = await tx.query<{
     objectid: string;
     previous_id: number;
@@ -521,6 +468,7 @@ async function recordLedger(
      select $1, f.objectid, case when m.dropped then 'terminate' else 'modify' end, m.old_id,
             case when m.dropped then null else m.new_id end
        from fmap m join citydb.feature f on f.id = m.old_id
+      where f.objectid is not null or not m.dropped
      returning objectid, previous_feature_id::int as previous_id, new_feature_id::int as new_id`,
     [input.changeSetId],
   );
@@ -568,27 +516,6 @@ async function recordLedger(
     created: creations,
     terminated: changes.filter((v) => v.new_id === null).map((v) => v.objectid),
   };
-}
-
-/** The current top-level features that contain these rows, or are them. */
-async function rootsOf(tx: Queryable, ids: readonly string[]): Promise<string[]> {
-  if (ids.length === 0) return [];
-  const { rows } = await tx.query<{ id: string }>(
-    `with recursive up (id, toplevel) as (
-       select f.id, o.is_toplevel = 1
-         from citydb.feature f join citydb.objectclass o on o.id = f.objectclass_id
-        where f.id = any($1::bigint[])
-       union
-       select parent.id, o.is_toplevel = 1
-         from up
-         join citydb.property p on p.val_feature_id = up.id and p.val_relation_type = 1
-         join citydb.feature parent on parent.id = p.feature_id and parent.termination_date is null
-         join citydb.objectclass o on o.id = parent.objectclass_id
-        where not up.toplevel)
-     select distinct id::text from up where toplevel`,
-    [ids],
-  );
-  return rows.map((r) => r.id);
 }
 
 /** Replace the edited properties' rows on the new versions. */

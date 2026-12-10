@@ -122,6 +122,7 @@ export {
   type PlanArea,
   parseFeatureQuery,
 } from "./query.ts";
+export { collectRemovals, type RemoveFeatureParams } from "./removal.ts";
 export { err, ok, type Result } from "./result.ts";
 export {
   collectTextures,

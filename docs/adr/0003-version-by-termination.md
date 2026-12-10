@@ -24,6 +24,13 @@ looked like before, who changed it, or why.
 - Each new row gets `lineage`, `updating_person`, `reason_for_update` and
   `last_modification_date` filled from its change set (ADR-0004).
 
+The Inspector can propose an explicit removal for one current top-level feature at a time.
+The proposal names the version seen by the person. The commit ends that version and its
+contained features together, without creating successors. It refuses the operation if
+a feature that will remain current still references a row being ended. References removed
+by other edits in the same commit no longer count. In the Change set panel, the removal
+links to the version that ended.
+
 ## Consequences
 
 - Full history is queryable in plain SQL and exportable as CityGML 3.0 versions.

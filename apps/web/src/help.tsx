@@ -155,7 +155,7 @@ const PLACES = [
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features, imports and changes to geometry are prepared here too. See Roof correction (C), Split (S) and Merge (M) for what each tool changes.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. Remove from model proposes ending a top-level feature and its parts, with their history kept. New features, imports and changes to geometry are prepared here too. See Roof correction (C), Split (S) and Merge (M) for what each tool changes.",
   },
   {
     id: "changes",

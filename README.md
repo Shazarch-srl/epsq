@@ -39,6 +39,9 @@ through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.m
   surface the data classifies wrongly, such as a ground stored as a wall, can take its right class,
   and so can a construction, such as a bridge stored as a building. The
   LoD 2 terrain intersection curve of a single-volume building follows its envelope to the first part.
+- **Remove a feature from the current model.** Propose the removal of a top-level
+  feature and its parts from the Inspector. Commit keeps their history and refuses
+  the removal while features in the resulting model still refer to them.
 - **Bring your references into the view.** Overlay terrain, map imagery and vector data,
   align a photo to a facade, and compare heights. When you use terrain to set ground
   height, EPSq records the terrain file as a source of the edit. Added terrain and map

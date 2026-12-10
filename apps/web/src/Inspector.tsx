@@ -7,6 +7,7 @@ import type { Member } from "./Completeness.tsx";
 import { type Classer, useClassChange } from "./class-tool.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
+import { FeatureRemoval } from "./feature-removal.tsx";
 import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
 import { CityGmlName, Term } from "./help.tsx";
 import { Chip, formatDate, IconButton, Section, Sheet, SheetRow } from "./inspector-parts.tsx";
@@ -26,7 +27,7 @@ export function Inspector(props: {
   readonly onSelect: (id: number) => void;
   /** Select several features at once, e.g. the roofs of a part. */
   readonly onSelectMany: (members: readonly Member[]) => void;
-  /** Show the current version of a feature, by objectid. */
+  /** Find the current version of a feature, by objectid. */
   readonly onShowCurrent: (objectid: string) => void;
   /** Show where a defect in a stored shape is in the 3D view; empty clears it. */
   readonly onShowDefect: (at: DefectLines) => void;
@@ -92,18 +93,19 @@ export function Inspector(props: {
 
       {detail.provenance.terminationDate !== undefined && (
         <p className="notice" role="note">
-          This is an earlier <Term topic="version">version</Term>, replaced on{" "}
+          This is an earlier <Term topic="version">version</Term>, ended on{" "}
           {formatDate(detail.provenance.terminationDate)}.{" "}
           <button
             type="button"
             className="link-button"
             onClick={() => props.onShowCurrent(detail.objectid)}
           >
-            Show the current version
+            Find the current version
           </button>
         </p>
       )}
 
+      <FeatureRemoval key={detail.id} detail={detail} onNeedChangeSet={props.onNeedChangeSet} />
       <AboutClass className={detail.className} description={detail.classDescription} />
       <FeatureFindings objectid={detail.objectid} />
       <Properties

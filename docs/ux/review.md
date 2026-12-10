@@ -278,3 +278,10 @@ The gaps found on 2026-12-04 after M4.4, and the phases that close them (R8–R1
 | 3   | ~~Findings only in the bottom list; provenance of a value not one click away~~: done in U5 (above).          | Interaction rules 3 and 4      | U5 ✓ |
 | 4   | ~~No product identity; contrast not checked~~: done in U6 (above).                                           | Visual language, accessibility | U6 ✓ |
 | 5   | ~~The ⌘K hint promises a command bar that does not exist yet~~: done in M3 and R3 (above).                   | Interaction rule 6             | R3 ✓ |
+
+To remove a feature already in the model, select one top-level feature and choose
+**Remove from model…** in the Inspector or command bar. Review the proposal in the
+Change set panel and undo it there if needed. Commit ends the selected version and
+everything it contains. If a surviving feature still refers to any of them, the editor
+names the reference owner and keeps the change set open. After commit, the removal
+entry opens the ended version and its history.

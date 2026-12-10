@@ -6,6 +6,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -22,6 +23,7 @@ import { classLabel, label } from "@epsq/schema";
 import { type ReactNode, useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
+import { ChangeSetReview } from "./ChangeSetReview.tsx";
 import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
@@ -40,7 +42,7 @@ const missingSource = (finding: StoredFinding) =>
  * that ends in Commit, the one irreversible act, confirmed inline.
  */
 export function ChangeSetPanel(props: {
-  readonly onSelectObject: (objectid: string) => void;
+  readonly onSelectObject: (objectid: string, version?: number) => void;
   readonly onSelectNew: (objectid: string) => void;
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
 }) {
@@ -63,7 +65,7 @@ export function ChangeSetPanel(props: {
         <Sources />
       </Section>
       <Section title="Review and commit" id="change-set-review">
-        <Review onCommitted={props.onCommitted} />
+        <ChangeSetReview onCommitted={props.onCommitted} />
       </Section>
     </div>
   );
@@ -88,7 +90,7 @@ function Section(props: {
 
 /** Edits by feature, then new features; each edit and each new feature can be undone here. */
 function Changes(props: {
-  readonly onSelectObject: (objectid: string) => void;
+  readonly onSelectObject: (objectid: string, version?: number) => void;
   readonly onSelectNew: (objectid: string) => void;
 }) {
   const editing = useEditing();
@@ -118,6 +120,7 @@ function Changes(props: {
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
   const textures = collectTextures(operations);
+  const removals = [...collectRemovals(operations).values()];
   const classChanges = [...collectClassChanges(operations).values()];
   const partsList = (parts: readonly NewFeature[]) =>
     parts.length === 0 ? null : (
@@ -147,7 +150,8 @@ function Changes(props: {
     splits.length === 0 &&
     merges.length === 0 &&
     textures.length === 0 &&
-    classChanges.length === 0
+    classChanges.length === 0 &&
+    removals.length === 0
   ) {
     return <p className="empty">No changes yet.</p>;
   }
@@ -262,6 +266,15 @@ function Changes(props: {
             onUndo={() => editing.revertClassChange(objectid)}
           />
         ))}
+        {removals.map(({ objectid, baseVersion }) => (
+          <Change
+            key={`removal ${objectid}`}
+            objectid={objectid}
+            what={editing.canEdit ? "will be removed with everything it contains" : "removed"}
+            onSelect={(id) => props.onSelectObject(id, baseVersion)}
+            onUndo={() => editing.revertRemoval(objectid)}
+          />
+        ))}
         {creations.map((feature) => (
           <li key={feature.objectid} className="change">
             <span>
@@ -347,121 +360,6 @@ function ChangedSince(props: { readonly since: FeatureVersionRecord | undefined 
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-/** What committing writes, and the commit itself, confirmed inline; discarding, likewise. */
-function Review(props: { readonly onCommitted: (versions: readonly FeatureVersion[]) => void }) {
-  const editing = useEditing();
-  const [confirming, setConfirming] = useState<"commit" | "discard">();
-  const { open } = editing;
-  if (open === undefined) return null;
-  const { changeSet, findings } = open;
-  if (!editing.canEdit) {
-    return <p className="empty">Change set {changeSet.status}.</p>;
-  }
-  const what = committing(changeSet.operations);
-  const blocking = findings.filter((f) => f.status === "open" && f.blocking).length;
-  const why =
-    blocking > 0
-      ? "Resolve the blocking findings first."
-      : changeSet.status !== "validated"
-        ? "Checking changes…"
-        : undefined;
-  return (
-    <div className="review">
-      {what !== "" && <p className="review-summary">Commit writes {what}.</p>}
-      {confirming === undefined ? (
-        <div className="editor-actions">
-          {what !== "" && (
-            <button
-              type="button"
-              className="button primary"
-              disabled={editing.busy || why !== undefined}
-              aria-describedby={why === undefined ? undefined : "commit-unavailable"}
-              onClick={() => setConfirming("commit")}
-            >
-              Commit…
-            </button>
-          )}
-          <button type="button" className="link-button" onClick={() => setConfirming("discard")}>
-            Discard…
-          </button>
-          {what !== "" && why !== undefined && (
-            <p className="support" id="commit-unavailable">
-              {why}
-            </p>
-          )}
-        </div>
-      ) : (
-        <fieldset className="confirm">
-          <legend>
-            {confirming === "commit"
-              ? "Commit these changes? This cannot be undone."
-              : "Discard this change set? It stays in the ledger and cannot be resumed."}
-          </legend>
-          <div className="editor-actions">
-            <button
-              type="button"
-              className={confirming === "commit" ? "button primary" : "button danger"}
-              disabled={editing.busy}
-              onClick={async () => {
-                if (confirming === "discard") {
-                  await editing.reject();
-                  setConfirming(undefined);
-                  return;
-                }
-                const versions = await editing.commit();
-                setConfirming(undefined);
-                if (versions !== undefined) props.onCommitted(versions);
-              }}
-            >
-              {confirming === "commit" ? "Commit" : "Discard"}
-            </button>
-            <button type="button" className="button" onClick={() => setConfirming(undefined)}>
-              Cancel
-            </button>
-          </div>
-        </fieldset>
-      )}
-    </div>
-  );
-}
-
-/** What a commit would write, in words: "3 features as new versions and 1 new feature". */
-export function committing(operations: Parameters<typeof collectEdits>[0]): string {
-  const splits = [...collectSplits(operations).values()];
-  const merges = [...collectMerges(operations).values()];
-  const creations = [...collectCreations(operations).values(), ...splits.flatMap((s) => s.pieces)];
-  const createdIds = new Set(creations.flatMap(featureObjectids));
-  // A merge's others end in it, and a class change ends its feature: no new version of them.
-  const classChanges = [...collectClassChanges(operations).values()];
-  const ended = new Set([
-    ...merges.flatMap((m) => m.merged),
-    ...classChanges.map((c) => c.objectid),
-  ]);
-  const edited = new Set(
-    [
-      ...collectEdits(operations).keys(),
-      ...collectReshapes(operations).keys(),
-      ...collectSplits(operations).keys(),
-      ...collectMerges(operations).keys(),
-      ...collectTextures(operations).map((t) => t.objectid),
-    ].filter((id) => !createdIds.has(id) && !ended.has(id)),
-  ).size;
-  return [
-    edited > 0
-      ? `${plural(edited, "feature")} as ${edited === 1 ? "a new version" : "new versions"}`
-      : undefined,
-    creations.length + classChanges.length > 0
-      ? plural(creations.length + classChanges.length, "new feature")
-      : undefined,
-    ended.size > 0 ? `the end of ${plural(ended.size, "feature")}` : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" and ");
-}
-
-export const plural = (n: number, word: string) =>
-  `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 function Findings(props: {
   readonly findings: readonly StoredFinding[];

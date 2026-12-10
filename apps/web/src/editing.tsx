@@ -10,6 +10,7 @@ import {
   type NewGroup,
   type PropertyInput,
   parseOperation,
+  type RemoveFeatureParams,
   type Source,
   type SplitFeatureParams,
   type TextureSurfaceParams,
@@ -101,6 +102,8 @@ export interface Editing {
   changeClass(params: ChangeClassParams): Promise<boolean>;
   /** Drop a class change made in this change set. */
   revertClassChange(objectid: string): Promise<boolean>;
+  removeFeature(params: RemoveFeatureParams): Promise<boolean>;
+  revertRemoval(objectid: string): Promise<boolean>;
   /** Make a group of current features (ADR-0019); one step to undo. */
   makeGroup(group: NewGroup): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
@@ -304,6 +307,8 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       textureSurface: (params) => operation("texture-surface", params),
       revertTexture: (objectid, theme) => operation("revert-texture", { objectid, theme }),
       changeClass: (params) => operation("change-feature-class", params),
+      removeFeature: (params) => operation("remove-feature", params),
+      revertRemoval: (objectid) => operation("revert-removal", { objectid }),
       revertClassChange: (objectid) => operation("revert-class-change", { objectid }),
       async makeGroup(group) {
         const operations = groupOperations(group);
@@ -420,6 +425,10 @@ function stepName(operation: DomainOperation): string {
       return operation.params.image === undefined ? "texture taken off" : "texture laid";
     case "revert-texture":
       return "texture dropped";
+    case "remove-feature":
+      return "feature removal proposed";
+    case "revert-removal":
+      return "feature removal dropped";
     case "change-feature-class":
       return `class changed to ${classLabel(operation.params.className).toLowerCase()}`;
     case "revert-class-change":

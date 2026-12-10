@@ -94,6 +94,7 @@ export { loadRegistry, readMetadata } from "./metadata.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
+export { removalTree } from "./removal.ts";
 export {
   type CodeListCount,
   countMissing,

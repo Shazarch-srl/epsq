@@ -19,8 +19,8 @@ import {
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
-import { plural } from "./ChangeSetPanel.tsx";
 import type { Member } from "./Completeness.tsx";
+import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
 import { Term } from "./help.tsx";

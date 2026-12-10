@@ -21,6 +21,7 @@ import {
   SURFACE_CLASS_CHANGE,
   splitProblem,
 } from "./creation.ts";
+import type { RemoveFeatureParams } from "./removal.ts";
 import { err, ok, type Result } from "./result.ts";
 import { type RevertTextureParams, type TextureSurfaceParams, textureProblem } from "./texture.ts";
 
@@ -54,7 +55,9 @@ export type DomainOperation =
   | { readonly name: "texture-surface"; readonly params: TextureSurfaceParams }
   | { readonly name: "revert-texture"; readonly params: RevertTextureParams }
   | { readonly name: "change-feature-class"; readonly params: ChangeClassParams }
-  | { readonly name: "revert-class-change"; readonly params: RevertCreationParams };
+  | { readonly name: "revert-class-change"; readonly params: RevertCreationParams }
+  | { readonly name: "remove-feature"; readonly params: RemoveFeatureParams }
+  | { readonly name: "revert-removal"; readonly params: RevertCreationParams };
 
 /** The operations that give a current feature a new tree (ADR-0017, ADR-0018). */
 export type TreeOperation = Extract<
@@ -86,6 +89,17 @@ export function parseOperation(
   params: unknown,
 ): Result<DomainOperation, OperationError> {
   const invalid = (message: string) => err({ code: "invalid-params" as const, message });
+  if (name === "remove-feature" || name === "revert-removal") {
+    if (!isRecord(params)) return invalid("Parameters must be an object.");
+    const { objectid, baseVersion } = params;
+    if (typeof objectid !== "string" || objectid.trim() === "")
+      return invalid("objectid is required.");
+    if (name === "revert-removal") return ok({ name, params: { objectid } });
+    if (typeof baseVersion !== "number" || !Number.isSafeInteger(baseVersion) || baseVersion < 1) {
+      return invalid("baseVersion must identify the current feature version.");
+    }
+    return ok({ name, params: { objectid, baseVersion } });
+  }
   if (name === "change-feature-class" || name === "revert-class-change") {
     if (!isRecord(params)) return invalid("Parameters must be an object.");
     if (name === "revert-class-change") {

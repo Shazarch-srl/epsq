@@ -17,6 +17,7 @@ import {
   piecesOf,
   treeTarget,
 } from "./operations.ts";
+import { collectRemovals } from "./removal.ts";
 import { collectTextures } from "./texture.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
@@ -115,6 +116,15 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
           ? { name: "revert-texture", params: { objectid, theme } }
           : { name: "texture-surface", params: earlier },
       ];
+    }
+    case "remove-feature":
+    case "revert-removal": {
+      const { objectid } = operation.params;
+      const earlier = collectRemovals(before).get(objectid);
+      if (earlier !== undefined) return [{ name: "remove-feature", params: earlier }];
+      return operation.name === "remove-feature"
+        ? [{ name: "revert-removal", params: { objectid } }]
+        : [];
     }
     case "change-feature-class":
     case "revert-class-change": {
