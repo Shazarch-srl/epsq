@@ -275,7 +275,7 @@ function PointMatcher(props: {
 }) {
   const { frame, laying } = props;
   const stored = "image" in laying ? laying.image : undefined;
-  const { requestPoint, showFacade } = useReferenceView();
+  const { requestPoint, showFacade, matchOn } = useReferenceView();
   const [picture, setPicture] = useState<Picture>();
   const [pairs, setPairs] = useState<readonly Pair[]>(stored?.points ?? []);
   const [cursor, setCursor] = useState<Vec2>();
@@ -301,14 +301,15 @@ function PointMatcher(props: {
     };
   }, [laying]);
 
-  // Whatever waits for a click on the surface, and the preview, go with the panel.
-  useEffect(
-    () => () => {
+  // The view faces the surface while the panel is open; a pending click and the preview end too.
+  useEffect(() => {
+    matchOn(props.objectid);
+    return () => {
+      matchOn(undefined);
       requestPoint(undefined);
       showFacade(preview, undefined);
-    },
-    [requestPoint, showFacade, preview],
-  );
+    };
+  }, [matchOn, props.objectid, requestPoint, showFacade, preview]);
 
   const matched: MatchedPoint[] = pairs.flatMap((p) =>
     p.at === undefined ? [] : [{ image: p.image, plane: onPlane(frame, p.at) }],
@@ -338,11 +339,10 @@ function PointMatcher(props: {
     setPairs([...pairs.slice(0, index), { image }]);
     requestPoint({
       purpose: `Click point ${index + 1} on the surface, where it is in the image`,
+      plane: frame,
       onPoint: (at) => {
         requestPoint(undefined);
-        setPairs((current) =>
-          current.map((p, i) => (i === index ? { image: p.image, at: onSurface(frame, at) } : p)),
-        );
+        setPairs((current) => current.map((p, i) => (i === index ? { image: p.image, at } : p)));
       },
     });
   }
@@ -369,8 +369,8 @@ function PointMatcher(props: {
     <div className="facade-matcher">
       <p className="muted">
         Click a point in the image, then the same point on the surface in the 3D view, such as a
-        window's corner. Two points lay a rectified image; four or more also straighten a photo
-        taken at an angle.
+        window's corner; F looks at the surface again. Two points lay a rectified image; four or
+        more also straighten a photo taken at an angle.
       </p>
       {picture === undefined ? (
         problem === undefined && <p className="muted">Reading the image…</p>
@@ -619,11 +619,6 @@ function frameOf(surface: ReturnType<ReturnType<typeof useReferenceView>["surfac
   const [first] = surface?.corners ?? [];
   if (surface === undefined || first === undefined) return undefined;
   return planeFrameOf(surface.corners, surface.facing, groundFrame(first).up);
-}
-
-/** A point clicked near the surface, moved onto its plane. */
-function onSurface(frame: PlaneFrame, at: Vec3): Vec3 {
-  return offPlane(frame, onPlane(frame, at));
 }
 
 const formatOff = (metres: number | undefined) =>

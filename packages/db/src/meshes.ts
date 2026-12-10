@@ -6,6 +6,7 @@
 import {
   type BatchSurface,
   buildMeshBatch,
+  FILLING_PROPERTY,
   type MeshBatch,
   type Polygon,
   type Vec3,
@@ -81,6 +82,8 @@ interface NodeRow {
   readonly root: number;
   readonly id: number;
   readonly parent: number | null;
+  /** The qualified property its parent holds it by, e.g. `con:fillingSurface`. */
+  readonly relation: string | null;
   readonly objectid: string;
   readonly class_name: string;
   readonly polygon: { readonly coordinates: readonly (readonly Vec3[])[] } | null;
@@ -91,11 +94,11 @@ interface NodeRow {
  * they contain (parts, surfaces), so any of them can be selected and framed in the view.
  *
  * Each polygon belongs to the feature whose geometry it is. A feature's own geometry is drawn
- * only when it contains no feature with geometry: 3DCityDB stores a solid that xlinks its
- * surfaces as a full copy (a building's or a building part's `lod2Solid`), so drawing both
- * would double it. A feature is drawn at the highest level of detail it has (an LoD 3 shell
- * with openings over its LoD 2 one, ADR-0024). Features come depth first, so each one's
- * vertices are contiguous.
+ * only when it contains no feature with geometry but the openings that fill its holes: 3DCityDB
+ * stores a solid that xlinks its surfaces as a full copy (a building's or a building part's
+ * `lod2Solid`), so drawing both would double it, while a wall and its door are two surfaces.
+ * A feature is drawn at the highest level of detail it has (an LoD 3 shell with openings over
+ * its LoD 2 one, ADR-0024). Features come depth first, so each one's vertices are contiguous.
  */
 export async function readMeshes(db: Queryable, bbox: BBox, limit: number): Promise<MeshBatch> {
   const { rows: origins } = await db.query<{ x: number; y: number; z: number; srid: number }>(
@@ -155,13 +158,14 @@ export async function readVersionMesh(db: Queryable, id: number): Promise<MeshBa
 function treeQuery(top: string, alive: string): string {
   return `with recursive
      top as (${top}),
-     tree (root, id, parent) as (
-       select id, id, null::bigint from top
+     tree (root, id, parent, relation) as (
+       select id, id, null::bigint, null::text from top
        union all
-       select t.root, p.val_feature_id, t.id
+       select t.root, p.val_feature_id, t.id, pn.alias || ':' || p.name
          from tree t join citydb.property p on p.feature_id = t.id
+         join citydb.namespace pn on pn.id = p.namespace_id
         where p.val_relation_type = 1 and p.val_feature_id is not null)
-     select t.root::int as root, t.id::int as id, t.parent::int as parent, f.objectid,
+     select t.root::int as root, t.id::int as id, t.parent::int as parent, t.relation, f.objectid,
             n.alias || ':' || o.classname as class_name, st_asgeojson(d.geom)::json as polygon
        from tree t
        join citydb.feature f on f.id = t.id and ${alive}
@@ -220,7 +224,7 @@ function treesOf(rows: readonly NodeRow[]): [MeshBatch["features"][number][], Ba
         ...(parent === undefined ? {} : { parent }),
       }) - 1;
     const parts = (children.get(id) ?? []).filter(draws);
-    if (parts.length === 0) {
+    if (parts.every((part) => nodes.get(part)?.relation === FILLING_PROPERTY)) {
       for (const row of polygons.get(id) ?? []) {
         const [exterior = [], ...interiors] = row.polygon?.coordinates ?? [];
         const polygon: Polygon = { exterior, interiors };

@@ -32,7 +32,7 @@ import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
 import { type Builder, transform } from "../new-feature.tsx";
 import type { Opener } from "../openings.tsx";
-import { useReferenceView } from "../reference-view.tsx";
+import { pointFor, useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
 import type { Splitter } from "../split.tsx";
@@ -72,6 +72,7 @@ import type {
   Viewport,
   ViewportColors,
 } from "./viewport.ts";
+import { useWallFacing } from "./wall-facing.ts";
 
 /** Half-side of the area loaded around a point, in metres. */
 const RADIUS = 400;
@@ -164,8 +165,8 @@ export function ViewportPanel(props: {
   const classChecks = useClassChecks();
   const references = useReferenceView();
   const { pointRequest, requestPoint, provideSurfaces, drewSurfaces } = references;
-  const onPoint = useRef(pointRequest?.onPoint);
-  onPoint.current = pointRequest?.onPoint;
+  const pointWanted = useRef(pointRequest);
+  pointWanted.current = pointRequest;
   /** A vector layer's feature clicked, and its attributes once read. */
   const [identified, setIdentified] = useState<{
     layer: string;
@@ -370,8 +371,11 @@ export function ViewportPanel(props: {
       onPartSideLabel: setPartSideLabel,
       // Openings take the point on the wall under the pointer, not on the ground.
       onPointPick: (point, ray) => {
-        if (!opener.current.placing) onPoint.current?.(point);
-        else if (!opener.current.pick(ray)) onIdleClick.current?.();
+        const at = pointFor(pointWanted.current, point, ray);
+        if (opener.current.placing) {
+          if (!opener.current.pick(ray)) onIdleClick.current?.();
+        } else if (at === undefined) onIdleClick.current?.();
+        else pointWanted.current?.onPoint(at);
       },
       onIdleClick: () => onIdleClick.current?.(),
       // While an opening is placed, its rectangle follows the pointer on the wall.
@@ -721,21 +725,7 @@ export function ViewportPanel(props: {
     return () => document.removeEventListener("keydown", onKey);
   }, [drawing]);
 
-  // The wall an opening is placed in, or the one under the pointer, seen straight from outside.
-  const faceWall = () => {
-    const wall = opener.current.wallToFace(lastWallRay.current);
-    if (wall !== undefined) viewportRef.current?.faceWall(wall);
-  };
-  // Once the tool closes, nothing is cut away before the wall any more.
-  const openingsOpen = props.opener.target !== undefined;
-  useEffect(() => {
-    if (!openingsOpen) viewportRef.current?.faceWall(undefined);
-  }, [openingsOpen]);
-  const { faceRequests } = props.opener;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each request from the panel looks once.
-  useEffect(() => {
-    if (faceRequests > 0) faceWall();
-  }, [faceRequests]);
+  const faceWall = useWallFacing({ viewport: viewportRef, opener: props.opener, lastWallRay });
   const { selectedId, feature, dataVersion, hiddenClasses } = props;
   // An earlier version opened from the history is outlined over the current shape.
   const earlierId =
@@ -1175,16 +1165,14 @@ export function ViewportPanel(props: {
       },
     ],
     [
-      // With openings under way, the wall is what to frame: straight on, from outside.
-      props.opener.target === undefined
-        ? {
-            name: "Frame the selection",
-            icon: "frame",
-            key: "f",
-            unavailable: nothingSelected && "Select a feature first",
-            run: frameSelection,
-          }
-        : { name: "Look at the wall from outside", icon: "frame", key: "f", run: faceWall },
+      // With a wall under way, the wall is what to frame: straight on, from outside.
+      faceWall ?? {
+        name: "Frame the selection",
+        icon: "frame",
+        key: "f",
+        unavailable: nothingSelected && "Select a feature first",
+        run: frameSelection,
+      },
       {
         name: "Frame the loaded area",
         icon: "area",

@@ -8,6 +8,7 @@ import {
   type MatchedPoint,
   offPlane,
   onPlane,
+  pickOnPlane,
   planeFrameOf,
   residuals,
 } from "./image-map.ts";
@@ -136,6 +137,38 @@ describe("planeFrameOf", () => {
     expect(Math.abs(flat?.x[0] ?? 0) + Math.abs(flat?.x[1] ?? 0)).toBeCloseTo(1, 9);
     expect(planeFrameOf([...wall, [5, 2, 3]], [0, -1, 0], [0, 0, 1])).toBeUndefined();
     expect(planeFrameOf(wall.slice(0, 2), [0, -1, 0], [0, 0, 1])).toBeUndefined();
+  });
+});
+
+describe("pickOnPlane", () => {
+  // The same south-facing wall; the camera stands 20 m south of it, 2 m up.
+  const frame = planeFrameOf(
+    [
+      [0, 0, 0],
+      [10, 0, 0],
+      [10, 0, 6],
+      [0, 0, 6],
+    ],
+    [0, -1, 0],
+    [0, 0, 1],
+  );
+  if (frame === undefined) throw new Error("the wall is planar");
+  const sight = (to: Vec3) => ({ origin: [5, -20, 2] as Vec3, direction: to });
+
+  it("keeps a picked point on the plane, such as a corner snapped to", () => {
+    expect(pickOnPlane(frame, sight([0, 1, 0]), [10, 0.01, 6])).toEqual([10, 0.01, 6]);
+  });
+
+  it("takes where the line of sight meets the plane when the click lands off it", () => {
+    // On the ground 3 m in front of the wall, or on nothing past its edge.
+    const below = pickOnPlane(frame, sight([0, 17, -2]), [5, -3, 0]);
+    expect(below?.map((c) => Math.round(c * 1e6) / 1e6)).toEqual([5, 0, -0.352941]);
+    expect(pickOnPlane(frame, sight([5.5, 20, 4.5]), undefined)).toEqual([10.5, 0, 6.5]);
+  });
+
+  it("finds nothing along the plane or behind the camera", () => {
+    expect(pickOnPlane(frame, sight([1, 0, 0]), undefined)).toBeUndefined();
+    expect(pickOnPlane(frame, sight([0, -1, 0]), undefined)).toBeUndefined();
   });
 });
 

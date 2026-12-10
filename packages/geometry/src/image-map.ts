@@ -5,6 +5,7 @@
  * taken at an angle. Image rows grow downwards; plane coordinates grow upwards.
  */
 import type { Vec2 } from "./footprint.ts";
+import type { Ray } from "./openings.ts";
 import type { Vec3 } from "./planarity.ts";
 import { add, cross, dot, magnitude, scale, sub, unit } from "./vector.ts";
 
@@ -139,6 +140,29 @@ export function onPlane(frame: PlaneFrame, point: Vec3): Vec2 {
 /** The point at coordinates on the plane. */
 export function offPlane(frame: PlaneFrame, [u, v]: Vec2): Vec3 {
   return add(frame.origin, add(scale(frame.x, u), scale(frame.y, v)));
+}
+
+/** How far (m) from a plane a picked point may be and still be on it: a corner snapped to. */
+const ON_PLANE = 0.05;
+
+/**
+ * The point a click gives on a plane: the point picked under the pointer when it lies on the
+ * plane (a corner snapped to, or the surface itself), otherwise where the line of sight meets
+ * the plane, so a click that lands on the ground below a wall or just past its edge still finds
+ * the wall. Undefined when the line of sight runs along the plane or meets it behind.
+ */
+export function pickOnPlane(
+  frame: PlaneFrame,
+  sight: Ray,
+  picked: Vec3 | undefined,
+): Vec3 | undefined {
+  if (picked !== undefined && Math.abs(dot(sub(picked, frame.origin), frame.normal)) <= ON_PLANE) {
+    return picked;
+  }
+  const along = dot(sight.direction, frame.normal);
+  if (Math.abs(along) < 1e-9) return undefined;
+  const t = dot(sub(frame.origin, sight.origin), frame.normal) / along;
+  return t > 0 ? add(sight.origin, scale(sight.direction, t)) : undefined;
 }
 
 /**

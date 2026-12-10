@@ -126,9 +126,12 @@ export interface ViewportCallbacks {
   readonly onPartSideChoices?: (choices: PartSideChoices | undefined) => void;
   /** The candidate base edge's owner and elevation, or a prompt to choose one. */
   readonly onPartSideLabel?: (label: string | undefined) => void;
-  /** With the point tool: the point clicked, snapped to a corner near it (Earth-centred), and the line of sight there. */
-  readonly onPointPick?: (point: Vec3, ray: PointerRay) => void;
-  /** A click the tool has no use for: with the hold tool, or the point tool off everything shown. */
+  /**
+   * With the point tool: the point clicked, snapped to a corner near it (Earth-centred) or
+   * undefined off everything shown, and the line of sight there.
+   */
+  readonly onPointPick?: (point: Vec3 | undefined, ray: PointerRay) => void;
+  /** A click the tool has no use for: with the hold tool, or the point tool with no line of sight. */
   readonly onIdleClick?: () => void;
   /** With the point tool: the line of sight under the pointer, each frame it moves; undefined when it leaves. */
   readonly onPointerRay?: (ray: PointerRay | undefined) => void;

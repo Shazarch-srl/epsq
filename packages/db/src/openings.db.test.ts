@@ -21,6 +21,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { writeCommit } from "./commit.ts";
 import { readGeometryTree } from "./geometry-tree.ts";
 import { featureHistory } from "./history.ts";
+import { readMeshes } from "./meshes.ts";
 import { loadRegistry } from "./metadata.ts";
 import { containedSurfaces, featureShell } from "./surfaces.ts";
 
@@ -165,6 +166,18 @@ describe.skipIf(!configured)("openings on 3DCityDB", () => {
         [ID],
       )
     ).rows;
+
+  it("draws the wall around an opening in the 3D view, and the opening in it", async () => {
+    await commit(0, { creations: [building()] });
+    const placed = await commit(1, { reshapes: [await shape([window1])] });
+    if (!placed.ok) throw new Error(JSON.stringify(placed.error));
+    const batch = await readMeshes(tx, [389990, 5819990, 390022, 5820018], 50);
+    const drawn = new Set([...batch.featureIndex].map((i) => batch.features[i]?.objectid));
+    expect(drawn.has(SOUTH)).toBe(true);
+    expect(drawn.has(window1.objectid)).toBe(true);
+    // The building's solid, a copy of its surfaces, is still left out.
+    expect(drawn.has(ID)).toBe(false);
+  });
 
   it("adds an LoD 3 shell with openings, reads them back, moves one and removes them", async () => {
     const created = await commit(0, { creations: [building()] });

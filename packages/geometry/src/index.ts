@@ -60,6 +60,7 @@ export {
   offPlane,
   onPlane,
   type PlaneFrame,
+  pickOnPlane,
   planeFrameOf,
   residuals,
 } from "./image-map.ts";

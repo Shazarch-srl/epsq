@@ -470,7 +470,7 @@ export function createThreeViewport(
     if (tool === "point") {
       const point = picking.snappedPointAt(event.clientX, event.clientY);
       const ray = picking.rayAt(event.clientX, event.clientY);
-      if (point !== undefined && ray !== undefined) callbacks.onPointPick?.(point, ray);
+      if (ray !== undefined) callbacks.onPointPick?.(point, ray);
       else callbacks.onIdleClick?.();
       return;
     }
