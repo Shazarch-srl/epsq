@@ -74,7 +74,8 @@ Found in the data or in citydb-tool, not in EPSq:
 | 3dbag-tile      | committed | refused: surfaces carry attributes   | committed; LoD 1 ends | refused: holds building parts |
 | plateau-chiyoda | read-only | read-only                            | read-only             | read-only                     |
 
-Every refusal names its reason in the tool. On 3DBAG, 19 committed versions read back the same.
+Every refusal names its reason in the tool. On 3DBAG, five roof corrections that ended their
+parts' LoD 1 read back the same in the history, the LoD 1 on the versions they ended.
 
 ## Open
 
