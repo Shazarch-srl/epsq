@@ -959,7 +959,7 @@ export function ViewportPanel(props: {
       .finally(end);
     return () => controller.abort();
   }, [identified, begin]);
-  // Heights side by side at a clicked point (roadmap R6 step 6).
+  // Heights side by side at a clicked point.
   const [heights, setHeights] = useState<
     { at: Vec3; reading?: HeightsHere; problem?: string } | undefined
   >();

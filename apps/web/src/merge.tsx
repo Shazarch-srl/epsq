@@ -1,5 +1,5 @@
 /**
- * Merge selected parts, or buildings, whose footprints touch (R3 step 5, ADR-0018): the person
+ * Merge selected parts, or buildings, whose footprints touch (ADR-0018): the person
  * picks which one keeps the object ID (the largest by default) and the roof over the whole, and
  * the result goes into the change set as one `merge-features`; the others end in it.
  */

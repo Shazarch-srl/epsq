@@ -1,7 +1,7 @@
 /**
- * Panels of the tools that place a feature at a point (docs/ux/revision-plan-2.md, "Tools for
- * more classes"): a tree or plant, a piece of city furniture, another object. Step 1 is a
- * click on the ground; step 2 its sizes, from a preset; after Add the tool places the next.
+ * Panels for placing trees, city furniture and other features at a point. Pick a point
+ * on the ground and set the size from a preset. After Add, the tool stays ready for the
+ * next feature.
  */
 import { presetsOf } from "./makers.ts";
 import type { Builder } from "./new-feature.tsx";

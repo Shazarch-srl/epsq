@@ -1,5 +1,5 @@
 /**
- * Undo in an append-only journal (docs/ux/revision-plan.md, decision 2): undoing an operation
+ * Undo in an append-only journal (docs/architecture/data-reliability.md): undoing an operation
  * appends the operations that bring the change set back to how it was before it; redoing
  * appends the original again. Nothing is ever taken out of the journal.
  */

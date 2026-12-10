@@ -1,5 +1,5 @@
 /**
- * Building footprints from a GeoJSON file (RFC 7946, docs/architecture/footprint-import.md):
+ * Building footprints from a GeoJSON file (RFC 7946, docs/architecture/imports.md):
  * each polygon, courtyards included, becomes an LoD 1 building, a block with a flat roof (OGC 20-010, "Levels of
  * Detail"), in a draft change set sourced from the file. The person picks the height (a
  * property of the file or one value) and the ground; the feature's `name` property, if any,

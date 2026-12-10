@@ -310,11 +310,13 @@ now, the door, the window and the photo on them, without calling it a failure.
 
 ## Start again
 
-To do the assignment again from the beginning, remove the case's stack and database, then
-start and load again:
+To repeat the assignment from the beginning, remove the case's stack and database, then
+load the case again and start the editor.
 
 ```bash
 docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
+pnpm case:load
+pnpm case:up
 ```
 
 ## What you have done

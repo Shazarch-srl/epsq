@@ -5,7 +5,7 @@
 
 ## Context
 
-R3 step 5 is "split and merge, ordered by how often maintenance needs them" (roadmap). In
+Splitting and merging are part of precise drawing and correction (roadmap R3). In
 maintenance, a model's buildings are split and merged for these reasons, most frequent first:
 
 1. **A part split in two**: one side of a part has another roof or height than the rest (a

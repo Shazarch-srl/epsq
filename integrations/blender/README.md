@@ -2,7 +2,8 @@
 
 Exports selected Blender mesh objects as an EPSq import package (`manifest.json` +
 `geometry.glb` in a ZIP). EPSq then classifies, validates and sources them as a draft
-change set. The contract is in `docs/architecture/blender-interop.md` and ADR-0008.
+change set. See the [package format](../../docs/architecture/imports.md#blender-import-package)
+and [ADR-0008](../../docs/adr/0008-blender-is-a-source.md).
 
 ## Licence
 

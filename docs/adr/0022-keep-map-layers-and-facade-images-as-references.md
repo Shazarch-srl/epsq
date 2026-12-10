@@ -5,8 +5,8 @@
 
 ## Context
 
-Roadmap R6 step 5 asks for imagery and GIS layers over the model, each with its source, date
-and CRS. Two uses come with it:
+Imagery and GIS layers provide context over the model, each with its source, date and CRS.
+They serve two purposes.
 
 - **Map layers**, as GIS software offers them: imagery linked from a service (WMS, WMTS, XYZ
   tiles), as mapping agencies publish orthophotos and cadastral maps, and vector data from a

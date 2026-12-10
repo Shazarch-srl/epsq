@@ -37,7 +37,7 @@ const missingSource = (finding: StoredFinding) =>
   finding.ruleId === SOURCE_RULE && finding.status === "open";
 
 /**
- * The change set's home (docs/ux/revision-plan.md, R11): what it changes, feature by feature
+ * The change set's home (docs/ux/guidelines.md): what it changes, feature by feature
  * and each undoable; what the checks found, with the fix at hand; its sources; and the review
  * that ends in Commit, the one irreversible act, confirmed inline.
  */

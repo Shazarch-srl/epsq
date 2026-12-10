@@ -1,7 +1,6 @@
 /**
- * The catalogue of tools that make features (docs/ux/revision-plan-2.md, "Tools for more
- * classes"): which class each makes, how it is drawn, and its key. The classes come from the
- * geometry tools (`@epsq/geometry`); this file never names one.
+ * The catalogue of creation tools, with each tool's class, drawing method and key.
+ * The geometry tools in `@epsq/geometry` supply the classes.
  */
 import {
   AREA_CLASSES,

@@ -172,7 +172,7 @@ export interface TextureTheme {
   readonly features: number;
 }
 
-/** Heights at a point side by side (`POST /heights`, roadmap R6 step 6). */
+/** Heights at a point side by side (`POST /heights`). */
 export interface HeightsHere {
   readonly at: Vec3;
   readonly databaseSrid: number;

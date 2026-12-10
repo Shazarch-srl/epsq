@@ -1,6 +1,6 @@
 # ADR-0012: Create features as a feature tree, stored the way citydb-tool stores imports
 
-- Status: Proposed (2026-12-03, written during autonomous work; awaiting maintainer review)
+- Status: Proposed
 - Date: 2026-12-03
 
 ## Context

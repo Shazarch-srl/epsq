@@ -82,17 +82,17 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
 
 ## CityGML and interoperability
 
-| Area                     | Available today                                                                                                                                                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **CityGML authoring**    | LoD 1 and LoD 2 buildings, building parts and classified ground, roof, wall and closure surfaces. Dedicated tools also cover land use, plant cover, water bodies, roads and squares, trees, street furniture and generic occupied spaces. Organise features with CityObjectGroups.                     |
-| **Existing models**      | Browse registered classes and properties in **3DCityDB v5**, including with a read-only role. EPSq stores its change ledger in a separate schema and writes committed features in 3DCityDB's own format.                                                                                               |
-| **File exchange**        | Use citydb-tool to load CityGML. The exchange scripts export **CityGML 3.0 with Versioning** and **CityJSON 2.0** for the current model, then import both into fresh databases and compare. CityJSON carries fewer properties and omits version history. Provenance can also be exported as PROV-JSON. |
-| **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings. Optional 3D Tiles provide read-only context in development.                                                          |
-| **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar and MCP endpoint support querying the model and proposing edits.                                                                                                                                             |
+| Area                     | Available today                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CityGML authoring**    | LoD 1 and LoD 2 buildings, building parts and classified ground, roof, wall and closure surfaces. Add doors and windows to a LoD 3 shell and apply a rectified facade photo as a texture. Tools also cover land use, plant cover, water bodies, road and square surfaces, trees, street furniture and generic occupied spaces. Organise features with CityObjectGroups. |
+| **Existing models**      | Browse registered classes and properties in **3DCityDB v5**, including with a read-only role. EPSq stores its change ledger in a separate schema and writes committed features in 3DCityDB's own format.                                                                                                                                                                |
+| **File exchange**        | Use citydb-tool to load CityGML. The exchange scripts export **CityGML 3.0 with Versioning** and **CityJSON 2.0** for the current model, then import both into fresh databases and compare. CityJSON carries fewer properties and omits version history. Provenance can also be exported as PROV-JSON.                                                                  |
+| **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings. Optional 3D Tiles provide read-only context in development.                                                                                                                           |
+| **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar and MCP endpoint support querying the model and proposing edits.                                                                                                                                                                                                              |
 
-The roadmap tracks work on LoD 3 openings, road networks and Relief authoring. Support for registered classes and forms has been exercised with a
-test Application Domain Extension (ADE). Importing ADE data and extending existing
-classes through ADE hooks remain open.
+Support for registered classes and forms has been exercised with a test Application
+Domain Extension (ADE). The [roadmap](docs/product/roadmap.md) tracks import of ADE data,
+properties added through ADE hooks, road networks and Relief authoring.
 
 Besides Berlin's CityGML 1.0, EPSq is checked on OGC's CityGML 3.0 examples, a 3DBAG tile
 (CityJSON, three LoDs) and a PLATEAU mesh (a geographic CRS, opened read-only).
@@ -103,7 +103,7 @@ Besides Berlin's CityGML 1.0, EPSq is checked on OGC's CityGML 3.0 examples, a 3
 
 Make a survey correction on an official LoD 2 tile of Berlin Mitte, then export the
 model with its history. The survey is fictional and the guided exercise takes about
-50 minutes. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
+an hour. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
 
 With Docker Compose, Node.js 22.18 or later and Corepack installed, run from a local checkout:
 
@@ -118,7 +118,7 @@ Open <http://localhost:4330> once the server starts. The initial load downloads 
 Berlin tile and its code lists. For an empty stack or an existing database, see the
 [deployment guide](docs/architecture/deployment.md).
 
-[Project vision](docs/product/vision.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
+[Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
 
 ## Licence
 

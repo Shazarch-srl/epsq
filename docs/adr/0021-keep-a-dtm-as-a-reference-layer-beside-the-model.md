@@ -32,7 +32,7 @@ reference a change set to review and commit (ADR-0004, ADR-0007).
   when, not deleted.
 - Adding or retiring a layer is not a domain operation on the model: it changes no feature,
   so it needs no change set. Using a layer is recorded where it matters: a ground height read
-  from it names the layer's source in the change set that uses it (roadmap R6 step 3).
+  from it names the layer's source in the change set that uses it.
 - The editor reads the file (`@epsq/geometry`: ESRI ASCII Grid, XYZ and baseline GeoTIFF,
   without a new dependency), shows what it understood and where the tile falls, asks what the
   file does not say, and sends the grid as binary; the server checks its shape and CRS
@@ -61,7 +61,7 @@ reference a change set to review and commit (ADR-0004, ADR-0007).
 - Other 3DCityDB clients do not see reference layers; they see the model, as before. A
   project that wants its terrain in the model needs the Relief operation above.
 - Heights read from a layer depend on its vertical datum: a layer whose datum differs from
-  the model's, or is unknown, is said so wherever its heights are used (roadmap R6 step 6).
+  the model's, or is unknown, is said so wherever its heights are used.
 - A whole tile is stored at full resolution (4 MB for DGM1) and never drawn whole: 400 points
   along its longer side, and the cells within a few hundred metres of the camera's target at
   up to full resolution (about 5 MB for 300 m of DGM1).

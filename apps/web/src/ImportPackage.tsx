@@ -1,5 +1,5 @@
 /**
- * Importing a package from Blender (ADR-0008, docs/architecture/blender-interop.md): pick the
+ * Importing a package from Blender (ADR-0008, docs/architecture/imports.md): pick the
  * file, see what each object would become, choose which to import and at what level of detail,
  * and get a draft change set sourced from the package. Nothing is written before the person
  * says so.

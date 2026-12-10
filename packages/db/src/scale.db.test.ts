@@ -1,5 +1,5 @@
 /**
- * The editor's reads at scale (roadmap R1.5), opt-in: `SCALE_N=1000000 pnpm test:db scale`.
+ * The editor's reads at scale, opt-in: `SCALE_N=1000000 pnpm test:db scale`.
  * Adds SCALE_N synthetic buildings with a function, a roof type on half and a name on a tenth,
  * spread over 50 km around the Berlin tile of the dev data, inside a rolled-back transaction;
  * then runs each read under EXPLAIN ANALYZE and checks its time. SCALE_OUT names a file for

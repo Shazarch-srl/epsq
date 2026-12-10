@@ -1,6 +1,17 @@
 # Product principles
 
-Use these to settle disagreements. Earlier principles win over later ones.
+EPSq is a native CityGML 3.0 editor for maintaining city models in 3DCityDB v5. It brings
+survey, cadastral, terrain and modelling evidence into the same workflow as editing and
+review, so the model keeps a record of what changed and where it came from. Its name is
+_Effigies Parvae Simulacraque_, “small likenesses and images.”
+
+EPSq serves model maintainers at municipalities, mapping agencies and utilities, project
+modellers working at district scale, and researchers or consultants enriching semantic
+city models. The design goals are to let a maintainer create a valid LoD 2 building in
+under a minute, make a feature's history reachable in one click, let the registry expose
+newly registered classes and properties, and make progress on findings visible over time.
+
+## Principles in order of precedence
 
 1. **The database is the truth.** EPSq edits 3DCityDB directly. Files are channels, not
    working copies.

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Shazarch s.r.l.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The EPSq import package (docs/architecture/blender-interop.md), without Blender.
+"""The EPSq import package (docs/architecture/imports.md), without Blender.
 
 A ZIP holding manifest.json and geometry.glb. Kept free of bpy so it is tested with plain
 Python; the operator in __init__.py only gathers what Blender knows.

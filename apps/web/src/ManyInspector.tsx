@@ -19,7 +19,7 @@ import { InputValue, PropertyTerm } from "./PropertyValues.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /**
- * Several features at once (docs/ux/revision-plan.md, R12): what they are, the values the open
+ * Several features at once (docs/ux/guidelines.md): what they are, the values the open
  * change set gives all of them, and a property to set on all, as one operation. This is the
  * bulk edit, driven by the selection.
  */

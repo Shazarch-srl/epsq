@@ -42,18 +42,6 @@ docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \
 citydb-tool stores coordinates in the database SRID (`EPSQ_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
 
-## The onboarding case
-
-`cases/berlin-mitte` (docs/tutorial/berlin-mitte.md) runs the dev compose file under another
-project name, `epsq-case`, with `.env.case`: its own database volume and ports 54330, 4340
-and 4330, so the case and the dev stack run side by side and the case never touches the dev
-database. `pnpm case:load` starts its database, downloads Berlin's tile and AdV's function
-and roof type code lists, checks their SHA-256, imports the tile with citydb-tool on the
-`epsq-case_default` network and registers the lists; `pnpm case:up` starts the rest, with
-the case's profile (`cases/berlin-mitte/profile.json`), which names those lists; and
-`pnpm case:check` runs `cases/berlin-mitte/check.sql`. `docker compose -p epsq-case -f
-compose-dev.yaml --env-file .env.case down -v` removes it with its database.
-
 ## Who is editing
 
 Writes need an identified person (ADR-0011). In development `EPSQ_DEV_PERSON` in `.env.dev`
@@ -118,12 +106,15 @@ spaces").
 
 ## Onboarding case (development)
 
-`EPSQ_CASE` names a case folder (`cases/*`, roadmap R2) as the server sees it; only the
-case's own stack sets it (`.env.case`). The server reads the folder's `case.json` (title,
-summary, where its tutorial is) and `check.sql` at start, and `GET /case` answers them with
-which steps the database shows done, running the check read-only. The editor's welcome and
-Getting started name the case and its steps; without `EPSQ_CASE` they name none, so people
-of other projects are not sent to it.
+The [Berlin Mitte case](../../cases/berlin-mitte/README.md) runs the development compose
+file as project `epsq-case`, using `.env.case`, a separate database volume and ports
+54330 (database), 4340 (server) and 4330 (editor). The [tutorial](../tutorial/berlin-mitte.md)
+covers loading, running and resetting the case.
+
+`EPSQ_CASE` identifies the case folder inside the server container. The server reads
+`case.json` for the title, summary and tutorial path, and runs `check.sql` read-only to report
+progress through `GET /case`. The editor shows the case and its progress in the welcome
+screen and Getting started only when a case is configured.
 
 ## Command bar model (optional)
 

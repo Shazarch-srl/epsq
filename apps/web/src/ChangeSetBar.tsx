@@ -266,10 +266,8 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
 }
 
 /**
- * Asked where a change set is needed (a creation tool, an edit) instead of a disabled control:
- * say what the change is for, or go on with one already started, and the action goes on
- * (docs/ux/revision-plan.md, "No dead ends"). A dialog over the screen, since nothing else can
- * happen until it is answered.
+ * Start or resume a change set and continue the requested edit. The dialog keeps the
+ * prompt visible when the inspector is folded (docs/ux/guidelines.md).
  */
 export function StartChangeSet(props: {
   /** What needs it, as a sentence start: "A new building". */

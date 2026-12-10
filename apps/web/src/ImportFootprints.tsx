@@ -1,5 +1,5 @@
 /**
- * Importing building footprints from a GeoJSON file (docs/architecture/footprint-import.md):
+ * Importing building footprints from a GeoJSON file (docs/architecture/imports.md):
  * see which polygons can become buildings, choose their height (a property of the file or one
  * value) and the ground, and get a draft change set of LoD 1 buildings sourced from the file.
  * Nothing is written before the person says so.

@@ -1,7 +1,7 @@
 /**
- * Building blocks of the inspector and the panels that look like it (docs/ux/revision-plan-2.md,
- * "Calm by default, depth on demand"): a section that folds and remembers it, a property sheet
- * row with its actions on hover and focus, and status chips.
+ * Building blocks of the inspector (docs/ux/guidelines.md, "Attributes read as a schema"):
+ * folding sections that remember their state, property rows with actions on hover and
+ * focus, and status chips.
  */
 import { type ReactNode, useId, useState } from "react";
 import { Icon, type IconName } from "./icons.tsx";

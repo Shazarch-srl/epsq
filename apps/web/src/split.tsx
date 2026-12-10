@@ -1,5 +1,5 @@
 /**
- * Split a selected part or building in two (R3 step 5, ADR-0018): a cut is drawn across its
+ * Split a selected part or building in two (ADR-0018): a cut is drawn across its
  * footprint, the person picks which piece keeps the object ID (the larger by default) and a
  * roof for each, and the pieces go into the change set as one `split-feature`.
  */

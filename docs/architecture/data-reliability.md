@@ -47,6 +47,12 @@ database itself:
 
 Each invariant is covered by `packages/db/src/ledger.test.ts`, which runs in `pnpm check`.
 
+## Operation journal and undo
+
+Undo inside a draft appends the operations that restore the previous draft state. Redo
+appends the original operation again. The journal keeps the edit and its compensation so
+the draft can be replayed and reviewed.
+
 ## What EPSq writes into 3DCityDB on commit
 
 For each new FEATURE row:
@@ -82,9 +88,18 @@ These columns stay in the database: citydb-tool 1.4.1's CityGML 3.0 export write
 `creationDate` but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked on the M2
 exit block, 2026-12-04). Provenance leaves EPSq with the ledger's PROV export.
 
+### Remove a feature from the current model
+
+Select one current top-level feature and choose **Remove from model…** in the Inspector
+or command bar. Confirm with **Propose removal**. Review or undo the proposal in the
+**Change set** panel. Commit ends the selected feature's current version and the versions
+of everything it contains. If a surviving feature still refers to any of them, EPSq names
+the owner of the reference and the change set stays open. After commit, the removal entry
+opens the ended version and its history.
+
 ## Before and after
 
-The answers to the first questions are shown where they are needed (roadmap R4):
+The editor shows these details during review and in feature history.
 
 - **In a change set's review** (`GET /change-sets/:id/comparison`, the Change set panel):
   for each existing feature it changes and each property it sets, the values when the change
@@ -180,9 +195,8 @@ and no `join` in its owner's row (`val_uri` here); the registry now says so
 
 ## Import and bulk loads
 
-Data loaded with citydb-tool outside EPSq has no ledger entries. On first open, EPSq offers
-to register a **baseline**: one `source` describing the dataset and one committed change set
-"Baseline import" referencing all current features, so history starts from a known point.
+Data loaded with citydb-tool outside EPSq has no EPSq ledger entries. Subsequent edits made
+through EPSq add their own change sets and sources.
 
 ## Open questions
 

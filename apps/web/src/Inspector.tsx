@@ -16,7 +16,7 @@ import { ErrorState, Skeleton } from "./states.tsx";
 import { Versions } from "./Versions.tsx";
 
 /**
- * One feature (docs/ux/revision-plan-2.md, R16): a header card that says what it is and what it
+ * One feature (docs/ux/guidelines.md): a header card that says what it is and what it
  * belongs to, then sections that fold — about its class, its findings, its attributes, the data
  * provider's attributes, its structure and shape, its history. Properties come from the
  * registry (ADR-0002); which are attributes, parts or shapes is told by the stored data.
