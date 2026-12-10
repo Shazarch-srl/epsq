@@ -2936,7 +2936,8 @@ code {
 }
 
 /* The model tree, by CityGML module */
-.tree-module + .tree-module {
+.tree-module + .tree-module,
+.tree-module + .section {
   margin-top: var(--space-3);
 }
 
