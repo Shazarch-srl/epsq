@@ -1,12 +1,4 @@
-import {
-  buildingPartCreations,
-  collectBuildingParts,
-  collectCreations,
-  type FeatureDetail,
-  type FeatureVersionRecord,
-  type NewFeature,
-} from "@epsq/core";
-import { containedFeatures } from "@epsq/geometry";
+import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
@@ -17,6 +9,7 @@ import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
+import { useDraftFeatures } from "./drafts.ts";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
 import { HelpProvider, PanelHelp, Term } from "./help.tsx";
@@ -28,7 +21,7 @@ import { ManyInspector } from "./ManyInspector.tsx";
 import { MapLayerList, ServicePanel } from "./MapLayers.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { MergePanel, useMerger } from "./merge.tsx";
-import { NewFeatureInspector } from "./NewFeatureInspector.tsx";
+import { NewFeatureInspector, SplitPieceInspector } from "./NewFeatureInspector.tsx";
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
@@ -134,38 +127,13 @@ function Editor() {
     [],
   );
   const importer = useImportPicker(showNew, referenceImport);
-  const { open: openChangeSet, canEdit } = editing;
-  const created = useMemo(
-    () =>
-      openChangeSet === undefined || !canEdit
-        ? new Map<string, NewFeature>()
-        : collectCreations(openChangeSet.changeSet.operations),
-    [openChangeSet, canEdit],
-  );
-  const draftParts = useMemo(
-    () =>
-      !canEdit
-        ? new Map<string, NewFeature>()
-        : new Map(
-            [
-              ...[...created.values()].flatMap(containedFeatures),
-              ...[
-                ...collectBuildingParts(openChangeSet?.changeSet.operations ?? []).values(),
-              ].flatMap((extension) => {
-                const newIds = new Set(buildingPartCreations(extension).map((p) => p.objectid));
-                return extension.feature.children.flatMap(({ feature }) =>
-                  newIds.has(feature.objectid) ? [feature] : [],
-                );
-              }),
-            ].map((part) => [part.objectid, part]),
-          ),
-    [canEdit, created, openChangeSet],
-  );
+  const { created, parts: draftParts, splitPieces } = useDraftFeatures(editing);
   // Removed, or committed and so in the model: then it is selected no more.
+  const splitPiece = selectedNew === undefined ? undefined : splitPieces.get(selectedNew);
   const newFeature =
     selectedNew === undefined
       ? undefined
-      : (created.get(selectedNew) ?? draftParts.get(selectedNew));
+      : (created.get(selectedNew) ?? draftParts.get(selectedNew) ?? splitPiece);
   const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
   const [viewStatus, setViewStatus] = useState<ViewStatus>({});
   /** An action waiting for a change set to be started in the inspector column. */
@@ -507,7 +475,7 @@ function Editor() {
           onSelect={select}
           selectedNew={newFeature?.objectid}
           onSelectNew={(id) => {
-            if (created.has(id) || draftParts.has(id)) selectNew(id);
+            if (created.has(id) || draftParts.has(id) || splitPieces.has(id)) selectNew(id);
             else void selectCurrent(id);
           }}
           group={groupIds}
@@ -593,6 +561,8 @@ function Editor() {
                 onClear={() => select(undefined)}
                 onNeedChangeSet={onNeedChangeSet}
               />
+            ) : splitPiece !== undefined ? (
+              <SplitPieceInspector feature={splitPiece} onFrame={requestFrame} onReview={review} />
             ) : newFeature !== undefined ? (
               <NewFeatureInspector
                 key={newFeature.objectid}

@@ -17,6 +17,34 @@ import {
 } from "./tool-inputs.ts";
 import { planArea } from "./viewport/sketch.ts";
 
+/** Explain when a new piece of a split will be available to inspect. */
+export function SplitPieceInspector(props: {
+  readonly feature: NewFeature;
+  readonly onFrame: () => void;
+  readonly onReview: () => void;
+}) {
+  const { className } = props.feature;
+  return (
+    <div className="inspector-body">
+      <FeatureHeader
+        className={className}
+        name={undefined}
+        title={`New ${faceOf(className).label.toLowerCase()}`}
+        actions={
+          <IconButton icon="frame" label="Frame it in the 3D view (F)" onClick={props.onFrame} />
+        }
+      />
+      <p className="notice" role="status">
+        This piece was created by a split. Its details will be available after you commit the change
+        set.
+      </p>
+      <button type="button" className="link-button" onClick={props.onReview}>
+        Review and commit
+      </button>
+    </div>
+  );
+}
+
 /**
  * A feature created in the open change set: its attributes, editable as any feature's, and
  * the shape the tool made, which the same tool can reshape. It is in the model once committed.

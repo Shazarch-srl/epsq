@@ -71,7 +71,7 @@ const TOPICS = [
   {
     id: "split",
     term: "Split",
-    text: "Press S and draw a cut across the footprint. Choose which piece keeps the original object ID, ground and the walls and closures on its stretch of footprint. The other piece gets a new object ID and copies the attributes apart from external references. Both pieces get a new roof and a closure where they meet.",
+    text: "Press S and draw a cut across the footprint. Choose which piece keeps the original object ID, ground and the walls and closures on its stretch of footprint. The other piece gets a new object ID and copies the attributes apart from external references. Both pieces get a new roof and a closure where they meet. Select the new piece in the 3D view to see its draft status. Its details are available after you commit the change set.",
   },
   {
     id: "merge",
