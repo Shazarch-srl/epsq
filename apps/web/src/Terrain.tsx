@@ -337,7 +337,7 @@ export function TerrainLayers(props: {
             <li key={layer.id}>
               <div className={hidden ? "tree-class layer-off" : "tree-class"}>
                 <details className="terrain-layer">
-                  <summary className="tree-row">
+                  <summary className="tree-row terrain-summary">
                     <Icon name="relief" size={16} />
                     <span className="tree-label">{layer.name}</span>
                   </summary>
@@ -379,35 +379,37 @@ export function TerrainLayers(props: {
                     </button>
                   </div>
                 </details>
-                <button
-                  type="button"
-                  className="layer-button see-through"
-                  aria-pressed={seeThrough}
-                  aria-label={`See through ${layer.name}`}
-                  title={
-                    seeThrough
-                      ? `Draw ${layer.name} opaque`
-                      : `See through ${layer.name}, to what lies under the ground`
-                  }
-                  disabled={hidden}
-                  onClick={() => props.onSeeThrough(toggled(props.seeThrough, layer.id))}
-                >
-                  <Icon name="see-through" />
-                </button>
-                <button
-                  type="button"
-                  className="layer-button"
-                  aria-pressed={!hidden}
-                  aria-label={`Show ${layer.name} in the 3D view`}
-                  title={
-                    hidden
-                      ? `Show ${layer.name} in the 3D view`
-                      : `Hide ${layer.name} in the 3D view`
-                  }
-                  onClick={() => props.onHidden(toggled(props.hidden, layer.id))}
-                >
-                  <Icon name={hidden ? "hidden" : "eye"} />
-                </button>
+                <div className="layer-actions">
+                  <button
+                    type="button"
+                    className="layer-button"
+                    aria-pressed={!hidden}
+                    aria-label={`Show ${layer.name} in the 3D view`}
+                    title={
+                      hidden
+                        ? `Show ${layer.name} in the 3D view`
+                        : `Hide ${layer.name} in the 3D view`
+                    }
+                    onClick={() => props.onHidden(toggled(props.hidden, layer.id))}
+                  >
+                    <Icon name={hidden ? "hidden" : "eye"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="layer-button see-through"
+                    aria-pressed={seeThrough}
+                    aria-label={`See through ${layer.name}`}
+                    title={
+                      seeThrough
+                        ? `Draw ${layer.name} opaque`
+                        : `See through ${layer.name} and the imagery on it`
+                    }
+                    disabled={hidden}
+                    onClick={() => props.onSeeThrough(toggled(props.seeThrough, layer.id))}
+                  >
+                    <Icon name="see-through" />
+                  </button>
+                </div>
               </div>
             </li>
           );

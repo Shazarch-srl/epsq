@@ -30,7 +30,7 @@ export function createImageryLayers(options: {
   const meshes: THREE.Mesh[] = [];
   const textures = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
 
-  /** Triangles of a drape to draw, and how far its faces are pulled forward over what they lie on. */
+  /** Draw over the underlying surface, following its see-through setting when it is terrain. */
   const drapeShape = (drape: Drape, drapes: readonly Drape[]): DrapeShape => {
     const onTerrain = terrain.drapeOn(drape.batch);
     if (onTerrain !== undefined) return onTerrain;
@@ -42,6 +42,7 @@ export function createImageryLayers(options: {
           ? drape.batch.indices
           : outsideDetail(drape.batch, finer.within),
       offset: -1,
+      opacityFactor: 1,
     };
   };
 
@@ -58,7 +59,7 @@ export function createImageryLayers(options: {
         for (const drape of layer.drapes) {
           // A drape must give every vertex its place in the image.
           if (drape.uvs.length / 2 !== drape.batch.positions.length / 3) continue;
-          const { indices, offset } = drapeShape(drape, layer.drapes);
+          const { indices, offset, opacityFactor } = drapeShape(drape, layer.drapes);
           let texture = textures.get(drape.image);
           if (texture === undefined) {
             texture = new THREE.CanvasTexture(drape.image);
@@ -77,7 +78,7 @@ export function createImageryLayers(options: {
             new THREE.MeshBasicMaterial({
               map: texture,
               transparent: true,
-              opacity: layer.opacity,
+              opacity: layer.opacity * opacityFactor,
               depthWrite: false,
               side: THREE.DoubleSide,
               polygonOffset: true,

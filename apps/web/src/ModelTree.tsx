@@ -253,7 +253,7 @@ function ClassNode(props: {
           <CityGmlName name={className} />
           <span className="count">{count.toLocaleString()}</span>
         </button>
-        <div className="class-layer-actions">
+        <div className="layer-actions">
           <button
             type="button"
             className="layer-button"

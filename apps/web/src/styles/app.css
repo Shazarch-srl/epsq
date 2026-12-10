@@ -507,7 +507,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.class-layer-actions {
+.layer-actions {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -532,6 +532,10 @@ body {
 .terrain-layer summary {
   list-style: none;
   cursor: pointer;
+}
+
+.terrain-summary {
+  min-height: calc(2 * var(--space-6));
 }
 
 .terrain-layer summary::-webkit-details-marker {
@@ -574,8 +578,8 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--space-6);
+  height: var(--space-6);
   padding: 0;
   color: var(--color-text-muted);
   background: none;
