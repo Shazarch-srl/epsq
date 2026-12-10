@@ -216,6 +216,10 @@ keep every tool understandable at first sight.
 - Numbers always show units and meaningful precision (0.01 m, not 0.0100000001).
 - Messages say what happened, where, and what to do next. No blame, no jargon without help.
 - The UI is in English only.
+- Put the next step, blockers and material consequences in the workflow. State each once
+  where it matters. Use the secondary text style for brief hints and empty states. Put
+  examples and detailed explanations behind the section’s help or a labelled disclosure.
+  The viewport guide owns drawing instructions.
 
 ## States (design all of them)
 

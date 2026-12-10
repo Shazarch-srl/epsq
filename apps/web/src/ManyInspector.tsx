@@ -203,9 +203,9 @@ export function ManyInspector(props: {
           ))}
         </ul>
         {members.length > MEMBERS_LISTED && (
-          <p className="muted">
-            and {(members.length - MEMBERS_LISTED).toLocaleString()} more; narrow the selection to
-            see them.
+          <p className="support">
+            {(members.length - MEMBERS_LISTED).toLocaleString()} more. Narrow the selection to see
+            them.
           </p>
         )}
       </Section>
@@ -279,10 +279,10 @@ function SelectionCompleteness(props: {
         </p>
       )}
       {counts?.ok === true && lacking.length === 0 && (
-        <p className="muted">
+        <p className="empty">
           {counts.data.length === 0
-            ? "The profile requires nothing of these."
-            : "Every one has what the profile requires."}
+            ? "No profile requirements for this selection."
+            : "All selected features meet the profile."}
         </p>
       )}
       {lacking.length > 0 && (

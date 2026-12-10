@@ -53,11 +53,7 @@ export function Inspector(props: {
   if (feature === undefined) {
     return (
       <div className="inspector-empty">
-        <p className="empty">
-          Select a feature in the 3D view or in the model to see what it is, what it is made of and
-          where its values come from.
-        </p>
-        <p className="empty">Shift+click adds to the selection, to edit several at once.</p>
+        <p className="empty">Select a feature in the 3D view or Model panel.</p>
       </div>
     );
   }

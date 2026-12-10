@@ -128,7 +128,7 @@ function NoChangeSet() {
   return (
     <>
       <span className="muted">
-        No <Term topic="change-set">change set</Term> open · edits need one
+        No <Term topic="change-set">change set</Term> open
       </span>
       <button type="button" className="button primary" onClick={() => setStarting(true)}>
         New change set
@@ -295,9 +295,8 @@ export function StartChangeSet(props: {
       <header className="help-header">
         <h2 id="start-change-set-title">Start a change set</h2>
       </header>
-      <p className="muted">
-        {props.purpose} goes into a <Term topic="change-set">change set</Term>: it keeps what you
-        change, why and from which sources, until you commit it.
+      <p className="support">
+        {props.purpose} needs a <Term topic="change-set">change set</Term>.
       </p>
       <form
         className="fields"
@@ -320,7 +319,7 @@ export function StartChangeSet(props: {
         </div>
         {resumable.length > 0 && (
           <div className="field">
-            <label htmlFor="start-resume">Or go on with one already started</label>
+            <label htmlFor="start-resume">Resume a change set</label>
             <select
               id="start-resume"
               className="input"

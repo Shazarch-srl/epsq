@@ -176,7 +176,7 @@ function ChangeGroup(props: {
               <summary>Role of the new members</summary>
               <div className="field">
                 <label htmlFor="group-role">
-                  Role <span className="muted">· What each is in the group, e.g. “school”.</span>
+                  Role <span className="support">(optional)</span>
                 </label>
                 <input
                   id="group-role"
@@ -248,9 +248,8 @@ function NewGroup(props: { readonly grouper: Grouper }) {
         replacing={false}
         step={`Of the ${members.length.toLocaleString()} selected features`}
       />
-      <p className="muted">
-        A <Term topic="group">group</Term> is a feature of its own that lists its members. They keep
-        their object IDs and are referenced, not copied: a member edited later stays in the group.
+      <p className="support">
+        A <Term topic="group">group</Term> links to its members by object ID.
       </p>
       <ClassChips members={members} />
       <form
@@ -262,9 +261,7 @@ function NewGroup(props: { readonly grouper: Grouper }) {
         }}
       >
         <div className="field">
-          <label htmlFor="group-name">
-            Name <span className="muted">· How the group is listed, e.g. “Block 12”.</span>
-          </label>
+          <label htmlFor="group-name">Name</label>
           <input
             id="group-name"
             className="input"
@@ -278,7 +275,7 @@ function NewGroup(props: { readonly grouper: Grouper }) {
           <summary>Role of the members</summary>
           <div className="field">
             <label htmlFor="group-role">
-              Role <span className="muted">· What each member is in the group, e.g. “school”.</span>
+              Role <span className="support">(optional)</span>
             </label>
             <input
               id="group-role"

@@ -294,12 +294,10 @@ function ImportPanel(props: {
                         />
                         <strong>{o.name}</strong> → a building
                       </label>
-                      <p className="muted">
-                        {o.triangles.toLocaleString()} triangles: {describe(p.surfaces)}.{" "}
-                        {p.closed
-                          ? "The mesh is closed, so it also becomes the building's solid."
-                          : "The mesh is open (no bottom), so it becomes surfaces only, without a solid."}
-                        {p.note !== undefined && ` ${p.note}`}
+                      <p className="support">
+                        {o.triangles.toLocaleString()} triangles · {describe(p.surfaces)} ·{" "}
+                        {p.closed ? "Closed mesh with solid" : "Open mesh, surfaces only"}
+                        {p.note !== undefined && ` · ${p.note}`}
                       </p>
                       {choice.include && (
                         <details className="inspector-more">
@@ -350,9 +348,8 @@ function ImportPanel(props: {
               required
             />
           </label>
-          <p className="muted">
-            This opens a new <Term topic="change-set">change set</Term> with the package as its
-            source. Nothing is committed until you review it and commit.
+          <p className="support">
+            Creates a <Term topic="change-set">change set</Term> with this package as its source.
           </p>
           <div className="import-actions">
             <button type="submit" className="button primary" disabled={busy || chosen.length === 0}>

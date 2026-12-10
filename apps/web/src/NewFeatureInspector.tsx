@@ -103,16 +103,13 @@ export function NewFeatureInspector(props: {
           // A group (ADR-0019): what it is lies in its attributes and members.
           <p className="muted">It has no shape of its own.</p>
         ) : assembly !== undefined ? (
-          <p className="muted">
-            {props.feature.children.length} parts. Continue editing to adjust the last part or draw
-            another.
-          </p>
+          <p className="support">{props.feature.children.length} parts</p>
         ) : props.contained ? (
           <p className="muted">This part is drawn with its building.</p>
         ) : made === undefined ? (
-          <p className="muted">
-            Made by {generator?.tool ?? "an import"}, in a shape the editor's tools cannot reopen:
-            to change it, remove it and import or draw it again.
+          <p className="support">
+            Shape from {generator?.tool ?? "an import"}. To reshape it, remove it and import or draw
+            it again.
           </p>
         ) : (
           <Sheet>

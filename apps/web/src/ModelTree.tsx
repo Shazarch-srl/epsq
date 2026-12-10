@@ -384,10 +384,10 @@ function FindResults(props: {
   if (found.total === 0) {
     return (
       <p className="empty">
-        Nothing matches.{" "}
+        No matches.{" "}
         {props.query.text === undefined
-          ? "Loosen a filter."
-          : "A name matches in part, an identifier only whole; loosen the text or a filter."}
+          ? "Adjust the filters."
+          : "Try a shorter name, a full ID or fewer filters."}
       </p>
     );
   }

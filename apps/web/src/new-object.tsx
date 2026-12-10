@@ -32,18 +32,11 @@ export function PointPanel(props: { readonly builder: Builder }) {
         step={stage === "drawing" ? "Step 1 of 2 · Where it stands" : "Step 2 of 2 · Size"}
       />
       {stage === "drawing" ? (
-        <>
-          <p className="muted">
-            Click the ground where {tree ? "the trunk stands" : "it stands"}. After you add it, the
-            tool stays on, so you can place the next one; Esc stops.
-            {builder.placed > 0 && ` ${builder.placed} placed so far.`}
-          </p>
-          <div className="editor-actions">
-            <button type="button" className="link-button" onClick={builder.cancel}>
-              {builder.placed > 0 ? "Done" : "Cancel"}
-            </button>
-          </div>
-        </>
+        <div className="editor-actions">
+          <button type="button" className="link-button" onClick={builder.cancel}>
+            {builder.placed > 0 ? "Done" : "Cancel"}
+          </button>
+        </div>
       ) : (
         <form
           className="fields"

@@ -400,8 +400,7 @@ function Editor() {
                   count={terrains?.status === "ok" ? terrains.data.length : undefined}
                   explain={
                     <>
-                      Terrain models added from files, shown under the model. They are a reference:
-                      the model does not change. <Term topic="terrain">More</Term>
+                      Ground heights from survey files. <Term topic="terrain">Terrain help</Term>
                     </>
                   }
                 >
@@ -433,8 +432,8 @@ function Editor() {
                   count={mapLayers?.status === "ok" ? mapLayers.data.length : undefined}
                   explain={
                     <>
-                      Imagery from map services and vector data from files, over the model. They are
-                      a reference: the model does not change. <Term topic="map-layer">More</Term>
+                      Reference imagery and vector data.{" "}
+                      <Term topic="map-layer">Map layer help</Term>
                     </>
                   }
                 >

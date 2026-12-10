@@ -109,12 +109,9 @@ export function TextureLaying(props: {
   const disabled = editing.readOnly !== undefined || step !== undefined || theme === "";
   return (
     <div className="facade-matcher">
-      <p className="muted">
-        Lays the image on this wall and on the windows and doors in it as a{" "}
-        <Term topic="texture">texture</Term> of the model, in the open change set.{" "}
-        {image.source.kind === "derived"
-          ? "It is already rectified to the wall."
-          : "The photo is first straightened onto the wall's plane and kept as an image derived from it."}
+      <p className="support">
+        Applies a <Term topic="texture">texture</Term> to the wall and its openings in the change
+        set.
       </p>
       <label className="import-intent">
         <span className="muted">Theme</span>
@@ -133,8 +130,9 @@ export function TextureLaying(props: {
       </label>
       {laid !== undefined && (
         <p className="muted" role="status">
-          {laid === "laid" ? "Laid" : "Taken off"} in the change set: the model changes when it is
-          committed.
+          {laid === "laid"
+            ? "Texture added to the change set."
+            : "Removal added to the change set."}
         </p>
       )}
       {(problem ?? editing.problem) !== undefined && step === undefined && (

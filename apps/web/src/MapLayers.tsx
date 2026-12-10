@@ -186,10 +186,8 @@ export function VectorLayerPanel(props: {
             void add();
           }}
         >
-          <p>
-            A <Term topic="map-layer">map layer</Term> shows the file's outlines and points in the
-            3D view, to draw from: drawing snaps to them. It is a reference: the model does not
-            change.
+          <p className="support">
+            <Term topic="map-layer">Map layer</Term> for reference.
           </p>
           <Sheet>
             <SheetRow
@@ -216,17 +214,16 @@ export function VectorLayerPanel(props: {
               onChange={(e) => setSrid(e.target.value)}
             />
           </label>
-          <p className="muted">
-            {read.result.srid !== undefined
-              ? "The CRS is the file's."
-              : "The file does not say its CRS: the model's is assumed. Correct it if the outline in the 3D view is in the wrong place."}
-          </p>
+          {read.result.srid === undefined && (
+            <p className="support">
+              File CRS missing. Check the preview and correct the assumed model CRS if needed.
+            </p>
+          )}
           {outline !== undefined && "problem" in outline && (
             <p className="import-problem" role="alert">
               {outline.problem}
             </p>
           )}
-          {placed && <p className="muted">The outline in the 3D view shows where the data lies.</p>}
           <label className="import-intent">
             <span className="muted">Name</span>
             <input
@@ -236,10 +233,6 @@ export function VectorLayerPanel(props: {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <p className="muted">
-            The file is recorded as the layer's <Term topic="source">source</Term>, with its
-            checksum.
-          </p>
           {problem !== undefined && (
             <p className="import-problem" role="alert">
               {problem}
@@ -534,10 +527,8 @@ export function ServicePanel(props: {
           Cancel
         </button>
       </header>
-      <p>
-        Imagery from a WMS or WMTS, such as a mapping agency's orthophotos, or XYZ tiles, laid on
-        the terrain or at a height. The service is linked, not copied: it must allow this page to
-        read it.
+      <p className="support">
+        The service must allow browser access. <Term topic="map-layer">Map layer help</Term>
       </p>
       <form
         onSubmit={(e) => {
@@ -639,9 +630,6 @@ export function ServicePanel(props: {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <p className="muted">
-              The service's address is recorded as the layer's <Term topic="source">source</Term>.
-            </p>
             <div className="import-actions">
               <button
                 type="submit"
@@ -688,10 +676,7 @@ export function MapLayerList(props: {
   usePendingActivity("Changing the map layer", working !== undefined);
   if (props.layers.length === 0) {
     return (
-      <p className="muted section-empty">
-        No map layers yet. Add a map service, or drop a GeoJSON, GeoPackage or Shapefile on the 3D
-        view.
-      </p>
+      <p className="empty section-empty">Drop a GeoJSON, GeoPackage or Shapefile on the 3D view.</p>
     );
   }
   const readOnly = editing.readOnly !== undefined;

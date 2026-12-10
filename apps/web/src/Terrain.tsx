@@ -199,9 +199,8 @@ export function TerrainPanel(props: {
             void add();
           }}
         >
-          <p>
-            A <Term topic="terrain">terrain layer</Term> shows the ground under the model in the 3D
-            view. It is a reference: the model does not change.
+          <p className="support">
+            <Term topic="terrain">Terrain layer</Term> for reference.
           </p>
           <Sheet>
             <SheetRow
@@ -242,23 +241,19 @@ export function TerrainPanel(props: {
               onChange={(e) => setVertical(e.target.value)}
             />
           </label>
-          <p className="muted">
-            {grid.srid !== undefined
-              ? "The CRS is the file's."
-              : "The file does not say its CRS: the model's is assumed. Correct it if the outline in the 3D view is in the wrong place."}{" "}
-            {vertical === ""
-              ? "Without a vertical datum, heights read from this terrain are marked as of unknown datum."
-              : grid.verticalSrid !== undefined && "The vertical datum is the file's."}
-          </p>
+          {vertical === "" && (
+            <p className="support">Heights will use an unknown vertical datum.</p>
+          )}
+          {grid.srid === undefined && (
+            <p className="support">
+              File CRS missing. Check the preview and correct the assumed model CRS if needed.
+            </p>
+          )}
           {outline !== undefined && "problem" in outline && (
             <p className="import-problem" role="alert">
               {outline.problem}
             </p>
           )}
-          {placed && (
-            <p className="muted">The outline in the 3D view shows where the terrain will go.</p>
-          )}
-
           <label className="import-intent">
             <span className="muted">Name</span>
             <input
@@ -268,10 +263,6 @@ export function TerrainPanel(props: {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <p className="muted">
-            The file is recorded as the terrain's <Term topic="source">source</Term>, with its
-            checksum.
-          </p>
           {problem !== undefined && (
             <p className="import-problem" role="alert">
               {problem}
@@ -311,7 +302,7 @@ export function TerrainLayers(props: {
   if (props.layers.length === 0) {
     return (
       <div className="section-empty">
-        <p className="muted">Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view.</p>
+        <p className="empty">Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view.</p>
         <button type="button" className="button" onClick={props.onImport}>
           Choose a file…
         </button>

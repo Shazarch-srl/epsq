@@ -108,8 +108,7 @@ export function FacadeImages(props: {
       count={list.length > 0 ? list.length : undefined}
       explain={
         <>
-          Photos or rectified images of this surface, laid on it in the 3D view to model its details
-          from. A reference: the model does not change. <Term topic="facade-image">More</Term>
+          Use a photo as a modelling reference. <Term topic="facade-image">Facade image help</Term>
         </>
       }
       aside={
@@ -146,10 +145,7 @@ export function FacadeImages(props: {
         </p>
       )}
       {laying === undefined && list.length === 0 && images?.status === "ok" && (
-        <p className="muted section-empty">
-          No image laid on it. A photo or a drawing of the facade helps to place its windows and
-          doors.
-        </p>
+        <p className="empty section-empty">No reference images.</p>
       )}
       {laying === undefined && list.length > 0 && (
         <ul className="terrain-layers">
@@ -367,10 +363,9 @@ function PointMatcher(props: {
   const complete = pairs.filter((p) => p.at !== undefined).length;
   return (
     <div className="facade-matcher">
-      <p className="muted">
-        Click a point in the image, then the same point on the surface in the 3D view, such as a
-        window's corner; F looks at the surface again. Two points lay a rectified image; four or
-        more also straighten a photo taken at an angle.
+      <p className="support">
+        Match each point in the image to the same point on the wall. Use 2 pairs for a rectified
+        image or 4+ for an angled photo. <Term topic="facade-image">Point matching help</Term>
       </p>
       {picture === undefined ? (
         problem === undefined && <p className="muted">Reading the image…</p>
@@ -460,10 +455,6 @@ function PointMatcher(props: {
           />
         </label>
       )}
-      <p className="muted">
-        The image is recorded as a <Term topic="source">source</Term>: a survey of the surface, with
-        its checksum.
-      </p>
       {problem !== undefined && (
         <p className="import-problem" role="alert">
           {problem}

@@ -99,18 +99,14 @@ function BuildingPartPreparation(props: {
               </ul>
             )}
             {remedy === undefined && (
-              <p className="muted">
-                Choose <strong>Back to selection</strong>: <strong>Structure and shape</strong> in
-                the building’s inspector lists its geometries, and{" "}
-                <strong>Check the geometry</strong> there outlines its defects in the 3D view. To
-                try another building, select it and press <kbd>J</kbd>.
+              <p className="support">
+                Go back to the selection, then choose <strong>Check the geometry</strong> under{" "}
+                <strong>Structure and shape</strong>.
               </p>
             )}
             {remedy?.kind === "none" && (
-              <p className="muted">
-                It is probably not a building standing on the ground, such as a bridge recorded as
-                one: its attributes and surfaces can still be edited, but it cannot take parts. To
-                try another building, select it and press <kbd>J</kbd>.
+              <p className="support">
+                To add a part elsewhere, select another building and press <kbd>J</kbd>.
               </p>
             )}
             {remedy?.kind === "classify-base" && (
@@ -156,10 +152,6 @@ function OutlineStep(props: { readonly builder: Builder; readonly outline: strin
   const rectangle = rectangleToggle(builder);
   return (
     <>
-      <p className="muted">
-        Click the corners of the {props.outline} in the 3D view; its guide shows the keys that help.
-        Dots and dashed lines show nearby snap targets.
-      </p>
       <label className="checkbox" title={rectangle.unavailable}>
         <input
           type="checkbox"
@@ -287,7 +279,9 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
             </fieldset>
           )}
           <fieldset className="value-fields">
-            <legend>Roof</legend>
+            <legend>
+              <Term topic="roof-shapes">Roof shapes</Term>
+            </legend>
             {ROOFS.map((roof) => {
               const problem = roofProblem(roof.type);
               return (
@@ -295,12 +289,13 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
                   <input
                     type="radio"
                     name="roof"
+                    aria-description={problem ?? roof.hint}
                     checked={shape.roof === roof.type}
                     disabled={problem !== undefined}
                     onChange={() => builder.setShape({ roof: roof.type })}
                   />
                   {roof.label}
-                  <span className="muted"> · {problem ?? roof.hint}</span>
+                  {problem !== undefined && <span className="support"> · {problem}</span>}
                 </label>
               );
             })}
