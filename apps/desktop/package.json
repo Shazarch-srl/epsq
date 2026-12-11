@@ -1,0 +1,14 @@
+{
+  "name": "@epsq/desktop",
+  "license": "Apache-2.0",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "scripts": {
+    "start": "pnpm --filter @epsq/web build && electron ."
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

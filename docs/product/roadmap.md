@@ -65,7 +65,7 @@ Work in this order; the first two can proceed side by side.
 
 1. **Server foundations**, platform-neutral and tested against Docker: the connection check
    shared by server start and the desktop, migrations applied without a shell, project
-   preparation, and a server that can serve the editor itself and answer only its shell.
+   preparation, and a server that answers only its shell, as its person.
 2. **Shell spike** on macOS (Apple Silicon) and Windows 11 x64: Electron starts the server,
    initialises the private PostgreSQL 17 with PostGIS and opens an empty local project from
    an unsigned build on a clean machine.

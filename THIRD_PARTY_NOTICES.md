@@ -29,6 +29,10 @@ alone. In particular:
   notices. Merely invoking an external image does not put its JARs into those targets.
 - A release that includes a copy of the citydb-tool image also needs the ISO RELAX and
   jGridShift materials described below and a review of the rest of the image.
+- `apps/desktop` runs from the repository on the Electron binary that the `electron` package
+  downloads; no desktop installer is built yet. An installer would ship Electron's Chromium
+  and Node with their notices (`LICENSES.chromium.html`) and, under ADR-0030, PostgreSQL,
+  PostGIS (GPL-2.0-or-later), GEOS and PROJ: review all of them before any desktop release.
 
 ## Material and provenance
 
@@ -558,13 +562,13 @@ THE SOFTWARE.
 ## Locked npm dependencies
 
 Inventory of package/version entries from both documents in `pnpm-lock.yaml`, checked
-2026-12-08. Expressions are copied from installed package metadata or, for packages not
+2026-12-11. Expressions are copied from installed package metadata or, for packages not
 installed on the audit host, from the exact npm registry version. `Local` does not mean the
 package is in a production artifact; platform, development and optional dependencies are
 included. Package contents, nested assets, notices and licence compatibility still need
 review where applicable. Registry metadata: `https://registry.npmjs.org/<package>/<version>`.
 
-Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df49d`.
+Lockfile SHA-256: `96ea40eca60c7d4f85062c98265a34641b3357dded8ced1c746bc2f11fba159b`.
 
 | Package                                 | Version         | Declared licence          | Metadata |
 | --------------------------------------- | --------------- | ------------------------- | -------- |
@@ -587,6 +591,10 @@ Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df
 | `@cesium/widgets`                       | `16.3.3`        | `Apache-2.0`              | Local    |
 | `@dimforge/rapier3d-compat`             | `0.12.0`        | `Apache-2.0`              | Local    |
 | `@electric-sql/pglite`                  | `0.6.1`         | `Apache-2.0`              | Local    |
+| `electron`                              | `45.7.0`        | `MIT`                     | Local    |
+| `@electron-internal/extract-zip`        | `1.0.11`        | `MIT`                     | Local    |
+| `@electron/get`                         | `5.1.0`         | `MIT`                     | Local    |
+| `env-paths`                             | `3.0.0`         | `MIT`                     | Local    |
 | `@hono/node-server`                     | `2.1.11`        | `MIT`                     | Local    |
 | `@jridgewell/resolve-uri`               | `3.1.3`         | `MIT`                     | Local    |
 | `@jridgewell/sourcemap-codec`           | `1.6.0`         | `MIT`                     | Local    |
@@ -611,6 +619,7 @@ Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df
 | `@pnpm/exe.netbsd-x64`                  | `12.26.0`       | `MIT`                     | Registry |
 | `@pnpm/exe.win32-arm64`                 | `12.26.0`       | `MIT`                     | Registry |
 | `@pnpm/exe.win32-x64`                   | `12.26.0`       | `MIT`                     | Registry |
+| `progress`                              | `2.0.3`         | `MIT`                     | Local    |
 | `@rolldown/binding-android-arm-eabi`    | `1.3.4`         | `MIT`                     | Registry |
 | `@rolldown/binding-android-arm64`       | `1.3.4`         | `MIT`                     | Registry |
 | `@rolldown/binding-darwin-arm64`        | `1.3.4`         | `MIT`                     | Local    |
@@ -629,6 +638,7 @@ Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df
 | `@rolldown/binding-win32-x64-msvc`      | `1.3.4`         | `MIT`                     | Registry |
 | `@rolldown/pluginutils`                 | `1.1.1`         | `MIT`                     | Local    |
 | `@spz-loader/core`                      | `0.3.1`         | `Apache-2.0`              | Local    |
+| `sumchecker`                            | `3.0.1`         | `Apache-2.0`              | Local    |
 | `@tweenjs/tween.js`                     | `23.1.3`        | `MIT`                     | Local    |
 | `@tweenjs/tween.js`                     | `25.0.0`        | `MIT`                     | Local    |
 | `@types/chai`                           | `5.2.3`         | `MIT`                     | Local    |
@@ -636,6 +646,7 @@ Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df
 | `@types/estree`                         | `1.0.11`        | `MIT`                     | Local    |
 | `@types/geojson`                        | `7946.0.16`     | `MIT`                     | Local    |
 | `@types/node`                           | `22.20.7`       | `MIT`                     | Local    |
+| `@types/node`                           | `24.19.5`       | `MIT`                     | Local    |
 | `@types/pg`                             | `8.23.1`        | `MIT`                     | Local    |
 | `@types/react-dom`                      | `19.3.0`        | `MIT`                     | Local    |
 | `@types/react`                          | `19.3.3`        | `MIT`                     | Local    |
@@ -663,6 +674,8 @@ Lockfile SHA-256: `eb3786e36c72d8263580a0ddd41abdf9aab18fb6f4a349f32a46ae2f7a5df
 | `@typescript/typescript-sunos-x64`      | `7.0.2`         | `Apache-2.0`              | Registry |
 | `@typescript/typescript-win32-arm64`    | `7.0.2`         | `Apache-2.0`              | Registry |
 | `@typescript/typescript-win32-x64`      | `7.0.2`         | `Apache-2.0`              | Registry |
+| `undici`                                | `7.30.5`        | `MIT`                     | Local    |
+| `undici-types`                          | `7.24.6`        | `MIT`                     | Local    |
 | `@vitejs/plugin-react`                  | `6.3.1`         | `MIT`                     | Local    |
 | `@vitest/mocker`                        | `5.1.2`         | `MIT`                     | Local    |
 | `@vitest/spy`                           | `5.1.2`         | `MIT`                     | Local    |

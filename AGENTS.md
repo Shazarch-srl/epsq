@@ -24,6 +24,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/db`          | 3DCityDB v5 access + `epsq` ledger migrations                          | schema, geometry, core             |
 | `apps/server`          | HTTP API and MCP server (LLM tools)                                    | all packages                       |
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
+| `apps/desktop`         | Electron shell: runs the server and shows the editor (ADR-0030)        | runs apps/server and apps/web      |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
 | `profiles/`            | Completeness profiles: project data the server reads (ADR-0013)        | —                                  |
 | `cases/`               | Real models: the tutorial (Berlin Mitte) and compatibility checks      | apps/server scripts                |
