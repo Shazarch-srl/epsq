@@ -76,10 +76,13 @@ the keychain and keep notarisation credentials with `notarytool` once:
 xcrun notarytool store-credentials epsq --apple-id <Apple ID> --team-id <Team ID>
 ```
 
-then build it with that identity; electron-builder notarises it with the kept credentials:
+then, after `dist` has filled `stage/`, build it again with that identity; electron-builder
+notarises it with the kept credentials and staples the ticket to the app:
 
 ```bash
 APPLE_KEYCHAIN_PROFILE=epsq pnpm --filter @epsq/desktop exec electron-builder --mac -c.mac.identity="Developer ID Application: <name> (<Team ID>)"
 ```
+
+`spctl -a -vvv -t exec release/mac-arm64/EPSq.app` then says `source=Notarized Developer ID`.
 
 [`AGENTS.md`](AGENTS.md) lists what to check before publishing an installer.
