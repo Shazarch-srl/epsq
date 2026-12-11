@@ -95,7 +95,7 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 ## Files
 
 - `load.sh` — downloads and checks the tile and the code lists, imports the tile with
-  citydb-tool 1.4.1, registers the lists (`register-codelist` in `@epsq/db`) and opens the
+  citydb-tool 2.0.0, registers the lists (`register-codelist` in `@epsq/db`) and opens the
   colleague's draft.
 - `draft.json` — the colleague's draft: person, intent, source and operations.
 - `profile.json` — the case's completeness profile: the AdV code lists for functions and

@@ -1,5 +1,5 @@
 {
-  "citydbVersion": "5.1.4",
+  "citydbVersion": "5.2.0",
   "namespaces": [
     {
       "id": 1,
@@ -126,6 +126,8 @@
               "type": "integer",
               "column": "id"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the internal database ID of the object."
           },
@@ -135,6 +137,7 @@
               "type": "string",
               "column": "objectid"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the identifier of the object that is unique within the database. Using a globally unique identifier is recommended."
           },
@@ -144,6 +147,7 @@
               "type": "string",
               "column": "identifier"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies an optional identifier of the object that is globally unique."
           },
@@ -153,7 +157,9 @@
               "type": "string",
               "column": "identifier_codespace"
             },
-            "parent": 1,
+            "parent": 2,
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the identifier, typically a reference to the maintaining authority."
           },
@@ -163,6 +169,7 @@
               "type": "core:Envelope",
               "column": "envelope"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the minimum bounding box that encloses the entire object."
           },
@@ -172,6 +179,7 @@
               "type": "integer",
               "column": "objectclass_id"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the internal object class ID of the object."
           },
@@ -181,6 +189,7 @@
               "type": "timestamp",
               "column": "last_modification_date"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the date and time at which the object was last updated in the database."
           },
@@ -190,6 +199,7 @@
               "type": "string",
               "column": "updating_person"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the person who last updated the object in the database."
           },
@@ -199,6 +209,7 @@
               "type": "string",
               "column": "reason_for_update"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the reason for the last update of the object in the database."
           },
@@ -208,18 +219,21 @@
               "type": "string",
               "column": "lineage"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the lineage information of the object."
           },
           {
             "name": "description",
             "type": "core:StringOrRef",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies a text description of the object."
           },
           {
             "name": "descriptionReference",
             "type": "core:Reference",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies a reference to a remote text description of the object."
           },
@@ -265,6 +279,7 @@
               "type": "string",
               "column": "objectid"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the identifier of the address that is unique within the database. Using a globally unique identifier is recommended."
           },
@@ -274,6 +289,7 @@
               "type": "string",
               "column": "identifier"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies an optional identifier of the address that is globally unique."
           },
@@ -284,6 +300,8 @@
               "column": "identifier_codespace"
             },
             "parent": 1,
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the identifier, typically a reference to the maintaining authority."
           },
@@ -293,6 +311,7 @@
               "type": "string",
               "column": "street"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the name of the street."
           },
@@ -302,6 +321,7 @@
               "type": "string",
               "column": "house_number"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the house number."
           },
@@ -311,6 +331,7 @@
               "type": "string",
               "column": "po_box"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the post office box number."
           },
@@ -320,6 +341,7 @@
               "type": "string",
               "column": "zip_code"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the ZIP code."
           },
@@ -329,6 +351,7 @@
               "type": "string",
               "column": "city"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the name of the city."
           },
@@ -338,6 +361,7 @@
               "type": "string",
               "column": "state"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the name of the state."
           },
@@ -347,6 +371,7 @@
               "type": "string",
               "column": "country"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the name of the country."
           },
@@ -356,6 +381,7 @@
               "type": "core:MultiPoint",
               "column": "multi_point"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to the MultiPoint geometry of the Address. The geometry relates the address spatially to a city object."
           }
@@ -395,6 +421,7 @@
               "type": "timestamp",
               "column": "creation_date"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the date and time at which the feature was added to the database."
           },
@@ -404,6 +431,7 @@
               "type": "timestamp",
               "column": "termination_date"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the date and time at which the feature was removed from the database."
           },
@@ -413,6 +441,7 @@
               "type": "timestamp",
               "column": "valid_from"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the date and time at which the feature started to exist in the real world."
           },
@@ -422,6 +451,7 @@
               "type": "timestamp",
               "column": "valid_to"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the date and time at which the feature ended to exist in the real world."
           }
@@ -458,12 +488,14 @@
           {
             "name": "relativeToTerrain",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Describes the vertical position of the city object relative to the surrounding terrain."
           },
           {
             "name": "relativeToWater",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Describes the vertical position of the city object relative to the surrounding water surface."
           },
@@ -506,6 +538,7 @@
           {
             "name": "spaceType",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the degree of openness of a space."
           },
@@ -533,6 +566,7 @@
             "name": "lod0Point",
             "type": "core:GeometryProperty",
             "target": "core:Point",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D Point geometry that represents the space in Level of Detail 0."
           },
@@ -540,6 +574,7 @@
             "name": "lod0MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the space in Level of Detail 0."
           },
@@ -547,6 +582,7 @@
             "name": "lod0MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the space in Level of Detail 0."
           },
@@ -554,6 +590,7 @@
             "name": "lod1Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D Solid geometry that represents the space in Level of Detail 1."
           },
@@ -561,6 +598,7 @@
             "name": "lod2Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D Solid geometry that represents the space in Level of Detail 2."
           },
@@ -568,6 +606,7 @@
             "name": "lod2MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the space in Level of Detail 2."
           },
@@ -575,6 +614,7 @@
             "name": "lod2MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the space in Level of Detail 2."
           },
@@ -582,6 +622,7 @@
             "name": "lod3Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D Solid geometry that represents the space in Level of Detail 3."
           },
@@ -589,6 +630,7 @@
             "name": "lod3MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the space in Level of Detail 3."
           },
@@ -596,6 +638,7 @@
             "name": "lod3MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the space in Level of Detail 3."
           }
@@ -633,6 +676,7 @@
             "name": "lod1TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the physical space in Level of Detail 1."
           },
@@ -640,6 +684,7 @@
             "name": "lod2TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the physical space in Level of Detail 2."
           },
@@ -647,6 +692,7 @@
             "name": "lod3TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the physical space in Level of Detail 3."
           },
@@ -654,6 +700,7 @@
             "name": "pointCloud",
             "type": "core:FeatureProperty",
             "target": "core:AbstractPointCloud",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D PointCloud that represents the physical space.",
             "relationType": "contains"
@@ -691,18 +738,21 @@
           {
             "name": "lod1ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to an implicit geometry that represents the occupied space in Level of Detail 1."
           },
           {
             "name": "lod2ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to an implicit geometry that represents the occupied space in Level of Detail 2."
           },
           {
             "name": "lod3ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to an implicit geometry that represents the occupied space in Level of Detail 3."
           }
@@ -746,13 +796,23 @@
             "name": "lod0MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the thematic surface in Level of Detail 0."
+          },
+          {
+            "name": "lod0MultiSurface",
+            "type": "core:GeometryProperty",
+            "target": "core:MultiSurface",
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
+            "description": "Relates to a 3D MultiSurface geometry that represents the thematic surface in Level of Detail 0."
           },
           {
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the thematic surface in Level of Detail 1."
           },
@@ -760,6 +820,7 @@
             "name": "lod2MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the thematic surface in Level of Detail 2."
           },
@@ -767,6 +828,7 @@
             "name": "lod3MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the thematic surface in Level of Detail 3."
           },
@@ -774,6 +836,7 @@
             "name": "pointCloud",
             "type": "core:FeatureProperty",
             "target": "core:AbstractPointCloud",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D PointCloud that represents the thematic surface.",
             "relationType": "contains"
@@ -782,6 +845,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the thematic surface in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -847,6 +911,7 @@
             "name": "cityObjectMember",
             "type": "core:FeatureProperty",
             "target": "core:AbstractCityObject",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the city objects that are part of the CityModel.",
             "relationType": "contains"
@@ -855,6 +920,7 @@
             "name": "versionMember",
             "type": "core:FeatureProperty",
             "target": "core:AbstractVersion",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the different versions of the CityModel.",
             "relationType": "contains"
@@ -863,6 +929,7 @@
             "name": "versionTransitionMember",
             "type": "core:FeatureProperty",
             "target": "core:AbstractVersionTransition",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the transitions between the different versions of the CityModel.",
             "relationType": "contains"
@@ -870,6 +937,7 @@
           {
             "name": "appearanceMember",
             "type": "core:AppearanceProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the appearances of the CityModel."
           },
@@ -877,6 +945,7 @@
             "name": "featureMember",
             "type": "core:FeatureProperty",
             "target": "core:AbstractFeature",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the feature objects that are part of the CityModel. It allows to include features that are not derived from core:AbstractCityObject.",
             "relationType": "contains"
@@ -931,6 +1000,8 @@
               "type": "string",
               "column": "objectid"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the identifier of the implicit geometry that is unique within the database. Using a globally unique identifier is recommended."
           },
@@ -940,6 +1011,7 @@
               "type": "string",
               "column": "mime_type"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the MIME type of the external file that stores the prototypical geometry."
           },
@@ -950,6 +1022,7 @@
               "column": "mime_type_codespace"
             },
             "parent": 1,
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the MIME type, typically a dictionary, thesaurus, classification scheme, authority, or pattern for the MIME type."
           },
@@ -959,6 +1032,7 @@
               "type": "string",
               "column": "reference_to_library"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the URI that points to the prototypical geometry stored in an external file."
           },
@@ -970,6 +1044,7 @@
             },
             "name": "relativeGeometry",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a prototypical geometry in a local coordinate system stored in the database."
           },
@@ -981,6 +1056,7 @@
             },
             "name": "appearance",
             "target": "app:Appearance",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates appearances to the ImplicitGeometry."
           }
@@ -1003,18 +1079,22 @@
           {
             "name": "attributeRef",
             "type": "dyn:AttributeReference",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the attribute of a feature whose value is overridden or replaced by the (dynamic) values specified by the Dynamizer."
           },
           {
             "name": "startTime",
             "type": "core:TimePosition",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the beginning of the time span for which the Dynamizer provides dynamic values."
           },
           {
             "name": "endTime",
             "type": "core:TimePosition",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the end of the time span for which the Dynamizer provides dynamic values."
           },
@@ -1022,6 +1102,7 @@
             "name": "dynamicData",
             "type": "core:FeatureProperty",
             "target": "dyn:AbstractTimeseries",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates to the timeseries data.",
             "relationType": "contains"
@@ -1029,6 +1110,7 @@
           {
             "name": "sensorConnection",
             "type": "dyn:SensorConnection",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates to the sensor API that delivers timeseries data."
           }
@@ -1051,12 +1133,14 @@
           {
             "name": "firstTimestamp",
             "type": "core:TimePosition",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the beginning of the timeseries."
           },
           {
             "name": "lastTimestamp",
             "type": "core:TimePosition",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the end of the timeseries."
           }
@@ -1079,12 +1163,15 @@
           {
             "name": "observationProperty",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the phenomenon for which the atomic timeseries provides observation values."
           },
           {
             "name": "uom",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the unit of measurement of the observation values."
           }
@@ -1107,84 +1194,102 @@
           {
             "name": "fileLocation",
             "type": "core:URI",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the URI that points to the external timeseries file."
           },
           {
             "name": "fileType",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the format used to represent the timeseries data."
           },
           {
             "name": "mimeType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the MIME type of the external timeseries file."
           },
           {
             "name": "valueType",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates the specific type of the timeseries data."
           },
           {
             "name": "numberOfHeaderLines",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates the number of lines at the beginning of the tabulated file that represent headers."
           },
           {
             "name": "fieldSeparator",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates which symbol is used to separate the individual values in the tabulated file."
           },
           {
             "name": "decimalSymbol",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates which symbol is used to separate the integer part from the fractional part of a decimal number."
           },
           {
             "name": "idColumnNo",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the number of the column that stores the identifier of the time-value-pair."
           },
           {
             "name": "idColumnName",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the name of the column that stores the identifier of the time-value-pair."
           },
           {
             "name": "idValue",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the value of the identifier for which the time-value-pairs are to be selected."
           },
           {
             "name": "timeColumnNo",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the number of the column that stores the timestamp of the time-value-pair."
           },
           {
             "name": "timeColumnName",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the name of the column that stores the timestamp of the time-value-pair."
           },
           {
             "name": "valueColumnNo",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the number of the column that stores the value of the time-value-pair."
           },
           {
             "name": "valueColumnName",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the name of the column that stores the value of the time-value-pair."
           }
@@ -1207,18 +1312,23 @@
           {
             "name": "fileLocation",
             "type": "core:URI",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the URI that points to the external timeseries file."
           },
           {
             "name": "fileType",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the format used to represent the timeseries data."
           },
           {
             "name": "mimeType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the MIME type of the external timeseries file."
           }
@@ -1241,12 +1351,15 @@
           {
             "name": "valueType",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates the specific type of all time-value-pairs that are part of the GenericTimeseries."
           },
           {
             "name": "timeValuePair",
             "type": "dyn:AbstractTimeValuePair",
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates to the time-value-pairs that are part of the GenericTimeseries."
           }
@@ -1269,6 +1382,7 @@
           {
             "name": "component",
             "type": "dyn:TimeseriesComponent",
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates to the atomic and composite timeseries that are part of the CompositeTimeseries. The referenced timeseries are sequentially ordered."
           }
@@ -1291,6 +1405,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/generics/5.0",
             "description": "Indicates the specific type of the GenericLogicalSpace."
           },
@@ -1325,6 +1440,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/generics/5.0",
             "description": "Indicates the specific type of the GenericOccupiedSpace."
           },
@@ -1344,6 +1460,7 @@
             "name": "lod0Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the GenericOccupiedSpace in Level of Detail 0. Deprecated since CityGML 3.0."
           },
@@ -1351,6 +1468,7 @@
             "name": "lod1Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the GenericOccupiedSpace in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -1358,6 +1476,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the GenericOccupiedSpace in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -1365,6 +1484,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the GenericOccupiedSpace in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -1372,6 +1492,7 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the GenericOccupiedSpace in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -1379,6 +1500,7 @@
             "name": "lod0TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the GenericOccupiedSpace in Level of Detail 0. Deprecated since CityGML 3.0."
           },
@@ -1386,18 +1508,21 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the GenericOccupiedSpace in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod0ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the GenericOccupiedSpace in Level of Detail 0. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the GenericOccupiedSpace in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -1420,6 +1545,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/generics/5.0",
             "description": "Indicates the specific type of the GenericUnoccupiedSpace."
           },
@@ -1444,7 +1570,7 @@
       "superclass_id": 14,
       "classname": "GenericThematicSurface",
       "is_abstract": 0,
-      "is_toplevel": 0,
+      "is_toplevel": 1,
       "ade_id": null,
       "namespace_id": 3,
       "schema": {
@@ -1454,6 +1580,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/generics/5.0",
             "description": "Indicates the specific type of the GenericThematicSurface."
           },
@@ -1488,6 +1615,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/landuse/5.0",
             "description": "Indicates the specific type of the LandUse."
           },
@@ -1522,18 +1650,21 @@
           {
             "name": "mimeType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/pointcloud/5.0",
             "description": "Specifies the MIME type of the external point cloud file."
           },
           {
             "name": "pointFile",
             "type": "core:URI",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/pointcloud/5.0",
             "description": "Specifies the URI that points to the external point cloud file."
           },
           {
             "name": "pointFileSrsName",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/pointcloud/5.0",
             "description": "Indicates the coordinate reference system used by the external point cloud file."
           },
@@ -1541,6 +1672,7 @@
             "name": "points",
             "type": "core:GeometryProperty",
             "target": "core:MultiPoint",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/pointcloud/5.0",
             "description": "Relates to the 3D MultiPoint geometry of the PointCloud."
           }
@@ -1563,6 +1695,8 @@
           {
             "name": "lod",
             "type": "core:Integer",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Indicates the Level of Detail of the ReliefFeature."
           },
@@ -1570,6 +1704,7 @@
             "name": "reliefComponent",
             "type": "core:FeatureProperty",
             "target": "dem:AbstractReliefComponent",
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the terrain components that are part of the ReliefFeature.",
             "relationType": "contains"
@@ -1593,6 +1728,8 @@
           {
             "name": "lod",
             "type": "core:Integer",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Indicates the Level of Detail of the terrain component."
           },
@@ -1600,6 +1737,7 @@
             "name": "extent",
             "type": "core:GeometryProperty",
             "target": "core:Polygon",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Indicates the geometrical extent of the terrain component. The geometrical extent is provided as a 2D Surface geometry."
           }
@@ -1623,6 +1761,8 @@
             "name": "tin",
             "type": "core:GeometryProperty",
             "target": "core:TriangulatedSurface",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the triangulated surface of the TINRelief."
           }
@@ -1646,6 +1786,7 @@
             "name": "reliefPoints",
             "type": "core:GeometryProperty",
             "target": "core:MultiPoint",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the 3D MultiPoint geometry of the MassPointRelief."
           },
@@ -1653,6 +1794,7 @@
             "name": "pointCloud",
             "type": "core:FeatureProperty",
             "target": "core:AbstractPointCloud",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the 3D PointCloud of the MassPointRelief.",
             "relationType": "contains"
@@ -1677,6 +1819,7 @@
             "name": "ridgeOrValleyLines",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the 3D MultiCurve geometry of the ridge or valley lines of the BreaklineRelief."
           },
@@ -1684,6 +1827,7 @@
             "name": "breaklines",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/relief/5.0",
             "description": "Relates to the 3D MultiCurve geometry of the break lines of the BreaklineRelief."
           }
@@ -1720,6 +1864,7 @@
           {
             "name": "trafficDirection",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the direction of traffic flow relative to the corresponding linear geometry representation."
           },
@@ -1765,6 +1910,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the transportation space in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -1772,6 +1918,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the transportation space in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -1794,6 +1941,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Railway."
           },
@@ -1844,6 +1992,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Section."
           }
@@ -1866,6 +2015,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Waterway."
           },
@@ -1916,6 +2066,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Intersection."
           }
@@ -1938,6 +2089,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Square."
           },
@@ -1972,6 +2124,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Track."
           },
@@ -2006,6 +2159,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Road."
           },
@@ -2056,6 +2210,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the AuxiliaryTrafficSpace."
           },
@@ -2074,6 +2229,8 @@
           {
             "name": "granularity",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Defines whether auxiliary traffic spaces are represented by individual ways or by individual lanes, depending on the desired level of spatial and semantic decomposition."
           }
@@ -2096,6 +2253,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the ClearanceSpace."
           }
@@ -2118,6 +2276,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the TrafficSpace."
           },
@@ -2136,12 +2295,15 @@
           {
             "name": "granularity",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Defines whether traffic spaces are represented by individual ways or by individual lanes, depending on the desired level of spatial and semantic decomposition."
           },
           {
             "name": "trafficDirection",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the direction of traffic flow relative to the corresponding linear geometry representation."
           },
@@ -2194,6 +2356,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Hole."
           }
@@ -2216,6 +2379,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the AuxiliaryTrafficArea."
           },
@@ -2234,6 +2398,7 @@
           {
             "name": "surfaceMaterial",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Specifies the type of pavement of the AuxiliaryTrafficArea."
           }
@@ -2256,6 +2421,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the TrafficArea."
           },
@@ -2274,6 +2440,7 @@
           {
             "name": "surfaceMaterial",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Specifies the type of pavement of the TrafficArea."
           }
@@ -2296,6 +2463,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/transportation/5.0",
             "description": "Indicates the specific type of the Marking."
           }
@@ -2332,18 +2500,21 @@
           {
             "name": "conditionOfConstruction",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the life-cycle status of the construction."
           },
           {
             "name": "dateOfConstruction",
             "type": "core:Timestamp",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the date at which the construction was completed."
           },
           {
             "name": "dateOfDemolition",
             "type": "core:Timestamp",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the date at which the construction was demolished."
           },
@@ -2390,6 +2561,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the specific type of the OtherConstruction."
           },
@@ -2424,6 +2596,7 @@
           {
             "name": "isStructuralElement",
             "type": "core:Boolean",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates whether the constructive element is essential from a structural point of view. A structural element cannot be omitted without collapsing of the construction. Examples are pylons and anchorages of bridges."
           },
@@ -2468,6 +2641,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the specific type of the Window."
           },
@@ -2502,6 +2676,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the specific type of the Door."
           },
@@ -2556,6 +2731,7 @@
           {
             "name": "relationToConstruction",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates whether the installation is located inside and/or outside of the construction."
           }
@@ -2714,12 +2890,14 @@
           {
             "name": "lod3ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the AbstractFillingSurface in Level of Detail 3. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the AbstractFillingSurface in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -2778,6 +2956,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/tunnel/5.0",
             "description": "Indicates the specific type of the Tunnel or TunnelPart."
           },
@@ -2829,6 +3008,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Tunnel or TunnelPart in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -2836,6 +3016,7 @@
             "name": "lod4MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the Tunnel or TunnelPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -2843,6 +3024,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Tunnel or TunnelPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -2850,6 +3032,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the Tunnel or TunnelPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -2857,6 +3040,7 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the Tunnel or TunnelPart in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -2917,6 +3101,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/tunnel/5.0",
             "description": "Indicates the specific type of the TunnelConstructiveElement."
           },
@@ -2951,6 +3136,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/tunnel/5.0",
             "description": "Indicates the specific type of the HollowSpace."
           },
@@ -2986,6 +3172,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the HollowSpace in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -2993,6 +3180,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the HollowSpace in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3015,6 +3203,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/tunnel/5.0",
             "description": "Indicates the specific type of the TunnelInstallation."
           },
@@ -3034,6 +3223,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the TunnelInstallation in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -3041,6 +3231,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the TunnelInstallation in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -3048,12 +3239,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the TunnelInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the TunnelInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3076,6 +3269,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/tunnel/5.0",
             "description": "Indicates the specific type of the TunnelFurniture."
           },
@@ -3095,12 +3289,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the TunnelFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the TunnelFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3123,6 +3319,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the Building or BuildingPart."
           },
@@ -3141,30 +3338,35 @@
           {
             "name": "roofType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the shape of the roof of the Building or BuildingPart."
           },
           {
             "name": "storeysAboveGround",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the number of storeys positioned above ground level."
           },
           {
             "name": "storeysBelowGround",
             "type": "core:Integer",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the number of storeys positioned below ground level."
           },
           {
             "name": "storeyHeightsAboveGround",
             "type": "core:MeasureOrNilReasonList",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Lists the heights of each storey above ground. The first value in the list denotes the height of the storey closest to the ground level, the last value denotes the height furthest away."
           },
           {
             "name": "storeyHeightsBelowGround",
             "type": "core:MeasureOrNilReasonList",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Lists the height of each storey below ground. The first value in the list denotes the height of the storey closest to the ground level, the last value denotes the height furthest away."
           },
@@ -3218,6 +3420,7 @@
             "name": "lod0RoofEdge",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the roof edge of the Building or BuildingPart in Level of Detail 0. Deprecated since CityGML 3.0."
           },
@@ -3225,6 +3428,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Building or BuildingPart in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -3232,6 +3436,7 @@
             "name": "lod4MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the Building or BuildingPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3239,6 +3444,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Building or BuildingPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3246,6 +3452,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the Building or BuildingPart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3253,6 +3460,7 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the Building or BuildingPart in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3313,6 +3521,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the BuildingConstructiveElement."
           },
@@ -3347,6 +3556,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the BuildingRoom."
           },
@@ -3388,6 +3598,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the BuildingRoom in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3395,6 +3606,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the BuildingRoom in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3417,6 +3629,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the BuildingInstallation."
           },
@@ -3436,6 +3649,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BuildingInstallation in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -3443,6 +3657,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BuildingInstallation in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -3450,12 +3665,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BuildingInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the BuildingInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3478,6 +3695,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the BuildingFurniture."
           },
@@ -3497,12 +3715,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BuildingFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the BuildingFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3525,6 +3745,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the specific type of the building subdivision."
           },
@@ -3549,6 +3770,7 @@
           {
             "name": "sortKey",
             "type": "core:Double",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Defines an order among the objects that belong to the building subdivision. An example is the sorting of storeys."
           },
@@ -3657,6 +3879,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates the specific type of the Bridge or BridgePart."
           },
@@ -3675,6 +3898,7 @@
           {
             "name": "isMovable",
             "type": "core:Boolean",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates whether the Bridge or BridgePart can be moved to allow for watercraft to pass."
           },
@@ -3720,6 +3944,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Bridge or BridgePart in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -3727,6 +3952,7 @@
             "name": "lod4MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the Bridge or BridgePart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3734,6 +3960,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the Bridge or BridgePart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3741,6 +3968,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the Bridge or BridgePart in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3748,6 +3976,7 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the Bridge or BridgePart in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3808,6 +4037,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates the specific type of the BridgeConstructiveElement."
           },
@@ -3827,6 +4057,7 @@
             "name": "lod1Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeConstructiveElement in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -3834,6 +4065,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeConstructiveElement in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -3841,6 +4073,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeConstructiveElement in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -3848,6 +4081,7 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeConstructiveElement in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3855,12 +4089,14 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the BridgeConstructiveElement in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the BridgeConstructiveElement in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3883,6 +4119,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates the specific type of the BridgeRoom."
           },
@@ -3918,6 +4155,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the BridgeRoom in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -3925,6 +4163,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the BridgeRoom in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -3947,6 +4186,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates the specific type of the BridgeInstallation."
           },
@@ -3966,6 +4206,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeInstallation in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -3973,6 +4214,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeInstallation in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -3980,12 +4222,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the BridgeInstallation in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -4008,6 +4252,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/bridge/5.0",
             "description": "Indicates the specific type of the BridgeFurniture."
           },
@@ -4027,12 +4272,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the BridgeFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the BridgeFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -4058,6 +4305,7 @@
               "type": "string",
               "column": "objectid"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the identifier of the appearance that is unique within the database. Using a globally unique identifier is recommended."
           },
@@ -4067,6 +4315,7 @@
               "type": "string",
               "column": "identifier"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies an optional identifier of the appearance that is globally unique."
           },
@@ -4077,6 +4326,8 @@
               "column": "identifier_codespace"
             },
             "parent": 1,
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the identifier, typically a reference to the maintaining authority."
           },
@@ -4086,6 +4337,7 @@
               "type": "string",
               "column": "theme"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the topic of the Appearance. Each Appearance contains surface data for one theme only. Examples of themes are infrared radiation, noise pollution, or earthquake-induced structural stress."
           },
@@ -4146,6 +4398,7 @@
               "type": "string",
               "column": "objectid"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the identifier of the surface data that is unique within the database. Using a globally unique identifier is recommended."
           },
@@ -4155,6 +4408,7 @@
               "type": "string",
               "column": "identifier"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies an optional identifier of the surface data that is globally unique."
           },
@@ -4165,6 +4419,8 @@
               "column": "identifier_codespace"
             },
             "parent": 1,
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the identifier, typically a reference to the maintaining authority."
           },
@@ -4174,6 +4430,7 @@
               "type": "boolean",
               "column": "is_front"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Indicates whether the texture or material is assigned to the front side or the back side of the surface geometry object."
           }
@@ -4194,40 +4451,14 @@
         "identifier": "app:X3DMaterial",
         "properties": [
           {
-            "name": "shininess",
-            "value": {
-              "type": "double",
-              "column": "x3d_shininess"
-            },
-            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
-            "description": "Specifies the sharpness of the specular highlight."
-          },
-          {
-            "name": "transparency",
-            "value": {
-              "type": "double",
-              "column": "x3d_transparency"
-            },
-            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
-            "description": "Specifies the degree of transparency of the surface geometry object."
-          },
-          {
             "name": "ambientIntensity",
             "value": {
               "type": "double",
               "column": "x3d_ambient_intensity"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the minimum percentage of diffuseColor that is visible regardless of light sources."
-          },
-          {
-            "name": "specularColor",
-            "value": {
-              "type": "string",
-              "column": "x3d_specular_color"
-            },
-            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
-            "description": "Specifies the color of the light directly reflected by the surface geometry object."
           },
           {
             "name": "diffuseColor",
@@ -4235,6 +4466,7 @@
               "type": "string",
               "column": "x3d_diffuse_color"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the color of the light diffusely reflected by the surface geometry object."
           },
@@ -4244,8 +4476,39 @@
               "type": "string",
               "column": "x3d_emissive_color"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the color of the light emitted by the surface geometry object."
+          },
+          {
+            "name": "specularColor",
+            "value": {
+              "type": "string",
+              "column": "x3d_specular_color"
+            },
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
+            "description": "Specifies the color of the light directly reflected by the surface geometry object."
+          },
+          {
+            "name": "shininess",
+            "value": {
+              "type": "double",
+              "column": "x3d_shininess"
+            },
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
+            "description": "Specifies the sharpness of the specular highlight."
+          },
+          {
+            "name": "transparency",
+            "value": {
+              "type": "double",
+              "column": "x3d_transparency"
+            },
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
+            "description": "Specifies the degree of transparency of the surface geometry object."
           },
           {
             "name": "isSmooth",
@@ -4253,6 +4516,7 @@
               "type": "boolean",
               "column": "x3d_is_smooth"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies which interpolation method is used for the shading of the surface geometry object. If the attribute is set to true, vertex normals should be used for shading (Gouraud shading). Otherwise, normals should be constant for a surface patch (flat shading)."
           }
@@ -4283,6 +4547,8 @@
               "type": "string",
               "column": "image_uri"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the URI that points to the external texture image."
           },
@@ -4297,6 +4563,7 @@
               "type": "string",
               "column": "mime_type"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the MIME type of the texture image."
           },
@@ -4307,8 +4574,19 @@
               "column": "mime_type_codespace"
             },
             "parent": 1,
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the code space of the MIME type, typically a dictionary, thesaurus, classification scheme, authority, or pattern for the MIME type."
+          },
+          {
+            "name": "textureType",
+            "value": {
+              "type": "string",
+              "column": "tex_texture_type"
+            },
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
+            "description": "Indicates the specific type of the texture."
           },
           {
             "name": "wrapMode",
@@ -4316,6 +4594,7 @@
               "type": "string",
               "column": "tex_wrap_mode"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the behaviour of the texture when the texture is smaller than the surface to which it is applied."
           },
@@ -4325,6 +4604,7 @@
               "type": "string",
               "column": "tex_border_color"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Specifies the color of that part of the surface that is not covered by the texture."
           }
@@ -4364,6 +4644,7 @@
               "type": "core:Point",
               "column": "gt_reference_point"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/appearance/5.0",
             "description": "Relates to the 2D Point geometry that represents the center of the upper left image pixel in world space."
           }
@@ -4386,6 +4667,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/cityobjectgroup/5.0",
             "description": "Indicates the specific type of the CityObjectGroup."
           },
@@ -4411,6 +4693,7 @@
             "name": "parent",
             "type": "core:FeatureProperty",
             "target": "core:AbstractCityObject",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/cityobjectgroup/5.0",
             "description": "Relates to a city object to which the CityObjectGroup belongs.",
             "relationType": "relates"
@@ -4455,6 +4738,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Indicates the specific type of the SolitaryVegetationObject."
           },
@@ -4473,36 +4757,42 @@
           {
             "name": "species",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Indicates the botanical name of the SolitaryVegetationObject."
           },
           {
             "name": "height",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Distance between the highest point of the vegetation object and the lowest point of the terrain at the bottom of the object."
           },
           {
             "name": "trunkDiameter",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the diameter of the SolitaryCityObject's trunk."
           },
           {
             "name": "crownDiameter",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the diameter of the SolitaryCityObject's crown."
           },
           {
             "name": "rootBallDiameter",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the diameter of the SolitaryCityObject's root ball."
           },
           {
             "name": "maxRootBallDepth",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the vertical distance between the lowest point of the SolitaryVegetationObject's root ball and the terrain surface."
           },
@@ -4510,6 +4800,7 @@
             "name": "lod1Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the SolitaryVegetationObject in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4517,6 +4808,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the SolitaryVegetationObject in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -4524,6 +4816,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the SolitaryVegetationObject in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -4531,12 +4824,14 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the SolitaryVegetationObject in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the SolitaryVegetationObject in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -4559,6 +4854,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Indicates the specific type of the PlantCover."
           },
@@ -4577,18 +4873,21 @@
           {
             "name": "averageHeight",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the average height of the PlantCover."
           },
           {
             "name": "minHeight",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the minimum height of the PlantCover."
           },
           {
             "name": "maxHeight",
             "type": "core:Measure",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/vegetation/5.0",
             "description": "Specifies the maximum height of the PlantCover."
           },
@@ -4596,6 +4895,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the PlantCover in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4603,6 +4903,7 @@
             "name": "lod4MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the PlantCover in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -4610,6 +4911,7 @@
             "name": "lod1MultiSolid",
             "type": "core:GeometryProperty",
             "target": "core:MultiSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSolid geometry that represents the PlantCover in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4617,6 +4919,7 @@
             "name": "lod2MultiSolid",
             "type": "core:GeometryProperty",
             "target": "core:MultiSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSolid geometry that represents the PlantCover in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -4624,6 +4927,7 @@
             "name": "lod3MultiSolid",
             "type": "core:GeometryProperty",
             "target": "core:MultiSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSolid geometry that represents the PlantCover in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -4631,6 +4935,7 @@
             "name": "lod4MultiSolid",
             "type": "core:GeometryProperty",
             "target": "core:MultiSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSolid geometry that represents the PlantCover in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -4683,18 +4988,22 @@
           {
             "name": "reason",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Specifies why the VersionTransition has been carried out."
           },
           {
             "name": "clonePredecessor",
             "type": "core:Boolean",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Indicates whether the set of city object instances belonging to the successor version of the city model is either explicitly enumerated within the successor version object (attribute clonePredecessor=false), or has to be derived from the modifications of the city model provided as a list of transactions on the city object versions contained in the predecessor version (attribute clonePredecessor=true)."
           },
           {
             "name": "type",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Indicates the specific type of the VersionTransition."
           },
@@ -4702,6 +5011,7 @@
             "name": "from",
             "type": "core:FeatureProperty",
             "target": "vers:Version",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Relates to the predecessor version of the VersionTransition.",
             "relationType": "contains"
@@ -4710,6 +5020,7 @@
             "name": "to",
             "type": "core:FeatureProperty",
             "target": "vers:Version",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Relates to the successor version of the VersionTransition.",
             "relationType": "contains"
@@ -4739,6 +5050,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/waterbody/5.0",
             "description": "Indicates the specific type of the WaterBody."
           },
@@ -4758,6 +5070,7 @@
             "name": "lod1MultiCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the WaterBody in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4765,6 +5078,7 @@
             "name": "lod1MultiSurface",
             "type": "core:GeometryProperty",
             "target": "core:MultiSurface",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiSurface geometry that represents the WaterBody in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4772,6 +5086,7 @@
             "name": "lod4Solid",
             "type": "core:GeometryProperty",
             "target": "core:AbstractSolid",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D Solid geometry that represents the WaterBody in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -4808,6 +5123,7 @@
           {
             "name": "waterLevel",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/waterbody/5.0",
             "description": "Specifies the level of the WaterSurface."
           }
@@ -4844,6 +5160,7 @@
           {
             "name": "class",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/cityfurniture/5.0",
             "description": "Indicates the specific type of the CityFurniture."
           },
@@ -4863,6 +5180,7 @@
             "name": "lod1Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the CityFurniture in Level of Detail 1. Deprecated since CityGML 3.0."
           },
@@ -4870,6 +5188,7 @@
             "name": "lod2Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the CityFurniture in Level of Detail 2. Deprecated since CityGML 3.0."
           },
@@ -4877,6 +5196,7 @@
             "name": "lod3Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the CityFurniture in Level of Detail 3. Deprecated since CityGML 3.0."
           },
@@ -4884,6 +5204,7 @@
             "name": "lod4Geometry",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D geometry that represents the CityFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           },
@@ -4891,12 +5212,14 @@
             "name": "lod4TerrainIntersectionCurve",
             "type": "core:GeometryProperty",
             "target": "core:MultiLineString",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to a 3D MultiCurve geometry that represents the terrain intersection curve of the CityFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           },
           {
             "name": "lod4ImplicitRepresentation",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/deprecated/5.0",
             "description": "Relates to an implicit geometry that represents the CityFurniture in Level of Detail 4. Deprecated since CityGML 3.0."
           }
@@ -5104,6 +5427,7 @@
               "type": "string",
               "column": "val_lod"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the Level of Detail of the geometry."
           }
@@ -5160,6 +5484,8 @@
             },
             "name": "relationType",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the specific type of the CityObjectRelation."
           }
@@ -5188,6 +5514,7 @@
               "type": "string",
               "column": "val_codespace"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the code space of the term, typically a dictionary, thesaurus, classification scheme, authority, or pattern for the term."
           }
@@ -5209,6 +5536,8 @@
           {
             "name": "targetResource",
             "type": "core:URI",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the URI that points to the object in the external information system."
           },
@@ -5218,6 +5547,7 @@
               "type": "string",
               "column": "val_codespace"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the URI that points to the external information system."
           },
@@ -5227,6 +5557,7 @@
               "type": "string",
               "column": "val_string"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies a URI that additionally qualifies the ExternalReference. The URI can point to a definition from an external ontology (e.g. the sameAs relation from OWL) and allows for mapping the ExternalReference to RDF triples."
           }
@@ -5256,6 +5587,8 @@
               "type": "doubleArray",
               "column": "val_array"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the mathematical transformation (translation, rotation, and scaling) between the prototypical geometry and the actual spatial position of the object."
           },
@@ -5265,6 +5598,8 @@
               "type": "core:Point",
               "column": "val_implicitgeom_refpoint"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Relates to a 3D Point geometry that represents the base point of the object in the coordinate system of the database."
           },
@@ -5274,6 +5609,7 @@
               "type": "string",
               "column": "val_lod"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the Level of Detail of the implicit geometry."
           }
@@ -5302,6 +5638,8 @@
               "type": "string",
               "column": "val_uom"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the unit of measurement of the amount."
           }
@@ -5335,6 +5673,8 @@
               "type": "string",
               "column": "val_uom"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the unit of measurement of the values."
           }
@@ -5364,6 +5704,8 @@
             },
             "name": "numberOfOccupants",
             "type": "core:Integer",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the number of occupants contained by a feature."
           },
@@ -5375,6 +5717,7 @@
             },
             "name": "interval",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the time period the occupants are contained by a feature."
           },
@@ -5386,6 +5729,7 @@
             },
             "name": "occupantType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the specific type of the occupants that are contained by a feature."
           }
@@ -5410,12 +5754,16 @@
           {
             "name": "area",
             "type": "core:Measure",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the value of the QualifiedArea."
           },
           {
             "name": "typeOfArea",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the specific type of the QualifiedArea."
           }
@@ -5440,12 +5788,16 @@
           {
             "name": "volume",
             "type": "core:Measure",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the value of the QualifiedVolume."
           },
           {
             "name": "typeOfVolume",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Indicates the specific type of the QualifiedVolume."
           }
@@ -5474,6 +5826,7 @@
               "type": "string",
               "column": "val_uri"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
             "description": "Specifies the reference to a remote string value."
           }
@@ -5737,6 +6090,8 @@
           {
             "name": "timestamp",
             "type": "core:TimePosition",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the timepoint at which the value of the AbstractTimeValuePair is valid."
           }
@@ -5765,6 +6120,7 @@
               "type": "integer",
               "column": "val_int"
             },
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the internal database ID of the target attribute."
           }
@@ -5791,6 +6147,8 @@
             },
             "name": "connectionType",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Indicates the type of Sensor API to which the SensorConnection refers."
           },
@@ -5802,6 +6160,8 @@
             },
             "name": "observationProperty",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the phenomenon for which the SensorConnection provides observations."
           },
@@ -5813,6 +6173,7 @@
             },
             "name": "uom",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the unit of measurement of the observations."
           },
@@ -5824,6 +6185,7 @@
             },
             "name": "sensorID",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the unique identifier of the sensor from which the SensorConnection retrieves observations."
           },
@@ -5835,6 +6197,7 @@
             },
             "name": "sensorName",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the name of the sensor from which the SensorConnection retrieves observations."
           },
@@ -5846,6 +6209,7 @@
             },
             "name": "observationID",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the unique identifier of the observation that is retrieved by the SensorConnection."
           },
@@ -5857,6 +6221,7 @@
             },
             "name": "datastreamID",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the datastream that is retrieved by the SensorConnection."
           },
@@ -5868,6 +6233,7 @@
             },
             "name": "baseURL",
             "type": "core:URI",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the base URL of the Sensor API request."
           },
@@ -5879,6 +6245,7 @@
             },
             "name": "authType",
             "type": "core:Code",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the type of authentication required to be able to access the Sensor API."
           },
@@ -5890,6 +6257,7 @@
             },
             "name": "mqttServer",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the name of the MQTT Server. This attribute is relevant when the MQTT Protocol is used to connect to a Sensor API."
           },
@@ -5901,6 +6269,7 @@
             },
             "name": "mqttTopic",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Names the specific datastream that is retrieved by the SensorConnection. This attribute is relevant when the MQTT Protocol is used to connect to a Sensor API."
           },
@@ -5912,6 +6281,7 @@
             },
             "name": "linkToObservation",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the complete URL to the observation request."
           },
@@ -5923,6 +6293,7 @@
             },
             "name": "linkToSensorDescription",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the complete URL to the sensor description request."
           },
@@ -5935,6 +6306,7 @@
             "name": "sensorLocation",
             "type": "core:FeatureProperty",
             "target": "core:AbstractCityObject",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates the sensor to the city object where it is located.",
             "relationType": "relates"
@@ -5962,6 +6334,8 @@
             },
             "name": "value",
             "type": "core:AppearanceProperty",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the appearance value at the given timepoint."
           }
@@ -5983,6 +6357,8 @@
           {
             "name": "value",
             "type": "core:Boolean",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the boolean value at the given timepoint."
           }
@@ -6004,6 +6380,8 @@
           {
             "name": "value",
             "type": "core:Double",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the double value at the given timepoint."
           }
@@ -6031,6 +6409,8 @@
             "name": "value",
             "type": "core:GeometryProperty",
             "target": "core:AbstractGeometry",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the geometry value at the given timepoint."
           }
@@ -6057,6 +6437,8 @@
             },
             "name": "value",
             "type": "core:ImplicitGeometryProperty",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the implicit geometry value at the given timepoint."
           }
@@ -6078,6 +6460,8 @@
           {
             "name": "value",
             "type": "core:Integer",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the integer value at the given timepoint."
           }
@@ -6104,6 +6488,8 @@
             },
             "name": "repetitions",
             "type": "core:Integer",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies how often the timeseries that is referenced by the TimeseriesComponent should be iterated."
           },
@@ -6115,6 +6501,7 @@
             },
             "name": "additionalGap",
             "type": "core:Duration",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies how much extra time is added after all repetitions as an additional gap."
           },
@@ -6127,6 +6514,8 @@
             "name": "timeseries",
             "type": "core:FeatureProperty",
             "target": "dyn:AbstractTimeseries",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Relates a timeseries to the TimeseriesComponent.",
             "relationType": "contains"
@@ -6149,6 +6538,8 @@
           {
             "name": "value",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the string value at the given timepoint."
           }
@@ -6170,6 +6561,8 @@
           {
             "name": "value",
             "type": "core:URI",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/dynamizer/5.0",
             "description": "Specifies the URI value at the given timepoint."
           }
@@ -6278,6 +6671,18 @@
       "schema": {
         "table": "property",
         "identifier": "gen:GenericAttributeSet",
+        "properties": [
+          {
+            "name": "codeSpace",
+            "value": {
+              "type": "string",
+              "column": "val_codespace"
+            },
+            "maxOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/core/5.0",
+            "description": "Associates the GenericAttributeSet with an authority that maintains the collection of generic attributes."
+          }
+        ],
         "description": "A GenericAttributeSet is a named collection of generic attributes."
       }
     },
@@ -6667,6 +7072,8 @@
             },
             "name": "event",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the specific event type."
           },
@@ -6678,6 +7085,8 @@
             },
             "name": "dateOfEvent",
             "type": "core:Timestamp",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Specifies the date and time at which the event took or will take place."
           },
@@ -6689,6 +7098,7 @@
             },
             "name": "description",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Provides additional information on the event."
           }
@@ -6708,19 +7118,23 @@
         "identifier": "con:Elevation",
         "properties": [
           {
+            "name": "elevationReference",
+            "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
+            "description": "Specifies the level from which the elevation was measured."
+          },
+          {
             "name": "elevationValue",
             "value": {
               "type": "doubleArray",
               "column": "val_array"
             },
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Specifies the value of the elevation."
-          },
-          {
-            "name": "elevationReference",
-            "type": "core:Code",
-            "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
-            "description": "Specifies the level from which the elevation was measured."
           }
         ],
         "description": "Elevation is a data type that includes the elevation value itself and information on how this elevation was measured."
@@ -6736,7 +7150,7 @@
       "schema": {
         "table": "property",
         "value": {
-          "property": 0
+          "property": 3
         },
         "identifier": "con:Height",
         "properties": [
@@ -6746,21 +7160,12 @@
               "toColumn": "parent_id",
               "fromColumn": "id"
             },
-            "name": "value",
-            "type": "core:Measure",
+            "name": "highReference",
+            "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
-            "description": "Specifies the value of the height above or below ground."
-          },
-          {
-            "join": {
-              "table": "property",
-              "toColumn": "parent_id",
-              "fromColumn": "id"
-            },
-            "name": "status",
-            "type": "core:String",
-            "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
-            "description": "Indicates the way the height has been captured."
+            "description": "Indicates the high point used to calculate the value of the height."
           },
           {
             "join": {
@@ -6770,6 +7175,8 @@
             },
             "name": "lowReference",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
             "description": "Indicates the low point used to calculate the value of the height."
           },
@@ -6779,10 +7186,25 @@
               "toColumn": "parent_id",
               "fromColumn": "id"
             },
-            "name": "highReference",
-            "type": "core:Code",
+            "name": "status",
+            "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
-            "description": "Indicates the high point used to calculate the value of the height."
+            "description": "Indicates the way the height has been captured."
+          },
+          {
+            "join": {
+              "table": "property",
+              "toColumn": "parent_id",
+              "fromColumn": "id"
+            },
+            "name": "value",
+            "type": "core:Measure",
+            "maxOccurs": 1,
+            "minOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/construction/5.0",
+            "description": "Specifies the value of the height above or below ground."
           }
         ],
         "description": "Height represents a vertical distance (measured or estimated) between a low reference and a high reference."
@@ -7149,7 +7571,7 @@
       "schema": {
         "table": "property",
         "value": {
-          "property": 0
+          "property": 3
         },
         "identifier": "bldg:RoomHeight",
         "properties": [
@@ -7159,21 +7581,12 @@
               "toColumn": "parent_id",
               "fromColumn": "id"
             },
-            "name": "value",
-            "type": "core:Measure",
+            "name": "highReference",
+            "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
-            "description": "Specifies the value of the room height."
-          },
-          {
-            "join": {
-              "table": "property",
-              "toColumn": "parent_id",
-              "fromColumn": "id"
-            },
-            "name": "status",
-            "type": "core:String",
-            "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
-            "description": "Indicates the way the room height has been captured."
+            "description": "Indicates the high point used to calculate the value of the room height."
           },
           {
             "join": {
@@ -7183,6 +7596,8 @@
             },
             "name": "lowReference",
             "type": "core:Code",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
             "description": "Indicates the low point used to calculate the value of the room height."
           },
@@ -7192,10 +7607,25 @@
               "toColumn": "parent_id",
               "fromColumn": "id"
             },
-            "name": "highReference",
-            "type": "core:Code",
+            "name": "status",
+            "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
-            "description": "Indicates the high point used to calculate the value of the room height."
+            "description": "Indicates the way the room height has been captured."
+          },
+          {
+            "join": {
+              "table": "property",
+              "toColumn": "parent_id",
+              "fromColumn": "id"
+            },
+            "name": "value",
+            "type": "core:Measure",
+            "maxOccurs": 1,
+            "minOccurs": 1,
+            "namespace": "http://3dcitydb.org/3dcitydb/building/5.0",
+            "description": "Specifies the value of the room height."
           }
         ],
         "description": "The RoomHeight represents a vertical distance (measured or estimated) between a low reference and a high reference."
@@ -7454,6 +7884,7 @@
             },
             "name": "role",
             "type": "core:String",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/cityobjectgroup/5.0",
             "description": "Describes the role the city object plays within the CityObjectGroup."
           }
@@ -7532,6 +7963,8 @@
             },
             "name": "type",
             "type": "core:String",
+            "maxOccurs": 1,
+            "minOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Indicates the specific type of the Transaction."
           },
@@ -7544,6 +7977,7 @@
             "name": "oldFeature",
             "type": "core:FeatureProperty",
             "target": "core:AbstractFeatureWithLifespan",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Relates to the version of the city object prior to the Transaction.",
             "relationType": "relates"
@@ -7557,6 +7991,7 @@
             "name": "newFeature",
             "type": "core:FeatureProperty",
             "target": "core:AbstractFeatureWithLifespan",
+            "maxOccurs": 1,
             "namespace": "http://3dcitydb.org/3dcitydb/versioning/5.0",
             "description": "Relates to the version of the city object subsequent to the Transaction.",
             "relationType": "relates"
@@ -7732,13 +8167,18 @@
     },
     {
       "codelist_id": 0,
-      "code": "1120",
+      "code": "1110",
       "definition": "maintenance and waste management"
     },
     {
       "codelist_id": 0,
-      "code": "1130",
+      "code": "1120",
       "definition": "healthcare"
+    },
+    {
+      "codelist_id": 0,
+      "code": "1130",
+      "definition": "communicating"
     },
     {
       "codelist_id": 0,

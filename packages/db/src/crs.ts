@@ -33,3 +33,41 @@ export function measureRefusal(crs: DatabaseCrs): string | undefined {
     ? `the database CRS, EPSG:${crs.srid}, is geographic: EPSq measures shapes in metres, so it needs a projected CRS`
     : undefined;
 }
+
+/** A CRS a new model can be made in. */
+export interface CrsChoice {
+  /** The EPSG code. */
+  readonly srid: number;
+  /** Its name, e.g. `ETRS89 / UTM zone 33N`. */
+  readonly name: string;
+}
+
+/**
+ * The projected EPSG CRSs PostGIS knows, compound ones with heights included, whose code starts
+ * with `text` or whose name holds each of its words: `25833`, `EPSG:25833`, `utm 33n`. An exact
+ * code comes first, then by code; at most `limit`.
+ */
+export async function searchProjectedCrs(
+  db: Queryable,
+  text: string,
+  limit = 20,
+): Promise<CrsChoice[]> {
+  const query = text.trim().replace(/^epsg:\s*/i, "");
+  if (query === "") return [];
+  const code = /^\d+$/.test(query) ? query : null;
+  const patterns =
+    code === null ? query.split(/\s+/).map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`) : [];
+  const { rows } = await db.query<CrsChoice>(
+    `select srid, name
+       from (select srid, substring(srtext from '^[A-Z_]+\\["([^"]+)"') as name
+               from spatial_ref_sys
+              where auth_name = 'EPSG' and srtext ~ '^(PROJCS|COMPD_CS)'
+                -- A compound CRS can be geographic in plan (JGD2011 + height).
+                and not coalesce(proj4text ~ '\\+proj=(longlat|latlong)', false)) as crs
+      where ($1::text is null or srid::text like $1 || '%') and name ilike all ($2::text[])
+      order by srid::text = $1 desc, srid
+      limit $3`,
+    [code, patterns, limit],
+  );
+  return rows;
+}

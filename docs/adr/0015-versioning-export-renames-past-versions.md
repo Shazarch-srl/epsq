@@ -68,3 +68,8 @@ export per Version, joined by `pnpm exchange`):
   top-level feature per `cityObjectMember`, lifespan dates before the parts). Check it again
   when upgrading citydb-tool. The test runs on that layout, and the dev export (5,789 features,
   6 Versions) has no duplicate ids and no unresolved references.
+  Checked again on 2026-12-11 with citydb-tool 2.0.0 on 3DCityDB 5.2.0: the same layout, except
+  that a part whose lifespan differs from its feature's now carries its own dates, after the
+  feature's (data imported by 1.4.1, whose parts got the import time). The test has such a
+  part. Every editing function (21 versions) and the Berlin tile as loaded (763 versions)
+  read back the same.

@@ -68,14 +68,16 @@ Further facts, checked on a copy of the case database on 2026-12-08:
   (`exchange.sh … <objectid>…`) or the current model only.
 - A client that reads a re-imported database by validity at a time sees past parts as current:
   citydb-tool gives them no termination date. Reading a version through its tree, as EPSq
-  does (ADR-0010), is right.
+  does (ADR-0010), is right. (citydb-tool 2.0.0 gives parts their feature's lifespan on import,
+  checked on 2026-12-11.)
 - The ledger (people, sources, models) still leaves as PROV-JSON (`/prov`), not in the file.
 - Each check needs scratch databases on the server, made with 3DCityDB's own `create-db.sql`
   and dropped afterwards.
 - ADR-0015's flaw on parts is resolved; its text-based post-processing and its dependence on
   citydb-tool's layout remain.
 - The read back imports the history without its transitions: citydb-tool 1.4.1 fails on
-  `insert` and `delete` ones. `history.gml` keeps them, as the standard has them.
+  `insert` and `delete` ones; 2.0.0 does too (checked on 2026-12-11). `history.gml` keeps
+  them, as the standard has them.
 - CityJSON loses facts that CityGML keeps (external references, terrain intersection curves,
   unit URNs, a height's `highestRoofEdge`, vertices off the 1 mm grid). The check lists them
   without failing; `docs/architecture/data-reliability.md` keeps the list.

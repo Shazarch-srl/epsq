@@ -1,17 +1,16 @@
 /** Test helpers only (exported as `@epsq/db/test-support`); production code never imports it. */
-import { readdir, readFile } from "node:fs/promises";
+
 import { PGlite } from "@electric-sql/pglite";
+import { readMigrations } from "./migrations.ts";
 import type { Queryable } from "./queryable.ts";
 
 /**
- * A PGlite database with every migration applied in name order, as migrate.sh does, but those
+ * A PGlite database with every migration applied in order, as `applyMigrations` does, but those
  * that say they need PostGIS: PGlite has none, and `*.db.test.ts` test them on the database.
  */
 export async function migrated(): Promise<PGlite> {
   const db = new PGlite();
-  const dir = new URL("../migrations/", import.meta.url);
-  for (const name of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
-    const sql = await readFile(new URL(name, dir), "utf8");
+  for (const { sql } of await readMigrations()) {
     if (/^-- Needs PostGIS/m.test(sql)) continue;
     await db.exec(sql);
   }

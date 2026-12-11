@@ -1,0 +1,88 @@
+# apps/desktop
+
+EPSq Desktop's shell (Electron, [ADR-0030](../../docs/adr/0030-run-editor-server-and-postgresql-on-the-workstation.md),
+roadmap [R12](../../docs/product/roadmap.md#r12--epsq-desktop-v01)). It opens on the start
+screen: make a local project, connect to a 3DCityDB, or reopen a saved one. File › Open… (⌘O)
+comes back to it; the open project stays open until another one opens.
+
+```bash
+pnpm --filter @epsq/desktop start
+```
+
+`start` builds the editor, then runs Electron, which downloads its binary on first use.
+
+Each saved project has its settings beside it in the list: its name and the name approvals
+record, a saved connection's details and password (checked again when they change), and
+Forget for a connection. A local project is backed up there to one file, `pg_dump`'s custom
+format with the model and its history; Restore a backup… makes such a file a new local
+project, with a new database and worker role, on this computer or another.
+
+Local projects live in a PostgreSQL with PostGIS on this computer, the local server. The
+first New local project opens its guided setup: EPSq looks for `psql` where Postgres.app,
+the EDB installer, Homebrew and Linux packages put it, signs in as the account the installer
+made, checks PostgreSQL 15+, PostGIS 3.3+ and the right to add extensions, and says what to
+do for this system when something is missing. It checks again when the window comes back to
+the front. The kept server is `local-server.json` in the user's data folder, its password in
+`secrets.json`.
+
+3DCityDB's setup scripts come from `packages/db/citydb`. To try the setup without
+installing PostgreSQL, the advanced section takes another port, such as the development
+stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
+[`AGENTS.md`](AGENTS.md) lists what to check before a release.
+
+- `src/main.ts` wires the window, the menu, the shell's origins and the bridge, and finds the
+  server and the editor beside its bundle or in the repository.
+- `src/app-origin.ts` serves the start screen on `epsq://start` and the editor on
+  `epsq://<project id>`, and forwards the open project's `/api/…` to its server with its
+  secret.
+- `src/bridge.ts` answers the start screen (`window.epsqDesktop`, typed in
+  `apps/web/src/desktop-types.ts`), only to `epsq://start`; `src/bridge-input.ts` checks
+  what the page sends; `src/preload.cjs` exposes it.
+- `src/project-actions.ts` is what the start screen does to saved projects: keeping a new
+  one, settings, forgetting a connection, backup and restore (`restoreProject` in
+  `@epsq/db`).
+- `src/open-project.ts` starts a project's server (`src/server-process.ts`) with a new
+  secret and the project's person (`EPSQ_PERSON`, [ADR-0031](../../docs/adr/0031-on-the-desktop-the-workstation-names-the-person.md)),
+  and stops the previous one only once it listens.
+- `src/projects.ts` is the saved list and what reaches a server; `src/project-store.ts`
+  keeps it in `projects.json` in the user's data folder and the passwords apart in
+  `secrets.json`, encrypted with the system keychain (`safeStorage`).
+- `src/local-setup.ts` finds and checks the local server for the guided setup;
+  `src/local-state.ts` says whether it is kept; `src/local-instance.ts` prepares, backs up
+  and restores local projects on it, with the `psql`, `pg_dump` and `pg_restore` of one
+  installation, and searches projected CRSs in its `epsq_catalog` database; `src/account.ts` reads the account's full name, the default
+  name for a local project's approvals.
+
+A connection to a host other than this computer requires TLS with a certificate that
+matches the host (`PGSSLMODE=verify-full`).
+
+## Installers
+
+```bash
+pnpm --filter @epsq/desktop dist
+```
+
+`dist` builds the editor, bundles the shell, the server and the connection check into
+`stage/` (`scripts/bundle.ts`) and makes, in `release/`, a `.dmg` for macOS on Apple Silicon
+and an NSIS installer for Windows x64, both from macOS ([ADR-0032](../../docs/adr/0032-package-the-desktop-as-one-bundle-per-process.md)).
+`electron-builder.yml` holds their settings; the icon is `build/icon.svg`, rendered to
+`build/icon.png` at 1024 px.
+
+As built, the macOS app is signed ad hoc and the Windows installer is unsigned: both are for
+testing. To sign and notarise the macOS app, put a Developer ID Application certificate in
+the keychain and keep notarisation credentials with `notarytool` once:
+
+```bash
+xcrun notarytool store-credentials epsq --apple-id <Apple ID> --team-id <Team ID>
+```
+
+then, after `dist` has filled `stage/`, build it again with that identity; electron-builder
+notarises it with the kept credentials and staples the ticket to the app:
+
+```bash
+APPLE_KEYCHAIN_PROFILE=epsq pnpm --filter @epsq/desktop exec electron-builder --mac -c.mac.identity="Developer ID Application: <name> (<Team ID>)"
+```
+
+`spctl -a -vvv -t exec release/mac-arm64/EPSq.app` then says `source=Notarized Developer ID`.
+
+[`AGENTS.md`](AGENTS.md) lists what to check before publishing an installer.

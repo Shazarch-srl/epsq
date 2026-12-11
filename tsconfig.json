@@ -20,6 +20,8 @@
     "packages/*/src",
     "apps/server/src",
     "apps/server/scripts",
+    "apps/desktop/src",
+    "apps/desktop/scripts",
     "apps/web/vite.config.ts",
     "vitest.config.ts",
     "scripts",

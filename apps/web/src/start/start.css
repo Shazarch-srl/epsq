@@ -1,0 +1,213 @@
+/* EPSq Desktop's start screen (roadmap R12): one column, the two ways to start, then recent. */
+.start {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+  display: grid;
+  gap: var(--space-6);
+}
+
+.start-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-xl);
+}
+
+.start-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.start-title,
+.start-subtitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.start-subtitle {
+  font-size: var(--text-md);
+}
+
+.start-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.start-action-cell {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.start-action-cell p,
+.start-form p {
+  margin: 0;
+}
+
+.start-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.start-action > span,
+.start-report > span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.start-action svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.start-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.start-action:hover:not(:disabled),
+.start-action[aria-expanded="true"] {
+  border-color: var(--color-accent);
+}
+
+.start-form,
+.start-open {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.start-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.start-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.start-report {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  /* The mark's colour; a problem sets its own, with the icon saying it too. */
+  --start-report-mark: var(--color-accent);
+  border-left: 3px solid var(--start-report-mark);
+  background: var(--color-bg);
+}
+
+.start-report.severity-error {
+  --start-report-mark: var(--color-error);
+}
+
+.start-report.severity-warning {
+  --start-report-mark: var(--color-warning);
+}
+
+.start-report > svg {
+  flex: none;
+  color: var(--start-report-mark);
+}
+
+.start-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.start-projects {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.start-projects:empty {
+  display: none;
+}
+
+.start-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.start-project + .start-project {
+  border-top: 1px solid var(--color-border);
+}
+
+.start-project > svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.start-project-text {
+  flex: 1;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.start a.button {
+  text-decoration: none;
+}
+
+.start-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.start-steps a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-selection);
+}
+
+.start-details summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.start-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.start-more {
+  margin: 0;
+}
+
+.start-project-settings {
+  flex-basis: 100%;
+}

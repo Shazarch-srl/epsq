@@ -1,0 +1,184 @@
+/**
+ * EPSq Desktop's main process (ADR-0030, roadmap R12). It opens on the start screen, where the
+ * person makes a local project, connects to a 3DCityDB or reopens a saved one; the shell then
+ * starts that project's server and shows the editor on the project's own origin.
+ */
+import { userInfo } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { CITYDB_SCRIPTS } from "@epsq/db";
+import { app, BrowserWindow, dialog, Menu, net, protocol, shell } from "electron";
+import { accountName } from "./account.ts";
+import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
+import { serveBridge } from "./bridge.ts";
+import { localState } from "./local-state.ts";
+import { projectOpener } from "./open-project.ts";
+import type { BackupFiles } from "./project-actions.ts";
+import { projectStore } from "./project-store.ts";
+
+/**
+ * Whether this is the bundle an installer carries (scripts/bundle.ts), with the server and the
+ * editor beside it, or the shell run from the repository's sources.
+ */
+const bundled = import.meta.url.endsWith(".mjs");
+const here = (bundle: string, source: string) =>
+  fileURLToPath(new URL(bundled ? bundle : source, import.meta.url));
+const serverEntry = here("./server.mjs", "../../server/src/main.ts");
+const checkEntry = here("./check-connection.mjs", "../../server/scripts/check-connection.ts");
+const webDir = here("../web/", "../../web/dist/");
+const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));
+
+/** Settings every server gets from the shell's environment: the command bar's model. */
+const SHARED = /^EPSQ_LLM_[A-Z_]+$/;
+
+// Before the app is ready: the scheme must be standard and secure for storage and fetch.
+protocol.registerSchemesAsPrivileged([
+  { scheme: "epsq", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
+let window: BrowserWindow | undefined;
+
+// Read by psql, so the installers keep the app as plain files, not an archive
+// (apps/desktop/electron-builder.yml).
+const scripts = CITYDB_SCRIPTS;
+const platform =
+  process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux";
+const store = projectStore(app.getPath("userData"));
+const opener = projectOpener({
+  entry: serverEntry,
+  store,
+  instance: async () => {
+    const local = await localState({ store, scripts });
+    return local.state === "ready" ? local.instance.address : undefined;
+  },
+  shared: Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => SHARED.test(entry[0]) && entry[1] !== undefined,
+    ),
+  ),
+  now: () => new Date(),
+  opened: (open) => void window?.loadURL(`${projectOrigin(open.project.id)}/`),
+});
+
+/** Answers the shell's origins: the build's files, and the open project's API with its secret. */
+function serveOrigins() {
+  protocol.handle("epsq", (request) => {
+    const route = routeOf(new URL(request.url), webDir, opener.server());
+    if ("refused" in route) return new Response(route.refused, { status: 404 });
+    if ("file" in route) return net.fetch(pathToFileURL(route.file).toString());
+    const headers = new Headers(request.headers);
+    headers.set("Authorization", `Bearer ${route.token}`);
+    return net.fetch(route.api, {
+      method: request.method,
+      headers,
+      body: request.body,
+      // Electron's fetch streams a request body only half-duplex.
+      ...(request.body === null ? {} : { duplex: "half" }),
+    } as RequestInit);
+  });
+}
+
+const showStart = () => void window?.loadURL(`${START_ORIGIN}/`);
+
+/** The window, which leaves the shell's origins only for the person's browser. */
+function openWindow() {
+  window = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    title: "EPSq",
+    webPreferences: { sandbox: true, contextIsolation: true, preload },
+  });
+  const external = (url: string) => {
+    if (/^https?:/.test(url)) void shell.openExternal(url);
+  };
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    external(url);
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith("epsq://")) return;
+    event.preventDefault();
+    external(url);
+  });
+  // The editor's title, after the name of the project it shows: one is open at a time.
+  window.on("page-title-updated", (event, title) => {
+    const open = opener.current()?.project;
+    if (open === undefined || !window?.webContents.getURL().startsWith(projectOrigin(open.id))) {
+      return;
+    }
+    event.preventDefault();
+    window.setTitle(`${open.name} · ${title}`);
+  });
+  window.on("closed", () => {
+    window = undefined;
+  });
+  showStart();
+}
+
+/** The menu: the system's own, with File › Open… back to the start screen. */
+function setMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      {
+        label: "File",
+        submenu: [
+          { label: "Open…", accelerator: "CmdOrCtrl+O", click: showStart },
+          { type: "separator" },
+          process.platform === "darwin" ? { role: "close" } : { role: "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
+  );
+}
+
+/** The file dialogs of backups, attached to the window; backups go to Documents by default. */
+const backupFiles: BackupFiles = {
+  saveBackup: async (name) => {
+    const options = {
+      title: "Back up the project",
+      defaultPath: join(app.getPath("documents"), name),
+      filters: [{ name: "EPSq backup", extensions: ["backup"] }],
+    };
+    const chosen = await (window === undefined
+      ? dialog.showSaveDialog(options)
+      : dialog.showSaveDialog(window, options));
+    return chosen.canceled ? undefined : chosen.filePath;
+  },
+  openBackup: async () => {
+    const options = {
+      title: "Restore a backup",
+      defaultPath: app.getPath("documents"),
+      filters: [{ name: "EPSq backup", extensions: ["backup"] }],
+      properties: ["openFile" as const],
+    };
+    const chosen = await (window === undefined
+      ? dialog.showOpenDialog(options)
+      : dialog.showOpenDialog(window, options));
+    return chosen.canceled ? undefined : chosen.filePaths[0];
+  },
+};
+
+app.whenReady().then(() => {
+  serveBridge({
+    files: backupFiles,
+    now: () => new Date(),
+    store,
+    opener,
+    scripts,
+    checkEntry,
+    accountName,
+    login: userInfo().username,
+    platform,
+    env: process.env,
+  });
+  serveOrigins();
+  setMenu();
+  openWindow();
+});
+
+app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => opener.stop());

@@ -10,6 +10,13 @@ export {
   type AttributeInUse,
   attributesOf,
 } from "./attributes.ts";
+export {
+  type DumpPrograms,
+  type RestoreTools,
+  restoreProject,
+  runBackup,
+  runRestore,
+} from "./backup.ts";
 export { buildingPartsPlan, buildingPartsSource } from "./building-parts.ts";
 export { classChangeSource } from "./class-change.ts";
 export { type CodelistInput, registerCodelist } from "./codelists.ts";
@@ -21,7 +28,14 @@ export {
   writeCommit,
 } from "./commit.ts";
 export { compareChangeSet } from "./compare.ts";
-export { type DatabaseCrs, databaseCrs, measureRefusal } from "./crs.ts";
+export {
+  type CrsChoice,
+  type DatabaseCrs,
+  databaseCrs,
+  measureRefusal,
+  searchProjectedCrs,
+} from "./crs.ts";
+export { type DatabaseFacts, openableCityDb, readDatabaseFacts } from "./database-facts.ts";
 export {
   type ContainedRow,
   CURRENT,
@@ -34,6 +48,7 @@ export {
 } from "./features.ts";
 export { findFeatures, type SelectionQuery, selectFeatures } from "./find-features.ts";
 export { readGeometryTree } from "./geometry-tree.ts";
+export { grantEditing, grantReading } from "./grants.ts";
 export { featureHistory, withChanges } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {
@@ -54,6 +69,13 @@ export {
   setChangeSetStatus,
   waiveFinding,
 } from "./ledger.ts";
+export {
+  CRS_CATALOG,
+  localServerSuits,
+  prepareCrsCatalog,
+  readServerFacts,
+  type ServerFacts,
+} from "./local-server.ts";
 export {
   addFacadeImage,
   addMapLayer,
@@ -91,7 +113,18 @@ export {
   transformPoints,
 } from "./meshes.ts";
 export { loadRegistry, readMetadata } from "./metadata.ts";
+export { applyMigrations, type Migration, readMigrations } from "./migrations.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
+export {
+  CITYDB_SCRIPTS,
+  type CityDbSetup,
+  type NewProject,
+  type OwnerSession,
+  type PreparationFailure,
+  type ProjectTools,
+  prepareProject,
+  runCityDbSetup,
+} from "./project.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
 export { removalTree } from "./removal.ts";

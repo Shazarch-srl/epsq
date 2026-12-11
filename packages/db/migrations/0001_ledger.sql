@@ -5,7 +5,7 @@
 
 begin;
 
-create schema if not exists epsq;  -- may already exist: migrate.sh tracks migrations there
+create schema if not exists epsq;  -- may already exist: the runner tracks migrations there
 
 create table epsq.agent (
   id              uuid primary key default gen_random_uuid(),

@@ -47,7 +47,7 @@ else
     2ee22ab8f9780e47100d332771d11ad72f8eaaa4b06168ad398819f5092282fc
   unzip -o -q "$cache/$tile.zip" -d "$cache"
   echo "Importing with citydb-tool…"
-  docker run --rm --network epsq-case_default -v "$cache:/data:ro" 3dcitydb/citydb-tool:1.4.1 \
+  docker run --rm --network epsq-case_default -v "$cache:/data:ro" 3dcitydb/citydb-tool:2.0.0 \
     import citygml -H db -d "$EPSQ_DB_NAME" -u "$EPSQ_DB_USER" -p "$EPSQ_DB_PASSWORD" \
     /data/LoD2_33_392_5819_1_BE.xml
 fi

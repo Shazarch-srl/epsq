@@ -17,7 +17,7 @@ The two stacks use different project names, so their containers and volumes neve
 | Service           | Image                       | Role                                                                          |
 | ----------------- | --------------------------- | ----------------------------------------------------------------------------- |
 | `db`              | `3dcitydb/3dcitydb-pg` (v5) | PostgreSQL/PostGIS with the `citydb` schema. Data in volume `db-data`.        |
-| `migrate`         | same image (for `psql`)     | One-shot: applies `packages/db/migrations` via `migrate.sh`, then exits.      |
+| `migrate`         | `dev` / `server` target     | One-shot: applies the migrations (`packages/db/scripts/migrate.ts`), exits.   |
 | `deps` (dev only) | `dev` target                | One-shot: installs workspace dependencies into the `node-modules` volume.     |
 | `server`          | `dev` / `server` target     | HTTP API and MCP (`/mcp`). Starts after migrations succeed.                   |
 | `web`             | `dev` / `web` target        | Editor. In production nginx serves the build and proxies `/api/` to `server`. |
@@ -36,7 +36,7 @@ Load CityGML into the dev database with citydb-tool on the stack's network:
 
 ```bash
 docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \
-  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
+  3dcitydb/citydb-tool:2.0.0 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
 ```
 
 citydb-tool stores coordinates in the database SRID (`EPSQ_SRID`) without reprojecting them
@@ -50,6 +50,12 @@ front of the `web` service and set `EPSQ_AUTH_HEADER` to the header in which it 
 signed-in name. The proxy must overwrite that header on every request; without
 `EPSQ_AUTH_HEADER` the editor is read-only.
 
+The desktop (ADR-0030, ADR-0031) starts its server with `EPSQ_PERSON`, the workstation's
+person, and `EPSQ_ACCESS_TOKEN`, a secret made at each launch. Every request must then carry
+`Authorization: Bearer <secret>`, and the server listens on 127.0.0.1 only. It refuses to start
+with `EPSQ_PERSON` but no secret, or beside `EPSQ_AUTH_HEADER`. With `PORT=0` it takes a free
+port and logs it.
+
 ## Connecting to an existing 3DCityDB
 
 EPSq works on a 3DCityDB v5 that already holds an institution's model: point the server's
@@ -59,9 +65,20 @@ the same in the change-set bar. It edits only when the session is read-write, th
 ledger is there and the role holds every privilege a commit uses; otherwise it is read-only
 and browsing, search, history and MCP `find`/`explain` still work. Without the ledger,
 versions show without change sets. Privileges are read once: restart after changing grants.
+The server does not start on a database without PostGIS, without a 3DCityDB 5 in the `citydb`
+schema, or with a profile that does not fit it, and logs why.
+
+Check a candidate before pointing the server at it. With the same `PG*` variables, this reads
+what the server reads at start, writes nothing, and prints whether the database is
+`unavailable`, `incompatible`, `read-only` or `ready`, with the reason (exit code 0 for the
+last two):
+
+```bash
+node apps/server/scripts/check-connection.ts [profiles/municipal.json]
+```
 
 Create the ledger once with a role that owns or may create schemas
-(`packages/db/migrate.sh packages/db/migrations`), then grant EPSq's roles only what they need:
+(`node packages/db/scripts/migrate.ts`, with its `PG*` variables), then grant EPSq's roles only what they need:
 
 ```sql
 -- Readers: browse, search, history.
@@ -175,7 +192,7 @@ rebuilds are not set up yet.
      docker compose -p groma down
      docker volume create epsq_db-data
      docker run --rm -v groma_db-data:/from -v epsq_db-data:/to --entrypoint sh \
-       3dcitydb/3dcitydb-pg:17-3.4-5.1.4 -c 'cp -a /from/. /to/'
+       3dcitydb/3dcitydb-pg:17-3.4-5.2.0 -c 'cp -a /from/. /to/'
      ```
 
   3. Start the database alone and rename the database and its user. A session cannot rename

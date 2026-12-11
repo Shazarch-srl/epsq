@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     license: { fileName: "third-party-licenses.txt" },
+    // The editor, and EPSq Desktop's start screen (ADR-0030).
+    rollupOptions: { input: { main: "index.html", start: "start.html" } },
   },
   server: {
     port: 4300,

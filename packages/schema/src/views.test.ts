@@ -41,10 +41,10 @@ describe("registry views", () => {
     expect(height?.mainPart).toBe("con:value");
     expect(height?.valueType).toBeUndefined();
     expect(height?.parts.map((p) => p.name)).toEqual([
-      "con:value",
-      "con:status",
-      "con:lowReference",
       "con:highReference",
+      "con:lowReference",
+      "con:status",
+      "con:value",
     ]);
   });
 
