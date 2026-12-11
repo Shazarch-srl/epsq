@@ -15,6 +15,9 @@ export function ChangeSetReview(props: {
   if (!editing.canEdit) {
     return <p className="empty">Change set {changeSet.status}.</p>;
   }
+  // Whoever may edit is identified (editing.tsx): they approve the commit, and it names them.
+  const approver = editing.person;
+  if (approver === undefined) throw new Error("a change set is editable with nobody identified");
   const what = committing(changeSet.operations);
   const blocking = findings.filter((f) => f.status === "open" && f.blocking).length;
   const why =
@@ -52,7 +55,7 @@ export function ChangeSetReview(props: {
         <fieldset className="confirm">
           <legend>
             {confirming === "commit"
-              ? "Commit these changes? This cannot be undone."
+              ? `Commit these changes as ${approver}? This cannot be undone.`
               : "Discard this change set? It stays in the ledger and cannot be resumed."}
           </legend>
           <div className="editor-actions">

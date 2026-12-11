@@ -5,6 +5,7 @@ import { type ChatProvider, routeAssistant } from "./assistant.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import { routeEditing } from "./editing-routes.ts";
+import { requireToken } from "./identity.ts";
 import { routeImports } from "./import-routes.ts";
 import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
@@ -21,6 +22,8 @@ export function createApp(deps: {
   readonly editing?: Editing;
   /** The person making the request (ADR-0011), or undefined when nobody is identified. */
   readonly identify?: (headers: Headers) => string | undefined;
+  /** The secret every request must carry, when only the starting shell may call (ADR-0030). */
+  readonly accessToken?: string;
   /** Unique suffixes for objectids the MCP tools make; random unless a test fixes them. */
   readonly newId?: () => string;
   /** The model behind the editor's command bar, when one is configured. */
@@ -37,6 +40,7 @@ export function createApp(deps: {
   readonly textures?: TextureStore;
 }) {
   const app = new Hono();
+  if (deps.accessToken !== undefined) app.use("*", requireToken(deps.accessToken));
   app.get("/health", (c) =>
     c.json({ status: "ok", version: deps.version, database: deps.store !== undefined }),
   );

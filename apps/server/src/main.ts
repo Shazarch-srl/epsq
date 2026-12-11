@@ -63,6 +63,7 @@ import {
 import { parseCase, toSteps } from "./case.ts";
 import { openDatabase } from "./connection.ts";
 import { createEditing } from "./editing.ts";
+import { identityFrom } from "./identity.ts";
 import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
 import type { ReadStore } from "./reads.ts";
@@ -79,6 +80,27 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000);
 // 1.5 s with it, 0.9 s without); it pays only for long analytical queries, which EPSq leaves
 // to other clients.
 const pool = new pg.Pool({ options: "-c jit=off" });
+
+/** A setting as a property, absent when its variable is unset or empty, as compose leaves it. */
+const setting = <K extends string>(
+  key: K,
+  value: string | undefined,
+): Partial<Record<K, string>> => (value ? ({ [key]: value } as Record<K, string>) : {});
+
+// Who makes each request: a proxy's header (ADR-0011), the desktop's person (ADR-0031) or, in
+// development, a fixed person. Settings that contradict each other stop the server.
+const identity = identityFrom({
+  ...setting("authHeader", process.env.EPSQ_AUTH_HEADER),
+  ...setting("person", process.env.EPSQ_PERSON),
+  ...setting("accessToken", process.env.EPSQ_ACCESS_TOKEN),
+  ...setting("devPerson", process.env.EPSQ_DEV_PERSON),
+});
+if (!identity.ok) {
+  console.error(identity.error);
+  process.exit(1);
+}
+const { identify, accessToken } = identity.value;
+console.log(identity.value.summary);
 
 // The database, its registry and the project's completeness profile (ADR-0013), checked as the
 // connection check checks them: a database the server cannot work on stops it.
@@ -269,19 +291,6 @@ const editing = createEditing({
   groundUnder,
 });
 
-// ADR-0011: a trusted proxy header in production; a fixed person only in development.
-const authHeader = process.env.EPSQ_AUTH_HEADER || undefined;
-const devPerson = process.env.EPSQ_DEV_PERSON || undefined;
-const identify = (headers: Headers) =>
-  authHeader === undefined ? devPerson : headers.get(authHeader)?.trim() || undefined;
-console.log(
-  authHeader !== undefined
-    ? `people identified by the ${authHeader} header`
-    : devPerson !== undefined
-      ? `development: every request is made by ${devPerson}`
-      : "no person is identified: the API is read-only",
-);
-
 // The command bar's model (ADR-0014), off unless configured. The key is never logged.
 const llm = {
   provider: process.env.EPSQ_LLM_PROVIDER || undefined,
@@ -322,14 +331,18 @@ serve(
       mapLayers,
       textures,
       identify,
+      ...(accessToken === undefined ? {} : { accessToken }),
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(installedCase === undefined ? {} : { installedCase }),
       ...(assistant === undefined ? {} : { assistant }),
       ...(access.reason === undefined ? {} : { readOnly: access.reason }),
     }).fetch,
     port,
+    // A server only its shell may call listens only on this machine (ADR-0030).
+    ...(accessToken === undefined ? {} : { hostname: "127.0.0.1" }),
   },
-  () => {
-    console.log(`epsq server listening on http://localhost:${port}`);
+  // The port actually taken: the desktop starts the server on port 0, any free one.
+  (info) => {
+    console.log(`epsq server listening on http://localhost:${info.port}`);
   },
 );

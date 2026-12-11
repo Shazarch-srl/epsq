@@ -50,6 +50,12 @@ front of the `web` service and set `EPSQ_AUTH_HEADER` to the header in which it 
 signed-in name. The proxy must overwrite that header on every request; without
 `EPSQ_AUTH_HEADER` the editor is read-only.
 
+The desktop (ADR-0030, ADR-0031) starts its server with `EPSQ_PERSON`, the workstation's
+person, and `EPSQ_ACCESS_TOKEN`, a secret made at each launch. Every request must then carry
+`Authorization: Bearer <secret>`, and the server listens on 127.0.0.1 only. It refuses to start
+with `EPSQ_PERSON` but no secret, or beside `EPSQ_AUTH_HEADER`. With `PORT=0` it takes a free
+port and logs it.
+
 ## Connecting to an existing 3DCityDB
 
 EPSq works on a 3DCityDB v5 that already holds an institution's model: point the server's
