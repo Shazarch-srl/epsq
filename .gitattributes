@@ -1,0 +1,2 @@
+# 3DCityDB's setup scripts stay byte for byte as its release publishes them (CRLF).
+packages/db/citydb/** -text

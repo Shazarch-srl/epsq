@@ -34,8 +34,8 @@ import { runConnectionCheck } from "./server-process.ts";
 export interface BridgeDeps {
   readonly store: ProjectStore;
   readonly opener: ProjectOpener;
-  /** The folder of 3DCityDB's setup scripts, or why this build has none. */
-  readonly scripts: Result<string, string>;
+  /** The folder of the 3DCityDB setup scripts this build ships. */
+  readonly scripts: string;
   /** The connection check's script. */
   readonly checkEntry: string;
   readonly accountName: () => Promise<string>;
@@ -54,13 +54,12 @@ export type LocalState =
 
 /** The local server the guided setup kept, with this build's 3DCityDB scripts. */
 export async function localState(deps: Pick<BridgeDeps, "store" | "scripts">): Promise<LocalState> {
-  if (!deps.scripts.ok) return { state: "unavailable", reason: deps.scripts.error };
   const kept = await deps.store.localServer();
   if (!kept.ok) return { state: "unavailable", reason: kept.error };
   if (kept.value === undefined) return { state: "setup" };
   return {
     state: "ready",
-    instance: localInstance({ ...kept.value, scripts: deps.scripts.value }),
+    instance: localInstance({ ...kept.value, scripts: deps.scripts }),
   };
 }
 
@@ -127,7 +126,6 @@ const probe = (deps: BridgeDeps, input: LocalServerInput) =>
 async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcome> {
   const server = localServerInputOf(input);
   if (!server.ok) return { ok: false, error: server.error };
-  if (!deps.scripts.ok) return { ok: false, error: `${deps.scripts.error}.` };
   // Checked again: the server may have stopped since the person saw it ready.
   const { report, ready } = await probe(deps, server.value);
   if (ready === undefined) {
@@ -142,7 +140,7 @@ async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcom
   if (!keychain.ok)
     return { ok: false, error: `The local server was not kept: ${keychain.error}.` };
   try {
-    await localInstance({ config, password, scripts: deps.scripts.value }).prepareCatalog();
+    await localInstance({ config, password, scripts: deps.scripts }).prepareCatalog();
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ok: false, error: `Could not prepare the CRS catalog: ${reason}` };

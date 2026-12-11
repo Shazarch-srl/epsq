@@ -74,8 +74,9 @@ Work in this order; the first two can proceed side by side.
 3. **Start screen, projects and connections**, with the keychain, backups and restore.
 4. **Identity and approval** as ADR-0031 describes.
 5. **Release**: a signed and notarised `.dmg` and a signed Windows installer on the project's
-   releases page, with 3DCityDB's setup scripts inside. Updating, uninstalling and
-   reinstalling keep projects. Licence notices cover what the installers actually ship.
+   releases page, with 3DCityDB's setup scripts (`packages/db/citydb`) inside, after the
+   checks in `apps/desktop/AGENTS.md`. Updating, uninstalling and reinstalling keep projects.
+   Licence notices cover what the installers actually ship.
 
 **Exit check.** Unassisted, on both platforms, a GIS technician installs EPSq, creates a local
 project, connects to an existing 3DCityDB (read-only without the ledger, then editable with

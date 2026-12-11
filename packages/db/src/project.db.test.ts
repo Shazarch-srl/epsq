@@ -1,8 +1,7 @@
 /**
  * Preparing a local project on the dev PostgreSQL (`pnpm test:db`), whose owner may create
- * databases and roles. Setting up 3DCityDB also needs its scripts and a `psql` 17: copy the
- * scripts out of the database image (`docker cp epsq-dev-db-1:/3dcitydb/. <dir>`) and set
- * EPSQ_CITYDB_SCRIPTS=<dir> and EPSQ_PSQL=<psql>; without them those tests are skipped.
+ * databases and roles. Setting up 3DCityDB also runs its shipped scripts with a `psql` 14 or
+ * later: set EPSQ_PSQL=<psql>; without it those tests are skipped.
  */
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -10,10 +9,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { probeAccess } from "./access.ts";
 import { readDatabaseFacts } from "./database-facts.ts";
 import { readMigrations } from "./migrations.ts";
-import { type NewProject, type ProjectTools, prepareProject, runCityDbSetup } from "./project.ts";
+import {
+  CITYDB_SCRIPTS,
+  type NewProject,
+  type ProjectTools,
+  prepareProject,
+  runCityDbSetup,
+} from "./project.ts";
 
 const configured = process.env.PGHOST !== undefined;
-const scripts = process.env.EPSQ_CITYDB_SCRIPTS;
 const psql = process.env.EPSQ_PSQL;
 
 const env = Object.fromEntries(
@@ -84,9 +88,9 @@ describe.skipIf(!configured)("prepareProject on PostgreSQL", () => {
     expect(await leftovers(project)).toEqual({ database: false, role: false });
   });
 
-  describe.skipIf(scripts === undefined || psql === undefined)("with 3DCityDB's scripts", () => {
+  describe.skipIf(psql === undefined)("with 3DCityDB's scripts", () => {
     const setUp = () =>
-      runCityDbSetup({ psql: psql ?? "", scripts: scripts ?? "", env: { ...env } });
+      runCityDbSetup({ psql: psql ?? "", scripts: CITYDB_SCRIPTS, env: { ...env } });
 
     it("prepares a 3DCityDB with the ledger that its worker role may edit", async () => {
       const project = newProject();

@@ -109,6 +109,7 @@ export { loadRegistry, readMetadata } from "./metadata.ts";
 export { applyMigrations, type Migration, readMigrations } from "./migrations.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
 export {
+  CITYDB_SCRIPTS,
   type CityDbSetup,
   type NewProject,
   type OwnerSession,

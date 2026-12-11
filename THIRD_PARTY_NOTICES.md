@@ -32,8 +32,8 @@ alone. In particular:
 - `apps/desktop` runs from the repository on the Electron binary that the `electron` package
   downloads; no desktop installer is built yet. An installer would ship Electron's Chromium
   and Node with their notices (`LICENSES.chromium.html`) and, under ADR-0030, 3DCityDB's
-  setup scripts (Apache-2.0); PostgreSQL and PostGIS are installed by the person, not
-  shipped. Review all of them before any desktop release.
+  setup scripts from `packages/db/citydb` with their `LICENSE`; PostgreSQL and PostGIS are
+  installed by the person, not shipped. Review all of them before any desktop release.
 
 ## Material and provenance
 
@@ -44,6 +44,12 @@ alone. In particular:
   is included in this repository as [LICENSE](LICENSE). The fixture is a structured export,
   not a copy of the complete database. Confirm any additional upstream notices applicable
   to the exact exported rows and their CityGML-derived content.
+- **3DCityDB v5.1.4 setup scripts:** `packages/db/citydb/sql-scripts` is the
+  `postgresql/sql-scripts` folder of the
+  [3DCityDB 5.1.4 release archive](https://github.com/3dcitydb/3dcitydb/releases/download/v5.1.4/3dcitydb-5.1.4.zip)
+  (SHA-256 `54a2cad8cfed44068373bbc9b8b6affbc0a2dfe5fdaa793093dddb26773a8d73`), unchanged.
+  Apache-2.0; the release's licence is beside it in `packages/db/citydb/LICENSE`, and the
+  archive carries no NOTICE file. EPSq Desktop runs them to set up local projects.
 - **Berlin LoD 2 buildings:** the model is downloaded for the case; the committed
   `packages/geometry/src/roof-correction.fixture.json` is derived from building part
   `DEBE3DHRvSUoxIfN`, and `cases/berlin-mitte/survey-2026/gable-end.jpg` is EPSq's own

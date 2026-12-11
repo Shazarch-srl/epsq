@@ -4,6 +4,7 @@
  * that holds only the editor grants. A preparation that fails leaves nothing behind.
  */
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { err, ok, type Result } from "@epsq/core";
 import { grantEditing } from "./grants.ts";
 import { applyMigrations, type Migration } from "./migrations.ts";
@@ -110,6 +111,12 @@ const dropProject = (project: NewProject) => async (db: Queryable) => {
   await db.query(`drop database if exists ${sqlIdentifier(project.database)} with (force)`);
   await db.query(`drop role if exists ${sqlIdentifier(project.worker.role)}`);
 };
+
+/**
+ * The 3DCityDB setup scripts EPSq ships: its release's `postgresql/sql-scripts`, unchanged
+ * (`packages/db/citydb`, whose README says how to update them).
+ */
+export const CITYDB_SCRIPTS = fileURLToPath(new URL("../citydb/sql-scripts/", import.meta.url));
 
 /** Where 3DCityDB's PostgreSQL setup scripts and `psql` are, and how `psql` logs in. */
 export interface CityDbSetup {

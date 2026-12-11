@@ -19,18 +19,10 @@ do for this system when something is missing. It checks again when the window co
 the front. The kept server is `local-server.json` in the user's data folder, its password in
 `secrets.json`.
 
-3DCityDB's setup scripts ship with the installer (roadmap R12, Release); until then name
-the folder that holds `create-db.sql`:
-
-```bash
-EPSQ_CITYDB_SCRIPTS=/path/to/3dcitydb/postgresql/sql-scripts pnpm --filter @epsq/desktop start
-```
-
-`docker cp epsq-dev-db-1:/3dcitydb/. <folder>` copies them from the development stack's
-image. Without them, New local project says why it is off. To try the setup without
+3DCityDB's setup scripts come from `packages/db/citydb`. To try the setup without
 installing PostgreSQL, the advanced section takes another port, such as the development
-stack's 54320.
-`EPSQ_LLM_*` variables reach every server, for the command bar.
+stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
+[`AGENTS.md`](AGENTS.md) lists what to check before a release.
 
 - `src/main.ts` wires the window, the menu, the shell's origins and the bridge.
 - `src/app-origin.ts` serves the start screen on `epsq://start` and the editor on
@@ -53,5 +45,5 @@ stack's 54320.
 A connection to a host other than this computer requires TLS with a certificate that
 matches the host (`PGSSLMODE=verify-full`).
 
-Not here yet: 3DCityDB's scripts in the build, backup and restore, Settings, packaging and signing.
+Not here yet: backup and restore, Settings, packaging and signing.
 The roadmap lists them.

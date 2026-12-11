@@ -21,7 +21,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/geometry`    | Constrained geometry kernel (planar polygons, solids, roofs, openings) | —                                  |
 | `packages/core`        | Domain: features, operations, change sets, provenance                  | schema, geometry                   |
 | `packages/validation`  | Rules (geometry, semantic, completeness, provenance) and profiles      | schema, geometry, core             |
-| `packages/db`          | 3DCityDB v5 access + `epsq` ledger migrations                          | schema, geometry, core             |
+| `packages/db`          | 3DCityDB v5 access, its setup scripts + `epsq` ledger migrations       | schema, geometry, core             |
 | `apps/server`          | HTTP API and MCP server (LLM tools)                                    | all packages                       |
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `apps/desktop`         | Electron shell: runs the server and shows the editor (ADR-0030)        | runs apps/server and apps/web      |

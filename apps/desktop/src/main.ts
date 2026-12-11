@@ -5,7 +5,7 @@
  */
 import { userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { err, ok } from "@epsq/core";
+import { CITYDB_SCRIPTS } from "@epsq/db";
 import { app, BrowserWindow, Menu, net, protocol, shell } from "electron";
 import { accountName } from "./account.ts";
 import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
@@ -30,11 +30,9 @@ protocol.registerSchemesAsPrivileged([
 
 let window: BrowserWindow | undefined;
 
-// 3DCityDB's setup scripts ship with the installer (roadmap R12, Release); until then a
-// developer names their folder.
-const scripts = process.env.EPSQ_CITYDB_SCRIPTS
-  ? ok(process.env.EPSQ_CITYDB_SCRIPTS)
-  : err("3DCityDB's setup scripts are not part of this build yet: set EPSQ_CITYDB_SCRIPTS");
+// Read by psql, so a packaged build must keep them outside the app archive
+// (apps/desktop/AGENTS.md).
+const scripts = CITYDB_SCRIPTS;
 const platform =
   process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux";
 const store = projectStore(app.getPath("userData"));
