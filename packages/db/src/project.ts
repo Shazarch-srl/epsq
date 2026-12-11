@@ -148,7 +148,7 @@ export interface CityDbSetup {
 
 /**
  * Runs 3DCityDB's own `create-db.sql` with `psql`, as its setup instructions do
- * (https://docs.3dcitydb.org/1.3/first-steps/setup/): no change log, the CRS by EPSG code.
+ * (https://docs.3dcitydb.org/1.4/first-steps/setup/): no change log, the CRS by EPSG code.
  */
 export function runCityDbSetup(setup: CityDbSetup) {
   return (database: string, srid: number): Promise<void> =>

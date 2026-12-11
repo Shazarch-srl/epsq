@@ -4,13 +4,13 @@ import { type DatabaseFacts, openableCityDb } from "./database-facts.ts";
 const citydb5: DatabaseFacts = {
   postgis: "3.4.3",
   citydbSchema: "3dcitydb-5",
-  citydbVersion: "5.1.4",
+  citydbVersion: "5.2.0",
   encrypted: false,
 };
 
 describe("openableCityDb", () => {
   it("opens a 3DCityDB 5 in the citydb schema", () => {
-    expect(openableCityDb(citydb5)).toEqual({ ok: true, value: "5.1.4" });
+    expect(openableCityDb(citydb5)).toEqual({ ok: true, value: "5.2.0" });
   });
 
   it("opens a 3DCityDB 5 whose exact version the role may not read", () => {

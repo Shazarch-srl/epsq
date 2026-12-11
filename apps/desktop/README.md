@@ -20,7 +20,7 @@ project, with a new database and worker role, on this computer or another.
 Local projects live in a PostgreSQL with PostGIS on this computer, the local server. The
 first New local project opens its guided setup: EPSq looks for `psql` where Postgres.app,
 the EDB installer, Homebrew and Linux packages put it, signs in as the account the installer
-made, checks PostgreSQL 14+, PostGIS 3.2+ and the right to add extensions, and says what to
+made, checks PostgreSQL 15+, PostGIS 3.3+ and the right to add extensions, and says what to
 do for this system when something is missing. It checks again when the window comes back to
 the front. The kept server is `local-server.json` in the user's data folder, its password in
 `secrets.json`.

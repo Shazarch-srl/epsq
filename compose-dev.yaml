@@ -10,7 +10,7 @@ x-db-env: &db-env
 
 services:
   db:
-    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
+    image: 3dcitydb/3dcitydb-pg:17-3.4-5.2.0
     environment:
       POSTGRES_DB: ${EPSQ_DB_NAME}
       POSTGRES_USER: ${EPSQ_DB_USER}

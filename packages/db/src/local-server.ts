@@ -42,9 +42,9 @@ export async function readServerFacts(db: Queryable): Promise<ServerFacts> {
   };
 }
 
-/** 3DCityDB 5's minimums (https://docs.3dcitydb.org/1.3/first-steps/requirements/). */
-const MIN_POSTGRESQL = { number: 140000, name: "14" };
-const MIN_POSTGIS = [3, 2] as const;
+/** 3DCityDB 5.2's minimums (https://docs.3dcitydb.org/1.4/first-steps/requirements/). */
+const MIN_POSTGRESQL = { number: 150000, name: "15" };
+const MIN_POSTGIS = [3, 3] as const;
 
 /** The PostGIS version when local projects can be made on this server, or why not, in words. */
 export function localServerSuits(facts: ServerFacts): Result<string, string> {

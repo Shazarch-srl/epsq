@@ -53,14 +53,12 @@ describe("fromCityDbMetadata on the reference database", () => {
     });
   });
 
-  it("keeps upstream metadata as published, even where it looks wrong", () => {
-    // In 3DCityDB 5.1.4, core:AbstractObject.codeSpace (column identifier_codespace) has
-    // parent index 1, which is objectId; identifier is index 2. Reported as a follow-up;
-    // if upstream fixes it, this test fails on the next fixture export and should be updated.
+  it("reads the code space of an object as a part of its identifier", () => {
+    // 3DCityDB 5.1.4 gave core:AbstractObject.codeSpace the parent objectId; 5.2.0 fixed it.
     const codeSpace = effectiveProperties(registry(), "core:AbstractObject")?.find(
       (p) => p.name === "codeSpace",
     );
-    expect(codeSpace).toMatchObject({ column: "identifier_codespace", parent: "objectId" });
+    expect(codeSpace).toMatchObject({ column: "identifier_codespace", parent: "identifier" });
   });
 
   it("describes where each data type keeps its value", () => {

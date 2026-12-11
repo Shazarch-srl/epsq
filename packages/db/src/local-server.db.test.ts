@@ -26,7 +26,7 @@ describe.skipIf(!configured)("the local server", () => {
 
   it("reads the version, PostGIS and the superuser right of the development server", async () => {
     const facts = await readServerFacts(maintenance);
-    expect(facts.versionNumber).toBeGreaterThanOrEqual(140000);
+    expect(facts.versionNumber).toBeGreaterThanOrEqual(150000);
     expect(facts.postgis).toMatch(/^3\./);
     expect(localServerSuits(facts)).toEqual({ ok: true, value: facts.postgis });
   });

@@ -192,7 +192,7 @@ rebuilds are not set up yet.
      docker compose -p groma down
      docker volume create epsq_db-data
      docker run --rm -v groma_db-data:/from -v epsq_db-data:/to --entrypoint sh \
-       3dcitydb/3dcitydb-pg:17-3.4-5.1.4 -c 'cp -a /from/. /to/'
+       3dcitydb/3dcitydb-pg:17-3.4-5.2.0 -c 'cp -a /from/. /to/'
      ```
 
   3. Start the database alone and rename the database and its user. A session cannot rename

@@ -42,17 +42,17 @@ alone. In particular:
 
 ## Material and provenance
 
-- **3DCityDB v5.1.4 metadata fixture:** `packages/schema/fixtures/citydb-metadata.json`
+- **3DCityDB v5.2.0 metadata fixture:** `packages/schema/fixtures/citydb-metadata.json`
   contains metadata exported from a 3DCityDB reference database. The upstream
-  [v5.1.4 README](https://github.com/3dcitydb/3dcitydb/blob/v5.1.4/README.md) declares
-  Apache-2.0; its [licence](https://github.com/3dcitydb/3dcitydb/blob/v5.1.4/LICENSE)
+  [v5.2.0 README](https://github.com/3dcitydb/3dcitydb/blob/v5.2.0/README.md) declares
+  Apache-2.0; its [licence](https://github.com/3dcitydb/3dcitydb/blob/v5.2.0/LICENSE)
   is included in this repository as [LICENSE](LICENSE). The fixture is a structured export,
   not a copy of the complete database. Confirm any additional upstream notices applicable
   to the exact exported rows and their CityGML-derived content.
-- **3DCityDB v5.1.4 setup scripts:** `packages/db/citydb/sql-scripts` is the
+- **3DCityDB v5.2.0 setup scripts:** `packages/db/citydb/sql-scripts` is the
   `postgresql/sql-scripts` folder of the
-  [3DCityDB 5.1.4 release archive](https://github.com/3dcitydb/3dcitydb/releases/download/v5.1.4/3dcitydb-5.1.4.zip)
-  (SHA-256 `54a2cad8cfed44068373bbc9b8b6affbc0a2dfe5fdaa793093dddb26773a8d73`), unchanged.
+  [3DCityDB 5.2.0 release archive](https://github.com/3dcitydb/3dcitydb/releases/download/v5.2.0/3dcitydb-5.2.0.zip)
+  (SHA-256 `2bdd06dfaa152f6c763ac9f19856ed7700a7415aea67f4f2189fad539e39c6e1`), unchanged.
   Apache-2.0; the release's licence is beside it in `packages/db/citydb/LICENSE`, and the
   archive carries no NOTICE file. EPSq Desktop runs them to set up local projects.
 - **Berlin LoD 2 buildings:** the model is downloaded for the case; the committed
@@ -1036,9 +1036,9 @@ Lockfile SHA-256: `d3c93ca73fe122e2ced7f1b414ceaf1b082fe89a9439a57748e439068ff14
 
 ## External images and tools
 
-- 3DCityDB `3dcitydb/3dcitydb-pg:17-3.4-5.1.4`, `3dcitydb/citydb-tool:1.4.1`,
+- 3DCityDB `3dcitydb/3dcitydb-pg:17-3.4-5.2.0`, `3dcitydb/citydb-tool:1.4.1`,
   `node:22-alpine` and `nginx:stable-alpine` are separate distributions, not npm packages
-  covered by the table. [3DCityDB](https://github.com/3dcitydb/3dcitydb/blob/v5.1.4/README.md)
+  covered by the table. [3DCityDB](https://github.com/3dcitydb/3dcitydb/blob/v5.2.0/README.md)
   and [citydb-tool](https://github.com/3dcitydb/citydb-tool) declare Apache-2.0 for their
   own projects. Base images additionally contain operating-system libraries and other
   components with their own terms. Obtain the component-level inventory and notices for the
@@ -1059,7 +1059,7 @@ by Vite's generated notices and may not be identified by the image scanner.
 
 ### 3DCityDB database
 
-Image: `3dcitydb/3dcitydb-pg:17-3.4-5.1.4`; image ID: `sha256:ec6ea2dfb08722b9e70e99c518fd99c3b8e690b3da41ead17e3895ca15f14c51`. Scanner found 232 entries, 21 with no licence metadata.
+Image: `3dcitydb/3dcitydb-pg:17-3.4-5.2.0` (published for linux/amd64 only); image ID: `sha256:9750c0da4bd088e69445e82f3e4d0e5d00fe83433b3eb7409e41491c7a853c27`. Scanner found 232 entries, 21 with no licence metadata. Scanned on 2026-12-11; the entries, versions and licence metadata are those the 2026-12-08 scan found in `17-3.4-5.1.4`.
 
 | Component                         | Version                          | Type      | Licence metadata                                                                                                                                                                                                                                                                                                                                             |
 | --------------------------------- | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1857,7 +1857,8 @@ upstream packages. Preserve them on redistribution and verify the actual release
 Each Debian component in this table has a copyright file inside the scanned database image
 at `/usr/share/doc/<component>/copyright`. The SHA-256 fingerprints identify that evidence.
 The table is a guide to the file, not a replacement for its full terms; several files cover
-multiple authors or components.
+multiple authors or components. Checked again on 2026-12-11 in `17-3.4-5.2.0`: every file
+has the fingerprint below, and `gosu --version` reports 1.17.
 
 | Component                             | Evidence in image                            | SHA-256 of copyright file                                          |
 | ------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------ |

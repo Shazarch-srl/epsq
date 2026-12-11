@@ -8,9 +8,9 @@ SET client_min_messages TO WARNING;
 \pset fieldsep '.'
 
 \set major 5
-\set minor 1
-\set revision 4
-\set version_string 5.1.4
+\set minor 2
+\set revision 0
+\set version_string 5.2.0
 
 \echo
 \echo 'Upgrading 3DCityDB to version ':version_string' ...'

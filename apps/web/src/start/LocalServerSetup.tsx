@@ -295,7 +295,7 @@ function install(platform: Platform): ReactNode[] {
   }
   return [
     <li key="get">
-      Install <Download href={LINUX}>PostgreSQL</Download> 14 or later and PostGIS 3.2 or later from
+      Install <Download href={LINUX}>PostgreSQL</Download> 15 or later and PostGIS 3.3 or later from
       your distribution's packages, and start the server.
     </li>,
     BACK,

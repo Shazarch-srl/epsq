@@ -9,17 +9,17 @@ const postgres17: ServerFacts = {
 };
 
 describe("localServerSuits", () => {
-  it("accepts PostgreSQL 14 or later with PostGIS 3.2 or later, signed in as a superuser", () => {
+  it("accepts PostgreSQL 15 or later with PostGIS 3.3 or later, signed in as a superuser", () => {
     expect(localServerSuits(postgres17)).toEqual({ ok: true, value: "3.5.2" });
     expect(
-      localServerSuits({ ...postgres17, version: "14.0", versionNumber: 140000, postgis: "3.2.0" }),
+      localServerSuits({ ...postgres17, version: "15.0", versionNumber: 150000, postgis: "3.3.0" }),
     ).toMatchObject({ ok: true });
   });
 
   it("refuses a PostgreSQL older than 3DCityDB needs, naming its version", () => {
-    expect(localServerSuits({ ...postgres17, version: "13.9", versionNumber: 130009 })).toEqual({
+    expect(localServerSuits({ ...postgres17, version: "14.13", versionNumber: 140013 })).toEqual({
       ok: false,
-      error: "3DCityDB needs PostgreSQL 14 or later; this computer has PostgreSQL 13.9",
+      error: "3DCityDB needs PostgreSQL 15 or later; this computer has PostgreSQL 14.13",
     });
   });
 
@@ -31,10 +31,10 @@ describe("localServerSuits", () => {
     });
   });
 
-  it("refuses a PostGIS older than 3.2", () => {
-    expect(localServerSuits({ ...postgres17, postgis: "3.1.4" })).toMatchObject({
+  it("refuses a PostGIS older than 3.3", () => {
+    expect(localServerSuits({ ...postgres17, postgis: "3.2.7" })).toMatchObject({
       ok: false,
-      error: expect.stringContaining("PostGIS 3.2 or later"),
+      error: expect.stringContaining("PostGIS 3.3 or later"),
     });
   });
 

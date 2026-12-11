@@ -13,10 +13,10 @@ creates a local project or connects to an existing 3DCityDB, on macOS and Window
 terminal.
 
 The editor is a React and three.js application; the server is Node code that reads
-PostgreSQL. 3DCityDB v5 needs PostgreSQL 14 or later with PostGIS 3.2 or later, a superuser
+PostgreSQL. 3DCityDB 5.2 needs PostgreSQL 15 or later with PostGIS 3.3 or later, a superuser
 to create the PostGIS extension, and `psql` to run its setup scripts
-([requirements](https://docs.3dcitydb.org/1.3/first-steps/requirements/),
-[setup](https://docs.3dcitydb.org/1.3/first-steps/setup/)).
+([requirements](https://docs.3dcitydb.org/1.4/first-steps/requirements/),
+[setup](https://docs.3dcitydb.org/1.4/first-steps/setup/)).
 
 Options for the shell:
 

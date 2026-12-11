@@ -149,6 +149,8 @@ DECLARE
   implicit_geometry_ids bigint[] := '{}';
   appearance_ids bigint[] := '{}';
   address_ids bigint[] := '{}';
+  orphan_feature_ids bigint[];
+  kept_feature_ids bigint[];
 BEGIN
   WITH property_ids AS (
     DELETE FROM
@@ -168,7 +170,7 @@ BEGIN
   )
   SELECT
     array_agg(id),
-    array_agg(val_feature_id),
+    array_agg(val_feature_id) FILTER (WHERE val_relation_type = 1),
     array_agg(val_geometry_id),
     array_agg(val_implicitgeom_id),
     array_agg(val_appearance_id),
@@ -181,19 +183,53 @@ BEGIN
     appearance_ids,
     address_ids
   FROM
-    property_ids
-  WHERE
-    val_feature_id IS NULL OR val_relation_type = 1;
+    property_ids;
 
   IF -1 = ALL(feature_ids) IS NOT NULL THEN
-    PERFORM
-      citydb_pkg.delete_feature(array_agg(a.a_id))
-    FROM
-      (SELECT DISTINCT unnest(feature_ids) AS a_id) a
-    LEFT JOIN
-      property p
-      ON p.val_feature_id = a.a_id
-    WHERE p.val_feature_id IS NULL OR p.val_relation_type IS NULL OR p.val_relation_type = 0;
+    SELECT
+      array_agg(a.a_id) FILTER (WHERE NOT a.is_contained),
+      array_agg(a.a_id) FILTER (WHERE a.is_contained)
+    INTO
+      orphan_feature_ids,
+      kept_feature_ids
+    FROM (
+      SELECT
+        c.a_id,
+        EXISTS (
+          SELECT 1
+          FROM property p
+          WHERE p.val_feature_id = c.a_id
+            AND p.val_relation_type = 1
+        ) AS is_contained
+      FROM
+        (SELECT DISTINCT unnest(feature_ids) AS a_id) c
+    ) a;
+
+    IF orphan_feature_ids IS NOT NULL THEN
+      PERFORM citydb_pkg.delete_feature(orphan_feature_ids);
+    END IF;
+
+    -- a feature below a terminated feature is terminated itself, so subfeatures that are only kept
+    -- because terminated features still contain them are terminated
+    IF kept_feature_ids IS NOT NULL THEN
+      PERFORM
+        citydb_pkg.terminate_feature(array_agg(f.id))
+      FROM
+        unnest(kept_feature_ids) AS a(a_id)
+      JOIN
+        feature f
+        ON f.id = a.a_id AND f.termination_date IS NULL
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM property p
+        JOIN feature pf ON pf.id = p.feature_id
+        WHERE p.val_feature_id = a.a_id
+          AND p.val_relation_type = 1
+          AND pf.termination_date IS NULL
+      )
+      HAVING
+        count(*) > 0;
+    END IF;
   END IF;
 
   IF -1 = ALL(geometry_ids) IS NOT NULL THEN
@@ -225,7 +261,11 @@ BEGIN
     PERFORM
       citydb_pkg.delete_address(array_agg(a.a_id))
     FROM
-      (SELECT DISTINCT unnest(address_ids) AS a_id) a;
+      (SELECT DISTINCT unnest(address_ids) AS a_id) a
+    LEFT JOIN
+      property p
+      ON p.val_address_id = a.a_id
+    WHERE p.val_address_id IS NULL;
   END IF;
 
   RETURN QUERY
@@ -248,16 +288,25 @@ DECLARE
 BEGIN
   current_ids := visited_ids || pid_array;
 
+  -- parents are looked up by index per property to avoid scanning the property table
   WITH parent_refs AS (
     SELECT
       c.id, citydb_pkg.delete_property_internal(ARRAY[p.id], current_ids)
     FROM
       property c
     INNER JOIN unnest($1) AS a(a_id) ON c.id = a.a_id
-    INNER JOIN property p ON p.id = c.parent_id
-    WHERE
-      p.name = c.name AND p.namespace_id = c.namespace_id
-      AND NOT (p.id = ANY(current_ids))
+    CROSS JOIN LATERAL (
+      SELECT
+        p.id
+      FROM
+        property p
+      WHERE
+        p.id = c.parent_id
+        AND p.name IS NOT DISTINCT FROM c.name
+        AND p.namespace_id IS NOT DISTINCT FROM c.namespace_id
+        AND NOT (p.id = ANY(current_ids))
+      OFFSET 0
+    ) p
   )
   SELECT
     array_agg(id)
@@ -278,10 +327,16 @@ BEGIN
     SELECT
       p.id
     FROM
-      property p,
       child_refs c
-    WHERE
-      p.parent_id = c.id
+    CROSS JOIN LATERAL (
+      SELECT
+        p.id
+      FROM
+        property p
+      WHERE
+        p.parent_id = c.id
+      OFFSET 0
+    ) p
   )
   SELECT
     array_agg(id)
@@ -814,12 +869,12 @@ $body$
 LANGUAGE plpgsql STRICT;
 
 /******************************************************************
-* terminate feature based on an id array with cycle tracking
+* terminate feature and its contained subfeatures based on an id
+* array with cycle tracking
 ******************************************************************/
 CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature_internal(
   pid_array bigint[],
   metadata JSONB,
-  cascade BOOLEAN,
   visited_ids bigint[]) RETURNS SETOF BIGINT AS
 $body$
 DECLARE
@@ -842,6 +897,7 @@ BEGIN
       unnest($1) AS a(a_id)
     WHERE
       f.id = a.a_id
+      AND f.termination_date IS NULL
     RETURNING
       f.id
   )
@@ -852,35 +908,41 @@ BEGIN
   FROM
     terminated_objects;
 
-  IF cascade THEN
+  SELECT
+    array_agg(val_feature_id)
+  INTO
+    child_feature_ids
+  FROM
+    unnest(terminated_ids) AS a(a_id)
+  CROSS JOIN LATERAL (
     SELECT
-      array_agg(val_feature_id)
-    INTO
-      child_feature_ids
+      p.val_feature_id
     FROM
-      property p,
-      unnest(terminated_ids) AS a(a_id)
+      property p
     WHERE
-      p.feature_id = a.a_id AND val_relation_type = 1
-      AND NOT (p.val_feature_id = ANY(current_ids));
+      p.feature_id = a.a_id
+      AND p.val_relation_type = 1
+    OFFSET 0
+  ) p
+  WHERE
+    NOT (p.val_feature_id = ANY(current_ids));
 
-    IF -1 = ALL(child_feature_ids) IS NOT NULL THEN
-      PERFORM
-        citydb_pkg.terminate_feature_internal(array_agg(a.a_id), metadata, cascade, current_ids)
+  IF -1 = ALL(child_feature_ids) IS NOT NULL THEN
+    PERFORM
+      citydb_pkg.terminate_feature_internal(array_agg(a.a_id), metadata, current_ids)
+    FROM
+      (SELECT DISTINCT unnest(child_feature_ids) AS a_id) a
+    WHERE NOT EXISTS
+    (
+      SELECT
+        1
       FROM
-        (SELECT DISTINCT unnest(child_feature_ids) AS a_id) a
-      WHERE NOT EXISTS
-      (
-        SELECT
-          1
-        FROM
-          property p
-        INNER JOIN
-          feature f
-          ON f.id = p.feature_id
-        WHERE p.val_feature_id = a.a_id AND f.termination_date IS NULL AND p.val_relation_type = 1
-      );
-    END IF;
+        property p
+      INNER JOIN
+        feature f
+        ON f.id = p.feature_id
+      WHERE p.val_feature_id = a.a_id AND f.termination_date IS NULL AND p.val_relation_type = 1
+    );
   END IF;
 
   RETURN QUERY
@@ -892,11 +954,11 @@ LANGUAGE plpgsql STRICT;
 /******************************************************************
 * terminate feature based on an id array
 ******************************************************************/
-CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid_array bigint[], metadata JSONB DEFAULT '{}', cascade BOOLEAN DEFAULT TRUE) RETURNS SETOF BIGINT AS
+CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid_array bigint[], metadata JSONB DEFAULT '{}') RETURNS SETOF BIGINT AS
 $body$
 BEGIN
   RETURN QUERY
-    SELECT citydb_pkg.terminate_feature_internal($1, metadata, cascade, '{}'::bigint[]);
+    SELECT citydb_pkg.terminate_feature_internal($1, metadata, '{}'::bigint[]);
 END;
 $body$
 LANGUAGE plpgsql STRICT;
@@ -904,12 +966,12 @@ LANGUAGE plpgsql STRICT;
 /******************************************************************
 * terminate features based on an id array and schema name
 ******************************************************************/
-CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid_array bigint[], schema_name TEXT, metadata JSONB DEFAULT '{}', cascade BOOLEAN DEFAULT TRUE) RETURNS SETOF BIGINT AS
+CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid_array bigint[], schema_name TEXT, metadata JSONB DEFAULT '{}') RETURNS SETOF BIGINT AS
 $body$
 BEGIN
   PERFORM citydb_pkg.set_current_schema(schema_name);
   RETURN QUERY
-    SELECT citydb_pkg.terminate_feature(pid_array, metadata, cascade);
+    SELECT citydb_pkg.terminate_feature(pid_array, metadata);
 END;
 $body$
 LANGUAGE plpgsql STRICT;
@@ -917,10 +979,10 @@ LANGUAGE plpgsql STRICT;
 /******************************************************************
 * terminate a feature based on an id
 ******************************************************************/
-CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid bigint, metadata JSONB DEFAULT '{}', cascade BOOLEAN DEFAULT TRUE) RETURNS BIGINT AS
+CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid bigint, metadata JSONB DEFAULT '{}') RETURNS BIGINT AS
 $body$
 BEGIN
-  RETURN citydb_pkg.terminate_feature(ARRAY[pid], metadata, cascade);
+  RETURN citydb_pkg.terminate_feature(ARRAY[pid], metadata);
 END;
 $body$
 LANGUAGE plpgsql STRICT;
@@ -928,11 +990,11 @@ LANGUAGE plpgsql STRICT;
 /******************************************************************
 * terminate a feature based on an id and schema name
 ******************************************************************/
-CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid bigint, schema_name TEXT, metadata JSONB DEFAULT '{}', cascade BOOLEAN DEFAULT TRUE) RETURNS BIGINT AS
+CREATE OR REPLACE FUNCTION citydb_pkg.terminate_feature(pid bigint, schema_name TEXT, metadata JSONB DEFAULT '{}') RETURNS BIGINT AS
 $body$
 BEGIN
   PERFORM citydb_pkg.set_current_schema(schema_name);
-  RETURN citydb_pkg.terminate_feature(ARRAY[pid], metadata, cascade);
+  RETURN citydb_pkg.terminate_feature(ARRAY[pid], metadata);
 END;
 $body$
 LANGUAGE plpgsql STRICT;
