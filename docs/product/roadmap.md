@@ -30,6 +30,59 @@ limits of that coverage.
 differences. Import a real ADE dataset and demonstrate that EPSq can read and edit its
 classes and the properties it adds to existing classes.
 
+### R12 — EPSq Desktop v0.1
+
+One desktop editor for people without a server or Docker. Its first screen offers **New local
+project** and **Connect to a 3DCityDB**, and lists recent projects and saved connections.
+The editor, the EPSq server and, for local projects, a private PostgreSQL run on the
+workstation ([ADR-0030](../adr/0030-run-editor-server-and-postgresql-on-the-workstation.md)).
+The person who approves is named by the workstation's profile
+([ADR-0031](../adr/0031-on-the-desktop-the-workstation-names-the-person.md)). Docker stays
+the way to develop, test and serve EPSq to a team.
+
+- **New local project.** A name and a projected CRS, searched by name or EPSG code. The first
+  project initialises EPSq's private PostgreSQL and PostGIS, shipped with the application:
+  no separate installer, no administrator rights, no terminal. Each project is a database of
+  that instance. Preparing it creates PostGIS, runs 3DCityDB's own setup script, applies the
+  EPSq migrations and gives daily work a role with only the editor grants. An interrupted
+  preparation says what failed and can be retried; a half-prepared database is never listed.
+- **Connect to a 3DCityDB.** A database managed by others, on this machine or elsewhere. The
+  connection needs the name EPSq records for approvals, even when its role may only read.
+  Before anything opens, a read-only check reports whether the target is unavailable,
+  incompatible, read-only or ready for editing, and why: login, PostGIS, 3DCityDB version,
+  the `citydb` schema, CRS, ledger, privileges, the project's profile and, for a remote host,
+  TLS. Installing or upgrading the EPSq ledger there stays an administrator's action.
+- **One model at a time.** Opening another project or connection keeps the current one
+  usable until the candidate passes the check. Drafts stay in the database they were made in;
+  view preferences survive restarts. Passwords are kept in the system keychain.
+- **Settings.** The project, its connection and the name used for approvals. Backup and
+  **Restore as new project** are actions of local projects: a backup holds the model and the
+  ledger together.
+- **Approval.** The commit confirmation names who approves, and cancelling it leaves the
+  draft open. History already shows who proposed and who approved each version.
+
+Work in this order; the first two can proceed side by side.
+
+1. **Server foundations**, platform-neutral and tested against Docker: the connection check
+   shared by server start and the desktop, migrations applied without a shell, project
+   preparation, and a server that can serve the editor itself and answer only its shell.
+2. **Shell spike** on macOS (Apple Silicon) and Windows 11 x64: Electron starts the server,
+   initialises the private PostgreSQL 17 with PostGIS and opens an empty local project from
+   an unsigned build on a clean machine.
+3. **Start screen, projects and connections**, with the keychain, backups and restore.
+4. **Identity and approval** as ADR-0031 describes.
+5. **Release**: a signed and notarised `.dmg` and a signed Windows installer on the project's
+   releases page. Updating, uninstalling and reinstalling keep projects. Licence notices
+   cover what the installers actually ship, PostgreSQL and PostGIS included.
+
+**Exit check.** Unassisted, on both platforms, a GIS technician installs EPSq, creates a local
+project, connects to an existing 3DCityDB (read-only without the ledger, then editable with
+it), and takes an edit from draft to commit. A failed login or an incompatible target leaves
+the open project usable. After a restart the model, its sources and the approver's name are
+there; a second client reads the commit. A backup restored as a new project has the model
+and its history. Berlin Mitte can serve as the guided example. Importing arbitrary CityGML,
+web publishing and offline synchronisation follow the pilot.
+
 ## Verification to complete
 
 - **Independent onboarding.** A first-time user completes the [Berlin tutorial](../tutorial/berlin-mitte.md)
@@ -75,30 +128,3 @@ authoring, the Blender and MCP workflows, and editing beyond buildings.
 - **Database and schema coverage.** Evaluate support for schemas named differently from
   `citydb`, editing in geographic CRSs and richer unit entry. See the [compatibility cases](../architecture/compatibility.md)
   for tested models and current limits.
-
-### Choose and verify a database connection
-
-Give deployment administrators a guided choice between the stack's bundled database and
-an existing 3DCityDB. The [deployment guide](../architecture/deployment.md#connecting-to-an-existing-3dcitydb)
-describes the server configuration available today.
-
-- Show the active connection and check a candidate connection before opening it. The
-  read-only check covers authentication, 3DCityDB, PostGIS, the schema, database permissions
-  and the project's profile. Report whether the target is unavailable, incompatible, read-only
-  or ready for editing, with the reason.
-- Keep credentials on the server and verify TLS for remote connections. Installing or
-  upgrading the EPSq ledger on an existing database remains a separate administrator action.
-- Start with one active connection per server. Warn about open drafts before switching.
-  Keep drafts with their original database. Reload the registry, profile, access rights and
-  editor state after a successful switch. Leave the existing connection usable if a check fails.
-
-**Exit check.** Open the bundled database, then an existing 3DCityDB v5 with a reader role
-and no EPSq ledger. The editor identifies both and explains the read-only mode. An
-incompatible target and a failed login leave the working connection available. After the
-ledger is installed, an identified person with the required grants can commit and trace a
-change.
-
-A future desktop client could reuse the connection checks. A project file could describe
-the connection and restore view settings and references across machines. The
-[reference layer decision](../adr/0026-remember-reference-layer-view-choices.md) describes
-how the editor identifies database-backed references.

@@ -8,11 +8,13 @@ Use the [ADR template](0000-template.md) to record a new decision.
 
 ## Platform and tooling
 
-| ADR                                                      | Decision                                                                      | Status   |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- | -------- |
-| [0005](0005-typescript-monorepo.md)                      | TypeScript monorepo with pnpm, Biome and Vitest                               | Accepted |
-| [0009](0009-renderer.md)                                 | Choose the 3D renderer by spike                                               | Accepted |
-| [0011](0011-people-are-identified-by-a-trusted-proxy.md) | Identify people through a trusted proxy header; a fixed person in development | Accepted |
+| ADR                                                                 | Decision                                                                      | Status   |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------- |
+| [0005](0005-typescript-monorepo.md)                                 | TypeScript monorepo with pnpm, Biome and Vitest                               | Accepted |
+| [0009](0009-renderer.md)                                            | Choose the 3D renderer by spike                                               | Accepted |
+| [0011](0011-people-are-identified-by-a-trusted-proxy.md)            | Identify people through a trusted proxy header; a fixed person in development | Accepted |
+| [0030](0030-run-editor-server-and-postgresql-on-the-workstation.md) | Run the editor, the server and a private PostgreSQL on the workstation        | Proposed |
+| [0031](0031-on-the-desktop-the-workstation-names-the-person.md)     | On the desktop, the workstation names the person                              | Proposed |
 
 ## Database, schema and provenance
 
