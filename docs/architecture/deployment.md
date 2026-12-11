@@ -59,6 +59,17 @@ the same in the change-set bar. It edits only when the session is read-write, th
 ledger is there and the role holds every privilege a commit uses; otherwise it is read-only
 and browsing, search, history and MCP `find`/`explain` still work. Without the ledger,
 versions show without change sets. Privileges are read once: restart after changing grants.
+The server does not start on a database without PostGIS, without a 3DCityDB 5 in the `citydb`
+schema, or with a profile that does not fit it, and logs why.
+
+Check a candidate before pointing the server at it. With the same `PG*` variables, this reads
+what the server reads at start, writes nothing, and prints whether the database is
+`unavailable`, `incompatible`, `read-only` or `ready`, with the reason (exit code 0 for the
+last two):
+
+```bash
+node apps/server/scripts/check-connection.ts [profiles/municipal.json]
+```
 
 Create the ledger once with a role that owns or may create schemas
 (`packages/db/migrate.sh packages/db/migrations`), then grant EPSq's roles only what they need:

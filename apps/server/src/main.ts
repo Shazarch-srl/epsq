@@ -13,7 +13,6 @@ import {
   countByClass,
   countMissing,
   countOutsideLists,
-  databaseCrs,
   facadeImageBytes,
   featureShell,
   findFeatures,
@@ -26,11 +25,9 @@ import {
   listFeatures,
   listMapLayers,
   listTerrains,
-  loadRegistry,
   mapFeatureProperties,
   mapFeaturesNear,
   measureRefusal,
-  probeAccess,
   type Queryable,
   readFeatureExtent,
   readGeometryTree,
@@ -53,15 +50,7 @@ import {
   transformPoints,
 } from "@epsq/db";
 import type { Vec3 } from "@epsq/geometry";
-import {
-  checkGeometry,
-  footingOf,
-  joinGround,
-  NO_PROFILE,
-  outlinesOf,
-  type Profile,
-  parseProfile,
-} from "@epsq/validation";
+import { checkGeometry, footingOf, joinGround, outlinesOf } from "@epsq/validation";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp } from "./app.ts";
@@ -72,6 +61,7 @@ import {
   openAiResponsesProvider,
 } from "./assistant.ts";
 import { parseCase, toSteps } from "./case.ts";
+import { openDatabase } from "./connection.ts";
 import { createEditing } from "./editing.ts";
 import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
@@ -89,21 +79,23 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000);
 // 1.5 s with it, 0.9 s without); it pays only for long analytical queries, which EPSq leaves
 // to other clients.
 const pool = new pg.Pool({ options: "-c jit=off" });
-const registry = await loadRegistry(pool);
-console.log(`registry: ${registry.classes.size} classes, ${registry.types.size} data types`);
 
-// The project's completeness profile (ADR-0013): a JSON file, checked against the registry.
-// A profile that does not fit the database stops the server rather than check the wrong things.
+// The database, its registry and the project's completeness profile (ADR-0013), checked as the
+// connection check checks them: a database the server cannot work on stops it.
 const profilePath = process.env.EPSQ_PROFILE || undefined;
-let profile: Profile = NO_PROFILE;
-if (profilePath !== undefined) {
-  const parsed = parseProfile(JSON.parse(await readFile(profilePath, "utf8")), registry);
-  if (!parsed.ok) {
-    console.error(`profile ${profilePath} does not fit the database:\n${parsed.error.join("\n")}`);
-    process.exit(1);
-  }
-  profile = parsed.value;
+const opened = await openDatabase(pool, {
+  ...(profilePath === undefined
+    ? {}
+    : { profile: JSON.parse(await readFile(profilePath, "utf8")) }),
+});
+if (!opened.ok) {
+  console.error(`cannot open the database: ${opened.error}`);
+  process.exit(1);
 }
+const { registry, profile, access, crs } = opened.value;
+console.log(
+  `3DCityDB ${opened.value.citydb}: ${registry.classes.size} classes, ${registry.types.size} data types`,
+);
 console.log(`profile: ${profile.title} (${profile.id}@${profile.version})`);
 
 // The onboarding case installed with this database (roadmap R2), named only by its stack.
@@ -135,8 +127,6 @@ if (caseDir !== undefined) {
 }
 
 // What the connecting role may do (roadmap R1): an institution's roles decide, not EPSq.
-const access = await probeAccess(pool);
-const crs = await databaseCrs(pool);
 const unmeasurable = measureRefusal(crs);
 console.log(
   access.edit
