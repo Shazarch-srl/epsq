@@ -35,7 +35,9 @@ export function ChangeSetBar(props: {
   return (
     <header className="change-set-bar">
       <Brand />
-      {editing.readOnly !== undefined ? (
+      {editing.checkingAccess ? (
+        <span className="muted">Checking editing access…</span>
+      ) : editing.readOnly !== undefined ? (
         <span className="muted">Read-only · {editing.readOnly}</span>
       ) : open === undefined ? (
         <NoChangeSet />
