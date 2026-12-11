@@ -82,6 +82,19 @@ every addition passes the checklist at the end of this file.
   twice. In the tool bar, the arrow keys, Home and End move between tools.
 - **Unavailable menu items.** Dim the label and icon and keep the reason available on hover.
   Clicking an unavailable item leaves the menu open.
+- **Context menus.** A right-click, Shift+F10 or the Menu key on a feature, in the 3D view or
+  the model panel, opens the selection's menu; on a class row, the class's menu. A menu is a
+  shortcut: everything in it also lives in the tool bar, the panels or the command bar. It is
+  derived, never a list per class: a heading naming the target (its face, name and class),
+  then the published commands that place themselves in it, each with its key, in four groups:
+  the tools that apply to the selection, the view (frame, layers, the shape before), what the
+  inspector shows (findings, versions, the identifier), and Remove from model last. A tool
+  that applies but cannot run now is dimmed with why. A right-click first selects what a click
+  would, but keeps the selection when it is on it; a right-drag still pans, so the menu opens
+  only on a short, still click. While a tool is under way, the right-click is the tool's. The
+  menu is a WAI-ARIA menu: arrows, Home and End move, Enter runs, a command's key runs it, Esc
+  closes it on the ladder and gives the focus back. Elsewhere, such as in text fields, the
+  browser keeps its own menu.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way; a part or a surface selected goes up to what
   contains it; then the selection clears. A field with no edit of its own to cancel lets go

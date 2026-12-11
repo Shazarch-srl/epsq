@@ -3,7 +3,7 @@
  * folding sections that remember their state, property rows with actions on hover and
  * focus, and status chips.
  */
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons.tsx";
 
 const FOLDED_KEY = "epsq.folded";
@@ -52,14 +52,29 @@ export function Section(props: {
   /** Open unless the person folded it; false for depth that waits to be asked for. */
   readonly open?: boolean;
   readonly tone?: "error" | "warning" | undefined;
+  /** A new number opens the section, brings it into view and focuses its title. */
+  readonly reveal?: number | undefined;
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useFolding(props.id, props.open ?? true);
+  const section = useRef<HTMLElement>(null);
+  const { reveal } = props;
+  // A request made before the section was there, such as for the feature selected before, is old.
+  const revealed = useRef(reveal);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new request reveals it.
+  useEffect(() => {
+    if (reveal === undefined || reveal === revealed.current) return;
+    revealed.current = reveal;
+    setOpen(true);
+    section.current?.scrollIntoView({ block: "start" });
+    section.current?.querySelector<HTMLElement>(".section-toggle")?.focus({ preventScroll: true });
+  }, [reveal]);
   const [explained, setExplained] = useState(false);
   const bodyId = useId();
   const explainId = useId();
   return (
     <section
+      ref={section}
       className={`section${open ? " open" : ""}${props.tone ? ` tone-${props.tone}` : ""}`}
       aria-label={props.title}
     >

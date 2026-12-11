@@ -12,7 +12,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import type { IconName } from "./icons.tsx";
+
+/** The groups of the selection's context menu, in their order (docs/ux/guidelines.md). */
+export const MENU_PLACES = ["tools", "view", "inspect", "remove"] as const;
+export type MenuPlace = (typeof MENU_PLACES)[number];
 
 export interface Command {
   readonly name: string;
@@ -24,11 +30,18 @@ export interface Command {
   readonly run: () => void;
   /** Why the command cannot run now; undefined when it can. */
   readonly unavailable?: string | undefined;
+  /** Where the selection's context menu lists it; undefined when it has no place there. */
+  readonly menu?: MenuPlace | undefined;
+  readonly icon?: IconName | undefined;
 }
 
 interface Registry {
   readonly publish: (source: string, commands: readonly Command[] | undefined) => void;
   readonly all: () => readonly Command[];
+  /** Calls `listener` after each publish; returns how to stop. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Counts the publishes, so a reader knows when to read again. */
+  readonly version: () => number;
 }
 
 /** A command asked for while it cannot run, and why; each refusal has its own number. */
@@ -56,15 +69,24 @@ export function CommandsProvider(props: { readonly children: ReactNode }) {
   }, []);
   const refused = useMemo(() => ({ last, refuse }), [last, refuse]);
   const sources = useRef(new Map<string, readonly Command[]>());
+  const listeners = useRef(new Set<() => void>());
+  const published = useRef(0);
   const registry = useRef<Registry>({
     publish: (source, commands) => {
       if (commands === undefined) sources.current.delete(source);
       else sources.current.set(source, commands);
+      published.current += 1;
+      for (const listener of listeners.current) listener();
       // A key two commands share runs only the first: a programmer error, loud in the console.
       const clashes = sharedKeys([...sources.current.values()].flat());
       if (clashes.length > 0) console.error(`Shortcut keys used twice: ${clashes.join(", ")}`);
     },
     all: () => [...sources.current.values()].flat(),
+    subscribe: (listener) => {
+      listeners.current.add(listener);
+      return () => listeners.current.delete(listener);
+    },
+    version: () => published.current,
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -126,6 +148,13 @@ export function usePublishCommands(source: string, commands: readonly Command[])
 /** Every published command, read when called. */
 export function useAllCommands(): () => readonly Command[] {
   return useRegistry().all;
+}
+
+/** Every published command, kept current: the caller renders again whenever one changes. */
+export function useCurrentCommands(): readonly Command[] {
+  const registry = useRegistry();
+  useSyncExternalStore(registry.subscribe, registry.version);
+  return registry.all();
 }
 
 /** The command a key press runs, if any; letters match in either case. */

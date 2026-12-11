@@ -1,15 +1,23 @@
-import { type ClassCount, type FeatureQuery, type FeatureSummary, MAX_OBJECTIDS } from "@epsq/core";
+import type { ClassCount, FeatureSummary } from "@epsq/core";
 import { classLabel, faceOf } from "@epsq/schema";
-import { useEffect, useRef, useState } from "react";
-import { usePendingActivity } from "./activity.tsx";
-import { send, useResource } from "./api.ts";
-import type { StoredFinding } from "./api-types.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useResource } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
-import { usePublishCommands } from "./commands.tsx";
+import {
+  ContextMenu,
+  featureHeading,
+  groupHeading,
+  type MenuHeading,
+  type MenuOpening,
+  SelectionMenu,
+} from "./ContextMenu.tsx";
+import { type Command, usePublishCommands } from "./commands.tsx";
+import { FeatureRow, menuHandlers, type OpenFeatureMenu } from "./FeatureRow.tsx";
 import { FindFilters, useViewBox } from "./Find.tsx";
+import { FindResults } from "./FindResults.tsx";
 import { ClassTile } from "./face.tsx";
 import { activeFilters, type Filters, findQuery, NO_FILTERS } from "./find-query.ts";
-import { FindingMark, useOpenFindings } from "./findings.tsx";
+import { useOpenFindings } from "./findings.tsx";
 import { CityGmlName } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import type { ViewStatus } from "./StatusBar.tsx";
@@ -17,8 +25,14 @@ import { ErrorState, Skeleton } from "./states.tsx";
 
 /** Features listed per class at a time; "Show more" adds as many again. */
 const PAGE = 200;
-/** Found features listed at a time; "Show more" adds as many again. */
-const FOUND = 50;
+
+/** A context menu open in the panel: a class's own, or the selection's. */
+type PanelMenu = {
+  readonly heading: MenuHeading;
+  readonly opening: MenuOpening;
+  /** A class's actions; undefined for the selection's menu. */
+  readonly groups?: readonly (readonly Command[])[];
+};
 
 /**
  * Current top-level features grouped by class, or found by name, identifier, class, attribute
@@ -55,7 +69,37 @@ export function ModelTree(props: {
   const viewBox = useViewBox(filters.inView ? props.shown : undefined);
   const query = findQuery(text, filters, viewBox);
   const active = activeFilters(filters);
+  const [menu, setMenu] = useState<PanelMenu>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const classes = counts?.status === "ok" ? counts.data.map((c) => c.className) : [];
+  const toggleClass = (className: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(className)) next.add(className);
+    onHidden(next);
+  };
+  /** Shows only the class, or every class again when it is already alone. */
+  const isolateClass = (className: string) => {
+    const others = classes.filter((c) => c !== className);
+    onHidden(new Set(alone(className, classes, hidden) ? [] : others));
+  };
+  const findIn = (className: string) => {
+    setFilters({ ...filters, className });
+    setFiltering(true);
+  };
+  const openFeatureMenu: OpenFeatureMenu = (feature, opening) => {
+    const grouped = props.group.has(feature.objectid);
+    if (!grouped && feature.id !== props.selected?.id) props.onSelect(feature.id);
+    setMenu({
+      heading: grouped ? groupHeading(props.group.size) : featureHeading(feature),
+      opening,
+    });
+  };
+  // The selected feature's class, when it is a layer: shown, hidden or alone from its menu too.
+  const layer = classes.find((c) => c === props.selected?.className && props.group.size === 0);
   usePublishCommands("layers", [
+    ...(layer === undefined
+      ? []
+      : layerCommands(layer, classes, hidden, toggleClass, isolateClass)),
     {
       name: "Find a feature by name or identifier",
       key: "/",
@@ -100,6 +144,17 @@ export function ModelTree(props: {
           {active > 0 && <span className="filter-count">{active}</span>}
         </button>
       </div>
+      {menu !== undefined &&
+        (menu.groups === undefined ? (
+          <SelectionMenu heading={menu.heading} opening={menu.opening} onClose={closeMenu} />
+        ) : (
+          <ContextMenu
+            heading={menu.heading}
+            groups={menu.groups}
+            opening={menu.opening}
+            onClose={closeMenu}
+          />
+        ))}
       {filtering && (
         <FindFilters
           filters={filters}
@@ -121,6 +176,7 @@ export function ModelTree(props: {
           onSelect={props.onSelect}
           onToggle={props.onToggle}
           onSelectMany={props.onSelectMany}
+          onMenu={openFeatureMenu}
         />
       </>
     );
@@ -157,10 +213,20 @@ export function ModelTree(props: {
           <h3 className="tree-module-name">{module}</h3>
           <ul className="tree">
             {entries.map((entry) => {
-              const others = counts.data
-                .map((c) => c.className)
-                .filter((c) => c !== entry.className);
-              const alone = !hidden.has(entry.className) && others.every((c) => hidden.has(c));
+              const name = classLabel(entry.className);
+              const commands = layerCommands(
+                entry.className,
+                classes,
+                hidden,
+                toggleClass,
+                isolateClass,
+              );
+              const showAll = { name: "Show every class", run: () => onHidden(new Set()) };
+              const find = {
+                name: "Find in this class",
+                icon: "filter",
+                run: () => findIn(entry.className),
+              } satisfies Command;
               return (
                 <ClassNode
                   key={entry.className}
@@ -173,14 +239,22 @@ export function ModelTree(props: {
                   onToggleFeature={props.onToggle}
                   version={props.version}
                   hidden={hidden.has(entry.className)}
-                  alone={alone && others.length > 0}
-                  canIsolate={others.length > 0}
-                  onToggle={() => {
-                    const next = new Set(hidden);
-                    if (!next.delete(entry.className)) next.add(entry.className);
-                    onHidden(next);
-                  }}
-                  onIsolate={() => onHidden(new Set(alone ? [] : others))}
+                  alone={classes.length > 1 && alone(entry.className, classes, hidden)}
+                  canIsolate={classes.length > 1}
+                  onToggle={() => toggleClass(entry.className)}
+                  onIsolate={() => isolateClass(entry.className)}
+                  onMenu={(opening) =>
+                    setMenu({
+                      heading: {
+                        className: entry.className,
+                        title: name,
+                        detail: `${entry.count.toLocaleString()} in the model`,
+                      },
+                      opening,
+                      groups: [[...commands, ...(hidden.size > 0 ? [showAll] : [])], [find]],
+                    })
+                  }
+                  onFeatureMenu={openFeatureMenu}
                 />
               );
             })}
@@ -206,6 +280,9 @@ function ClassNode(props: {
   readonly canIsolate: boolean;
   readonly onToggle: () => void;
   readonly onIsolate: () => void;
+  /** Opens the class's own menu. */
+  readonly onMenu: (opening: MenuOpening) => void;
+  readonly onFeatureMenu: OpenFeatureMenu;
 }) {
   const { className, count } = props.entry;
   const { selected } = props;
@@ -243,7 +320,9 @@ function ClassNode(props: {
           type="button"
           className="tree-row"
           aria-expanded={open}
+          aria-keyshortcuts="Shift+F10"
           onClick={() => setOpen(!open)}
+          {...menuHandlers(props.onMenu)}
         >
           <span className="disclosure" aria-hidden="true">
             <Icon name={open ? "expand" : "collapse"} size={16} />
@@ -298,6 +377,7 @@ function ClassNode(props: {
                     findings={findings.get(feature.objectid) ?? []}
                     onSelect={props.onSelect}
                     onToggle={props.onToggleFeature}
+                    onMenu={props.onFeatureMenu}
                   />
                 </li>
               ))}
@@ -320,186 +400,39 @@ function ClassNode(props: {
   );
 }
 
-interface Page {
-  /** How many match, up to MAX_OBJECTIDS; `more` when more do. */
-  readonly total: number;
-  readonly more?: true;
-  readonly features: readonly FeatureSummary[];
+/** Whether the class is the only one shown. */
+function alone(className: string, classes: readonly string[], hidden: ReadonlySet<string>) {
+  return !hidden.has(className) && classes.every((c) => c === className || hidden.has(c));
 }
 
-type Found =
-  | { readonly status: "loading" }
-  | { readonly status: "error"; readonly message: string }
-  | ({ readonly status: "ok" } & Page);
-
-/** The features a query finds, a page at a time, with how many match and Select all. */
-function FindResults(props: {
-  readonly query: FeatureQuery;
-  /** A new value finds again, e.g. after a commit. */
-  readonly version: number;
-  readonly selectedId: number | undefined;
-  readonly group: ReadonlySet<string>;
-  readonly onSelect: (id: number) => void;
-  readonly onToggle: (feature: Member) => void;
-  readonly onSelectMany: (features: readonly Member[]) => void;
-}) {
-  // Typing and choosing filters change the query often: ask once it rests.
-  const key = JSON.stringify(props.query);
-  const [debounced, setDebounced] = useState(key);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(key), 250);
-    return () => clearTimeout(timer);
-  }, [key]);
-  const [found, setFound] = useState<Found>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(false);
-  usePendingActivity("Searching for features", found.status === "loading" || busy);
-  const [problem, setProblem] = useState<string>();
-  const findings = useOpenFindings();
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `attempt` find again.
-  useEffect(() => {
-    let current = true;
-    setFound({ status: "loading" });
-    setProblem(undefined);
-    void send<Page>("POST", "/features/find", { ...JSON.parse(debounced), limit: FOUND }).then(
-      (sent) => {
-        if (!current) return;
-        setFound(sent.ok ? { status: "ok", ...sent.data } : { status: "error", ...sent });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [debounced, props.version, attempt]);
-
-  if (found.status === "loading") return <Skeleton lines={3} />;
-  if (found.status === "error") {
-    return (
-      <ErrorState
-        what="the search"
-        message={found.message}
-        retry={() => setAttempt((n) => n + 1)}
-      />
-    );
-  }
-  if (found.total === 0) {
-    return (
-      <p className="empty">
-        No matches.{" "}
-        {props.query.text === undefined
-          ? "Adjust the filters."
-          : "Try a shorter name, a full ID or fewer filters."}
-      </p>
-    );
-  }
-
-  const query = JSON.parse(debounced) as FeatureQuery;
-  const showMore = async () => {
-    setBusy(true);
-    const sent = await send<Page>("POST", "/features/find", {
-      ...query,
-      limit: FOUND,
-      offset: found.features.length,
-    });
-    setBusy(false);
-    if (!sent.ok) setProblem(sent.message);
-    else setFound({ ...found, features: [...found.features, ...sent.data.features] });
-  };
-  const selectAll = async () => {
-    if (found.features.length >= found.total) return props.onSelectMany(found.features);
-    setBusy(true);
-    const sent = await send<Page>("POST", "/features/find", { ...query, all: true });
-    setBusy(false);
-    if (!sent.ok) setProblem(sent.message);
-    else props.onSelectMany(sent.data.features);
-  };
-  const left = found.total - found.features.length;
-  return (
-    <>
-      <div className="find-summary" role="status">
-        <span>
-          {found.more && "More than "}
-          <strong>{found.total.toLocaleString()}</strong> found
-        </span>
-        {found.total > 1 && (
-          <button
-            type="button"
-            className="link-button"
-            disabled={busy}
-            title={
-              found.more
-                ? `Selects the first ${MAX_OBJECTIDS.toLocaleString()}, as many as one change may edit`
-                : "Select them all, to edit them together in the inspector"
-            }
-            onClick={() => void selectAll()}
-          >
-            Select all
-          </button>
-        )}
-      </div>
-      {problem !== undefined && (
-        <p className="bar-problem" role="alert">
-          {problem}
-        </p>
-      )}
-      <ul className="tree" aria-label="Features found">
-        {found.features.map((feature) => (
-          <li key={feature.id}>
-            <FeatureRow
-              feature={feature}
-              current={feature.id === props.selectedId || props.group.has(feature.objectid)}
-              findings={findings.get(feature.objectid) ?? []}
-              onSelect={props.onSelect}
-              onToggle={props.onToggle}
-              showClass
-            />
-          </li>
-        ))}
-        {left > 0 && (
-          <li>
-            <button
-              type="button"
-              className="link-button tree-more"
-              disabled={busy}
-              onClick={() => void showMore()}
-            >
-              Show {Math.min(left, FOUND).toLocaleString()} more
-              {!found.more && ` of ${left.toLocaleString()}`}
-            </button>
-          </li>
-        )}
-      </ul>
-    </>
-  );
-}
-
-/** A feature in a list: its name first, its identifier beside it, its class when asked. */
-function FeatureRow(props: {
-  readonly feature: FeatureSummary;
-  readonly current: boolean;
-  readonly findings: readonly StoredFinding[];
-  readonly onSelect: (id: number) => void;
-  readonly onToggle: (feature: Member) => void;
-  readonly showClass?: boolean;
-}) {
-  const { feature } = props;
-  const secondary = [
-    props.showClass ? classLabel(feature.className) : undefined,
-    feature.name === undefined ? undefined : feature.objectid,
-  ].filter((part) => part !== undefined);
-  return (
-    <button
-      type="button"
-      className="tree-row feature-row"
-      aria-current={props.current}
-      title="Shift+click adds it to the selection or takes it out"
-      onClick={(event) => (event.shiftKey ? props.onToggle(feature) : props.onSelect(feature.id))}
-    >
-      {props.showClass && <ClassTile className={feature.className} size="sm" />}
-      <span className="tree-label">{feature.name ?? feature.objectid}</span>
-      {secondary.length > 0 && <span className="tree-secondary">{secondary.join(" · ")}</span>}
-      <FindingMark findings={props.findings} />
-    </button>
-  );
+/** Show or hide a class in the 3D view, and show it alone or every class again. */
+function layerCommands(
+  className: string,
+  classes: readonly string[],
+  hidden: ReadonlySet<string>,
+  toggle: (className: string) => void,
+  isolate: (className: string) => void,
+): Command[] {
+  const name = classLabel(className);
+  const off = hidden.has(className);
+  return [
+    {
+      name: off ? `Show ${name} in the 3D view` : `Hide ${name} in the 3D view`,
+      icon: off ? "eye" : "hidden",
+      menu: "view",
+      run: () => toggle(className),
+    },
+    ...(classes.length > 1
+      ? [
+          {
+            name: alone(className, classes, hidden)
+              ? "Show every class again"
+              : `Show only ${name} in the 3D view`,
+            icon: "isolate",
+            menu: "view",
+            run: () => isolate(className),
+          } satisfies Command,
+        ]
+      : []),
+  ];
 }
