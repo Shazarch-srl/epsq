@@ -48,7 +48,7 @@ Options for the local database:
   connection check; only when the candidate passes does the shell start a server for it and
   stop the previous one. A failed check leaves the open project as it was.
 - **Local projects use a private PostgreSQL shipped with EPSq**: PostgreSQL 17 and PostGIS
-  3.5, the versions of the `3dcitydb/3dcitydb-pg` image EPSq is tested with, without
+  3.4, the versions of the `3dcitydb/3dcitydb-pg` image EPSq is tested with, without
   PostGIS raster. The first local project initialises one instance in the user's data folder.
   It runs as the user, only while EPSq has a local project open, listens on loopback only and
   requires passwords (SCRAM). It is not a system service and needs no administrator rights.

@@ -2,9 +2,15 @@
 
 Database access for 3DCityDB v5 and the `epsq` ledger schema.
 
-- `migrations/` — forward-only SQL, applied in name order by `migrate.sh`, each once, tracked
-  in `epsq.schema_migration`. The `migrate` service runs it in both compose stacks;
-  `pnpm db:migrate` runs it on demand in development.
+- `migrations/` — forward-only SQL, applied in name order by `src/migrations.ts`, each once,
+  tracked in `epsq.schema_migration`. The `migrate` service runs `scripts/migrate.ts` in both
+  compose stacks; `pnpm db:migrate` runs it on demand in development.
+- `src/database-facts.ts` — PostGIS and the 3DCityDB version and schema, read from the catalog
+  before anything opens a database; the server's connection check builds on it.
+- `src/grants.ts` — the reader and editor grants of the deployment guide, as code.
+- `src/project.ts` — prepares a local project (R12): a database with PostGIS, 3DCityDB set up
+  by its own script through `psql`, the ledger, and a worker role with the editor grants. A
+  failed step drops what it made. `src/project.db.test.ts` says how to run it with the scripts.
 - `src/ledger.test.ts` — runs the migrations on PGlite and checks every ledger invariant.
 - `src/metadata.ts` — reads 3DCityDB metadata and builds the schema registry.
 - `src/access.ts` — what the connecting role may do: edit, or read with or without the ledger.

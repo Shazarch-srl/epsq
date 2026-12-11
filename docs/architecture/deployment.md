@@ -17,7 +17,7 @@ The two stacks use different project names, so their containers and volumes neve
 | Service           | Image                       | Role                                                                          |
 | ----------------- | --------------------------- | ----------------------------------------------------------------------------- |
 | `db`              | `3dcitydb/3dcitydb-pg` (v5) | PostgreSQL/PostGIS with the `citydb` schema. Data in volume `db-data`.        |
-| `migrate`         | same image (for `psql`)     | One-shot: applies `packages/db/migrations` via `migrate.sh`, then exits.      |
+| `migrate`         | `dev` / `server` target     | One-shot: applies the migrations (`packages/db/scripts/migrate.ts`), exits.   |
 | `deps` (dev only) | `dev` target                | One-shot: installs workspace dependencies into the `node-modules` volume.     |
 | `server`          | `dev` / `server` target     | HTTP API and MCP (`/mcp`). Starts after migrations succeed.                   |
 | `web`             | `dev` / `web` target        | Editor. In production nginx serves the build and proxies `/api/` to `server`. |
@@ -72,7 +72,7 @@ node apps/server/scripts/check-connection.ts [profiles/municipal.json]
 ```
 
 Create the ledger once with a role that owns or may create schemas
-(`packages/db/migrate.sh packages/db/migrations`), then grant EPSq's roles only what they need:
+(`node packages/db/scripts/migrate.ts`, with its `PG*` variables), then grant EPSq's roles only what they need:
 
 ```sql
 -- Readers: browse, search, history.

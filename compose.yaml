@@ -26,12 +26,11 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
-    entrypoint: ["sh", "/migrate.sh", "/migrations"]
+    build: { context: ., target: server }
+    command: ["node", "packages/db/scripts/migrate.ts"]
+    # The server image's health check asks a server this one-shot never starts.
+    healthcheck: { disable: true }
     environment: *db-env
-    volumes:
-      - ./packages/db/migrate.sh:/migrate.sh:ro
-      - ./packages/db/migrations:/migrations:ro
     depends_on:
       db: { condition: service_healthy }
     restart: "no"

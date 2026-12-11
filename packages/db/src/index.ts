@@ -35,6 +35,7 @@ export {
 } from "./features.ts";
 export { findFeatures, type SelectionQuery, selectFeatures } from "./find-features.ts";
 export { readGeometryTree } from "./geometry-tree.ts";
+export { grantEditing, grantReading } from "./grants.ts";
 export { featureHistory, withChanges } from "./history.ts";
 export { interpretProperties, type PropertyRow } from "./interpret.ts";
 export {
@@ -92,7 +93,17 @@ export {
   transformPoints,
 } from "./meshes.ts";
 export { loadRegistry, readMetadata } from "./metadata.ts";
+export { applyMigrations, type Migration, readMigrations } from "./migrations.ts";
 export { groundIn, reprojectPlan } from "./placement.ts";
+export {
+  type CityDbSetup,
+  type NewProject,
+  type OwnerSession,
+  type PreparationFailure,
+  type ProjectTools,
+  prepareProject,
+  runCityDbSetup,
+} from "./project.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
 export { removalTree } from "./removal.ts";

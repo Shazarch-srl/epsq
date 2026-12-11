@@ -28,14 +28,15 @@ services:
       retries: 60
 
   migrate:
-    image: 3dcitydb/3dcitydb-pg:17-3.4-5.1.4
-    entrypoint: ["sh", "/migrate.sh", "/migrations"]
+    build: { context: ., target: dev }
+    command: ["node", "packages/db/scripts/migrate.ts"]
     environment: *db-env
     volumes:
-      - ./packages/db/migrate.sh:/migrate.sh:ro
-      - ./packages/db/migrations:/migrations:ro
+      - .:/app
+      - node-modules:/app/node_modules
     depends_on:
       db: { condition: service_healthy }
+      deps: { condition: service_completed_successfully }
     restart: "no"
 
   # Installs workspace dependencies into the shared volume once, before the apps start.
