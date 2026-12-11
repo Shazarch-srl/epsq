@@ -41,6 +41,52 @@ classes and the properties it adds to existing classes.
   [UX checklist](../ux/guidelines.md#less-is-more--checklist-before-adding-ui) for accessibility
   and for slow and failing operations.
 
+## Priorities after R11
+
+### R12 — More flexible drawing and editing
+
+Review the tools together, starting with common tasks such as drawing a footprint, adding
+a construction part and correcting a roof. Make selection, snapping, guides, dimensions,
+preview and undo work consistently across tools. Bring SketchUp-style direct manipulation
+into the 3D view where it helps, starting with adjusting heights and placing or moving
+corners. Pair it with precise keyboard input for dimensions and corner coordinates. Combine
+overlapping steps and controls where the tasks use the same interaction. Keep geometry
+classified and valid by construction, following the [geometry decision](../adr/0006-constrained-geometry-kernel.md)
+and the [UX guidelines](../ux/guidelines.md).
+
+**Exit check.** Draw a measured footprint, add a part and adjust a roof on a reproducible
+model. Verify snapping, typed dimensions and direct manipulation in the 3D view. Check that
+the preview matches the geometry added to the draft, and that undo restores the prior shape.
+
+### R13 — Import CityGML files in the editor
+
+Start with CityGML 3.0 in its GML encoding (`.gml` and `.xml`). Inspect the file before
+creating a draft and show the features to import, the CRS, identifier conflicts and any
+content the importer cannot preserve. Preserve the supported classes, properties,
+relationships and geometry, and record the file as a source. The draft goes through the
+normal validation, review and human commit. Use the [existing loading workflow](../architecture/compatibility.md#how-a-model-is-checked)
+as a reference and assess CityGML 1.0, 2.0 and ADE coverage against real datasets.
+
+**Exit check.** Import a supported [OGC CityGML 3.0 example](../../cases/ogc-examples/README.md).
+Review and commit its draft, then compare the accepted features and their provenance with
+the input. Verify that a CRS mismatch, a conflicting identifier and unsupported content
+are reported in review and cannot silently change existing data or drop content.
+
+### R14 — Extend LoD 3 editing and review
+
+Start the analysis during R11 with the [existing LoD 3 compatibility cases](../architecture/compatibility.md)
+and the [opening workflow](../adr/0024-openings-are-filling-surfaces-in-an-lod3-shell.md).
+Find which existing shells can be edited while preserving their detail, including models
+with only LoD 3 and walls made of multiple polygons. Use real cases to prioritise further
+operations, including roof and non-rectangular openings. Review how people select the
+host surface, see which LoD they are editing, and inspect openings and validation findings.
+Apply the shared drawing and editing interactions from R12 where the analysis finds gaps.
+
+**Exit check.** Document supported edits and known limits against the cases. Demonstrate
+an edit on an existing LoD 3 model with a valid shell, then export and read it back to
+verify the openings and unaffected detail. Show why an edit that would lose detail is
+blocked, before the person starts drawing.
+
 ## Implemented milestones
 
 | Milestone | Outcome                                                                                                                      | Reproducible reference                                                                                                                                                                                                  |
@@ -63,13 +109,11 @@ authoring, the Blender and MCP workflows, and editing beyond buildings.
 - **Search and selection.** Search within a drawn area, expose computed volume as a filter
   in the editor, and improve the time it takes to load model-wide counts. Explore browsing
   nested features in the Model panel and showing mixed values in the selection inspector.
-- **Drawing and display.** Explore keyboard entry of corner coordinates, direct manipulation
-  of heights and drawing surface edges without triangulation seams.
+- **Display.** Draw surface edges without triangulation seams.
 - **Geometry coverage.** Read terrain already stored as CityGML TIN Relief and evaluate
   Relief authoring, road networks, linear features and implicit geometries against real
-  datasets. Extend openings to roofs, non-rectangular shapes and existing LoD 3 models as
-  cases require. Preserve textures through merges and allow textures on surfaces created in
-  the same draft.
+  datasets. Preserve textures through merges and allow textures on surfaces created in the
+  same draft.
 - **Imports and proposals.** Evaluate direct submission from Blender, mappings beyond building
   meshes and footprints, and applying a facade texture through MCP.
 - **Database and schema coverage.** Evaluate support for schemas named differently from
