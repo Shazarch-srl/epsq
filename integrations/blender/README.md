@@ -7,7 +7,7 @@ and [ADR-0008](../../docs/adr/0008-blender-is-a-source.md).
 
 ## Licence
 
-Copyright 2026 Shazarch s.r.l. The add-on in `epsq_export/` is licensed under the GNU
+Copyright 2026 Shazarch s.r.l. and the EPSq contributors. The add-on in `epsq_export/` is licensed under the GNU
 General Public License, version 3 or (at your option) any later version. See
 [`epsq_export/LICENSE`](epsq_export/LICENSE). The rest of EPSq is licensed separately;
 see the [repository licence notes](../../README.md#licence).

@@ -1,5 +1,8 @@
 # README gallery
 
+The Shazarch logo (`shazarch.png`, and `shazarch-dark.png` for dark themes) comes from
+Shazarch's brand files. It is not covered by EPSq's licence.
+
 The three opening illustrations represent modelling, review and history. The screenshots
 show EPSq with the official LoD 2 tile and terrain of Berlin Mitte. The survey and building
 register are training examples. [Dataset source and case files](../../cases/berlin-mitte/README.md)

@@ -120,10 +120,19 @@ Berlin tile and its code lists. For an empty stack or an existing database, see 
 
 [Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
 
+## Who makes EPSq
+
+<a href="https://shazarch.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/shazarch-dark.png" /><img height="28" src="docs/images/shazarch.png" alt="Shazarch" /></picture></a>
+
+EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch with the
+EPSq contributors. Contributions are welcome; start with the
+[contributor instructions](AGENTS.md).
+
 ## Licence
 
-Copyright 2026 Shazarch s.r.l. EPSq's own code and documentation are licensed under the
-[Apache License 2.0](LICENSE), except for the Blender add-on in
+Copyright 2026 Shazarch s.r.l. and the EPSq contributors. EPSq's own code and documentation
+are licensed under the [Apache License 2.0](LICENSE), except for the Blender add-on in
 [`integrations/blender/epsq_export`](integrations/blender/README.md), which is licensed under
 GPL-3.0-or-later. Third-party data and components retain their own terms; see the
-[third-party notices and inventory](THIRD_PARTY_NOTICES.md).
+[third-party notices and inventory](THIRD_PARTY_NOTICES.md). The Shazarch name and logo are
+not licensed under these terms.

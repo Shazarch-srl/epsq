@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Shazarch s.r.l.
+# SPDX-FileCopyrightText: 2026 Shazarch s.r.l. and the EPSq contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """The EPSq import package (docs/architecture/imports.md), without Blender.

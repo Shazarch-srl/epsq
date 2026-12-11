@@ -2,7 +2,7 @@
 # for Windows x64, from what scripts/bundle.ts gathers in stage/.
 appId: com.gitlab.shazarch.epsq
 productName: EPSq
-copyright: Copyright © EPSq contributors
+copyright: Copyright © 2026 Shazarch s.r.l. and the EPSq contributors
 electronVersion: 45.7.0
 directories:
   app: stage

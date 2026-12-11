@@ -335,6 +335,15 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
           the rule behind each finding
         </label>
       </section>
+
+      <footer className="help-credits">
+        EPSq was conceived at{" "}
+        <a href="https://shazarch.com" target="_blank" rel="noreferrer">
+          Shazarch
+        </a>{" "}
+        and is developed by Shazarch with the EPSq contributors, as open source under the Apache
+        License 2.0.
+      </footer>
     </dialog>
   );
 }
