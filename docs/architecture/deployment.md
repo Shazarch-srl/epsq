@@ -36,7 +36,7 @@ Load CityGML into the dev database with citydb-tool on the stack's network:
 
 ```bash
 docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \
-  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
+  3dcitydb/citydb-tool:2.0.0 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
 ```
 
 citydb-tool stores coordinates in the database SRID (`EPSQ_SRID`) without reprojecting them

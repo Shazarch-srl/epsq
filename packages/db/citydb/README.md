@@ -36,13 +36,27 @@ these all agree:
    Local projects made with the previous version keep it; upgrading them is not built yet
    (roadmap R12).
 6. Check that the pinned `3dcitydb/citydb-tool` image supports the new version: it refuses a
-   3DCityDB it does not know, and the case loader and `exchange.sh` use it.
+   3DCityDB it does not know, and the case loaders and `exchange.sh` use it.
+   `docker run --rm 3dcitydb/citydb-tool:<tag> --version` names the versions it supports.
+   When it does not support the new one, move to a
+   [release](https://github.com/3dcitydb/citydb-tool/releases) that does:
+   - Change the tag in `packages/db/scripts/exchange.sh`, `cases/berlin-mitte/load.sh`,
+     `cases/compat.sh` and `docs/architecture/deployment.md`; `citydb-version.test.ts` fails
+     until they agree.
+   - Read its changelog for changed import and export options and defaults (2.0.0 exports
+     valid features only unless `--validity` says otherwise).
+   - `toVersioning` in `@epsq/core` (ADR-0015) reads its CityGML export as text: compare an
+     export with the fixture in `versioning.test.ts`, and let step 7's `exchange.sh` read the
+     history back.
+   - Load the Berlin case and one compatibility case (`sh cases/compat.sh <case>`) into new
+     stacks, as in step 3, never into a database someone uses.
 7. Run `pnpm check`. On the new database, apply the migrations (`node
    packages/db/scripts/migrate.ts` with its `PG*` settings), install the stack's dependencies
    once (its `deps` service: `exchange.sh` runs the others alone) and load a model (the Berlin
    tile: the `.db` tests expect more than 10,000 walls). Run the `.db` tests there with
    `EPSQ_PSQL` set, and `sh packages/db/scripts/exchange.sh epsq-citydb .env.citydb --edits`.
    Then make a local project in EPSq Desktop.
-8. Update the version in `THIRD_PARTY_NOTICES.md` (rescan the database image) and wherever
+8. Update the version in `THIRD_PARTY_NOTICES.md` (rescan the database image, and the
+   citydb-tool image when it changed) and wherever
    `git grep <old version>` finds it. Dated records keep the version they were made with:
    ADR verifications and comments on rows captured from a database.

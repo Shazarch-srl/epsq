@@ -58,7 +58,7 @@ else
     # Options are words without spaces: split on purpose.
     # shellcheck disable=SC2086
     docker run --rm --network "${project}_default" -v "$cache:/data:ro" \
-      3dcitydb/citydb-tool:1.4.1 import "$format" $options -H db -d "$db_name" \
+      3dcitydb/citydb-tool:2.0.0 import "$format" $options -H db -d "$db_name" \
       -u "$db_user" -p "$db_password" "/data/$file"
   done
 fi

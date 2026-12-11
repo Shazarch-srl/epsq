@@ -12,6 +12,8 @@ import {
 const T0 = "2014-10-08T00:00:00.000Z";
 const T1 = "2026-12-03T18:35:48.234Z";
 const T2 = "2026-12-03T18:37:00.422Z";
+/** When B1 and B2 were imported, after the creation date their file gives them. */
+const IMPORTED = "2026-12-01T09:00:00Z";
 
 /** B1 imported, edited twice; B2 imported, removed at T2; N1 created at T1. */
 const rows: FeatureVersionRow[] = [
@@ -38,8 +40,10 @@ const commits: VersioningCommit[] = [
 ];
 
 /**
- * A building version as citydb-tool writes it, exported at a time it was valid: with its own
- * roof surface and polygon, and references to them and to another feature.
+ * A building version as citydb-tool 2.0.0 writes it, exported at a time it was valid: with its
+ * own roof surface and polygon, and references to them and to another feature. A part whose
+ * lifespan differs from its feature's carries its own: an imported version's roof, which
+ * citydb-tool 1.4.1 dated at the import.
  */
 const building = (objectid: string, created: string, ended?: string, related = "elsewhere") =>
   `  <cityObjectMember>
@@ -48,7 +52,7 @@ const building = (objectid: string, created: string, ended?: string, related = "
       <creationDate>${created.replace(".000Z", "Z")}</creationDate>${ended === undefined ? "" : `\n      <terminationDate>${ended}</terminationDate>`}
       <boundary xlink:href="#R-${objectid}"/>
       <boundary>
-        <con:RoofSurface gml:id="R-${objectid}"><gml:Polygon gml:id="P-${objectid}"/></con:RoofSurface>
+        <con:RoofSurface gml:id="R-${objectid}">${created === T0 ? `<creationDate>${IMPORTED}</creationDate>` : ""}<gml:Polygon gml:id="P-${objectid}"/></con:RoofSurface>
       </boundary>
       <relatedTo xlink:href="#${related}"/>
     </bldg:Building>
@@ -130,6 +134,11 @@ describe("toVersioning", () => {
     expect(all).toEqual(expect.arrayContaining(["B2_t1", "R-B2_t1", "N1", "R-N1", "P-N1"]));
   });
 
+  it("reads a version's lifespan from the feature, not from a part that carries its own", () => {
+    expect(element(out, "R-B1_t1")).toContain(`<creationDate>${IMPORTED}</creationDate>`);
+    expect(ids(out)).toEqual(expect.arrayContaining(["B1_t1", "R-B1_t1", "B2_t1", "R-B2_t1"]));
+  });
+
   it("gives each version its own parts", () => {
     expect(element(out, "B1_t1")).toContain('<boundary xlink:href="#R-B1_t1"/>');
     expect(element(out, "B1_t2")).toContain('<boundary xlink:href="#R-B1_t2"/>');
@@ -164,7 +173,7 @@ describe("toVersioning", () => {
       );
     }
     expect(element(out, "R-B1_t1")).toMatch(
-      /^gml:id="R-B1_t1">\s*<gml:identifier codeSpace="urn:epsq:objectid">R-B1<\/gml:identifier>\s*<gml:Polygon gml:id="P-B1_t1"\/>$/,
+      /^gml:id="R-B1_t1">\s*<gml:identifier codeSpace="urn:epsq:objectid">R-B1<\/gml:identifier>\s*<creationDate>[^<]*<\/creationDate><gml:Polygon gml:id="P-B1_t1"\/>$/,
     );
     // Five versions of top-level features and three renamed parts; geometries get none.
     expect(out.match(/<gml:identifier/g)).toHaveLength(8);
