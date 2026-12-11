@@ -10,6 +10,13 @@ export {
   type AttributeInUse,
   attributesOf,
 } from "./attributes.ts";
+export {
+  type DumpPrograms,
+  type RestoreTools,
+  restoreProject,
+  runBackup,
+  runRestore,
+} from "./backup.ts";
 export { buildingPartsPlan, buildingPartsSource } from "./building-parts.ts";
 export { classChangeSource } from "./class-change.ts";
 export { type CodelistInput, registerCodelist } from "./codelists.ts";

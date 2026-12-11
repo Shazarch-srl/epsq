@@ -11,6 +11,8 @@ import { formatDate } from "../inspector-parts.tsx";
 import { ConnectDatabase } from "./ConnectDatabase.tsx";
 import { LocalServerSetup } from "./LocalServerSetup.tsx";
 import { NewLocalProject } from "./NewLocalProject.tsx";
+import { ProjectSettings } from "./ProjectSettings.tsx";
+import { RestoreBackup } from "./RestoreBackup.tsx";
 
 type Loaded =
   | { readonly status: "loading" }
@@ -21,7 +23,7 @@ type Loaded =
 export function StartScreen(props: { readonly bridge: DesktopBridge }) {
   const { bridge } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [form, setForm] = useState<"local" | "connection">();
+  const [form, setForm] = useState<"local" | "connection" | "restore">();
 
   const load = useCallback(() => {
     // A reload after the setup keeps the screen as it is until the answer comes.
@@ -76,7 +78,19 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 onClick={() => setForm(form === "connection" ? undefined : "connection")}
               />
             </div>
-            {form === "local" && loaded.value.local.state === "setup" && (
+            {loaded.value.local.state !== "unavailable" && (
+              <p className="start-more">
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-expanded={form === "restore"}
+                  onClick={() => setForm(form === "restore" ? undefined : "restore")}
+                >
+                  <Icon name="restore-backup" size={16} /> Restore a backup…
+                </button>
+              </p>
+            )}
+            {(form === "local" || form === "restore") && loaded.value.local.state === "setup" && (
               <LocalServerSetup
                 bridge={bridge}
                 platform={loaded.value.platform}
@@ -91,11 +105,18 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 onCancel={() => setForm(undefined)}
               />
             )}
+            {form === "restore" && loaded.value.local.state === "ready" && (
+              <RestoreBackup
+                bridge={bridge}
+                accountName={loaded.value.accountName}
+                onCancel={() => setForm(undefined)}
+              />
+            )}
             {form === "connection" && (
               <ConnectDatabase bridge={bridge} onCancel={() => setForm(undefined)} />
             )}
           </section>
-          <Recent bridge={bridge} state={loaded.value} />
+          <Recent bridge={bridge} state={loaded.value} onChanged={load} />
         </>
       )}
     </main>
@@ -152,8 +173,13 @@ function StartAction(props: {
 }
 
 /** Saved projects, the most recently opened first, each opened with one click. */
-function Recent(props: { readonly bridge: DesktopBridge; readonly state: StartState }) {
+function Recent(props: {
+  readonly bridge: DesktopBridge;
+  readonly state: StartState;
+  readonly onChanged: () => void;
+}) {
   const [opening, setOpening] = useState<string>();
+  const [settings, setSettings] = useState<string>();
   const [problem, setProblem] = useState<{ readonly id: string; readonly error: string }>();
   const { projects, listProblem, open } = props.state;
 
@@ -211,6 +237,25 @@ function Recent(props: { readonly bridge: DesktopBridge; readonly state: StartSt
               >
                 {opening === p.id ? "Opening…" : "Open"}
               </button>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Settings of ${p.name}`}
+              aria-expanded={settings === p.id}
+              title="Settings"
+              onClick={() => setSettings(settings === p.id ? undefined : p.id)}
+            >
+              <Icon name="settings" />
+            </button>
+            {settings === p.id && (
+              <ProjectSettings
+                bridge={props.bridge}
+                project={p}
+                isOpen={open?.id === p.id}
+                onChanged={props.onChanged}
+                onClose={() => setSettings(undefined)}
+              />
             )}
           </li>
         ))}

@@ -154,6 +154,7 @@
 
 .start-project {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -201,4 +202,12 @@
 
 .start-details[open] summary {
   margin-bottom: var(--space-2);
+}
+
+.start-more {
+  margin: 0;
+}
+
+.start-project-settings {
+  flex-basis: 100%;
 }

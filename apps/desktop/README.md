@@ -11,6 +11,12 @@ pnpm --filter @epsq/desktop start
 
 `start` builds the editor, then runs Electron, which downloads its binary on first use.
 
+Each saved project has its settings beside it in the list: its name and the name approvals
+record, a saved connection's details and password (checked again when they change), and
+Forget for a connection. A local project is backed up there to one file, `pg_dump`'s custom
+format with the model and its history; Restore a backup… makes such a file a new local
+project, with a new database and worker role, on this computer or another.
+
 Local projects live in a PostgreSQL with PostGIS on this computer, the local server. The
 first New local project opens its guided setup: EPSq looks for `psql` where Postgres.app,
 the EDB installer, Homebrew and Linux packages put it, signs in as the account the installer
@@ -29,8 +35,11 @@ stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
   `epsq://<project id>`, and forwards the open project's `/api/…` to its server with its
   secret.
 - `src/bridge.ts` answers the start screen (`window.epsqDesktop`, typed in
-  `apps/web/src/desktop-types.ts`), only to `epsq://start`, checking what the page sends;
-  `src/preload.cjs` exposes it.
+  `apps/web/src/desktop-types.ts`), only to `epsq://start`; `src/bridge-input.ts` checks
+  what the page sends; `src/preload.cjs` exposes it.
+- `src/project-actions.ts` is what the start screen does to saved projects: keeping a new
+  one, settings, forgetting a connection, backup and restore (`restoreProject` in
+  `@epsq/db`).
 - `src/open-project.ts` starts a project's server (`src/server-process.ts`) with a new
   secret and the project's person (`EPSQ_PERSON`, [ADR-0031](../../docs/adr/0031-on-the-desktop-the-workstation-names-the-person.md)),
   and stops the previous one only once it listens.
@@ -38,12 +47,13 @@ stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
   keeps it in `projects.json` in the user's data folder and the passwords apart in
   `secrets.json`, encrypted with the system keychain (`safeStorage`).
 - `src/local-setup.ts` finds and checks the local server for the guided setup;
-  `src/local-instance.ts` prepares local projects (`prepareProject` in `@epsq/db`) on it
-  and searches projected CRSs in its `epsq_catalog` database; `src/account.ts` reads the account's full name, the default
+  `src/local-state.ts` says whether it is kept; `src/local-instance.ts` prepares, backs up
+  and restores local projects on it, with the `psql`, `pg_dump` and `pg_restore` of one
+  installation, and searches projected CRSs in its `epsq_catalog` database; `src/account.ts` reads the account's full name, the default
   name for a local project's approvals.
 
 A connection to a host other than this computer requires TLS with a certificate that
 matches the host (`PGSSLMODE=verify-full`).
 
-Not here yet: backup and restore, Settings, packaging and signing.
+Not here yet: packaging and signing.
 The roadmap lists them.

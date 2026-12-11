@@ -3,15 +3,21 @@
  * the guided setup found and checked, used through the account it signed in with to prepare
  * projects and look up CRSs. Daily work uses each project's own role instead.
  */
+
+import { basename, dirname, join } from "node:path";
 import { err, ok, type Result } from "@epsq/core";
 import {
   CRS_CATALOG,
   type CrsChoice,
+  type DumpPrograms,
   type PreparationFailure,
   prepareCrsCatalog,
   prepareProject,
   readMigrations,
+  restoreProject,
+  runBackup,
   runCityDbSetup,
+  runRestore,
   searchProjectedCrs,
 } from "@epsq/db";
 import pg from "pg";
@@ -58,6 +64,17 @@ export interface LocalInstance {
   searchCrs(text: string): Promise<CrsChoice[]>;
   /** Makes the database the CRS search reads, if it is not there. */
   prepareCatalog(): Promise<void>;
+  /** Writes the project's database to `file`; rejects with what `pg_dump` stopped on. */
+  backup(project: LocalProject, file: string): Promise<void>;
+  /**
+   * Restores `file` as the project's database and worker role (with `password`): the model's
+   * CRS, or which step failed.
+   */
+  restore(
+    project: LocalProject,
+    password: string,
+    file: string,
+  ): Promise<Result<number, PreparationFailure>>;
 }
 
 /** The server on this computer every local server listens on. */
@@ -85,19 +102,25 @@ export function localInstance(options: {
     await client.connect();
     return client;
   };
-  const setUpCityDb = runCityDbSetup({
-    psql: config.psql,
-    scripts: options.scripts,
-    env: {
-      PGHOST: HOST,
-      PGPORT: String(config.port),
-      PGUSER: config.user,
-      ...(password === "" ? {} : { PGPASSWORD: password }),
-    },
+  const env = {
+    PGHOST: HOST,
+    PGPORT: String(config.port),
+    PGUSER: config.user,
+    ...(password === "" ? {} : { PGPASSWORD: password }),
+  };
+  const setUpCityDb = runCityDbSetup({ psql: config.psql, scripts: options.scripts, env });
+  const programs: DumpPrograms = {
+    pgDump: beside(config.psql, "pg_dump"),
+    pgRestore: beside(config.psql, "pg_restore"),
+    env,
+  };
+  const worker = (project: LocalProject, secret: string) => ({
+    database: project.database,
+    worker: { role: project.role, password: secret },
   });
   return {
     address: { host: HOST, port: config.port },
-    prepare: async (project, worker) =>
+    prepare: async (project, password) =>
       prepareProject(
         {
           connect,
@@ -105,11 +128,7 @@ export function localInstance(options: {
           setUpCityDb,
           migrations: await readMigrations(),
         },
-        {
-          database: project.database,
-          srid: project.srid,
-          worker: { role: project.role, password: worker },
-        },
+        { ...worker(project, password), srid: project.srid },
       ),
     searchCrs: async (text) => {
       const db = await connect(CRS_CATALOG);
@@ -127,5 +146,21 @@ export function localInstance(options: {
         await db.end();
       }
     },
+    backup: (project, file) => runBackup(programs, project.database, file),
+    restore: async (project, password, file) =>
+      restoreProject(
+        {
+          connect,
+          maintenanceDatabase: MAINTENANCE,
+          restore: (database) => runRestore(programs, database, file),
+          migrations: await readMigrations(),
+        },
+        worker(project, password),
+      ),
   };
+}
+
+/** Another program of the installation `psql` belongs to (`pg_dump`, or `pg_dump.exe`). */
+export function beside(psql: string, program: string): string {
+  return join(dirname(psql), basename(psql).replace(/^psql/, program));
 }

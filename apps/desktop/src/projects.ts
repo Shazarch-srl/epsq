@@ -168,5 +168,15 @@ export function summaryOf(project: SavedProject): ProjectSummary {
         : `${project.database} on ${project.host}${project.port === 5432 ? "" : `:${project.port}`}`,
     person: project.person,
     ...(project.lastOpened === undefined ? {} : { lastOpened: project.lastOpened }),
+    ...(project.kind === "connection"
+      ? {
+          connection: {
+            host: project.host,
+            port: project.port,
+            database: project.database,
+            user: project.user,
+          },
+        }
+      : {}),
   };
 }

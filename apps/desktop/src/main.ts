@@ -4,13 +4,16 @@
  * starts that project's server and shows the editor on the project's own origin.
  */
 import { userInfo } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CITYDB_SCRIPTS } from "@epsq/db";
-import { app, BrowserWindow, Menu, net, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, net, protocol, shell } from "electron";
 import { accountName } from "./account.ts";
 import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
-import { localState, serveBridge } from "./bridge.ts";
+import { serveBridge } from "./bridge.ts";
+import { localState } from "./local-state.ts";
 import { projectOpener } from "./open-project.ts";
+import type { BackupFiles } from "./project-actions.ts";
 import { projectStore } from "./project-store.ts";
 
 const serverEntry = fileURLToPath(new URL("../../server/src/main.ts", import.meta.url));
@@ -127,8 +130,37 @@ function setMenu() {
   );
 }
 
+/** The file dialogs of backups, attached to the window; backups go to Documents by default. */
+const backupFiles: BackupFiles = {
+  saveBackup: async (name) => {
+    const options = {
+      title: "Back up the project",
+      defaultPath: join(app.getPath("documents"), name),
+      filters: [{ name: "EPSq backup", extensions: ["backup"] }],
+    };
+    const chosen = await (window === undefined
+      ? dialog.showSaveDialog(options)
+      : dialog.showSaveDialog(window, options));
+    return chosen.canceled ? undefined : chosen.filePath;
+  },
+  openBackup: async () => {
+    const options = {
+      title: "Restore a backup",
+      defaultPath: app.getPath("documents"),
+      filters: [{ name: "EPSq backup", extensions: ["backup"] }],
+      properties: ["openFile" as const],
+    };
+    const chosen = await (window === undefined
+      ? dialog.showOpenDialog(options)
+      : dialog.showOpenDialog(window, options));
+    return chosen.canceled ? undefined : chosen.filePaths[0];
+  },
+};
+
 app.whenReady().then(() => {
   serveBridge({
+    files: backupFiles,
+    now: () => new Date(),
     store,
     opener,
     scripts,

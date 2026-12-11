@@ -83,6 +83,11 @@ export function projectStore(folder: string) {
       await seal(id, secret);
       return ok(undefined);
     },
+    /** Removes the project's password; a project not saved has none, which is no error. */
+    async forgetPassword(id: string): Promise<void> {
+      const { [id]: _forgotten, ...rest } = await readSecrets();
+      await write(secretsFile, rest);
+    },
     /**
      * The local server's settings and password, `undefined` before the guided setup has kept
      * any, or why they cannot be read.

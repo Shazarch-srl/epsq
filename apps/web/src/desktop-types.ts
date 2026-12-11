@@ -15,6 +15,16 @@ export interface ProjectSummary {
   readonly person: string;
   /** When it was last opened (ISO 8601); absent until it is. */
   readonly lastOpened?: string;
+  /** A saved connection's details, for its settings; never its password. */
+  readonly connection?: ConnectionDetails;
+}
+
+/** Where a saved connection reaches its database, and as whom. */
+export interface ConnectionDetails {
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  readonly user: string;
 }
 
 /** What the start screen opens on. */
@@ -102,6 +112,28 @@ export type ConnectionReport =
       readonly encrypted: boolean;
     };
 
+/** A project's settings as the person saves them. */
+export interface SettingsInput {
+  readonly id: string;
+  readonly name: string;
+  /** The name recorded for approvals (ADR-0031). */
+  readonly person: string;
+  /** For a connection: its details, and a new password or "" to keep the saved one. */
+  readonly connection?: ConnectionDetails & { readonly password: string };
+}
+
+/** A backup's outcome: the file written, the person cancelling, or why it failed. */
+export type BackupOutcome =
+  | { readonly state: "saved"; readonly file: string }
+  | { readonly state: "cancelled" }
+  | { readonly state: "failed"; readonly error: string };
+
+/** The backup file the person chose to restore, and the project name it suggests. */
+export interface BackupChoice {
+  readonly file: string;
+  readonly name: string;
+}
+
 /** An action's outcome: done, or why not, in words for the person. */
 export type Outcome =
   | { readonly ok: true }
@@ -130,6 +162,20 @@ export interface DesktopBridge {
   saveConnection(input: ConnectionInput): Promise<Outcome>;
   /** Opens a saved project; the one open stays open if this fails. */
   open(id: string): Promise<Outcome>;
+  /** Saves a project's settings; changed connection details are checked first. */
+  saveSettings(input: SettingsInput): Promise<Outcome>;
+  /** Removes a saved connection and its password, leaving its database as it is. */
+  forgetConnection(id: string): Promise<Outcome>;
+  /** Writes a local project to a backup file the person chooses. */
+  backupProject(id: string): Promise<BackupOutcome>;
+  /** Asks the person for a backup to restore; undefined when they cancel. */
+  chooseBackup(): Promise<BackupChoice | undefined>;
+  /** Restores a backup as a new local project, saves it and opens it. */
+  restoreBackup(input: {
+    readonly file: string;
+    readonly name: string;
+    readonly person: string;
+  }): Promise<Outcome>;
 }
 
 declare global {

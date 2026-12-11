@@ -4,10 +4,8 @@
  * here: the page is not trusted with the shell's powers.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import { err, ok, type Result } from "@epsq/core";
 import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import type {
-  ConnectionInput,
   ConnectionReport,
   CrsChoice,
   LocalServerInput,
@@ -17,50 +15,34 @@ import type {
   StartState,
 } from "../../web/src/desktop-types.ts";
 import { START_ORIGIN } from "./app-origin.ts";
-import { type LocalInstance, localInstance } from "./local-instance.ts";
+import { connectionInputOf, localServerInputOf, record, text } from "./bridge-input.ts";
+import { localInstance } from "./local-instance.ts";
 import { probeLocalServer } from "./local-setup.ts";
+import { localState } from "./local-state.ts";
 import type { ProjectOpener } from "./open-project.ts";
-import type { ProjectStore } from "./project-store.ts";
 import {
-  connectionEnv,
-  localProject,
-  type SavedProject,
-  savedConnection,
-  summaryOf,
-} from "./projects.ts";
-import { runConnectionCheck } from "./server-process.ts";
+  type ActionDeps,
+  backupProject,
+  checkConnection,
+  chooseBackup,
+  forgetConnection,
+  keepAndOpen,
+  restoreBackup,
+  saveSettings,
+} from "./project-actions.ts";
+import type { ProjectStore } from "./project-store.ts";
+import { localProject, savedConnection, summaryOf } from "./projects.ts";
 
 /** What the bridge works with. */
-export interface BridgeDeps {
+export interface BridgeDeps extends ActionDeps {
   readonly store: ProjectStore;
   readonly opener: ProjectOpener;
-  /** The folder of the 3DCityDB setup scripts this build ships. */
-  readonly scripts: string;
-  /** The connection check's script. */
-  readonly checkEntry: string;
   readonly accountName: () => Promise<string>;
   /** The computer account's login, the role Postgres.app makes for it. */
   readonly login: string;
   readonly platform: Platform;
   /** Where the setup looks for programs (`ProgramFiles` on Windows). */
   readonly env: NodeJS.ProcessEnv;
-}
-
-/** Whether local projects can be made now: on the kept local server, after setup, or not. */
-export type LocalState =
-  | { readonly state: "ready"; readonly instance: LocalInstance }
-  | { readonly state: "setup" }
-  | { readonly state: "unavailable"; readonly reason: string };
-
-/** The local server the guided setup kept, with this build's 3DCityDB scripts. */
-export async function localState(deps: Pick<BridgeDeps, "store" | "scripts">): Promise<LocalState> {
-  const kept = await deps.store.localServer();
-  if (!kept.ok) return { state: "unavailable", reason: kept.error };
-  if (kept.value === undefined) return { state: "setup" };
-  return {
-    state: "ready",
-    instance: localInstance({ ...kept.value, scripts: deps.scripts }),
-  };
 }
 
 /** Answers the start screen's calls. */
@@ -90,9 +72,14 @@ export function serveBridge(deps: BridgeDeps): void {
   handle("check-connection", async (input): Promise<ConnectionReport> => {
     const connection = connectionInputOf(input);
     if (!connection.ok) return { state: "unavailable", reason: connection.error };
-    return check(deps, connection.value);
+    return checkConnection(deps, connection.value);
   });
   handle("save-connection", (input) => saveConnection(deps, input));
+  handle("backup-project", (id) => backupProject(deps, id));
+  handle("choose-backup", () => chooseBackup(deps));
+  handle("restore-backup", (input) => restoreBackup(deps, input));
+  handle("save-settings", (input) => saveSettings(deps, input));
+  handle("forget-connection", (id) => forgetConnection(deps, id));
   handle("open", async (id): Promise<Outcome> => {
     const saved = await deps.store.projects();
     if (!saved.ok) return { ok: false, error: saved.error };
@@ -104,7 +91,9 @@ export function serveBridge(deps: BridgeDeps): void {
 
 async function startState(deps: BridgeDeps): Promise<StartState> {
   const saved = await deps.store.projects();
-  const open = deps.opener.current()?.project;
+  const running = deps.opener.current()?.project;
+  // Named as saved now: its settings may have changed since it opened.
+  const open = (saved.ok ? saved.value.find((p) => p.id === running?.id) : undefined) ?? running;
   return {
     projects: saved.ok ? saved.value.map(summaryOf) : [],
     ...(saved.ok ? {} : { listProblem: saved.error }),
@@ -149,10 +138,6 @@ async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcom
   return kept.ok ? { ok: true } : { ok: false, error: `${kept.error}.` };
 }
 
-async function check(deps: BridgeDeps, input: ConnectionInput): Promise<ConnectionReport> {
-  return runConnectionCheck({ entry: deps.checkEntry, env: connectionEnv(input) });
-}
-
 async function createLocalProject(deps: BridgeDeps, input: unknown): Promise<Outcome> {
   const local = await localState(deps);
   if (local.state === "unavailable") return { ok: false, error: `${local.reason}.` };
@@ -181,7 +166,7 @@ async function saveConnection(deps: BridgeDeps, input: unknown): Promise<Outcome
   const connection = connectionInputOf(input);
   if (!connection.ok) return { ok: false, error: connection.error };
   // Checked again: what was checked before may have changed since.
-  const report = await check(deps, connection.value);
+  const report = await checkConnection(deps, connection.value);
   if (report.state === "unavailable" || report.state === "incompatible") {
     return { ok: false, error: report.reason };
   }
@@ -191,66 +176,3 @@ async function saveConnection(deps: BridgeDeps, input: unknown): Promise<Outcome
     connection.value.password,
   );
 }
-
-/** Saves a new project and its password, then opens it. */
-async function keepAndOpen(
-  deps: BridgeDeps,
-  project: SavedProject,
-  password: string,
-): Promise<Outcome> {
-  const saved = await deps.store.projects();
-  if (!saved.ok) return { ok: false, error: saved.error };
-  const sealed = await deps.store.savePassword(project.id, password);
-  if (!sealed.ok) return { ok: false, error: `The project was not saved: ${sealed.error}.` };
-  await deps.store.saveProjects([...saved.value, project]);
-  return deps.opener.open(project);
-}
-
-/** A connection as the page sent it, or what is missing. */
-function connectionInputOf(input: unknown): Result<ConnectionInput, string> {
-  const fields = record(input);
-  const port = fields.port;
-  const connection = {
-    name: text(fields.name),
-    host: text(fields.host),
-    port: typeof port === "number" ? port : Number.NaN,
-    database: text(fields.database),
-    user: text(fields.user),
-    password: typeof fields.password === "string" ? fields.password : "",
-    person: text(fields.person),
-  };
-  const missing: string[] = (
-    [
-      ["a name", connection.name],
-      ["a host", connection.host],
-      ["a database", connection.database],
-      ["a user", connection.user],
-      ["the name used for approvals", connection.person],
-    ] as const
-  )
-    .filter(([, value]) => value === "")
-    .map(([what]) => what);
-  if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65535) {
-    missing.push("a port from 1 to 65535");
-  }
-  return missing.length === 0 ? ok(connection) : err(`The connection needs ${missing.join(", ")}.`);
-}
-
-/** Where to look for the local server, as the page sent it, or what is wrong with it. */
-function localServerInputOf(input: unknown): Result<LocalServerInput, string> {
-  const fields = record(input);
-  const { port, user, password } = fields;
-  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
-    return err("The port must be a number from 1 to 65535.");
-  }
-  const named = text(user);
-  return ok({
-    port,
-    ...(named === "" ? {} : { user: named }),
-    ...(typeof password === "string" && password !== "" ? { password } : {}),
-  });
-}
-
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");

@@ -52,7 +52,7 @@ export async function prepareProject(
 ): Promise<Result<void, PreparationFailure>> {
   const { database } = project;
   const maintenance = tools.maintenanceDatabase;
-  const steps: readonly (readonly [string, () => Promise<unknown>])[] = [
+  const steps: readonly ProjectStep[] = [
     ["create the database", () => inDatabase(tools, maintenance, createDatabase(project))],
     ["enable PostGIS", () => inDatabase(tools, database, enablePostgis)],
     ["set up 3DCityDB", () => tools.setUpCityDb(database, project.srid)],
@@ -62,11 +62,26 @@ export async function prepareProject(
     ],
     ["create the role for daily work", () => inDatabase(tools, database, createWorker(project))],
   ];
+  return runSteps(tools, project, steps);
+}
+
+/** A named step of making a project, as the person reads it when it fails. */
+export type ProjectStep = readonly [step: string, run: () => Promise<unknown>];
+
+/**
+ * Runs `steps` in order. On the first failure, drops the project's database and role, so the
+ * same names can be used again, and says which step failed.
+ */
+export async function runSteps(
+  tools: Pick<ProjectTools, "connect" | "maintenanceDatabase">,
+  project: ProjectNames,
+  steps: readonly ProjectStep[],
+): Promise<Result<void, PreparationFailure>> {
   for (const [step, run] of steps) {
     try {
       await run();
     } catch (error) {
-      await inDatabase(tools, maintenance, dropProject(project));
+      await inDatabase(tools, tools.maintenanceDatabase, dropProject(project));
       return err({ step, message: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -74,8 +89,8 @@ export async function prepareProject(
 }
 
 /** Runs `work` in a session as the owner on `database`, closing it after. */
-async function inDatabase(
-  tools: ProjectTools,
+export async function inDatabase(
+  tools: Pick<ProjectTools, "connect">,
   database: string,
   work: (db: Queryable) => Promise<unknown>,
 ) {
@@ -87,13 +102,16 @@ async function inDatabase(
   }
 }
 
-const createDatabase = (project: NewProject) => (db: Queryable) =>
+/** A project's database and worker role, which a preparation or a restore makes. */
+export type ProjectNames = Pick<NewProject, "database" | "worker">;
+
+export const createDatabase = (project: ProjectNames) => (db: Queryable) =>
   db.query(`create database ${sqlIdentifier(project.database)}`);
 
 const enablePostgis = (db: Queryable) => db.query("create extension postgis");
 
 /** The worker role, able to log in to this database only, with the editor grants. */
-const createWorker = (project: NewProject) => async (db: Queryable) => {
+export const createWorker = (project: ProjectNames) => async (db: Queryable) => {
   const { role, password } = project.worker;
   // format() quotes the password as a literal: DDL takes no parameters.
   const { rows } = await db.query<{ sql: string }>(
@@ -107,7 +125,7 @@ const createWorker = (project: NewProject) => async (db: Queryable) => {
 };
 
 /** Drops the project's database and worker role, if made; what is not there is not an error. */
-const dropProject = (project: NewProject) => async (db: Queryable) => {
+export const dropProject = (project: ProjectNames) => async (db: Queryable) => {
   await db.query(`drop database if exists ${sqlIdentifier(project.database)} with (force)`);
   await db.query(`drop role if exists ${sqlIdentifier(project.worker.role)}`);
 };
@@ -134,29 +152,46 @@ export interface CityDbSetup {
  */
 export function runCityDbSetup(setup: CityDbSetup) {
   return (database: string, srid: number): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const args = [
+    runProgram(
+      setup.psql,
+      [
         ...["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", database],
         ...["-v", `srid=${srid}`, "-v", `srs_name=urn:ogc:def:crs:EPSG::${srid}`],
         ...["-v", "changelog=no", "-f", "create-db.sql"],
-      ];
-      execFile(
-        setup.psql,
-        args,
-        { cwd: setup.scripts, env: { ...setup.env, PGOPTIONS: "-c client_min_messages=warning" } },
-        (error, _stdout, stderr) => {
-          if (error === null) resolve();
-          else reject(new Error(scriptError(stderr) ?? error.message));
-        },
-      );
-    });
+      ],
+      { cwd: setup.scripts, env: setup.env },
+    );
 }
 
 /**
- * What a script stopped on: psql's last `ERROR:` line without its prefix
- * (`psql:create-db.sql:22: ERROR:  The SRID … is not supported.`); its context lines follow it.
+ * What a PostgreSQL program stopped on: the server's last `ERROR:` line without its prefix
+ * (`psql:create-db.sql:22: ERROR:  The SRID … is not supported.`), whose context lines follow
+ * it, or else the program's own last `error:` (`pg_restore: error: input file is too short`).
  */
 export function scriptError(stderr: string): string | undefined {
-  const line = stderr.split("\n").findLast((l) => l.includes("ERROR:"));
-  return line?.slice(line.indexOf("ERROR:") + "ERROR:".length).trim();
+  const lines = stderr.split("\n");
+  for (const mark of ["ERROR:", "error:"]) {
+    const line = lines.findLast((l) => l.includes(mark));
+    if (line !== undefined) return line.slice(line.indexOf(mark) + mark.length).trim();
+  }
+  return undefined;
+}
+
+/** Runs a PostgreSQL program; rejects with what it stopped on. */
+export function runProgram(
+  program: string,
+  args: readonly string[],
+  options: { readonly env: Readonly<Record<string, string>>; readonly cwd?: string },
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      program,
+      args,
+      { ...options, env: { ...options.env, PGOPTIONS: "-c client_min_messages=warning" } },
+      (error, _stdout, stderr) => {
+        if (error === null) resolve();
+        else reject(new Error(scriptError(stderr) ?? error.message));
+      },
+    );
+  });
 }
