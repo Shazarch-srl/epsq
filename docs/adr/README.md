@@ -15,7 +15,7 @@ Use the [ADR template](0000-template.md) to record a new decision.
 | [0011](0011-people-are-identified-by-a-trusted-proxy.md)            | Identify people through a trusted proxy header; a fixed person in development                | Accepted |
 | [0030](0030-run-editor-server-and-postgresql-on-the-workstation.md) | Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place | Accepted |
 | [0031](0031-on-the-desktop-the-workstation-names-the-person.md)     | On the desktop, the workstation names the person                                             | Accepted |
-| [0032](0032-package-the-desktop-as-one-bundle-per-process.md)       | Package EPSq Desktop as one bundle per process, built with electron-builder                  | Proposed |
+| [0032](0032-package-the-desktop-as-one-bundle-per-process.md)       | Package EPSq Desktop as one bundle per process, built with electron-builder                  | Accepted |
 
 ## Database, schema and provenance
 

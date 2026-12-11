@@ -1,6 +1,6 @@
 # ADR-0032: Package EPSq Desktop as one bundle per process, built with electron-builder
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
