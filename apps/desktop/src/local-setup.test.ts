@@ -19,15 +19,15 @@ describe("programFolders", () => {
   it("counts Homebrew's libpq as the client alone, after every server installation", () => {
     const folders = programFolders("darwin", {});
     const firstClient = folders.findIndex((f) => f.install === "client");
-    expect(folders[firstClient]?.bin).toBe("/opt/homebrew/opt/libpq@18/bin");
+    expect(folders[firstClient]?.bin).toBe("/opt/homebrew/opt/libpq@25/bin");
     expect(folders.slice(firstClient).every((f) => f.install === "client")).toBe(true);
   });
 
   it("looks where the EDB installer puts PostgreSQL on Windows, newest version first", () => {
-    expect(programFolders("win32", { ProgramFiles: "D:\\Programs" })[1]).toEqual({
-      install: "edb",
-      bin: "D:\\Programs\\PostgreSQL\\17\\bin",
-    });
+    const folders = programFolders("win32", { ProgramFiles: "D:\\Programs" });
+    expect(folders[0]?.bin).toBe("D:\\Programs\\PostgreSQL\\25\\bin");
+    expect(folders).toContainEqual({ install: "edb", bin: "D:\\Programs\\PostgreSQL\\19\\bin" });
+    expect(folders.at(-1)?.bin).toBe("D:\\Programs\\PostgreSQL\\14\\bin");
   });
 });
 

@@ -194,8 +194,8 @@ function Finding(props: {
           PostgreSQL {report.version} with PostGIS {report.postgis} is ready, signed in as{" "}
           {report.user}.
           <span className="support">
-            EPSq keeps its password in the system keychain and makes one small database,
-            epsq_catalog, to look up coordinate systems.
+            EPSq makes one small database, epsq_catalog, to look up coordinate systems, and keeps
+            any password in the system keychain.
           </span>
         </span>
       </div>
@@ -306,7 +306,11 @@ function install(platform: Platform): ReactNode[] {
 function start(install: InstallKind, psql: string): ReactNode {
   switch (install) {
     case "postgres-app":
-      return <li key="start">Open Postgres.app and click Start.</li>;
+      return (
+        <li key="start">
+          Open Postgres.app and click Initialize, or Start if it has a server already.
+        </li>
+      );
     case "edb":
       return (
         <li key="start">Restart the computer, or start the postgresql service from Services.</li>

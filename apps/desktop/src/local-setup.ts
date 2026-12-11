@@ -14,8 +14,11 @@ import type {
   Platform,
 } from "../../web/src/desktop-types.ts";
 
-/** The PostgreSQL versions whose folders are looked in, newest first. */
-const VERSIONS = [18, 17, 16, 15, 14];
+/**
+ * The PostgreSQL versions whose folders are looked in, newest first: from some not released
+ * yet, so a new release needs no update, down to 14, the oldest 3DCityDB accepts.
+ */
+const VERSIONS = Array.from({ length: 12 }, (_, i) => 25 - i);
 
 /** A folder where an installer puts `psql`, and which installer it is. */
 export interface ProgramFolder {
