@@ -1,6 +1,6 @@
 # ADR-0030: Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context

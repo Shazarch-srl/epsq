@@ -1,6 +1,6 @@
 # ADR-0031: On the desktop, the workstation names the person
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
