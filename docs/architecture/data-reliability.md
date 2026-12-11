@@ -90,12 +90,12 @@ exit block, 2026-12-04). Provenance leaves EPSq with the ledger's PROV export.
 
 ### Remove a feature from the current model
 
-Select one current top-level feature and choose **Remove from model…** in the Inspector
-or command bar. Confirm with **Propose removal**. Review or undo the proposal in the
-**Change set** panel. Commit ends the selected feature's current version and the versions
-of everything it contains. If a surviving feature still refers to any of them, EPSq names
-the owner of the reference and the change set stays open. After commit, the removal entry
-opens the ended version and its history.
+Select one current top-level feature and choose **Remove from model…** at the bottom of the
+Inspector or in the command bar. Confirm with **Propose removal**. Review or undo the
+proposal in the **Change set** panel. Commit ends the selected feature's current version
+and the versions of everything it contains. If a surviving feature still refers to any of
+them, EPSq names the owner of the reference and the change set stays open. After commit,
+the removal entry opens the ended version and its history.
 
 ## Before and after
 

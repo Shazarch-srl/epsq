@@ -2411,6 +2411,24 @@ code {
   gap: var(--space-2);
 }
 
+.feature-removal {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
+.button.feature-removal-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  color: var(--color-text-muted);
+  text-align: left;
+}
+
+.feature-removal-action .icon {
+  flex: none;
+}
+
 .inspector-empty {
   display: grid;
   gap: var(--space-3);

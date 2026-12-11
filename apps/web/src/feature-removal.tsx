@@ -1,8 +1,9 @@
 import { collectRemovals, type FeatureDetail, type PropertyValue } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePublishCommands } from "./commands.tsx";
 import { editRefusal, useEditing } from "./editing.tsx";
+import { Icon } from "./icons.tsx";
 
 /** Propose or undo the removal of the selected current top-level feature. */
 export function FeatureRemoval(props: {
@@ -12,6 +13,7 @@ export function FeatureRemoval(props: {
   const { detail, onNeedChangeSet } = props;
   const editing = useEditing();
   const [confirming, setConfirming] = useState(false);
+  const confirmation = useRef<HTMLParagraphElement>(null);
   const eligible =
     detail.isTopLevel === true &&
     detail.ancestors.length === 0 &&
@@ -19,6 +21,11 @@ export function FeatureRemoval(props: {
   const pending =
     editing.canEdit &&
     collectRemovals(editing.open?.changeSet.operations ?? []).has(detail.objectid);
+  const showConfirmation = confirming && editing.canEdit && !pending;
+  useEffect(() => {
+    // The command bar can open this while the foot of the inspector is out of view.
+    if (showConfirmation) confirmation.current?.focus();
+  }, [showConfirmation]);
   const unavailable = editing.busy
     ? "Wait for the current edit."
     : editRefusal(editing, "a removal");
@@ -33,19 +40,19 @@ export function FeatureRemoval(props: {
   const contained = pending || confirming ? containedClasses(detail.properties) : [];
 
   return (
-    <div className="inspector-section">
+    <div className="feature-removal">
       {pending ? (
         <p className="notice" role="status">
           This feature and everything it contains will be removed at commit.
         </p>
-      ) : confirming && editing.canEdit ? (
-        <p className="notice">
+      ) : showConfirmation ? (
+        <p className="notice" ref={confirmation} tabIndex={-1}>
           Remove this feature and everything it contains? Their history will stay available.
         </p>
       ) : null}
       {contained.length > 0 && <p className="muted">Contains {contained.join(", ")}.</p>}
       <div className="editor-actions">
-        {confirming && editing.canEdit && !pending ? (
+        {showConfirmation ? (
           <>
             <button
               type="button"
@@ -68,11 +75,12 @@ export function FeatureRemoval(props: {
         ) : (
           <button
             type="button"
-            className="link-button"
+            className="button feature-removal-action"
             disabled={unavailable !== undefined}
             title={unavailable}
             onClick={run}
           >
+            <Icon name={pending ? "undo" : "remove"} size={16} />
             {name}
           </button>
         )}

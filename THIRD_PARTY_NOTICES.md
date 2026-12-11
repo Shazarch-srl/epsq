@@ -59,7 +59,7 @@ alone. In particular:
   The icons in the screenshots and web bundle use Material Design Icons via `@mdi/js`; the
   [upstream licence](https://github.com/Templarian/MaterialDesign-JS/blob/master/LICENSE)
   distinguishes icons, fonts and code and refers to some icons' respective licences. The
-  metadata in `@mdi/svg` 7.4.47 identifies an author for each of the 99 imported glyphs, but
+  metadata in `@mdi/svg` 7.4.47 identifies an author for each of the 100 imported glyphs, but
   does not specify their individual origin licences. None is tagged as a brand or logo;
   the detailed evidence and remaining limitation are recorded below.
 - **AdV code lists:** `cases/berlin-mitte/load.sh` downloads `BuildingFunctionTypeAdV.xml`
@@ -1906,22 +1906,19 @@ for ISO RELAX. Apply the terms for the chosen licence option to the POM.
 
 ### Icon provenance
 
-The 99 `@mdi/js` imports were matched by name against the version 7.4.47 `@mdi/svg`
+The 100 `@mdi/js` imports were matched by name against the version 7.4.47 `@mdi/svg`
 `meta.json` published in the [exact npm package](https://registry.npmjs.org/@mdi/svg/-/svg-7.4.47.tgz).
 The archive SHA-256 is `de92e5dc9ce46c392ab5c53aa7190b19f82b40cb48872a083f788c7e13e91fef`;
 the checked `apps/web/src/icons.tsx` SHA-256 is
-`6a96f719d1708f72749e2c06e996e16da44d47afcc495d5663dfab3892f8fe54`.
-The package metadata assigns none of the 99 to a tag containing `brand` or `logo`.
-`mdiDomainSwitch`, added on 2026-12-09, was checked on its
-[Pictogrammers page](https://pictogrammers.com/library/mdi/icon/domain-switch/) (author Jeff
-Anders, in the library since 7.2.96, no tags) rather than in that `meta.json`.
+`3e931fd0cf8e2409f40f11bbde2ceca65d44ec6a4420beef8ffcbca9f058ab26`.
+The package metadata assigns none of the 100 to a tag containing `brand` or `logo`.
 [Pictogrammers' licence page](https://pictogrammers.com/docs/general/license/) lists
 `@mdi/js` and `@mdi/svg` as Apache-2.0 and excludes its Brand / Logos category from the
 Material Design Icons licence. It also says some icons may be redistributed under their
 respective licences, without identifying exceptions individually. A Pictogrammers
 collaborator [clarified](https://github.com/Templarian/MaterialDesign/issues/5777)
 that non-brand icons are Apache-2.0 and identified brand icons as the exceptions. Based on
-that clarification and the metadata and names of these 99 imports, Apache-2.0 is the
+that clarification and the metadata and names of these 100 imports, Apache-2.0 is the
 publisher-supported licence for the selected icons. The table records the published authors
 and tags; it does not independently reconstruct every individual contribution. The Vite build
 includes the package's licence text.
@@ -1988,6 +1985,7 @@ includes the package's licence text.
 | `mdiLayersTriple`               | GreenTurtwig       |                                               |
 | `mdiLinkVariant`                | Austin Andrews     |                                               |
 | `mdiMagnify`                    | Google             | Geographic Information System                 |
+| `mdiMinusCircleOutline`         | Google             | Transportation + Road, Medical/Hospital, Form |
 | `mdiNavigation`                 | Google             | Navigation                                    |
 | `mdiOfficeBuildingOutline`      | Joshua Solomon     | Places                                        |
 | `mdiOpenInNew`                  | Google             |                                               |

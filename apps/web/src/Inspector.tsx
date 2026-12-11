@@ -105,7 +105,6 @@ export function Inspector(props: {
         </p>
       )}
 
-      <FeatureRemoval key={detail.id} detail={detail} onNeedChangeSet={props.onNeedChangeSet} />
       <AboutClass className={detail.className} description={detail.classDescription} />
       <FeatureFindings objectid={detail.objectid} />
       <Properties
@@ -147,6 +146,7 @@ export function Inspector(props: {
           )}
         </Sheet>
       </Section>
+      <FeatureRemoval key={detail.id} detail={detail} onNeedChangeSet={props.onNeedChangeSet} />
     </div>
   );
 }
