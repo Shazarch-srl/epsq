@@ -3,12 +3,13 @@
  * person makes a local project, connects to a 3DCityDB or reopens a saved one; the shell then
  * starts that project's server and shows the editor on the project's own origin.
  */
+import { userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { err, ok } from "@epsq/core";
 import { app, BrowserWindow, Menu, net, protocol, shell } from "electron";
 import { accountName } from "./account.ts";
 import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
-import { serveBridge } from "./bridge.ts";
-import { localInstanceFrom } from "./local-instance.ts";
+import { localState, serveBridge } from "./bridge.ts";
 import { projectOpener } from "./open-project.ts";
 import { projectStore } from "./project-store.ts";
 
@@ -29,12 +30,21 @@ protocol.registerSchemesAsPrivileged([
 
 let window: BrowserWindow | undefined;
 
-const instance = localInstanceFrom(process.env);
+// 3DCityDB's setup scripts ship with the installer (roadmap R12, Release); until then a
+// developer names their folder.
+const scripts = process.env.EPSQ_CITYDB_SCRIPTS
+  ? ok(process.env.EPSQ_CITYDB_SCRIPTS)
+  : err("3DCityDB's setup scripts are not part of this build yet: set EPSQ_CITYDB_SCRIPTS");
+const platform =
+  process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux";
 const store = projectStore(app.getPath("userData"));
 const opener = projectOpener({
   entry: serverEntry,
   store,
-  instance: instance.ok ? instance.value.address : undefined,
+  instance: async () => {
+    const local = await localState({ store, scripts });
+    return local.state === "ready" ? local.instance.address : undefined;
+  },
   shared: Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => SHARED.test(entry[0]) && entry[1] !== undefined,
@@ -120,7 +130,16 @@ function setMenu() {
 }
 
 app.whenReady().then(() => {
-  serveBridge({ store, opener, instance, checkEntry, accountName });
+  serveBridge({
+    store,
+    opener,
+    scripts,
+    checkEntry,
+    accountName,
+    login: userInfo().username,
+    platform,
+    env: process.env,
+  });
   serveOrigins();
   setMenu();
   openWindow();

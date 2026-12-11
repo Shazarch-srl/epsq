@@ -79,7 +79,7 @@ describe("connectionEnv", () => {
 });
 
 describe("projectEnv", () => {
-  it("opens a local project as its worker role on EPSq's own PostgreSQL", () => {
+  it("opens a local project as its worker role on the local server", () => {
     expect(projectEnv(local, "pw", { host: "127.0.0.1", port: 54331 })).toEqual({
       ok: true,
       value: expect.objectContaining({
@@ -90,7 +90,7 @@ describe("projectEnv", () => {
     });
   });
 
-  it("cannot open a local project without EPSq's own PostgreSQL", () => {
+  it("cannot open a local project before the local server is set up", () => {
     expect(projectEnv(local, "pw", undefined)).toMatchObject({ ok: false });
   });
 });

@@ -31,8 +31,9 @@ alone. In particular:
   jGridShift materials described below and a review of the rest of the image.
 - `apps/desktop` runs from the repository on the Electron binary that the `electron` package
   downloads; no desktop installer is built yet. An installer would ship Electron's Chromium
-  and Node with their notices (`LICENSES.chromium.html`) and, under ADR-0030, PostgreSQL,
-  PostGIS (GPL-2.0-or-later), GEOS and PROJ: review all of them before any desktop release.
+  and Node with their notices (`LICENSES.chromium.html`) and, under ADR-0030, 3DCityDB's
+  setup scripts (Apache-2.0); PostgreSQL and PostGIS are installed by the person, not
+  shipped. Review all of them before any desktop release.
 
 ## Material and provenance
 

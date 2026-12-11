@@ -1,4 +1,4 @@
-# ADR-0030: Run the editor, the server and a private PostgreSQL on the workstation
+# ADR-0030: Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place
 
 - Status: Proposed
 - Date: 2026-12-11
@@ -13,8 +13,10 @@ creates a local project or connects to an existing 3DCityDB, on macOS and Window
 terminal.
 
 The editor is a React and three.js application; the server is Node code that reads
-PostgreSQL. 3DCityDB v5 needs PostgreSQL with PostGIS, and its setup is a set of `psql`
-scripts ([3DCityDB setup](https://docs.3dcitydb.org/1.3/first-steps/setup/)).
+PostgreSQL. 3DCityDB v5 needs PostgreSQL 14 or later with PostGIS 3.2 or later, a superuser
+to create the PostGIS extension, and `psql` to run its setup scripts
+([requirements](https://docs.3dcitydb.org/1.3/first-steps/requirements/),
+[setup](https://docs.3dcitydb.org/1.3/first-steps/setup/)).
 
 Options for the shell:
 
@@ -23,21 +25,25 @@ Options for the shell:
 - **Tauri.** The system web view (WebKit on macOS, WebView2 on Windows), so WebGL and layout
   differ by platform, and the server still needs a Node runtime beside it.
 - **A local server and the user's browser.** No shell to maintain, but nothing to own the
-  window, the keychain, the database's lifetime or the first-run flow.
+  window, the keychain, the server's lifetime or the first-run flow.
 
 Options for the local database:
 
-- **Guide the installation of a third-party PostgreSQL** (Postgres.app; EDB's installer and
-  Stack Builder for PostGIS on Windows). Administrator rights, a system service, a port that
-  may already be taken, versions EPSq has not tested, and screens EPSq does not control.
-- **Ship PostgreSQL and PostGIS with EPSq** and run a private instance for the user.
+- **Guide the installation of a PostgreSQL the person installs**: Postgres.app on macOS,
+  which includes PostGIS and runs as the user; EDB's installer on Windows, with Stack Builder
+  for PostGIS. Both are the usual ways to get PostgreSQL on those systems and bring `psql`.
+  The installation is the person's (administrator rights on Windows, versions EPSq does not
+  choose), but EPSq maintains no database binaries.
+- **Ship PostgreSQL and PostGIS with EPSq** and run a private instance: no separate
+  installer, but EPSq would build, update and license PostgreSQL, PostGIS, GEOS and PROJ for
+  every platform, and its installers would grow by a few hundred megabytes.
 - **PGlite** (PostgreSQL compiled to WebAssembly), already used by EPSq's tests: one
   connection, no 3DCityDB tooling (citydb-tool) can reach it, and spatial queries are slower.
 
 ## Decision
 
 - **Electron** is the desktop shell. Its main process owns the window, the start screen,
-  saved projects and connections, and the lifetime of the server and the private database.
+  saved projects and connections, the local database's settings and the server's lifetime.
 - **The server runs in a child process of the shell**, from the same code as the Docker
   image, with its settings passed as at any other start. It listens only on the loopback
   interface, on a free port, and answers only requests that carry a secret made at each
@@ -50,18 +56,22 @@ Options for the local database:
   Opening a project starts a server for it, which runs the same check before it listens;
   the previous server stops only once the new one listens. A project that will not open
   leaves the open one as it was.
-- **Local projects use a private PostgreSQL shipped with EPSq**: PostgreSQL 17 and PostGIS
-  3.4, the versions of the `3dcitydb/3dcitydb-pg` image EPSq is tested with, without
-  PostGIS raster. The first local project initialises one instance in the user's data folder.
-  It runs as the user, only while EPSq has a local project open, listens on loopback only and
-  requires passwords (SCRAM). It is not a system service and needs no administrator rights.
-  Each project is a database of that instance.
+- **Local projects live in a PostgreSQL on the workstation that EPSq guides into place.**
+  The first local project opens a guided setup: EPSq looks for a running PostgreSQL on this
+  computer and for `psql` where Postgres.app, the EDB installer and Homebrew put them. When
+  something is missing it says what, for this system, with a link to the installer and
+  steps in plain words, and checks again when the person comes back. When it finds a server
+  it signs in as the account the installer made (the computer's account in Postgres.app,
+  `postgres` with its password on Windows) and checks the version, PostGIS and the right to
+  create extensions. Each project is a database of that server.
 - **Preparing a project** creates the database and PostGIS, runs 3DCityDB's own
-  `create-db.sql` with the shipped `psql`, applies the EPSq migrations, and creates a role
-  for daily work holding the editor grants of the [deployment guide](../architecture/deployment.md#connecting-to-an-existing-3dcitydb).
-  Setup, migrations and backups use the owner role; editing never does.
-- **Passwords** for saved connections and for the private instance are encrypted with the
-  operating system's keychain (Electron `safeStorage`). Project files hold no secret.
+  `create-db.sql` with the installation's `psql`, applies the EPSq migrations, and creates a
+  role for daily work holding the editor grants of the [deployment guide](../architecture/deployment.md#connecting-to-an-existing-3dcitydb).
+  Setup, migrations and backups use the account the setup signed in with; editing never
+  does. The setup also makes one small database, `epsq_catalog`, where the start screen
+  looks up projected CRSs before any project exists.
+- **Passwords** for saved connections, project roles and the local server are encrypted with
+  the operating system's keychain (Electron `safeStorage`). Project files hold no secret.
 - The Docker stacks stay the way to develop, test and serve EPSq to a team.
 
 ## Consequences
@@ -69,15 +79,14 @@ Options for the local database:
 - One code base serves the stack and the desktop: anything the desktop needs from the server
   (the connection check, migrations, project preparation, serving the editor) is built into
   the server and packages, and tested with Docker.
-- Installers carry Chromium, Node, PostgreSQL and PostGIS with GEOS and PROJ: a few hundred
-  megabytes. PostgreSQL minor updates arrive with EPSq updates. A PostgreSQL major upgrade
-  needs `pg_upgrade` or a dump and restore; it is out of scope for 0.x.
-- PostGIS is GPL-2.0-or-later: its notice and source offer ship with the installers, kept
-  apart from EPSq's Apache-2.0 code ([THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md)).
-- Reproducible PostgreSQL and PostGIS builds for macOS (Apple Silicon) and Windows x64 must
-  be found or made; the shell spike decides. If shipping them fails, guiding a third-party
-  installation remains the fallback for local projects; connecting to a 3DCityDB does not
-  depend on it.
+- EPSq ships no database binaries: its installers carry Chromium and Node, and 3DCityDB's
+  setup scripts (Apache-2.0). PostgreSQL and PostGIS updates are the person's, through their
+  installer; the setup refuses versions below 3DCityDB's requirements and says why.
+- The guided setup's texts and links name third-party installers per platform; they are
+  reviewed when those installers change. On Windows the EDB installer needs administrator
+  rights: an institution may install PostgreSQL for the person.
+- If guided installation proves too hard for the people R12 serves, shipping PostgreSQL with
+  EPSq remains the alternative; connecting to a 3DCityDB does not depend on it.
 - Signing, notarisation and release hosting need the project's Apple and Windows signing
   identities.
 - The desktop exposes no MCP endpoint to other programs in 0.1; its command bar works as in

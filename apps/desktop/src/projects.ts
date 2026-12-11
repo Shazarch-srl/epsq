@@ -1,6 +1,6 @@
 /**
- * The projects the start screen lists (roadmap R12): local projects, each a database of EPSq's
- * own PostgreSQL, and saved connections to databases managed elsewhere. The list holds no
+ * The projects the start screen lists (roadmap R12): local projects, each a database of the
+ * local server (the PostgreSQL on this computer), and saved connections to databases managed elsewhere. The list holds no
  * secret: passwords are kept apart, encrypted by the system keychain (`project-store.ts`).
  */
 import { err, ok, type Result } from "@epsq/core";
@@ -16,7 +16,7 @@ interface SavedCommon {
   readonly lastOpened?: string;
 }
 
-/** A local project: a database of EPSq's own PostgreSQL, worked on through its worker role. */
+/** A local project: a database of the local server, worked on through its worker role. */
 export interface LocalProject extends SavedCommon {
   readonly kind: "local";
   readonly database: string;
@@ -36,7 +36,7 @@ export interface SavedConnection extends SavedCommon {
 
 export type SavedProject = LocalProject | SavedConnection;
 
-/** Where EPSq's own PostgreSQL listens. */
+/** Where the local server listens. */
 export interface InstanceAddress {
   readonly host: string;
   readonly port: number;
@@ -104,9 +104,7 @@ export function projectEnv(
 ): Result<Record<string, string>, string> {
   if (project.kind === "connection") return ok(connectionEnv({ ...project, password }));
   if (instance === undefined) {
-    return err(
-      "EPSq's own PostgreSQL is not available in this build, so local projects cannot open",
-    );
+    return err("the local server is not set up on this computer: set it up from New local project");
   }
   return ok(
     connectionEnv({ ...instance, database: project.database, user: project.role, password }),

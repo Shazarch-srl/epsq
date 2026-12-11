@@ -34,16 +34,18 @@ classes and the properties it adds to existing classes.
 
 One desktop editor for people without a server or Docker. Its first screen offers **New local
 project** and **Connect to a 3DCityDB**, and lists recent projects and saved connections.
-The editor, the EPSq server and, for local projects, a private PostgreSQL run on the
-workstation ([ADR-0030](../adr/0030-run-editor-server-and-postgresql-on-the-workstation.md)).
+The editor and the EPSq server run on the workstation; local projects live in a PostgreSQL
+that EPSq guides the person to install there ([ADR-0030](../adr/0030-run-editor-server-and-postgresql-on-the-workstation.md)).
 The person who approves is named by the workstation's profile
 ([ADR-0031](../adr/0031-on-the-desktop-the-workstation-names-the-person.md)). Docker stays
 the way to develop, test and serve EPSq to a team.
 
 - **New local project.** A name and a projected CRS, searched by name or EPSG code. The first
-  project initialises EPSq's private PostgreSQL and PostGIS, shipped with the application:
-  no separate installer, no administrator rights, no terminal. Each project is a database of
-  that instance. Preparing it creates PostGIS, runs 3DCityDB's own setup script, applies the
+  project opens a guided setup, without a terminal: EPSq finds PostgreSQL and PostGIS on the
+  computer, or says how to install them for this system (Postgres.app on macOS, the EDB
+  installer with Stack Builder on Windows), checks again when the person comes back, and
+  checks the version, PostGIS and the right to create extensions. Each project is a database
+  of that server. Preparing it creates PostGIS, runs 3DCityDB's own setup script, applies the
   EPSq migrations and gives daily work a role with only the editor grants. An interrupted
   preparation says what failed and can be retried; a half-prepared database is never listed.
 - **Connect to a 3DCityDB.** A database managed by others, on this machine or elsewhere. The
@@ -67,13 +69,13 @@ Work in this order; the first two can proceed side by side.
    shared by server start and the desktop, migrations applied without a shell, project
    preparation, and a server that answers only its shell, as its person.
 2. **Shell spike** on macOS (Apple Silicon) and Windows 11 x64: Electron starts the server,
-   initialises the private PostgreSQL 17 with PostGIS and opens an empty local project from
-   an unsigned build on a clean machine.
+   and the guided setup takes a clean machine with Postgres.app or the EDB installer to an
+   empty local project, from an unsigned build.
 3. **Start screen, projects and connections**, with the keychain, backups and restore.
 4. **Identity and approval** as ADR-0031 describes.
 5. **Release**: a signed and notarised `.dmg` and a signed Windows installer on the project's
-   releases page. Updating, uninstalling and reinstalling keep projects. Licence notices
-   cover what the installers actually ship, PostgreSQL and PostGIS included.
+   releases page, with 3DCityDB's setup scripts inside. Updating, uninstalling and
+   reinstalling keep projects. Licence notices cover what the installers actually ship.
 
 **Exit check.** Unassisted, on both platforms, a GIS technician installs EPSq, creates a local
 project, connects to an existing 3DCityDB (read-only without the ledger, then editable with

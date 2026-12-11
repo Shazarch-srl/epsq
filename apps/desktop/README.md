@@ -11,20 +11,25 @@ pnpm --filter @epsq/desktop start
 
 `start` builds the editor, then runs Electron, which downloads its binary on first use.
 
-EPSq's own PostgreSQL is not part of this build yet. To make local projects, stand one in
-with three variables, for example the development stack's database:
+Local projects live in a PostgreSQL with PostGIS on this computer, the local server. The
+first New local project opens its guided setup: EPSq looks for `psql` where Postgres.app,
+the EDB installer, Homebrew and Linux packages put it, signs in as the account the installer
+made, checks PostgreSQL 14+, PostGIS 3.2+ and the right to add extensions, and says what to
+do for this system when something is missing. It checks again when the window comes back to
+the front. The kept server is `local-server.json` in the user's data folder, its password in
+`secrets.json`.
+
+3DCityDB's setup scripts ship with the installer (roadmap R12, Release); until then name
+the folder that holds `create-db.sql`:
 
 ```bash
-EPSQ_LOCAL_INSTANCE=postgres://epsq:epsq-dev-only@localhost:54320/epsq \
-EPSQ_CITYDB_SCRIPTS=/path/to/3dcitydb/postgresql/sql-scripts \
-EPSQ_PSQL=/opt/homebrew/opt/libpq@17/bin/psql \
-  pnpm --filter @epsq/desktop start
+EPSQ_CITYDB_SCRIPTS=/path/to/3dcitydb/postgresql/sql-scripts pnpm --filter @epsq/desktop start
 ```
 
-`EPSQ_LOCAL_INSTANCE` is the owner's URL on a database of the instance that has PostGIS (the
-CRS search reads its `spatial_ref_sys`); `EPSQ_CITYDB_SCRIPTS` holds 3DCityDB's
-`create-db.sql` (`docker cp epsq-dev-db-1:/3dcitydb/. <folder>` copies them from the stack's
-image); `EPSQ_PSQL` is a `psql` 17. Without them, New local project says why it is off.
+`docker cp epsq-dev-db-1:/3dcitydb/. <folder>` copies them from the development stack's
+image. Without them, New local project says why it is off. To try the setup without
+installing PostgreSQL, the advanced section takes another port, such as the development
+stack's 54320.
 `EPSQ_LLM_*` variables reach every server, for the command bar.
 
 - `src/main.ts` wires the window, the menu, the shell's origins and the bridge.
@@ -40,12 +45,13 @@ image); `EPSQ_PSQL` is a `psql` 17. Without them, New local project says why it 
 - `src/projects.ts` is the saved list and what reaches a server; `src/project-store.ts`
   keeps it in `projects.json` in the user's data folder and the passwords apart in
   `secrets.json`, encrypted with the system keychain (`safeStorage`).
-- `src/local-instance.ts` prepares local projects (`prepareProject` in `@epsq/db`) and
-  searches projected CRSs; `src/account.ts` reads the account's full name, the default
+- `src/local-setup.ts` finds and checks the local server for the guided setup;
+  `src/local-instance.ts` prepares local projects (`prepareProject` in `@epsq/db`) on it
+  and searches projected CRSs in its `epsq_catalog` database; `src/account.ts` reads the account's full name, the default
   name for a local project's approvals.
 
 A connection to a host other than this computer requires TLS with a certificate that
 matches the host (`PGSSLMODE=verify-full`).
 
-Not here yet: the private PostgreSQL, backup and restore, Settings, packaging and signing.
+Not here yet: 3DCityDB's scripts in the build, backup and restore, Settings, packaging and signing.
 The roadmap lists them.

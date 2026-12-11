@@ -10,11 +10,15 @@ import type {
   ConnectionInput,
   ConnectionReport,
   CrsChoice,
+  LocalServerInput,
+  LocalServerReport,
   Outcome,
+  Platform,
   StartState,
 } from "../../web/src/desktop-types.ts";
 import { START_ORIGIN } from "./app-origin.ts";
-import type { LocalInstance } from "./local-instance.ts";
+import { type LocalInstance, localInstance } from "./local-instance.ts";
+import { probeLocalServer } from "./local-setup.ts";
 import type { ProjectOpener } from "./open-project.ts";
 import type { ProjectStore } from "./project-store.ts";
 import {
@@ -30,10 +34,34 @@ import { runConnectionCheck } from "./server-process.ts";
 export interface BridgeDeps {
   readonly store: ProjectStore;
   readonly opener: ProjectOpener;
-  readonly instance: Result<LocalInstance, string>;
+  /** The folder of 3DCityDB's setup scripts, or why this build has none. */
+  readonly scripts: Result<string, string>;
   /** The connection check's script. */
   readonly checkEntry: string;
   readonly accountName: () => Promise<string>;
+  /** The computer account's login, the role Postgres.app makes for it. */
+  readonly login: string;
+  readonly platform: Platform;
+  /** Where the setup looks for programs (`ProgramFiles` on Windows). */
+  readonly env: NodeJS.ProcessEnv;
+}
+
+/** Whether local projects can be made now: on the kept local server, after setup, or not. */
+export type LocalState =
+  | { readonly state: "ready"; readonly instance: LocalInstance }
+  | { readonly state: "setup" }
+  | { readonly state: "unavailable"; readonly reason: string };
+
+/** The local server the guided setup kept, with this build's 3DCityDB scripts. */
+export async function localState(deps: Pick<BridgeDeps, "store" | "scripts">): Promise<LocalState> {
+  if (!deps.scripts.ok) return { state: "unavailable", reason: deps.scripts.error };
+  const kept = await deps.store.localServer();
+  if (!kept.ok) return { state: "unavailable", reason: kept.error };
+  if (kept.value === undefined) return { state: "setup" };
+  return {
+    state: "ready",
+    instance: localInstance({ ...kept.value, scripts: deps.scripts.value }),
+  };
 }
 
 /** Answers the start screen's calls. */
@@ -47,11 +75,18 @@ export function serveBridge(deps: BridgeDeps): void {
     });
 
   handle("start", () => startState(deps));
-  handle(
-    "search-crs",
-    async (text): Promise<readonly CrsChoice[]> =>
-      deps.instance.ok && typeof text === "string" ? deps.instance.value.searchCrs(text) : [],
-  );
+  handle("search-crs", async (text): Promise<readonly CrsChoice[]> => {
+    const local = await localState(deps);
+    return local.state === "ready" && typeof text === "string"
+      ? local.instance.searchCrs(text)
+      : [];
+  });
+  handle("check-local-server", async (input): Promise<LocalServerReport> => {
+    const server = localServerInputOf(input);
+    if (!server.ok) return { state: "unsuitable", reason: server.error };
+    return (await probe(deps, server.value)).report;
+  });
+  handle("keep-local-server", (input) => keepLocalServer(deps, input));
   handle("create-local-project", (input) => createLocalProject(deps, input));
   handle("check-connection", async (input): Promise<ConnectionReport> => {
     const connection = connectionInputOf(input);
@@ -75,11 +110,45 @@ async function startState(deps: BridgeDeps): Promise<StartState> {
     projects: saved.ok ? saved.value.map(summaryOf) : [],
     ...(saved.ok ? {} : { listProblem: saved.error }),
     ...(open === undefined ? {} : { open: summaryOf(open) }),
-    local: deps.instance.ok
-      ? { available: true }
-      : { available: false, reason: deps.instance.error },
+    local: await localSummary(deps),
     accountName: await deps.accountName(),
+    platform: deps.platform,
   };
+}
+
+async function localSummary(deps: BridgeDeps): Promise<StartState["local"]> {
+  const local = await localState(deps);
+  return local.state === "unavailable" ? local : { state: local.state };
+}
+
+const probe = (deps: BridgeDeps, input: LocalServerInput) =>
+  probeLocalServer({ platform: deps.platform, env: deps.env, account: deps.login, input });
+
+async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcome> {
+  const server = localServerInputOf(input);
+  if (!server.ok) return { ok: false, error: server.error };
+  if (!deps.scripts.ok) return { ok: false, error: `${deps.scripts.error}.` };
+  // Checked again: the server may have stopped since the person saw it ready.
+  const { report, ready } = await probe(deps, server.value);
+  if (ready === undefined) {
+    return {
+      ok: false,
+      error: report.state === "unsuitable" ? `${report.reason}.` : "The local server is not ready.",
+    };
+  }
+  const config = { port: server.value.port, user: ready.user, psql: ready.psql };
+  const password = server.value.password ?? "";
+  const keychain = await deps.store.canKeepPasswords();
+  if (!keychain.ok)
+    return { ok: false, error: `The local server was not kept: ${keychain.error}.` };
+  try {
+    await localInstance({ config, password, scripts: deps.scripts.value }).prepareCatalog();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Could not prepare the CRS catalog: ${reason}` };
+  }
+  const kept = await deps.store.saveLocalServer(config, password);
+  return kept.ok ? { ok: true } : { ok: false, error: `${kept.error}.` };
 }
 
 async function check(deps: BridgeDeps, input: ConnectionInput): Promise<ConnectionReport> {
@@ -87,7 +156,9 @@ async function check(deps: BridgeDeps, input: ConnectionInput): Promise<Connecti
 }
 
 async function createLocalProject(deps: BridgeDeps, input: unknown): Promise<Outcome> {
-  if (!deps.instance.ok) return { ok: false, error: `${deps.instance.error}.` };
+  const local = await localState(deps);
+  if (local.state === "unavailable") return { ok: false, error: `${local.reason}.` };
+  if (local.state === "setup") return { ok: false, error: "Set up the local server first." };
   const fields = record(input);
   const name = text(fields.name);
   const person = text(fields.person);
@@ -100,7 +171,7 @@ async function createLocalProject(deps: BridgeDeps, input: unknown): Promise<Out
   if (!keychain.ok) return { ok: false, error: `The project was not made: ${keychain.error}.` };
   const project = localProject(randomUUID(), { name, person, srid });
   const password = randomBytes(24).toString("base64url");
-  const prepared = await deps.instance.value.prepare(project, password);
+  const prepared = await local.instance.prepare(project, password);
   if (!prepared.ok) {
     const { step, message } = prepared.error;
     return { ok: false, error: `Could not ${step}: ${message}` };
@@ -165,6 +236,21 @@ function connectionInputOf(input: unknown): Result<ConnectionInput, string> {
     missing.push("a port from 1 to 65535");
   }
   return missing.length === 0 ? ok(connection) : err(`The connection needs ${missing.join(", ")}.`);
+}
+
+/** Where to look for the local server, as the page sent it, or what is wrong with it. */
+function localServerInputOf(input: unknown): Result<LocalServerInput, string> {
+  const fields = record(input);
+  const { port, user, password } = fields;
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+    return err("The port must be a number from 1 to 65535.");
+  }
+  const named = text(user);
+  return ok({
+    port,
+    ...(named === "" ? {} : { user: named }),
+    ...(typeof password === "string" && password !== "" ? { password } : {}),
+  });
 }
 
 const record = (value: unknown): Record<string, unknown> =>

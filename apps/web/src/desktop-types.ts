@@ -24,13 +24,51 @@ export interface StartState {
   readonly open?: ProjectSummary;
   /** Why the saved list could not be read; the list is then empty. */
   readonly listProblem?: string;
-  /** Whether new local projects can be made here, or why not. */
+  /**
+   * Whether new local projects can be made: the local server is set up, or needs its guided
+   * setup first, or this build cannot make them, and why.
+   */
   readonly local:
-    | { readonly available: true }
-    | { readonly available: false; readonly reason: string };
+    | { readonly state: "ready" | "setup" }
+    | { readonly state: "unavailable"; readonly reason: string };
   /** The full name of the computer's account: the default name for approvals. */
   readonly accountName: string;
+  /** The operating system, for the setup's steps. */
+  readonly platform: Platform;
 }
+
+export type Platform = "darwin" | "win32" | "linux";
+
+/** Which installer put PostgreSQL's programs on this computer; `client` is `psql` alone. */
+export type InstallKind = "postgres-app" | "edb" | "homebrew" | "system" | "client";
+
+/** Where to look for the local server, and how to sign in; the usual accounts when absent. */
+export interface LocalServerInput {
+  readonly port: number;
+  readonly user?: string;
+  readonly password?: string;
+}
+
+/** What the guided setup found on this computer (ADR-0030). */
+export type LocalServerReport =
+  /** No server answers and no installation was found. */
+  | { readonly state: "not-installed" }
+  /** PostgreSQL is installed but no server answers: it needs starting. */
+  | { readonly state: "not-running"; readonly install: InstallKind; readonly psql: string }
+  /** The server asks `user` for a password, or the one given was wrong. */
+  | { readonly state: "needs-password"; readonly user: string; readonly wrong: boolean }
+  /** Local projects cannot be made there yet, and why; `missing` names what to install. */
+  | {
+      readonly state: "unsuitable";
+      readonly reason: string;
+      readonly missing?: "postgis" | "psql";
+    }
+  | {
+      readonly state: "ready";
+      readonly version: string;
+      readonly postgis: string;
+      readonly user: string;
+    };
 
 /** A CRS a new model can be made in. */
 export interface CrsChoice {
@@ -76,6 +114,10 @@ export type Outcome =
 export interface DesktopBridge {
   start(): Promise<StartState>;
   searchCrs(text: string): Promise<readonly CrsChoice[]>;
+  /** Looks for the local server and checks it, changing nothing. */
+  checkLocalServer(input: LocalServerInput): Promise<LocalServerReport>;
+  /** Checks the local server again and keeps it for local projects. */
+  keepLocalServer(input: LocalServerInput): Promise<Outcome>;
   /** Prepares a local project, saves it and opens it. */
   createLocalProject(input: {
     readonly name: string;

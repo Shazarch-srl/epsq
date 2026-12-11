@@ -7,6 +7,8 @@ if (location.protocol === "epsq:" && location.host === "start") {
   contextBridge.exposeInMainWorld("epsqDesktop", {
     start: () => ipcRenderer.invoke("start"),
     searchCrs: (text) => ipcRenderer.invoke("search-crs", text),
+    checkLocalServer: (input) => ipcRenderer.invoke("check-local-server", input),
+    keepLocalServer: (input) => ipcRenderer.invoke("keep-local-server", input),
     createLocalProject: (input) => ipcRenderer.invoke("create-local-project", input),
     checkConnection: (input) => ipcRenderer.invoke("check-connection", input),
     saveConnection: (input) => ipcRenderer.invoke("save-connection", input),

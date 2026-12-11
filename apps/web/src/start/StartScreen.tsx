@@ -9,6 +9,7 @@ import type { DesktopBridge, ProjectSummary, StartState } from "../desktop-types
 import { Icon } from "../icons.tsx";
 import { formatDate } from "../inspector-parts.tsx";
 import { ConnectDatabase } from "./ConnectDatabase.tsx";
+import { LocalServerSetup } from "./LocalServerSetup.tsx";
 import { NewLocalProject } from "./NewLocalProject.tsx";
 
 type Loaded =
@@ -23,7 +24,8 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
   const [form, setForm] = useState<"local" | "connection">();
 
   const load = useCallback(() => {
-    setLoaded({ status: "loading" });
+    // A reload after the setup keeps the screen as it is until the answer comes.
+    setLoaded((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
     bridge.start().then(
       (value) => setLoaded({ status: "ready", value }),
       (error: unknown) => setLoaded({ status: "failed", error: String(error) }),
@@ -60,7 +62,9 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 detail="A new model on this computer"
                 expanded={form === "local"}
                 unavailable={
-                  loaded.value.local.available ? undefined : `${loaded.value.local.reason}.`
+                  loaded.value.local.state === "unavailable"
+                    ? `${loaded.value.local.reason}.`
+                    : undefined
                 }
                 onClick={() => setForm(form === "local" ? undefined : "local")}
               />
@@ -72,7 +76,15 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 onClick={() => setForm(form === "connection" ? undefined : "connection")}
               />
             </div>
-            {form === "local" && (
+            {form === "local" && loaded.value.local.state === "setup" && (
+              <LocalServerSetup
+                bridge={bridge}
+                platform={loaded.value.platform}
+                onReady={load}
+                onCancel={() => setForm(undefined)}
+              />
+            )}
+            {form === "local" && loaded.value.local.state === "ready" && (
               <NewLocalProject
                 bridge={bridge}
                 accountName={loaded.value.accountName}

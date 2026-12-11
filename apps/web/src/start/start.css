@@ -178,3 +178,27 @@
 .start a.button {
   text-decoration: none;
 }
+
+.start-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.start-steps a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-selection);
+}
+
+.start-details summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.start-details[open] summary {
+  margin-bottom: var(--space-2);
+}

@@ -63,6 +63,13 @@ export {
   waiveFinding,
 } from "./ledger.ts";
 export {
+  CRS_CATALOG,
+  localServerSuits,
+  prepareCrsCatalog,
+  readServerFacts,
+  type ServerFacts,
+} from "./local-server.ts";
+export {
   addFacadeImage,
   addMapLayer,
   type DrapeOn,

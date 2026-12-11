@@ -22,7 +22,8 @@ export function projectOpener(deps: {
   /** The server's entry point. */
   readonly entry: string;
   readonly store: ProjectStore;
-  readonly instance: InstanceAddress | undefined;
+  /** Where the local server listens, once it is set up. */
+  readonly instance: () => Promise<InstanceAddress | undefined>;
   /** Settings passed to every server, e.g. the command bar's model. */
   readonly shared: Readonly<Record<string, string>>;
   readonly now: () => Date;
@@ -38,7 +39,7 @@ export function projectOpener(deps: {
       const password = await deps.store.password(project.id);
       if (!password.ok)
         return { ok: false, error: `${project.name} cannot open: ${password.error}.` };
-      const env = projectEnv(project, password.value, deps.instance);
+      const env = projectEnv(project, password.value, await deps.instance());
       if (!env.ok) return { ok: false, error: `${project.name} cannot open: ${env.error}.` };
       // A new secret for each server: one never answers what was meant for another.
       const token = randomBytes(32).toString("base64url");
