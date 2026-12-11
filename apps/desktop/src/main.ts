@@ -1,37 +1,57 @@
 /**
- * EPSq Desktop's main process (ADR-0030, roadmap R12). This first slice opens the database the
- * PG* variables of its environment name: it starts the server for it with a launch secret and
- * the person (ADR-0031), and shows the editor from `epsq://app`. The start screen, projects,
- * connections and the private PostgreSQL come next.
+ * EPSq Desktop's main process (ADR-0030, roadmap R12). It opens on the start screen, where the
+ * person makes a local project, connects to a 3DCityDB or reopens a saved one; the shell then
+ * starts that project's server and shows the editor on the project's own origin.
  */
-import { randomBytes } from "node:crypto";
-import { userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, net, protocol, shell } from "electron";
-import { APP_ORIGIN, routeOf } from "./app-origin.ts";
-import { type RunningServer, startServer } from "./server-process.ts";
+import { app, BrowserWindow, Menu, net, protocol, shell } from "electron";
+import { accountName } from "./account.ts";
+import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
+import { serveBridge } from "./bridge.ts";
+import { localInstanceFrom } from "./local-instance.ts";
+import { projectOpener } from "./open-project.ts";
+import { projectStore } from "./project-store.ts";
 
 const serverEntry = fileURLToPath(new URL("../../server/src/main.ts", import.meta.url));
+const checkEntry = fileURLToPath(
+  new URL("../../server/scripts/check-connection.ts", import.meta.url),
+);
 const webDir = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));
 
-/** The settings the shell hands the server: the connection and the project's, nothing else. */
-const PASSED = /^(PG[A-Z]+|EPSQ_PROFILE|EPSQ_LLM_[A-Z_]+)$/;
+/** Settings every server gets from the shell's environment: the command bar's model. */
+const SHARED = /^EPSQ_LLM_[A-Z_]+$/;
 
 // Before the app is ready: the scheme must be standard and secure for storage and fetch.
 protocol.registerSchemesAsPrivileged([
   { scheme: "epsq", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-let server: RunningServer | undefined;
+let window: BrowserWindow | undefined;
 
-/** Answers the editor's origin: its files, and the API with the launch secret added. */
-function serveAppOrigin(running: RunningServer, token: string) {
+const instance = localInstanceFrom(process.env);
+const store = projectStore(app.getPath("userData"));
+const opener = projectOpener({
+  entry: serverEntry,
+  store,
+  instance: instance.ok ? instance.value.address : undefined,
+  shared: Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => SHARED.test(entry[0]) && entry[1] !== undefined,
+    ),
+  ),
+  now: () => new Date(),
+  opened: (open) => void window?.loadURL(`${projectOrigin(open.project.id)}/`),
+});
+
+/** Answers the shell's origins: the build's files, and the open project's API with its secret. */
+function serveOrigins() {
   protocol.handle("epsq", (request) => {
-    const route = routeOf(new URL(request.url), running.origin, webDir);
-    if ("refused" in route) return new Response("Not found", { status: 404 });
+    const route = routeOf(new URL(request.url), webDir, opener.server());
+    if ("refused" in route) return new Response(route.refused, { status: 404 });
     if ("file" in route) return net.fetch(pathToFileURL(route.file).toString());
     const headers = new Headers(request.headers);
-    headers.set("Authorization", `Bearer ${token}`);
+    headers.set("Authorization", `Bearer ${route.token}`);
     return net.fetch(route.api, {
       method: request.method,
       headers,
@@ -42,13 +62,15 @@ function serveAppOrigin(running: RunningServer, token: string) {
   });
 }
 
-/** The editor's window, which leaves its origin only for the person's browser. */
-function openEditor() {
-  const window = new BrowserWindow({
+const showStart = () => void window?.loadURL(`${START_ORIGIN}/`);
+
+/** The window, which leaves the shell's origins only for the person's browser. */
+function openWindow() {
+  window = new BrowserWindow({
     width: 1440,
     height: 900,
     title: "EPSq",
-    webPreferences: { sandbox: true, contextIsolation: true },
+    webPreferences: { sandbox: true, contextIsolation: true, preload },
   });
   const external = (url: string) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
@@ -58,36 +80,51 @@ function openEditor() {
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
-    if (url.startsWith(`${APP_ORIGIN}/`)) return;
+    if (url.startsWith("epsq://")) return;
     event.preventDefault();
     external(url);
   });
-  void window.loadURL(`${APP_ORIGIN}/`);
+  // The editor's title, after the name of the project it shows: one is open at a time.
+  window.on("page-title-updated", (event, title) => {
+    const open = opener.current()?.project;
+    if (open === undefined || !window?.webContents.getURL().startsWith(projectOrigin(open.id))) {
+      return;
+    }
+    event.preventDefault();
+    window.setTitle(`${open.name} · ${title}`);
+  });
+  window.on("closed", () => {
+    window = undefined;
+  });
+  showStart();
 }
 
-app.whenReady().then(async () => {
-  const token = randomBytes(32).toString("base64url");
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => PASSED.test(entry[0]) && entry[1] !== undefined,
-    ),
+/** The menu: the system's own, with File › Open… back to the start screen. */
+function setMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      {
+        label: "File",
+        submenu: [
+          { label: "Open…", accelerator: "CmdOrCtrl+O", click: showStart },
+          { type: "separator" },
+          process.platform === "darwin" ? { role: "close" } : { role: "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
   );
-  try {
-    server = await startServer({
-      entry: serverEntry,
-      env: { ...env, EPSQ_PERSON: userInfo().username, EPSQ_ACCESS_TOKEN: token },
-    });
-  } catch (error) {
-    dialog.showErrorBox(
-      "EPSq could not open the database",
-      error instanceof Error ? error.message : String(error),
-    );
-    app.quit();
-    return;
-  }
-  serveAppOrigin(server, token);
-  openEditor();
+}
+
+app.whenReady().then(() => {
+  serveBridge({ store, opener, instance, checkEntry, accountName });
+  serveOrigins();
+  setMenu();
+  openWindow();
 });
 
 app.on("window-all-closed", () => app.quit());
-app.on("will-quit", () => server?.stop());
+app.on("will-quit", () => opener.stop());

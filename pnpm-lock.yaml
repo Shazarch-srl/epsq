@@ -199,7 +199,20 @@ importers:
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
 
   apps/desktop:
+    dependencies:
+      '@epsq/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@epsq/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       electron:
         specifier: 45.7.0
         version: 45.7.0
@@ -1525,7 +1538,7 @@ snapshots:
 
   '@types/pg@8.23.1':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 24.19.5
       pg-protocol: 1.16.1
       pg-types: 2.2.0
 

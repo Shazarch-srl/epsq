@@ -1,0 +1,208 @@
+/**
+ * EPSq Desktop's start screen (roadmap R12): make a local project, connect to a 3DCityDB, or
+ * reopen a saved one. One model is open at a time; the one open stays open until another one
+ * opens.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { Brand } from "../Brand.tsx";
+import type { DesktopBridge, ProjectSummary, StartState } from "../desktop-types.ts";
+import { Icon } from "../icons.tsx";
+import { formatDate } from "../inspector-parts.tsx";
+import { ConnectDatabase } from "./ConnectDatabase.tsx";
+import { NewLocalProject } from "./NewLocalProject.tsx";
+
+type Loaded =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly value: StartState }
+  | { readonly status: "failed"; readonly error: string };
+
+/** The start screen, on the shell's bridge. */
+export function StartScreen(props: { readonly bridge: DesktopBridge }) {
+  const { bridge } = props;
+  const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
+  const [form, setForm] = useState<"local" | "connection">();
+
+  const load = useCallback(() => {
+    setLoaded({ status: "loading" });
+    bridge.start().then(
+      (value) => setLoaded({ status: "ready", value }),
+      (error: unknown) => setLoaded({ status: "failed", error: String(error) }),
+    );
+  }, [bridge]);
+  useEffect(load, [load]);
+
+  return (
+    <main className="start">
+      <header className="start-header">
+        <Brand />
+        <span className="muted">CityGML editor</span>
+      </header>
+      {loaded.status === "loading" && <p className="support">Reading your projects…</p>}
+      {loaded.status === "failed" && (
+        <div className="error-state" role="alert">
+          <p>Your projects could not be read: {loaded.error}</p>
+          <button type="button" className="button" onClick={load}>
+            Try again
+          </button>
+        </div>
+      )}
+      {loaded.status === "ready" && (
+        <>
+          {loaded.value.open !== undefined && <OpenNow project={loaded.value.open} />}
+          <section className="start-section" aria-labelledby="start-new">
+            <h1 id="start-new" className="start-title">
+              Open a model
+            </h1>
+            <div className="start-actions">
+              <StartAction
+                icon="local-project"
+                title="New local project"
+                detail="A new model on this computer"
+                expanded={form === "local"}
+                unavailable={
+                  loaded.value.local.available ? undefined : `${loaded.value.local.reason}.`
+                }
+                onClick={() => setForm(form === "local" ? undefined : "local")}
+              />
+              <StartAction
+                icon="connection"
+                title="Connect to a 3DCityDB"
+                detail="A model in a database managed elsewhere"
+                expanded={form === "connection"}
+                onClick={() => setForm(form === "connection" ? undefined : "connection")}
+              />
+            </div>
+            {form === "local" && (
+              <NewLocalProject
+                bridge={bridge}
+                accountName={loaded.value.accountName}
+                onCancel={() => setForm(undefined)}
+              />
+            )}
+            {form === "connection" && (
+              <ConnectDatabase bridge={bridge} onCancel={() => setForm(undefined)} />
+            )}
+          </section>
+          <Recent bridge={bridge} state={loaded.value} />
+        </>
+      )}
+    </main>
+  );
+}
+
+/** The project open in the editor, and the way back to it. */
+function OpenNow(props: { readonly project: ProjectSummary }) {
+  return (
+    <p className="start-open">
+      <span>
+        Open now: <strong>{props.project.name}</strong>
+      </span>
+      <a className="button" href={`epsq://${props.project.id}/`}>
+        Back to the editor
+      </a>
+    </p>
+  );
+}
+
+/** One of the two ways to start; a disabled one says why beside it. */
+function StartAction(props: {
+  readonly icon: "local-project" | "connection";
+  readonly title: string;
+  readonly detail: string;
+  readonly expanded: boolean;
+  readonly unavailable?: string | undefined;
+  readonly onClick: () => void;
+}) {
+  const why = `${props.icon}-unavailable`;
+  return (
+    <div className="start-action-cell">
+      <button
+        type="button"
+        className="start-action"
+        aria-expanded={props.expanded}
+        disabled={props.unavailable !== undefined}
+        aria-describedby={props.unavailable === undefined ? undefined : why}
+        onClick={props.onClick}
+      >
+        <Icon name={props.icon} size={24} />
+        <span>
+          <strong>{props.title}</strong>
+          <span className="support">{props.detail}</span>
+        </span>
+      </button>
+      {props.unavailable !== undefined && (
+        <p className="support" id={why}>
+          {props.unavailable}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Saved projects, the most recently opened first, each opened with one click. */
+function Recent(props: { readonly bridge: DesktopBridge; readonly state: StartState }) {
+  const [opening, setOpening] = useState<string>();
+  const [problem, setProblem] = useState<{ readonly id: string; readonly error: string }>();
+  const { projects, listProblem, open } = props.state;
+
+  const openProject = async (id: string) => {
+    setOpening(id);
+    setProblem(undefined);
+    const outcome = await props.bridge.open(id);
+    // On success the shell shows the editor; this page goes with it.
+    setOpening(undefined);
+    if (!outcome.ok) setProblem({ id, error: outcome.error });
+  };
+
+  return (
+    <section className="start-section" aria-labelledby="start-recent">
+      <h2 id="start-recent" className="start-subtitle">
+        Recent
+      </h2>
+      {listProblem !== undefined && (
+        <p className="import-problem" role="alert">
+          {listProblem}
+        </p>
+      )}
+      {projects.length === 0 && listProblem === undefined && (
+        <p className="empty">
+          No projects yet. Make a local project or connect to a 3DCityDB, and it will be listed
+          here.
+        </p>
+      )}
+      <ul className="start-projects">
+        {projects.map((p) => (
+          <li key={p.id} className="start-project" aria-busy={opening === p.id}>
+            <Icon name={p.kind === "local" ? "local-project" : "connection"} />
+            <span className="start-project-text">
+              <strong>{p.name}</strong>
+              <span className="support">
+                {p.where} · approvals by {p.person}
+                {p.lastOpened === undefined ? "" : ` · opened ${formatDate(p.lastOpened)}`}
+              </span>
+              {problem?.id === p.id && (
+                <span className="import-problem" role="alert">
+                  {problem.error}
+                </span>
+              )}
+            </span>
+            {open?.id === p.id ? (
+              <a className="button" href={`epsq://${p.id}/`}>
+                Back to it
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="button"
+                disabled={opening !== undefined}
+                onClick={() => void openProject(p.id)}
+              >
+                {opening === p.id ? "Opening…" : "Open"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -3,6 +3,7 @@
  * image, started on a free loopback port with the launch secret and the person (ADR-0031).
  */
 import { utilityProcess } from "electron";
+import type { ConnectionReport } from "../../web/src/desktop-types.ts";
 
 /** A server the shell started. */
 export interface RunningServer {
@@ -10,6 +11,39 @@ export interface RunningServer {
   readonly origin: string;
   /** Stops it; what it was doing is lost, as when the stack stops. */
   stop(): void;
+}
+
+/**
+ * Runs the server's connection check (`apps/server/scripts/check-connection.ts` at `entry`) on
+ * the database `env` names, and returns its report.
+ */
+export function runConnectionCheck(options: {
+  readonly entry: string;
+  readonly env: Readonly<Record<string, string>>;
+}): Promise<ConnectionReport> {
+  return new Promise((resolve, reject) => {
+    const child = utilityProcess.fork(options.entry, [], {
+      env: { ...options.env },
+      stdio: "pipe",
+      serviceName: "EPSq connection check",
+    });
+    let out = "";
+    let errors = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      errors += chunk.toString("utf8");
+    });
+    // Exit code 1 is a report too (unavailable or incompatible); no report is a bug.
+    child.once("exit", () => {
+      try {
+        resolve(JSON.parse(out) as ConnectionReport);
+      } catch {
+        reject(new Error(`the connection check gave no report: ${errors.trim() || out.trim()}`));
+      }
+    });
+  });
 }
 
 /** The port in the server's `listening on` line; undefined for any other line. */

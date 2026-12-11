@@ -41,12 +41,15 @@ Options for the local database:
 - **The server runs in a child process of the shell**, from the same code as the Docker
   image, with its settings passed as at any other start. It listens only on the loopback
   interface, on a free port, and answers only requests that carry a secret made at each
-  launch. The editor is served under a fixed origin of the shell (a custom scheme) that
-  forwards API calls with that secret: no web page or other program on the machine can use
-  the API, and browser storage keeps its origin across launches whatever the port.
-- **One model at a time.** Opening another project or connection first runs the read-only
-  connection check; only when the candidate passes does the shell start a server for it and
-  stop the previous one. A failed check leaves the open project as it was.
+  launch. The editor is served under an origin of the shell (a custom scheme) that forwards
+  API calls with that secret: no web page or other program on the machine can use the API.
+  Each project has its own origin, `epsq://<project id>`, the same at every launch whatever
+  the port, so the editor's saved view of a project (camera, open change set, layers) stays
+  with it; the start screen has `epsq://start`, the only page given the shell's bridge.
+- **One model at a time.** A new connection is checked, only reading, before it is saved.
+  Opening a project starts a server for it, which runs the same check before it listens;
+  the previous server stops only once the new one listens. A project that will not open
+  leaves the open one as it was.
 - **Local projects use a private PostgreSQL shipped with EPSq**: PostgreSQL 17 and PostGIS
   3.4, the versions of the `3dcitydb/3dcitydb-pg` image EPSq is tested with, without
   PostGIS raster. The first local project initialises one instance in the user's data folder.

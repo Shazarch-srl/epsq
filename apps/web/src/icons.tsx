@@ -33,6 +33,7 @@ import {
   mdiCubeOutline,
   mdiCursorDefaultOutline,
   mdiCylinder,
+  mdiDatabaseOutline,
   mdiDockLeft,
   mdiDockRight,
   mdiDomain,
@@ -61,6 +62,7 @@ import {
   mdiImageOutline,
   mdiInformationOutline,
   mdiKeyboardOutline,
+  mdiLaptop,
   mdiLayersOutline,
   mdiLayersTriple,
   mdiLinkVariant,
@@ -234,6 +236,11 @@ const PATHS = {
   "point-cloud": mdiDotsGrid,
   dynamizer: mdiChartTimelineVariant,
   versioning: mdiSourceBranch,
+  // EPSq Desktop's projects (ADR-0030)
+  /** A local project, on this computer. */
+  "local-project": mdiLaptop,
+  /** A 3DCityDB managed elsewhere, reached through a saved connection. */
+  connection: mdiDatabaseOutline,
   furniture: mdiBench,
   lamp: mdiPostLamp,
   bin: mdiTrashCanOutline,

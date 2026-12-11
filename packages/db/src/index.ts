@@ -21,7 +21,13 @@ export {
   writeCommit,
 } from "./commit.ts";
 export { compareChangeSet } from "./compare.ts";
-export { type DatabaseCrs, databaseCrs, measureRefusal } from "./crs.ts";
+export {
+  type CrsChoice,
+  type DatabaseCrs,
+  databaseCrs,
+  measureRefusal,
+  searchProjectedCrs,
+} from "./crs.ts";
 export { type DatabaseFacts, openableCityDb, readDatabaseFacts } from "./database-facts.ts";
 export {
   type ContainedRow,

@@ -568,7 +568,7 @@ package is in a production artifact; platform, development and optional dependen
 included. Package contents, nested assets, notices and licence compatibility still need
 review where applicable. Registry metadata: `https://registry.npmjs.org/<package>/<version>`.
 
-Lockfile SHA-256: `96ea40eca60c7d4f85062c98265a34641b3357dded8ced1c746bc2f11fba159b`.
+Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a05473118aa`.
 
 | Package                                 | Version         | Declared licence          | Metadata |
 | --------------------------------------- | --------------- | ------------------------- | -------- |

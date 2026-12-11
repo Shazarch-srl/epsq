@@ -1,5 +1,6 @@
 {
   "name": "@epsq/desktop",
+  "productName": "EPSq",
   "license": "Apache-2.0",
   "version": "0.0.0",
   "private": true,
@@ -8,7 +9,13 @@
   "scripts": {
     "start": "pnpm --filter @epsq/web build && electron ."
   },
+  "dependencies": {
+    "@epsq/core": "workspace:*",
+    "@epsq/db": "workspace:*",
+    "pg": "8.23.1"
+  },
   "devDependencies": {
+    "@types/pg": "8.23.1",
     "electron": "45.7.0"
   }
 }

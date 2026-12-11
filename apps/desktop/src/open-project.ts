@@ -1,0 +1,76 @@
+/**
+ * The project open in the shell: one at a time (ADR-0030). Opening another starts its server
+ * first and stops the previous one only once the new one listens, so a project that will not
+ * open leaves the open one as it was.
+ */
+import { randomBytes } from "node:crypto";
+import type { Outcome } from "../../web/src/desktop-types.ts";
+import type { OpenServer } from "./app-origin.ts";
+import type { ProjectStore } from "./project-store.ts";
+import { type InstanceAddress, markOpened, projectEnv, type SavedProject } from "./projects.ts";
+import { type RunningServer, startServer } from "./server-process.ts";
+
+/** The open project, its server and the secret its requests carry. */
+export interface OpenProject {
+  readonly project: SavedProject;
+  readonly server: RunningServer;
+  readonly token: string;
+}
+
+/** Opens projects for the shell; `opened` is told of each one that opens. */
+export function projectOpener(deps: {
+  /** The server's entry point. */
+  readonly entry: string;
+  readonly store: ProjectStore;
+  readonly instance: InstanceAddress | undefined;
+  /** Settings passed to every server, e.g. the command bar's model. */
+  readonly shared: Readonly<Record<string, string>>;
+  readonly now: () => Date;
+  readonly opened: (open: OpenProject) => void;
+}) {
+  let current: OpenProject | undefined;
+  return {
+    current: () => current,
+    /** Where the open project's server listens and its secret, for its origin's API. */
+    server: (): OpenServer | undefined =>
+      current && { id: current.project.id, origin: current.server.origin, token: current.token },
+    async open(project: SavedProject): Promise<Outcome> {
+      const password = await deps.store.password(project.id);
+      if (!password.ok)
+        return { ok: false, error: `${project.name} cannot open: ${password.error}.` };
+      const env = projectEnv(project, password.value, deps.instance);
+      if (!env.ok) return { ok: false, error: `${project.name} cannot open: ${env.error}.` };
+      // A new secret for each server: one never answers what was meant for another.
+      const token = randomBytes(32).toString("base64url");
+      let server: RunningServer;
+      try {
+        server = await startServer({
+          entry: deps.entry,
+          env: {
+            ...deps.shared,
+            ...env.value,
+            EPSQ_PERSON: project.person,
+            EPSQ_ACCESS_TOKEN: token,
+          },
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return { ok: false, error: `${project.name} did not open: ${reason}` };
+      }
+      const previous = current;
+      current = { project, server, token };
+      previous?.server.stop();
+      const saved = await deps.store.projects();
+      // A list that cannot be read keeps its order: the start screen says why it cannot.
+      if (saved.ok) await deps.store.saveProjects(markOpened(saved.value, project.id, deps.now()));
+      deps.opened(current);
+      return { ok: true };
+    },
+    stop() {
+      current?.server.stop();
+      current = undefined;
+    },
+  };
+}
+
+export type ProjectOpener = ReturnType<typeof projectOpener>;

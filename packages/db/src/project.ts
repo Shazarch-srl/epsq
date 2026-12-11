@@ -28,7 +28,7 @@ export interface OwnerSession extends Queryable {
 export interface ProjectTools {
   /** Opens a session as the instance's owner on `database`. */
   readonly connect: (database: string) => Promise<OwnerSession>;
-  /** The database the owner connects to to create and drop others, usually `postgres`. */
+  /** The database of the instance, not the project's, from which the owner creates and drops it. */
   readonly maintenanceDatabase: string;
   /** Runs 3DCityDB's setup script on `database`; throws with the script's message. */
   readonly setUpCityDb: (database: string, srid: number) => Promise<void>;
