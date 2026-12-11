@@ -16,11 +16,16 @@ import { projectOpener } from "./open-project.ts";
 import type { BackupFiles } from "./project-actions.ts";
 import { projectStore } from "./project-store.ts";
 
-const serverEntry = fileURLToPath(new URL("../../server/src/main.ts", import.meta.url));
-const checkEntry = fileURLToPath(
-  new URL("../../server/scripts/check-connection.ts", import.meta.url),
-);
-const webDir = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+/**
+ * Whether this is the bundle an installer carries (scripts/bundle.ts), with the server and the
+ * editor beside it, or the shell run from the repository's sources.
+ */
+const bundled = import.meta.url.endsWith(".mjs");
+const here = (bundle: string, source: string) =>
+  fileURLToPath(new URL(bundled ? bundle : source, import.meta.url));
+const serverEntry = here("./server.mjs", "../../server/src/main.ts");
+const checkEntry = here("./check-connection.mjs", "../../server/scripts/check-connection.ts");
+const webDir = here("../web/", "../../web/dist/");
 const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));
 
 /** Settings every server gets from the shell's environment: the command bar's model. */
@@ -33,8 +38,8 @@ protocol.registerSchemesAsPrivileged([
 
 let window: BrowserWindow | undefined;
 
-// Read by psql, so a packaged build must keep them outside the app archive
-// (apps/desktop/AGENTS.md).
+// Read by psql, so the installers keep the app as plain files, not an archive
+// (apps/desktop/electron-builder.yml).
 const scripts = CITYDB_SCRIPTS;
 const platform =
   process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux";

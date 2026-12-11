@@ -29,11 +29,16 @@ alone. In particular:
   notices. Merely invoking an external image does not put its JARs into those targets.
 - A release that includes a copy of the citydb-tool image also needs the ISO RELAX and
   jGridShift materials described below and a review of the rest of the image.
-- `apps/desktop` runs from the repository on the Electron binary that the `electron` package
-  downloads; no desktop installer is built yet. An installer would ship Electron's Chromium
-  and Node with their notices (`LICENSES.chromium.html`) and, under ADR-0030, 3DCityDB's
-  setup scripts from `packages/db/citydb` with their `LICENSE`; PostgreSQL and PostGIS are
-  installed by the person, not shipped. Review all of them before any desktop release.
+- The EPSq Desktop installers (`pnpm --filter @epsq/desktop dist`, ADR-0032) ship Electron
+  45.7.0's Chromium and Node with Electron's `LICENSE` and `LICENSES.chromium.html`, which
+  electron-builder copies into every build; the server's production modules listed under
+  "Server distribution notices", bundled into the app's `lib/`; the web build with its
+  `third-party-licenses.txt`; 3DCityDB's setup scripts from `packages/db/citydb` with their
+  `LICENSE`; and EPSq's own `LICENSE` and this file among the app's resources. The Windows
+  installer is made with NSIS, whose stub is under the zlib/libpng licence. Rolldown and
+  electron-builder only build the installers and are not shipped. PostgreSQL and PostGIS are
+  installed by the person, not shipped. Review the built artifacts before any desktop
+  release.
 
 ## Material and provenance
 
@@ -575,7 +580,7 @@ package is in a production artifact; platform, development and optional dependen
 included. Package contents, nested assets, notices and licence compatibility still need
 review where applicable. Registry metadata: `https://registry.npmjs.org/<package>/<version>`.
 
-Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a05473118aa`.
+Lockfile SHA-256: `d3c93ca73fe122e2ced7f1b414ceaf1b082fe89a9439a57748e439068ff14527`.
 
 | Package                                 | Version         | Declared licence          | Metadata |
 | --------------------------------------- | --------------- | ------------------------- | -------- |
@@ -598,9 +603,101 @@ Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a0547311
 | `@cesium/widgets`                       | `16.3.3`        | `Apache-2.0`              | Local    |
 | `@dimforge/rapier3d-compat`             | `0.12.0`        | `Apache-2.0`              | Local    |
 | `@electric-sql/pglite`                  | `0.6.1`         | `Apache-2.0`              | Local    |
+| `@electron/asar`                        | `3.4.1`         | `MIT`                     | Local    |
+| `@electron/fuses`                       | `1.8.0`         | `MIT`                     | Local    |
+| `@electron/get`                         | `3.1.0`         | `MIT`                     | Local    |
+| `@electron/notarize`                    | `2.5.0`         | `MIT`                     | Local    |
+| `@electron/osx-sign`                    | `1.3.3`         | `BSD-2-Clause`            | Local    |
+| `@electron/rebuild`                     | `4.2.1`         | `MIT`                     | Local    |
+| `@electron/universal`                   | `2.0.3`         | `MIT`                     | Local    |
+| `@electron/windows-sign`                | `1.2.2`         | `BSD-2-Clause`            | Local    |
+| `@isaacs/fs-minipass`                   | `4.0.1`         | `ISC`                     | Local    |
+| `@malept/cross-spawn-promise`           | `2.0.0`         | `Apache-2.0`              | Local    |
+| `@malept/flatpak-bundler`               | `0.4.0`         | `MIT`                     | Local    |
+| `@noble/hashes`                         | `1.8.0`         | `MIT`                     | Local    |
+| `@noble/hashes`                         | `1.8.2`         | `MIT`                     | Local    |
+| `@peculiar/asn1-schema`                 | `2.11.1`        | `MIT`                     | Local    |
+| `@peculiar/json-schema`                 | `1.1.12`        | `MIT`                     | Local    |
+| `@peculiar/utils`                       | `2.0.3`         | `MIT`                     | Local    |
+| `@peculiar/webcrypto`                   | `1.7.2`         | `MIT`                     | Local    |
+| `@sindresorhus/is`                      | `4.6.0`         | `MIT`                     | Local    |
+| `@szmarczak/http-timer`                 | `4.0.6`         | `MIT`                     | Local    |
+| `@types/cacheable-request`              | `6.0.3`         | `MIT`                     | Local    |
+| `@types/debug`                          | `4.1.13`        | `MIT`                     | Local    |
+| `@types/fs-extra`                       | `9.0.13`        | `MIT`                     | Local    |
+| `@types/http-cache-semantics`           | `4.2.0`         | `MIT`                     | Local    |
+| `@types/keyv`                           | `3.1.4`         | `MIT`                     | Local    |
+| `@types/ms`                             | `2.1.0`         | `MIT`                     | Local    |
+| `@types/responselike`                   | `1.0.3`         | `MIT`                     | Local    |
+| `@xmldom/xmldom`                        | `0.8.15`        | `MIT`                     | Local    |
+| `abbrev`                                | `4.0.0`         | `ISC`                     | Local    |
+| `agent-base`                            | `7.1.4`         | `MIT`                     | Local    |
+| `ajv`                                   | `8.20.0`        | `MIT`                     | Local    |
+| `ansi-regex`                            | `5.0.1`         | `MIT`                     | Local    |
+| `ansi-styles`                           | `4.3.0`         | `MIT`                     | Local    |
+| `app-builder-lib`                       | `26.18.0`       | `MIT`                     | Local    |
+| `argparse`                              | `2.0.1`         | `Python-2.0`              | Local    |
+| `asn1js`                                | `3.1.0`         | `BSD-3-Clause`            | Local    |
+| `async`                                 | `3.2.6`         | `MIT`                     | Local    |
+| `async-exit-hook`                       | `2.0.1`         | `MIT`                     | Local    |
+| `asynckit`                              | `0.4.0`         | `MIT`                     | Local    |
+| `at-least-node`                         | `1.0.0`         | `ISC`                     | Local    |
+| `aws4`                                  | `1.13.2`        | `MIT`                     | Local    |
+| `balanced-match`                        | `1.0.2`         | `MIT`                     | Local    |
+| `balanced-match`                        | `4.0.4`         | `MIT`                     | Local    |
+| `base64-js`                             | `1.5.1`         | `MIT`                     | Local    |
+| `bluebird`                              | `3.7.2`         | `MIT`                     | Local    |
+| `boolean`                               | `3.2.0`         | `MIT`                     | Local    |
+| `brace-expansion`                       | `1.1.22`        | `MIT`                     | Local    |
+| `brace-expansion`                       | `2.1.8`         | `MIT`                     | Local    |
+| `brace-expansion`                       | `5.1.4`         | `MIT`                     | Local    |
+| `buffer-from`                           | `1.1.2`         | `MIT`                     | Local    |
+| `builder-util`                          | `26.16.0`       | `MIT`                     | Local    |
+| `builder-util-runtime`                  | `9.7.0`         | `MIT`                     | Local    |
+| `bytestreamjs`                          | `2.0.1`         | `BSD-3-Clause`            | Local    |
+| `cacheable-lookup`                      | `5.0.4`         | `MIT`                     | Local    |
+| `cacheable-request`                     | `7.0.4`         | `MIT`                     | Local    |
+| `call-bind-apply-helpers`               | `1.0.2`         | `MIT`                     | Local    |
+| `chalk`                                 | `4.1.2`         | `MIT`                     | Local    |
+| `chownr`                                | `3.0.0`         | `BlueOak-1.0.0`           | Local    |
+| `chromium-pickle-js`                    | `0.2.0`         | `MIT`                     | Local    |
+| `ci-info`                               | `4.3.1`         | `MIT`                     | Local    |
+| `ci-info`                               | `4.5.0`         | `MIT`                     | Local    |
+| `cliui`                                 | `8.0.1`         | `ISC`                     | Local    |
+| `clone-response`                        | `1.0.3`         | `MIT`                     | Local    |
+| `color-convert`                         | `2.0.1`         | `MIT`                     | Local    |
+| `color-name`                            | `1.1.4`         | `MIT`                     | Local    |
+| `combined-stream`                       | `1.0.8`         | `MIT`                     | Local    |
+| `commander`                             | `5.1.0`         | `MIT`                     | Local    |
+| `commander`                             | `9.5.0`         | `MIT`                     | Local    |
+| `compare-version`                       | `0.1.2`         | `MIT`                     | Local    |
+| `concat-map`                            | `0.0.1`         | `MIT`                     | Local    |
+| `core-util-is`                          | `1.0.3`         | `MIT`                     | Local    |
+| `cross-dirname`                         | `0.1.0`         | `MIT`                     | Local    |
+| `cross-spawn`                           | `7.1.2`         | `MIT`                     | Local    |
+| `decompress-response`                   | `6.0.0`         | `MIT`                     | Local    |
+| `defer-to-connect`                      | `2.0.1`         | `MIT`                     | Local    |
+| `define-data-property`                  | `1.1.4`         | `MIT`                     | Local    |
+| `define-properties`                     | `1.2.1`         | `MIT`                     | Local    |
+| `delayed-stream`                        | `1.0.0`         | `MIT`                     | Local    |
+| `detect-node`                           | `2.1.0`         | `MIT`                     | Local    |
+| `dir-compare`                           | `4.2.0`         | `MIT`                     | Local    |
+| `dmg-builder`                           | `26.18.0`       | `MIT`                     | Local    |
+| `dotenv`                                | `16.6.1`        | `BSD-2-Clause`            | Local    |
+| `dotenv-expand`                         | `11.0.7`        | `BSD-2-Clause`            | Local    |
+| `dunder-proto`                          | `1.0.1`         | `MIT`                     | Local    |
+| `duplexer2`                             | `0.1.4`         | `BSD-3-Clause`            | Local    |
+| `ejs`                                   | `3.1.10`        | `Apache-2.0`              | Local    |
 | `electron`                              | `45.7.0`        | `MIT`                     | Local    |
 | `@electron-internal/extract-zip`        | `1.0.11`        | `MIT`                     | Local    |
 | `@electron/get`                         | `5.1.0`         | `MIT`                     | Local    |
+| `electron-builder`                      | `26.18.0`       | `MIT`                     | Local    |
+| `electron-builder-squirrel-windows`     | `26.18.0`       | `MIT`                     | Local    |
+| `electron-publish`                      | `26.18.0`       | `MIT`                     | Local    |
+| `electron-winstaller`                   | `5.4.0`         | `MIT`                     | Local    |
+| `emoji-regex`                           | `8.0.0`         | `MIT`                     | Local    |
+| `end-of-stream`                         | `1.4.5`         | `MIT`                     | Local    |
+| `env-paths`                             | `2.2.1`         | `MIT`                     | Local    |
 | `env-paths`                             | `3.0.0`         | `MIT`                     | Local    |
 | `@hono/node-server`                     | `2.1.11`        | `MIT`                     | Local    |
 | `@jridgewell/resolve-uri`               | `3.1.3`         | `MIT`                     | Local    |
@@ -626,6 +723,102 @@ Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a0547311
 | `@pnpm/exe.netbsd-x64`                  | `12.26.0`       | `MIT`                     | Registry |
 | `@pnpm/exe.win32-arm64`                 | `12.26.0`       | `MIT`                     | Registry |
 | `@pnpm/exe.win32-x64`                   | `12.26.0`       | `MIT`                     | Registry |
+| `err-code`                              | `2.0.3`         | `MIT`                     | Local    |
+| `es-define-property`                    | `1.0.1`         | `MIT`                     | Local    |
+| `es-errors`                             | `1.3.0`         | `MIT`                     | Local    |
+| `es-object-atoms`                       | `1.1.2`         | `MIT`                     | Local    |
+| `es-set-tostringtag`                    | `2.1.0`         | `MIT`                     | Local    |
+| `es6-error`                             | `4.1.1`         | `MIT`                     | Local    |
+| `escalade`                              | `3.2.0`         | `MIT`                     | Local    |
+| `escape-string-regexp`                  | `4.0.0`         | `MIT`                     | Local    |
+| `exponential-backoff`                   | `3.1.3`         | `Apache-2.0`              | Local    |
+| `fast-deep-equal`                       | `3.1.3`         | `MIT`                     | Local    |
+| `fast-uri`                              | `3.1.9`         | `BSD-3-Clause`            | Local    |
+| `filelist`                              | `1.0.6`         | `Apache-2.0`              | Local    |
+| `form-data`                             | `4.0.7`         | `MIT`                     | Local    |
+| `fs-extra`                              | `10.1.0`        | `MIT`                     | Local    |
+| `fs-extra`                              | `11.3.1`        | `MIT`                     | Local    |
+| `fs-extra`                              | `11.4.1`        | `MIT`                     | Local    |
+| `fs-extra`                              | `7.0.1`         | `MIT`                     | Local    |
+| `fs-extra`                              | `8.1.0`         | `MIT`                     | Local    |
+| `fs-extra`                              | `9.1.0`         | `MIT`                     | Local    |
+| `fs.realpath`                           | `1.0.0`         | `ISC`                     | Local    |
+| `function-bind`                         | `1.1.2`         | `MIT`                     | Local    |
+| `get-caller-file`                       | `2.0.5`         | `ISC`                     | Local    |
+| `get-intrinsic`                         | `1.3.0`         | `MIT`                     | Local    |
+| `get-proto`                             | `1.0.1`         | `MIT`                     | Local    |
+| `get-stream`                            | `5.2.0`         | `MIT`                     | Local    |
+| `glob`                                  | `7.2.3`         | `ISC`                     | Local    |
+| `global-agent`                          | `3.0.0`         | `BSD-3-Clause`            | Local    |
+| `globalthis`                            | `1.0.4`         | `MIT`                     | Local    |
+| `gopd`                                  | `1.2.0`         | `MIT`                     | Local    |
+| `got`                                   | `11.8.6`        | `MIT`                     | Local    |
+| `has-flag`                              | `4.0.0`         | `MIT`                     | Local    |
+| `has-property-descriptors`              | `1.0.2`         | `MIT`                     | Local    |
+| `has-symbols`                           | `1.1.0`         | `MIT`                     | Local    |
+| `has-tostringtag`                       | `1.0.2`         | `MIT`                     | Local    |
+| `hasown`                                | `2.0.4`         | `MIT`                     | Local    |
+| `hosted-git-info`                       | `4.1.0`         | `ISC`                     | Local    |
+| `http-cache-semantics`                  | `4.3.0`         | `BSD-2-Clause`            | Local    |
+| `http-proxy-agent`                      | `7.0.2`         | `MIT`                     | Local    |
+| `http2-wrapper`                         | `1.0.3`         | `MIT`                     | Local    |
+| `https-proxy-agent`                     | `7.0.6`         | `MIT`                     | Local    |
+| `inflight`                              | `1.0.6`         | `ISC`                     | Local    |
+| `inherits`                              | `2.0.4`         | `ISC`                     | Local    |
+| `is-fullwidth-code-point`               | `3.0.0`         | `MIT`                     | Local    |
+| `isarray`                               | `1.0.0`         | `MIT`                     | Local    |
+| `isbinaryfile`                          | `4.0.10`        | `MIT`                     | Local    |
+| `isbinaryfile`                          | `5.0.7`         | `MIT`                     | Local    |
+| `isexe`                                 | `2.0.0`         | `ISC`                     | Local    |
+| `isexe`                                 | `3.1.5`         | `BlueOak-1.0.0`           | Local    |
+| `isexe`                                 | `4.0.0`         | `BlueOak-1.0.0`           | Local    |
+| `jake`                                  | `10.9.4`        | `Apache-2.0`              | Local    |
+| `jiti`                                  | `2.7.0`         | `MIT`                     | Local    |
+| `js-yaml`                               | `4.3.3`         | `MIT`                     | Local    |
+| `json-buffer`                           | `3.0.1`         | `MIT`                     | Local    |
+| `json-schema-traverse`                  | `1.0.0`         | `MIT`                     | Local    |
+| `json-stringify-safe`                   | `5.0.1`         | `ISC`                     | Local    |
+| `json5`                                 | `2.2.3`         | `MIT`                     | Local    |
+| `jsonfile`                              | `4.0.0`         | `MIT`                     | Local    |
+| `jsonfile`                              | `6.2.1`         | `MIT`                     | Local    |
+| `keyv`                                  | `4.5.4`         | `MIT`                     | Local    |
+| `lazy-val`                              | `1.0.5`         | `MIT`                     | Local    |
+| `lodash`                                | `4.18.1`        | `MIT`                     | Local    |
+| `lowercase-keys`                        | `2.0.0`         | `MIT`                     | Local    |
+| `lru-cache`                             | `6.0.0`         | `ISC`                     | Local    |
+| `matcher`                               | `3.0.0`         | `MIT`                     | Local    |
+| `math-intrinsics`                       | `1.1.0`         | `MIT`                     | Local    |
+| `mime`                                  | `2.6.0`         | `MIT`                     | Local    |
+| `mime-db`                               | `1.52.0`        | `MIT`                     | Local    |
+| `mime-types`                            | `2.1.35`        | `MIT`                     | Local    |
+| `mimic-response`                        | `1.0.1`         | `MIT`                     | Local    |
+| `mimic-response`                        | `3.1.0`         | `MIT`                     | Local    |
+| `minimatch`                             | `10.2.6`        | `BlueOak-1.0.0`           | Local    |
+| `minimatch`                             | `3.1.5`         | `ISC`                     | Local    |
+| `minimatch`                             | `5.1.9`         | `ISC`                     | Local    |
+| `minimatch`                             | `9.0.9`         | `ISC`                     | Local    |
+| `minimist`                              | `1.2.8`         | `MIT`                     | Local    |
+| `minipass`                              | `7.1.3`         | `BlueOak-1.0.0`           | Local    |
+| `minizlib`                              | `3.1.0`         | `MIT`                     | Local    |
+| `mkdirp`                                | `0.5.6`         | `MIT`                     | Local    |
+| `node-abi`                              | `4.43.0`        | `MIT`                     | Local    |
+| `node-api-version`                      | `0.2.1`         | `MIT`                     | Local    |
+| `node-gyp`                              | `12.4.0`        | `MIT`                     | Local    |
+| `node-int64`                            | `0.4.0`         | `MIT`                     | Local    |
+| `nopt`                                  | `9.0.0`         | `ISC`                     | Local    |
+| `normalize-url`                         | `6.1.0`         | `MIT`                     | Local    |
+| `object-keys`                           | `1.1.1`         | `MIT`                     | Local    |
+| `once`                                  | `1.4.0`         | `ISC`                     | Local    |
+| `p-cancelable`                          | `2.1.1`         | `MIT`                     | Local    |
+| `p-limit`                               | `3.1.0`         | `MIT`                     | Local    |
+| `path-is-absolute`                      | `1.0.1`         | `MIT`                     | Local    |
+| `path-key`                              | `3.1.1`         | `MIT`                     | Local    |
+| `pe-library`                            | `0.4.1`         | `MIT`                     | Local    |
+| `pkijs`                                 | `3.4.3`         | `BSD-3-Clause`            | Local    |
+| `plist`                                 | `3.1.0`         | `MIT`                     | Local    |
+| `postject`                              | `1.0.0-alpha.6` | `MIT`                     | Local    |
+| `proc-log`                              | `6.1.0`         | `ISC`                     | Local    |
+| `process-nextick-args`                  | `2.0.1`         | `MIT`                     | Local    |
 | `progress`                              | `2.0.3`         | `MIT`                     | Local    |
 | `@rolldown/binding-android-arm-eabi`    | `1.3.4`         | `MIT`                     | Registry |
 | `@rolldown/binding-android-arm64`       | `1.3.4`         | `MIT`                     | Registry |
@@ -645,6 +838,41 @@ Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a0547311
 | `@rolldown/binding-win32-x64-msvc`      | `1.3.4`         | `MIT`                     | Registry |
 | `@rolldown/pluginutils`                 | `1.1.1`         | `MIT`                     | Local    |
 | `@spz-loader/core`                      | `0.3.1`         | `Apache-2.0`              | Local    |
+| `promise-retry`                         | `2.0.1`         | `MIT`                     | Local    |
+| `proper-lockfile`                       | `4.1.2`         | `MIT`                     | Local    |
+| `pump`                                  | `3.0.4`         | `MIT`                     | Local    |
+| `pvtsutils`                             | `1.3.6`         | `MIT`                     | Local    |
+| `pvutils`                               | `1.2.0`         | `MIT`                     | Local    |
+| `quick-lru`                             | `5.1.1`         | `MIT`                     | Local    |
+| `read-binary-file-arch`                 | `1.0.6`         | `MIT`                     | Local    |
+| `readable-stream`                       | `2.3.8`         | `MIT`                     | Local    |
+| `require-directory`                     | `2.1.1`         | `MIT`                     | Local    |
+| `require-from-string`                   | `2.0.2`         | `MIT`                     | Local    |
+| `resedit`                               | `1.7.2`         | `MIT`                     | Local    |
+| `resolve-alpn`                          | `1.2.1`         | `MIT`                     | Local    |
+| `responselike`                          | `2.0.1`         | `MIT`                     | Local    |
+| `retry`                                 | `0.12.0`        | `MIT`                     | Local    |
+| `rimraf`                                | `2.6.3`         | `ISC`                     | Local    |
+| `roarr`                                 | `2.15.4`        | `BSD-3-Clause`            | Local    |
+| `safe-buffer`                           | `5.1.2`         | `MIT`                     | Local    |
+| `sanitize-filename`                     | `1.6.5`         | `WTFPL OR ISC`            | Local    |
+| `sax`                                   | `1.6.1`         | `BlueOak-1.0.0`           | Local    |
+| `semver`                                | `5.7.3`         | `ISC`                     | Local    |
+| `semver`                                | `6.3.2`         | `ISC`                     | Local    |
+| `semver`                                | `7.7.4`         | `ISC`                     | Local    |
+| `semver-compare`                        | `1.0.0`         | `MIT`                     | Local    |
+| `serialize-error`                       | `7.0.1`         | `MIT`                     | Local    |
+| `shebang-command`                       | `2.0.0`         | `MIT`                     | Local    |
+| `shebang-regex`                         | `3.0.0`         | `MIT`                     | Local    |
+| `signal-exit`                           | `3.0.7`         | `ISC`                     | Local    |
+| `simple-update-notifier`                | `2.0.0`         | `MIT`                     | Local    |
+| `source-map`                            | `0.6.1`         | `BSD-3-Clause`            | Local    |
+| `source-map-support`                    | `0.5.21`        | `MIT`                     | Local    |
+| `sprintf-js`                            | `1.1.3`         | `BSD-3-Clause`            | Local    |
+| `stat-mode`                             | `1.0.0`         | `MIT`                     | Local    |
+| `string-width`                          | `4.2.3`         | `MIT`                     | Local    |
+| `string_decoder`                        | `1.1.1`         | `MIT`                     | Local    |
+| `strip-ansi`                            | `6.0.1`         | `MIT`                     | Local    |
 | `sumchecker`                            | `3.0.1`         | `Apache-2.0`              | Local    |
 | `@tweenjs/tween.js`                     | `23.1.3`        | `MIT`                     | Local    |
 | `@tweenjs/tween.js`                     | `25.0.0`        | `MIT`                     | Local    |
@@ -681,6 +909,16 @@ Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a0547311
 | `@typescript/typescript-sunos-x64`      | `7.0.2`         | `Apache-2.0`              | Registry |
 | `@typescript/typescript-win32-arm64`    | `7.0.2`         | `Apache-2.0`              | Registry |
 | `@typescript/typescript-win32-x64`      | `7.0.2`         | `Apache-2.0`              | Registry |
+| `supports-color`                        | `7.2.0`         | `MIT`                     | Local    |
+| `tar`                                   | `7.5.24`        | `BlueOak-1.0.0`           | Local    |
+| `temp`                                  | `0.9.4`         | `MIT`                     | Local    |
+| `temp-file`                             | `3.4.0`         | `MIT`                     | Local    |
+| `tiny-async-pool`                       | `1.3.0`         | `MIT`                     | Local    |
+| `tmp`                                   | `0.2.7`         | `MIT`                     | Local    |
+| `tmp-promise`                           | `3.0.3`         | `MIT`                     | Local    |
+| `truncate-utf8-bytes`                   | `1.0.2`         | `WTFPL`                   | Local    |
+| `type-fest`                             | `0.13.1`        | `(MIT OR CC0-1.0)`        | Local    |
+| `undici`                                | `6.29.2`        | `MIT`                     | Local    |
 | `undici`                                | `7.30.5`        | `MIT`                     | Local    |
 | `undici-types`                          | `7.24.6`        | `MIT`                     | Local    |
 | `@vitejs/plugin-react`                  | `6.3.1`         | `MIT`                     | Local    |
@@ -772,11 +1010,29 @@ Lockfile SHA-256: `67541657fcecf99f48cbee53aa3a354e8b0fec76273ce5ceb2248a0547311
 | `tslib`                                 | `2.9.1`         | `0BSD`                    | Local    |
 | `typescript`                            | `7.0.2`         | `Apache-2.0`              | Local    |
 | `undici-types`                          | `6.21.0`        | `MIT`                     | Local    |
+| `universalify`                          | `0.1.2`         | `MIT`                     | Local    |
+| `universalify`                          | `2.0.1`         | `MIT`                     | Local    |
+| `unzipper`                              | `0.12.5`        | `MIT`                     | Local    |
 | `urijs`                                 | `1.19.11`       | `MIT`                     | Local    |
+| `utf8-byte-length`                      | `1.0.5`         | `(WTFPL OR MIT)`          | Local    |
+| `util-deprecate`                        | `1.0.2`         | `MIT`                     | Local    |
 | `vite`                                  | `8.4.1`         | `MIT`                     | Local    |
 | `vitest`                                | `5.1.2`         | `MIT`                     | Local    |
+| `webcrypto-core`                        | `1.9.2`         | `MIT`                     | Local    |
+| `which`                                 | `2.0.2`         | `ISC`                     | Local    |
+| `which`                                 | `5.0.0`         | `ISC`                     | Local    |
+| `which`                                 | `6.0.1`         | `ISC`                     | Local    |
 | `why-is-node-running`                   | `3.2.1`         | `MIT`                     | Local    |
+| `wrap-ansi`                             | `7.0.0`         | `MIT`                     | Local    |
+| `wrappy`                                | `1.0.2`         | `ISC`                     | Local    |
+| `xmlbuilder`                            | `15.1.1`        | `MIT`                     | Local    |
 | `xtend`                                 | `4.0.2`         | `MIT`                     | Local    |
+| `y18n`                                  | `5.0.8`         | `ISC`                     | Local    |
+| `yallist`                               | `4.0.0`         | `ISC`                     | Local    |
+| `yallist`                               | `5.0.0`         | `BlueOak-1.0.0`           | Local    |
+| `yargs`                                 | `17.7.3`        | `MIT`                     | Local    |
+| `yargs-parser`                          | `21.1.1`        | `ISC`                     | Local    |
+| `yocto-queue`                           | `0.1.0`         | `MIT`                     | Local    |
 
 ## External images and tools
 

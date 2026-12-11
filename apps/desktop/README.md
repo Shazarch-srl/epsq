@@ -30,7 +30,8 @@ installing PostgreSQL, the advanced section takes another port, such as the deve
 stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
 [`AGENTS.md`](AGENTS.md) lists what to check before a release.
 
-- `src/main.ts` wires the window, the menu, the shell's origins and the bridge.
+- `src/main.ts` wires the window, the menu, the shell's origins and the bridge, and finds the
+  server and the editor beside its bundle or in the repository.
 - `src/app-origin.ts` serves the start screen on `epsq://start` and the editor on
   `epsq://<project id>`, and forwards the open project's `/api/…` to its server with its
   secret.
@@ -55,5 +56,30 @@ stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
 A connection to a host other than this computer requires TLS with a certificate that
 matches the host (`PGSSLMODE=verify-full`).
 
-Not here yet: packaging and signing.
-The roadmap lists them.
+## Installers
+
+```bash
+pnpm --filter @epsq/desktop dist
+```
+
+`dist` builds the editor, bundles the shell, the server and the connection check into
+`stage/` (`scripts/bundle.ts`) and makes, in `release/`, a `.dmg` for macOS on Apple Silicon
+and an NSIS installer for Windows x64, both from macOS ([ADR-0032](../../docs/adr/0032-package-the-desktop-as-one-bundle-per-process.md)).
+`electron-builder.yml` holds their settings; the icon is `build/icon.svg`, rendered to
+`build/icon.png` at 1024 px.
+
+As built, the macOS app is signed ad hoc and the Windows installer is unsigned: both are for
+testing. To sign and notarise the macOS app, put a Developer ID Application certificate in
+the keychain and keep notarisation credentials with `notarytool` once:
+
+```bash
+xcrun notarytool store-credentials epsq --apple-id <Apple ID> --team-id <Team ID>
+```
+
+then build it with that identity; electron-builder notarises it with the kept credentials:
+
+```bash
+APPLE_KEYCHAIN_PROFILE=epsq pnpm --filter @epsq/desktop exec electron-builder --mac -c.mac.identity="Developer ID Application: <name> (<Team ID>)"
+```
+
+[`AGENTS.md`](AGENTS.md) lists what to check before publishing an installer.

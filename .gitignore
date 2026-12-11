@@ -12,3 +12,5 @@ cases/*/.cache/
 /.cache/
 /work/epsq-preprint/
 *.tsbuildinfo
+apps/desktop/stage/
+apps/desktop/release/

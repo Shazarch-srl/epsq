@@ -2,12 +2,13 @@
   "name": "@epsq/desktop",
   "productName": "EPSq",
   "license": "Apache-2.0",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "src/main.ts",
   "scripts": {
-    "start": "pnpm --filter @epsq/web build && electron ."
+    "start": "pnpm --filter @epsq/web build && electron .",
+    "dist": "pnpm --filter @epsq/web build && node scripts/bundle.ts && electron-builder --mac --win"
   },
   "dependencies": {
     "@epsq/core": "workspace:*",
@@ -16,6 +17,8 @@
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
-    "electron": "45.7.0"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "rolldown": "1.3.4"
   }
 }
