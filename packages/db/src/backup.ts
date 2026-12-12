@@ -83,6 +83,11 @@ export async function restoreProject(
       "bring the EPSq ledger up to date",
       () => inDatabase(tools, database, (db) => applyMigrations(db, tools.migrations)),
     ],
+    [
+      // A backup carries no statistics: without them the first reads are many times slower.
+      "gather the model's statistics",
+      () => inDatabase(tools, database, (db) => db.query("analyze")),
+    ],
     ["create the role for daily work", () => inDatabase(tools, database, createWorker(project))],
   ];
   const restored = await runSteps(tools, project, steps);

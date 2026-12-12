@@ -36,19 +36,6 @@
         "crs": "EPSG:25833",
         "capturedAt": "2026-12-12"
       }
-    },
-    {
-      "kind": "vector",
-      "name": "Streets",
-      "file": "map/streets.geojson",
-      "srid": 25833,
-      "source": {
-        "title": "Detailnetz Berlin, Straßenabschnitte, Geoportal Berlin",
-        "uri": "https://gdi.berlin.de/services/wfs/detailnetz",
-        "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)",
-        "crs": "EPSG:25833",
-        "capturedAt": "2026-12-12"
-      }
     }
   ]
 }

@@ -46,8 +46,8 @@ export function ExploreExample(props: {
     >
       <p>
         One square kilometre of Berlin: the city's official LoD 2 buildings on its terrain, with
-        orthophotos, parcels and streets. A step-by-step guide takes about an hour and covers the
-        daily work of keeping a model current.
+        orthophotos and parcels. A step-by-step guide takes about an hour and covers the daily work
+        of keeping a model current.
       </p>
       <p className="support">
         It becomes a local project of its own: change anything, and make it again to start over. The

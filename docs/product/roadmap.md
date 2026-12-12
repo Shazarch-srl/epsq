@@ -55,8 +55,8 @@ the way to develop, test and serve EPSq to a team.
   the `citydb` schema, CRS, ledger, privileges, the project's profile and, for a remote host,
   TLS. Installing or upgrading the EPSq ledger there stays an administrator's action.
 - **Explore Berlin Mitte.** The [onboarding case](../tutorial/berlin-mitte.md) as a local
-  project, made from what the installer ships: the model, its terrain, orthophotos, parcels and
-  streets, and the guide ([ADR-0033](../adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
+  project, made from what the installer ships: the model, its terrain, orthophotos and
+  parcels, and the guide ([ADR-0033](../adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
 - **One model at a time.** Opening another project or connection keeps the current one
   usable until the candidate passes the check. Drafts stay in the database they were made in;
   view preferences survive restarts. Passwords are kept in the system keychain.

@@ -25,9 +25,9 @@ backups use, is not read by an older `pg_restore` than the `pg_dump` that wrote 
   migrations, a worker role), with one more step that loads the example's rows. It can be
   edited freely and made again beside an earlier one.
 - The rows are a plain SQL file of data only, `example.sql`, loaded by `psql` in one
-  transaction. It holds what 3DCityDB's setup and the migrations do not make: the tile, the
-  terrain, three map layers (orthophotos from Berlin's WMS, parcels and streets) and the
-  colleague's draft. Settings only newer servers know are left out.
+  transaction, with its statistics gathered at the end. It holds what 3DCityDB's setup and the
+  migrations do not make: the tile, the terrain, two map layers (orthophotos from Berlin's WMS
+  and the parcels) and the colleague's draft. Settings only newer servers know are left out.
 - `cases/berlin-mitte/build-example.sh` builds it from the published tile and the committed
   files, in a 3DCityDB container of its own, through the same domain functions as the editor.
   The file is not committed. Bundling the desktop fails without it.

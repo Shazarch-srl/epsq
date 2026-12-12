@@ -168,7 +168,8 @@ export function runCityDbSetup(setup: CityDbSetup) {
 
 /**
  * Loads the rows of the SQL file `file` into `database` with `psql`, all or none: a model
- * shipped as data for a project just prepared (ADR-0033).
+ * shipped as data for a project just prepared (ADR-0033). Analyses it too: without statistics
+ * PostgreSQL reads the model's first area many times slower, until autovacuum gets to it.
  */
 export function runDataLoad(
   login: Pick<CityDbSetup, "psql" | "env">,
@@ -179,7 +180,7 @@ export function runDataLoad(
     login.psql,
     [
       ...["-X", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction"],
-      ...["-d", database, "-f", file],
+      ...["-d", database, "-f", file, "-c", "analyze"],
     ],
     { env: login.env },
   );

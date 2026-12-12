@@ -72,7 +72,7 @@ describe.skipIf(process.env.PGHOST === undefined || psql === undefined)(
       migrations: await readMigrations(),
     });
 
-    it("restores a backup as a new project, with its CRS, ledger and own worker", async () => {
+    it("restores a backup as a new project, with its CRS, ledger, statistics and own worker", async () => {
       const original: NewProject = { ...names(), srid: 7415 };
       made.push(original);
       const prepared = await prepareProject(
@@ -112,6 +112,10 @@ describe.skipIf(process.env.PGHOST === undefined || psql === undefined)(
           [original.worker.role],
         );
         expect(rows).toEqual([{ granted: false }]);
+        const analysed = await worker.query(
+          "select reltuples > 0 as known from pg_class where oid = 'citydb.objectclass'::regclass",
+        );
+        expect(analysed.rows).toEqual([{ known: true }]);
       } finally {
         await worker.end();
       }

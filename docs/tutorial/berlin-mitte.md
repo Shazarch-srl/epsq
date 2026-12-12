@@ -61,7 +61,7 @@ word EPSq uses. You work as "Case trainee".
 <!-- /stack -->
 <!-- desktop
 **Explore Berlin Mitte** on the start screen has made everything ready: Berlin's tile in a
-project of its own, its terrain, orthophotos, parcels and streets, and a colleague's draft you
+project of its own, its terrain, orthophotos and parcels, and a colleague's draft you
 will meet on the way. The editor's welcome names the case and its steps, marked as you finish
 them; **Help**, top right, shows them again under Getting started and explains every word EPSq
 uses. What you approve is recorded under the name you gave for approvals.
@@ -204,7 +204,7 @@ cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
 <!-- /stack -->
 <!-- desktop
 The ground is already under the court. In the **Model** panel, **Terrain** lists Berlin's
-official terrain model and **Map layers** its orthophotos, parcels and streets; the eye beside
+official terrain model and **Map layers** its orthophotos and parcels; the eye beside
 each hides it and shows it again. They are references, like the survey: they are not part of
 the model. The orthophotos come from Berlin's map service, so they need internet. Hide the
 parcels if their lines get in the way of drawing.

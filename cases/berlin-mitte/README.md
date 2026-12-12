@@ -76,8 +76,8 @@ survey.
 ([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
 `build-example.sh` builds its rows into `.cache/example.sql`, in a database of its own: the tile,
 the references of [`references.json`](references.json) and the colleague's draft. Besides the
-terrain, the references are Berlin's orthophotos, linked from their service, and the parcels and
-streets of [`map/`](map/README.md). The AdV code lists are not among them: the app downloads
+terrain, the references are Berlin's orthophotos, linked from their service, and the parcels of
+[`map/`](map/README.md). The AdV code lists are not among them: the app downloads
 the ones [`code-lists.json`](code-lists.json) names when a person makes the example.
 
 ## Run it

@@ -123,7 +123,7 @@ describe.skipIf(!configured)("prepareProject on PostgreSQL", () => {
       }
     });
 
-    it("fills a project with a model's rows, or leaves nothing behind when they do not load", async () => {
+    it("fills a project with a model's rows and their statistics, or leaves nothing behind when they do not load", async () => {
       const folder = await mkdtemp(join(tmpdir(), "epsq-data-"));
       const rows = join(folder, "rows.sql");
       const agent = "insert into epsq.agent (kind, name) values ('person', 'Case author');\n";
@@ -143,8 +143,12 @@ describe.skipIf(!configured)("prepareProject on PostgreSQL", () => {
         const db = new pg.Client({ database: project.database });
         await db.connect();
         const agents = await db.query("select name from epsq.agent");
+        const analysed = await db.query(
+          "select reltuples::int as rows from pg_class where oid = 'epsq.agent'::regclass",
+        );
         await db.end();
         expect(agents.rows).toEqual([{ name: "Case author" }]);
+        expect(analysed.rows).toEqual([{ rows: 1 }]);
 
         const failed = await filled(`${agent}insert into epsq.nowhere values (1);\n`);
         expect(failed.prepared).toMatchObject({
