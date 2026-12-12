@@ -11,11 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import { useBeginActivity, usePendingActivity } from "./activity.tsx";
 import { get, send, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
+import { SETTINGS_URL } from "./desktop-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 
 interface Availability {
   readonly available: boolean;
+  /** Why the model that is set up cannot be used. */
+  readonly reason?: string;
   readonly provider?: string;
   readonly model?: string;
 }
@@ -135,19 +138,32 @@ export function CommandBar(props: { readonly onClose: () => void }) {
       if (query.trim() !== "") void askModel(query);
     },
     unavailable:
-      availability?.status !== "ok"
-        ? "Checking for a language model…"
-        : !ready
-          ? "No language model is set up for this project"
-          : editing.readOnly !== undefined
-            ? `Read-only: ${editing.readOnly}`
+      editing.readOnly !== undefined
+        ? `Read-only: ${editing.readOnly}`
+        : availability?.status !== "ok"
+          ? "Checking for a language model…"
+          : !ready
+            ? (availability.data.reason ?? "No language model is set up")
             : undefined,
   };
+  // In EPSq Desktop the model is a setting away; a browser on the development server has none.
+  const setUp: Command[] =
+    editing.readOnly === undefined &&
+    availability?.status === "ok" &&
+    !ready &&
+    window.location.protocol === "epsq:"
+      ? [
+          {
+            name: "Set up a language model…",
+            run: () => void window.open(SETTINGS_URL, "_blank", "noreferrer"),
+          },
+        ]
+      : [];
   // Asking comes first while nothing is typed, so it is seen; then after what matches.
   const matches =
     query.trim() === ""
-      ? [ask, ...matching(all(), query)]
-      : [...matching(all(), query), ...goTo, ask];
+      ? [...setUp, ask, ...matching(all(), query)]
+      : [...matching(all(), query), ...goTo, ...setUp, ask];
   const current = Math.min(active, matches.length - 1);
   useEffect(() => {
     document.getElementById(`command-${current}`)?.scrollIntoView({ block: "nearest" });

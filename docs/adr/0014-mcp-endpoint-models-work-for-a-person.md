@@ -2,6 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-04
+- The person is the one the server is started for, not a proxy's, since [ADR-0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)
 
 ## Context
 

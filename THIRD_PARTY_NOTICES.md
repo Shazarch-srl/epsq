@@ -9,9 +9,9 @@ all components and notices of a package have been reviewed.
 
 ## Scope of the reviewed distributions
 
-The Git repository, the EPSq web and server images, and the separately obtained 3DCityDB
-images are different distributions. The production targets in `Dockerfile` build the EPSq
-web and server images; they do not copy the citydb-tool image or the case download cache.
+EPSq is distributed as its Git repository and as the EPSq Desktop installers (ADR-0034). The
+separately obtained 3DCityDB images are other distributions. `Dockerfile` makes a local
+development image only, which is not distributed.
 `cases/berlin-mitte/load.sh` obtains `3dcitydb/citydb-tool:2.0.0` separately and downloads
 the two AdV XML files into `cases/berlin-mitte/.cache/`. Both `.gitignore` and `.dockerignore`
 exclude that cache. The XML files and the reviewed Java archive names are also absent from
@@ -25,8 +25,6 @@ alone. In particular:
 - The source release uses upstream downloads and excludes the AdV XMLs, snapshots containing
   their entries, and citydb-tool images and JARs. The case retains its upstream URLs and checksum
   checks.
-- For an EPSq image built from these Dockerfile targets, retain the applicable web or server
-  notices. Merely invoking an external image does not put its JARs into those targets.
 - A release that includes a copy of the citydb-tool image also needs the ISO RELAX and
   jGridShift materials described below and a review of the rest of the image.
 - The EPSq Desktop installers (`pnpm --filter @epsq/desktop dist`, ADR-0032) ship Electron
@@ -127,7 +125,7 @@ alone. In particular:
 
 ## Web distribution
 
-The production Vite build generates `third-party-licenses.txt` alongside the web assets.
+The editor's Vite build generates `third-party-licenses.txt` alongside the web assets.
 For the reviewed build it includes 3d-tiles-renderer 0.5.4, @mdi/js 7.4.47, earcut 3.2.4,
 react 19.3.1, react-dom 19.3.1, scheduler 0.28.0, sql.js 1.17.0 and three 0.187.0,
 with the licence text available in each package. sql.js also distributes a WebAssembly
@@ -138,7 +136,7 @@ establish the provenance of each glyph or every item embedded in a binary asset.
 
 The following texts are taken from the installed production packages selected by
 `pnpm --filter @epsq/server --prod list --depth Infinity --json` on 2026-12-08. The
-container must retain these notices when its packages change. `pg-types` and `pgpass`
+installers, which bundle these packages, must retain these notices when they change. `pg-types` and `pgpass`
 contain their full MIT notices in their README files, rather than a separate licence file.
 
 ### @hono/node-server@2.1.11 (MIT)
@@ -1046,15 +1044,15 @@ Lockfile SHA-256: `d3c93ca73fe122e2ced7f1b414ceaf1b082fe89a9439a57748e439068ff14
 ## External images and tools
 
 - 3DCityDB `3dcitydb/3dcitydb-pg:17-3.4-5.2.0`, `3dcitydb/citydb-tool:2.0.0`,
-  `node:22-alpine` and `nginx:stable-alpine` are separate distributions, not npm packages
+  and `node:22-alpine` are separate distributions, not npm packages
   covered by the table. [3DCityDB](https://github.com/3dcitydb/3dcitydb/blob/v5.2.0/README.md)
   and [citydb-tool](https://github.com/3dcitydb/citydb-tool) declare Apache-2.0 for their
   own projects. Base images additionally contain operating-system libraries and other
   components with their own terms. Obtain the component-level inventory and notices for the
-  exact image digests used by each release; the moving Node and nginx tags are not a fixed
+  exact image digests used by each release; the moving Node tag is not a fixed
   inventory. Docker images are separate from EPSq's source licence.
 - Blender is an external application. EPSq's add-on is separately GPL-3.0-or-later; its
-  source directory contains the licence text. Blender is not included in EPSq's images.
+  source directory contains the licence text. Blender is not included in EPSq's distributions.
 
 ## Image component inventory
 
@@ -1063,9 +1061,7 @@ The following is a point-in-time scan on 2026-12-08 of locally available images 
 versions and licence strings are scanner output, not a legal conclusion or a complete review
 of embedded files. `Unknown` means the scanner found no licence metadata; it does not mean
 unlicensed. Versioned image tags and moving base tags must be re-scanned for the actual
-release digest. The EPSq images below are local audit builds; changes to this document alter
-their image IDs. Web bundles are separately covered by Vite's generated notices and may not
-be identified by the image scanner.
+release digest. EPSq publishes no image of its own.
 
 ### 3DCityDB database
 
@@ -1505,355 +1501,6 @@ Image: `3dcitydb/citydb-tool:2.0.0`; image ID: `sha256:ad5d687dfd38c959015f10549
 | `xsdlib`                           | `2022.7`                       | java-archive | Unknown                                                                                                                                                                                                                                                                                                          |
 | `xsom`                             | `4.0.9`                        | java-archive | Unknown                                                                                                                                                                                                                                                                                                          |
 | `zlib1g`                           | `1:1.3.dfsg-3.1ubuntu2.3`      | deb          | Zlib                                                                                                                                                                                                                                                                                                             |
-
-### EPSq server audit build
-
-Image: `epsq-license-audit-server:latest`; image ID: `sha256:a91a4224cef4e730f94a67ed5741aac42faf665dd5c6f9974b7b9068040a8a37`. Scanner found 264 entries, 0 with no licence metadata.
-
-| Component                            | Version       | Type | Licence metadata                              |
-| ------------------------------------ | ------------- | ---- | --------------------------------------------- |
-| `@epsq/core`                         | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/db`                           | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/geometry`                     | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/schema`                       | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/server`                       | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/validation`                   | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@epsq/web`                          | `0.0.0`       | npm  | Apache-2.0                                    |
-| `@hono/node-server`                  | `2.1.11`      | npm  | MIT                                           |
-| `@isaacs/cliui`                      | `8.0.2`       | npm  | ISC                                           |
-| `@isaacs/fs-minipass`                | `4.0.1`       | npm  | ISC                                           |
-| `@isaacs/fs-minipass`                | `4.0.1`       | npm  | ISC                                           |
-| `@isaacs/string-locale-compare`      | `1.1.0`       | npm  | ISC                                           |
-| `@npmcli/agent`                      | `3.0.0`       | npm  | ISC                                           |
-| `@npmcli/arborist`                   | `8.0.5`       | npm  | ISC                                           |
-| `@npmcli/config`                     | `9.0.0`       | npm  | ISC                                           |
-| `@npmcli/fs`                         | `4.0.0`       | npm  | ISC                                           |
-| `@npmcli/git`                        | `6.0.3`       | npm  | ISC                                           |
-| `@npmcli/installed-package-contents` | `3.0.0`       | npm  | ISC                                           |
-| `@npmcli/map-workspaces`             | `4.0.2`       | npm  | ISC                                           |
-| `@npmcli/metavuln-calculator`        | `8.0.1`       | npm  | ISC                                           |
-| `@npmcli/name-from-folder`           | `3.0.0`       | npm  | ISC                                           |
-| `@npmcli/node-gyp`                   | `4.0.0`       | npm  | ISC                                           |
-| `@npmcli/package-json`               | `6.2.0`       | npm  | ISC                                           |
-| `@npmcli/promise-spawn`              | `8.0.3`       | npm  | ISC                                           |
-| `@npmcli/query`                      | `4.0.1`       | npm  | ISC                                           |
-| `@npmcli/redact`                     | `3.2.2`       | npm  | ISC                                           |
-| `@npmcli/run-script`                 | `9.1.0`       | npm  | ISC                                           |
-| `@pkgjs/parseargs`                   | `0.11.0`      | npm  | MIT                                           |
-| `@sigstore/bundle`                   | `3.1.0`       | npm  | Apache-2.0                                    |
-| `@sigstore/core`                     | `2.0.0`       | npm  | Apache-2.0                                    |
-| `@sigstore/protobuf-specs`           | `0.4.3`       | npm  | Apache-2.0                                    |
-| `@sigstore/sign`                     | `3.1.0`       | npm  | Apache-2.0                                    |
-| `@sigstore/tuf`                      | `3.1.1`       | npm  | Apache-2.0                                    |
-| `@sigstore/verify`                   | `2.1.1`       | npm  | Apache-2.0                                    |
-| `@tufjs/canonical-json`              | `2.0.0`       | npm  | MIT                                           |
-| `@tufjs/models`                      | `3.0.1`       | npm  | MIT                                           |
-| `abbrev`                             | `3.0.1`       | npm  | ISC                                           |
-| `abbrev`                             | `4.0.0`       | npm  | ISC                                           |
-| `agent-base`                         | `7.1.4`       | npm  | MIT                                           |
-| `alpine-baselayout`                  | `3.7.2-r1`    | apk  | GPL-2.0-only                                  |
-| `alpine-baselayout-data`             | `3.7.2-r1`    | apk  | GPL-2.0-only                                  |
-| `alpine-keys`                        | `2.6-r0`      | apk  | MIT                                           |
-| `alpine-release`                     | `3.24.4-r0`   | apk  | MIT                                           |
-| `ansi-regex`                         | `5.0.1`       | npm  | MIT                                           |
-| `ansi-regex`                         | `6.2.2`       | npm  | MIT                                           |
-| `ansi-regex`                         | `6.2.2`       | npm  | MIT                                           |
-| `ansi-styles`                        | `4.3.0`       | npm  | MIT                                           |
-| `ansi-styles`                        | `6.2.3`       | npm  | MIT                                           |
-| `apk-tools`                          | `3.0.9-r0`    | apk  | GPL-2.0-only                                  |
-| `aproba`                             | `2.1.0`       | npm  | ISC                                           |
-| `archy`                              | `1.0.0`       | npm  | MIT                                           |
-| `balanced-match`                     | `1.0.2`       | npm  | MIT                                           |
-| `bin-links`                          | `5.0.0`       | npm  | ISC                                           |
-| `binary-extensions`                  | `2.3.0`       | npm  | MIT                                           |
-| `brace-expansion`                    | `2.0.2`       | npm  | MIT                                           |
-| `busybox`                            | `1.37.0-r31`  | apk  | GPL-2.0-only                                  |
-| `busybox-binsh`                      | `1.37.0-r31`  | apk  | GPL-2.0-only                                  |
-| `ca-certificates-bundle`             | `20261020-r0` | apk  | MPL-2.0, AND, MIT                             |
-| `cacache`                            | `19.0.1`      | npm  | ISC                                           |
-| `chalk`                              | `5.6.2`       | npm  | MIT                                           |
-| `chownr`                             | `3.0.0`       | npm  | BlueOak-1.0.0                                 |
-| `chownr`                             | `3.0.0`       | npm  | BlueOak-1.0.0                                 |
-| `ci-info`                            | `4.4.0`       | npm  | MIT                                           |
-| `cidr-regex`                         | `4.1.3`       | npm  | BSD-2-Clause                                  |
-| `cli-columns`                        | `4.0.0`       | npm  | MIT                                           |
-| `cmd-shim`                           | `7.0.0`       | npm  | ISC                                           |
-| `color-convert`                      | `2.0.1`       | npm  | MIT                                           |
-| `color-name`                         | `1.1.4`       | npm  | MIT                                           |
-| `common-ancestor-path`               | `1.0.1`       | npm  | ISC                                           |
-| `confbox`                            | `0.3.2`       | npm  | MIT                                           |
-| `corepack`                           | `0.36.0`      | npm  | MIT                                           |
-| `cross-spawn`                        | `7.0.6`       | npm  | MIT                                           |
-| `cssesc`                             | `3.0.0`       | npm  | MIT                                           |
-| `debug`                              | `4.4.3`       | npm  | MIT                                           |
-| `diff`                               | `5.2.2`       | npm  | BSD-3-Clause                                  |
-| `earcut`                             | `3.2.4`       | npm  | ISC                                           |
-| `eastasianwidth`                     | `0.2.0`       | npm  | MIT                                           |
-| `emoji-regex`                        | `8.0.0`       | npm  | MIT                                           |
-| `emoji-regex`                        | `9.2.2`       | npm  | MIT                                           |
-| `emoji-regex`                        | `9.2.2`       | npm  | MIT                                           |
-| `encoding`                           | `0.1.13`      | npm  | MIT                                           |
-| `env-paths`                          | `2.2.1`       | npm  | MIT                                           |
-| `env-paths`                          | `2.2.1`       | npm  | MIT                                           |
-| `err-code`                           | `2.0.3`       | npm  | MIT                                           |
-| `exponential-backoff`                | `3.1.3`       | npm  | Apache-2.0                                    |
-| `exponential-backoff`                | `3.1.3`       | npm  | Apache-2.0                                    |
-| `fastest-levenshtein`                | `1.0.16`      | npm  | MIT                                           |
-| `fdir`                               | `6.5.0`       | npm  | MIT                                           |
-| `fdir`                               | `6.5.0`       | npm  | MIT                                           |
-| `foreground-child`                   | `3.3.1`       | npm  | ISC                                           |
-| `fs-minipass`                        | `3.0.3`       | npm  | ISC                                           |
-| `get-pnpm`                           | `0.1.0`       | npm  | MIT                                           |
-| `glob`                               | `10.5.0`      | npm  | ISC                                           |
-| `graceful-fs`                        | `4.2.11`      | npm  | ISC                                           |
-| `graceful-fs`                        | `4.2.12`      | npm  | BlueOak-1.0.0                                 |
-| `hono`                               | `4.13.23`     | npm  | MIT                                           |
-| `hosted-git-info`                    | `8.1.0`       | npm  | ISC                                           |
-| `http-cache-semantics`               | `4.2.0`       | npm  | BSD-2-Clause                                  |
-| `http-proxy-agent`                   | `7.0.2`       | npm  | MIT                                           |
-| `https-proxy-agent`                  | `7.0.6`       | npm  | MIT                                           |
-| `iconv-lite`                         | `0.6.3`       | npm  | MIT                                           |
-| `ignore-walk`                        | `7.0.0`       | npm  | ISC                                           |
-| `imurmurhash`                        | `0.1.4`       | npm  | MIT                                           |
-| `ini`                                | `5.0.0`       | npm  | ISC                                           |
-| `init-package-json`                  | `7.0.2`       | npm  | ISC                                           |
-| `ip-address`                         | `10.1.0`      | npm  | MIT                                           |
-| `ip-regex`                           | `5.0.0`       | npm  | MIT                                           |
-| `is-cidr`                            | `5.1.1`       | npm  | BSD-2-Clause                                  |
-| `is-fullwidth-code-point`            | `3.0.0`       | npm  | MIT                                           |
-| `isexe`                              | `2.0.0`       | npm  | ISC                                           |
-| `isexe`                              | `3.1.5`       | npm  | BlueOak-1.0.0                                 |
-| `isexe`                              | `4.0.0`       | npm  | BlueOak-1.0.0                                 |
-| `jackspeak`                          | `3.4.3`       | npm  | BlueOak-1.0.0                                 |
-| `json-parse-even-better-errors`      | `4.0.0`       | npm  | MIT                                           |
-| `json-stringify-nice`                | `1.1.4`       | npm  | ISC                                           |
-| `jsonparse`                          | `1.3.1`       | npm  | MIT                                           |
-| `just-diff`                          | `6.0.2`       | npm  | MIT                                           |
-| `just-diff-apply`                    | `5.5.0`       | npm  | MIT                                           |
-| `libapk`                             | `3.0.9-r0`    | apk  | GPL-2.0-only                                  |
-| `libatomic`                          | `15.2.0-r5`   | apk  | GPL-2.0-or-later, AND, LGPL-2.1-or-later      |
-| `libcrypto3`                         | `3.5.9-r0`    | apk  | Apache-2.0                                    |
-| `libgcc`                             | `15.2.0-r5`   | apk  | GPL-2.0-or-later, AND, LGPL-2.1-or-later      |
-| `libnpmaccess`                       | `9.0.0`       | npm  | ISC                                           |
-| `libnpmdiff`                         | `7.0.5`       | npm  | ISC                                           |
-| `libnpmexec`                         | `9.0.5`       | npm  | ISC                                           |
-| `libnpmfund`                         | `6.0.5`       | npm  | ISC                                           |
-| `libnpmhook`                         | `11.0.0`      | npm  | ISC                                           |
-| `libnpmorg`                          | `7.0.0`       | npm  | ISC                                           |
-| `libnpmpack`                         | `8.0.5`       | npm  | ISC                                           |
-| `libnpmpublish`                      | `10.0.2`      | npm  | ISC                                           |
-| `libnpmsearch`                       | `8.0.0`       | npm  | ISC                                           |
-| `libnpmteam`                         | `7.0.0`       | npm  | ISC                                           |
-| `libnpmversion`                      | `7.0.0`       | npm  | ISC                                           |
-| `libssl3`                            | `3.5.9-r0`    | apk  | Apache-2.0                                    |
-| `libstdc++`                          | `15.2.0-r5`   | apk  | GPL-2.0-or-later, AND, LGPL-2.1-or-later      |
-| `lru-cache`                          | `10.4.3`      | npm  | ISC                                           |
-| `make-fetch-happen`                  | `14.0.3`      | npm  | ISC                                           |
-| `minimatch`                          | `9.0.9`       | npm  | ISC                                           |
-| `minipass`                           | `3.3.6`       | npm  | ISC                                           |
-| `minipass`                           | `3.3.6`       | npm  | ISC                                           |
-| `minipass`                           | `3.3.6`       | npm  | ISC                                           |
-| `minipass`                           | `7.1.3`       | npm  | BlueOak-1.0.0                                 |
-| `minipass`                           | `7.1.3`       | npm  | BlueOak-1.0.0                                 |
-| `minipass-collect`                   | `2.0.1`       | npm  | ISC                                           |
-| `minipass-fetch`                     | `4.0.1`       | npm  | MIT                                           |
-| `minipass-flush`                     | `1.0.5`       | npm  | ISC                                           |
-| `minipass-pipeline`                  | `1.2.4`       | npm  | ISC                                           |
-| `minipass-sized`                     | `1.0.3`       | npm  | ISC                                           |
-| `minizlib`                           | `3.1.0`       | npm  | MIT                                           |
-| `minizlib`                           | `3.1.0`       | npm  | MIT                                           |
-| `ms`                                 | `2.1.3`       | npm  | MIT                                           |
-| `musl`                               | `1.2.6-r3`    | apk  | MIT                                           |
-| `musl-utils`                         | `1.2.6-r3`    | apk  | MIT, AND, BSD-2-Clause, AND, GPL-2.0-or-later |
-| `mute-stream`                        | `2.0.0`       | npm  | ISC                                           |
-| `negotiator`                         | `1.0.0`       | npm  | MIT                                           |
-| `node-gyp`                           | `11.5.0`      | npm  | MIT                                           |
-| `node-gyp`                           | `12.3.0`      | npm  | MIT                                           |
-| `nopt`                               | `8.1.0`       | npm  | ISC                                           |
-| `nopt`                               | `9.0.0`       | npm  | ISC                                           |
-| `normalize-package-data`             | `7.0.1`       | npm  | BSD-2-Clause                                  |
-| `npm`                                | `10.9.9`      | npm  | Artistic-2.0                                  |
-| `npm-audit-report`                   | `6.0.0`       | npm  | ISC                                           |
-| `npm-bundled`                        | `4.0.0`       | npm  | ISC                                           |
-| `npm-install-checks`                 | `7.1.2`       | npm  | BSD-2-Clause                                  |
-| `npm-normalize-package-bin`          | `4.0.0`       | npm  | ISC                                           |
-| `npm-package-arg`                    | `12.0.2`      | npm  | ISC                                           |
-| `npm-packlist`                       | `9.0.0`       | npm  | ISC                                           |
-| `npm-pick-manifest`                  | `10.0.0`      | npm  | ISC                                           |
-| `npm-profile`                        | `11.0.1`      | npm  | ISC                                           |
-| `npm-registry-fetch`                 | `18.0.2`      | npm  | ISC                                           |
-| `npm-user-validate`                  | `3.0.0`       | npm  | BSD-2-Clause                                  |
-| `p-map`                              | `7.0.4`       | npm  | MIT                                           |
-| `package-json-from-dist`             | `1.0.1`       | npm  | BlueOak-1.0.0                                 |
-| `pacote`                             | `19.0.2`      | npm  | ISC                                           |
-| `pacote`                             | `20.0.1`      | npm  | ISC                                           |
-| `parse-conflict-json`                | `4.0.0`       | npm  | ISC                                           |
-| `path-key`                           | `3.1.1`       | npm  | MIT                                           |
-| `path-scurry`                        | `1.11.1`      | npm  | BlueOak-1.0.0                                 |
-| `pg`                                 | `8.23.1`      | npm  | MIT                                           |
-| `pg-cloudflare`                      | `1.4.1`       | npm  | MIT                                           |
-| `pg-connection-string`               | `2.14.1`      | npm  | MIT                                           |
-| `pg-int8`                            | `1.0.1`       | npm  | ISC                                           |
-| `pg-pool`                            | `3.14.0`      | npm  | MIT                                           |
-| `pg-protocol`                        | `1.16.1`      | npm  | MIT                                           |
-| `pg-types`                           | `2.2.0`       | npm  | MIT                                           |
-| `pgpass`                             | `1.0.5`       | npm  | MIT                                           |
-| `picomatch`                          | `4.0.3`       | npm  | MIT                                           |
-| `picomatch`                          | `4.0.7`       | npm  | MIT                                           |
-| `pnpm`                               | `12.26.0`     | npm  | MIT                                           |
-| `postcss-selector-parser`            | `7.1.1`       | npm  | MIT                                           |
-| `postgres-array`                     | `2.0.0`       | npm  | MIT                                           |
-| `postgres-bytea`                     | `1.0.1`       | npm  | MIT                                           |
-| `postgres-date`                      | `1.0.7`       | npm  | MIT                                           |
-| `postgres-interval`                  | `1.2.0`       | npm  | MIT                                           |
-| `proc-log`                           | `5.0.0`       | npm  | ISC                                           |
-| `proc-log`                           | `6.1.0`       | npm  | ISC                                           |
-| `proggy`                             | `3.0.0`       | npm  | ISC                                           |
-| `promise-all-reject-late`            | `1.0.1`       | npm  | ISC                                           |
-| `promise-call-limit`                 | `3.0.2`       | npm  | ISC                                           |
-| `promise-retry`                      | `2.0.1`       | npm  | MIT                                           |
-| `promzard`                           | `2.0.0`       | npm  | ISC                                           |
-| `qrcode-terminal`                    | `0.12.0`      | npm  | Apache 2.0                                    |
-| `read`                               | `4.1.0`       | npm  | ISC                                           |
-| `read-cmd-shim`                      | `5.0.0`       | npm  | ISC                                           |
-| `read-package-json-fast`             | `4.0.0`       | npm  | ISC                                           |
-| `retry`                              | `0.12.0`      | npm  | MIT                                           |
-| `safer-buffer`                       | `2.1.2`       | npm  | MIT                                           |
-| `scanelf`                            | `1.3.9-r1`    | apk  | GPL-2.0-only                                  |
-| `semver`                             | `7.7.4`       | npm  | ISC                                           |
-| `semver`                             | `7.8.6`       | npm  | ISC                                           |
-| `shebang-command`                    | `2.0.0`       | npm  | MIT                                           |
-| `shebang-regex`                      | `3.0.0`       | npm  | MIT                                           |
-| `signal-exit`                        | `4.1.0`       | npm  | ISC                                           |
-| `sigstore`                           | `3.1.0`       | npm  | Apache-2.0                                    |
-| `smart-buffer`                       | `4.2.0`       | npm  | MIT                                           |
-| `socks`                              | `2.8.7`       | npm  | MIT                                           |
-| `socks-proxy-agent`                  | `8.0.5`       | npm  | MIT                                           |
-| `spdx-correct`                       | `3.2.0`       | npm  | Apache-2.0                                    |
-| `spdx-exceptions`                    | `2.5.0`       | npm  | CC-BY-3.0                                     |
-| `spdx-expression-parse`              | `3.0.1`       | npm  | MIT                                           |
-| `spdx-expression-parse`              | `3.0.1`       | npm  | MIT                                           |
-| `spdx-expression-parse`              | `4.0.0`       | npm  | MIT                                           |
-| `spdx-license-ids`                   | `3.0.23`      | npm  | CC0-1.0                                       |
-| `split2`                             | `4.2.0`       | npm  | ISC                                           |
-| `ssl_client`                         | `1.37.0-r31`  | apk  | GPL-2.0-only                                  |
-| `ssri`                               | `12.0.0`      | npm  | ISC                                           |
-| `string-width`                       | `4.2.3`       | npm  | MIT                                           |
-| `string-width`                       | `4.2.3`       | npm  | MIT                                           |
-| `string-width`                       | `5.1.2`       | npm  | MIT                                           |
-| `string-width`                       | `5.1.2`       | npm  | MIT                                           |
-| `strip-ansi`                         | `6.0.1`       | npm  | MIT                                           |
-| `strip-ansi`                         | `6.0.1`       | npm  | MIT                                           |
-| `strip-ansi`                         | `7.2.0`       | npm  | MIT                                           |
-| `strip-ansi`                         | `7.2.0`       | npm  | MIT                                           |
-| `supports-color`                     | `9.4.0`       | npm  | MIT                                           |
-| `tar`                                | `7.5.22`      | npm  | BlueOak-1.0.0                                 |
-| `tar`                                | `7.5.24`      | npm  | BlueOak-1.0.0                                 |
-| `text-table`                         | `0.2.0`       | npm  | MIT                                           |
-| `tiny-relative-date`                 | `1.3.0`       | npm  | MIT                                           |
-| `tinyglobby`                         | `0.2.15`      | npm  | MIT                                           |
-| `tinyglobby`                         | `0.2.17`      | npm  | MIT                                           |
-| `treeverse`                          | `3.0.0`       | npm  | ISC                                           |
-| `tuf-js`                             | `3.1.0`       | npm  | MIT                                           |
-| `undici`                             | `7.30.2`      | npm  | MIT                                           |
-| `unique-filename`                    | `4.0.0`       | npm  | ISC                                           |
-| `unique-slug`                        | `5.0.0`       | npm  | ISC                                           |
-| `util-deprecate`                     | `1.0.2`       | npm  | MIT                                           |
-| `validate-npm-package-license`       | `3.0.4`       | npm  | Apache-2.0                                    |
-| `validate-npm-package-name`          | `6.0.2`       | npm  | ISC                                           |
-| `walk-up-path`                       | `3.0.1`       | npm  | ISC                                           |
-| `which`                              | `2.0.2`       | npm  | ISC                                           |
-| `which`                              | `5.0.0`       | npm  | ISC                                           |
-| `which`                              | `6.0.1`       | npm  | ISC                                           |
-| `wrap-ansi`                          | `7.0.0`       | npm  | MIT                                           |
-| `wrap-ansi`                          | `8.1.0`       | npm  | MIT                                           |
-| `write-file-atomic`                  | `6.0.0`       | npm  | ISC                                           |
-| `xtend`                              | `4.0.2`       | npm  | MIT                                           |
-| `yallist`                            | `4.0.0`       | npm  | ISC                                           |
-| `yallist`                            | `4.0.0`       | npm  | ISC                                           |
-| `yallist`                            | `4.0.0`       | npm  | ISC                                           |
-| `yallist`                            | `5.0.0`       | npm  | BlueOak-1.0.0                                 |
-| `yallist`                            | `5.0.0`       | npm  | BlueOak-1.0.0                                 |
-| `yarn`                               | `1.22.22`     | npm  | BSD-2-Clause                                  |
-| `zlib`                               | `1.3.2-r1`    | apk  | Zlib                                          |
-
-### EPSq web audit build
-
-Image: `epsq-license-audit-web:latest`; image ID: `sha256:e15b83eef243d3d9e215c28e53a6002f161a9f1157be8ec3ce6f8018eabaa9e7`. Scanner found 71 entries, 0 with no licence metadata.
-
-| Component                   | Version            | Type | Licence metadata                                                              |
-| --------------------------- | ------------------ | ---- | ----------------------------------------------------------------------------- |
-| `alpine-baselayout`         | `3.7.2-r1`         | apk  | GPL-2.0-only                                                                  |
-| `alpine-baselayout-data`    | `3.7.2-r1`         | apk  | GPL-2.0-only                                                                  |
-| `alpine-keys`               | `2.6-r0`           | apk  | MIT                                                                           |
-| `alpine-release`            | `3.24.4-r0`        | apk  | MIT                                                                           |
-| `aom-libs`                  | `3.14.1-r0`        | apk  | BSD-2-Clause, AND, custom                                                     |
-| `apk-tools`                 | `3.0.9-r0`         | apk  | GPL-2.0-only                                                                  |
-| `brotli-libs`               | `1.2.1-r0`         | apk  | MIT                                                                           |
-| `busybox`                   | `1.37.0-r31`       | apk  | GPL-2.0-only                                                                  |
-| `busybox-binsh`             | `1.37.0-r31`       | apk  | GPL-2.0-only                                                                  |
-| `c-ares`                    | `1.34.9-r0`        | apk  | MIT                                                                           |
-| `ca-certificates`           | `20261020-r0`      | apk  | MPL-2.0, AND, MIT                                                             |
-| `ca-certificates-bundle`    | `20261020-r0`      | apk  | MPL-2.0, AND, MIT                                                             |
-| `curl`                      | `8.23.0-r0`        | apk  | curl                                                                          |
-| `fontconfig`                | `2.17.1-r1`        | apk  | MIT                                                                           |
-| `freetype`                  | `2.14.3-r0`        | apk  | FTL, OR, GPL-2.0-or-later                                                     |
-| `geoip`                     | `1.6.12-r6`        | apk  | LGPL-2.1-or-later                                                             |
-| `gettext-envsubst`          | `1.0-r0`           | apk  | GPL-3.0-or-later, AND, LGPL-2.1-or-later, AND, MIT                            |
-| `libapk`                    | `3.0.9-r0`         | apk  | GPL-2.0-only                                                                  |
-| `libavif`                   | `1.4.1-r0`         | apk  | BSD-2-Clause                                                                  |
-| `libbsd`                    | `0.12.2-r0`        | apk  | BSD-3-Clause                                                                  |
-| `libbz2`                    | `1.0.8-r6`         | apk  | bzip2-1.0.6                                                                   |
-| `libcrypto3`                | `3.5.9-r1`         | apk  | Apache-2.0                                                                    |
-| `libcurl`                   | `8.23.0-r0`        | apk  | curl                                                                          |
-| `libdav1d`                  | `1.5.3-r0`         | apk  | BSD-2-Clause                                                                  |
-| `libedit`                   | `20260508.3.1-r1`  | apk  | BSD-3-Clause                                                                  |
-| `libexpat`                  | `2.10.0-r0`        | apk  | MIT                                                                           |
-| `libgcc`                    | `15.2.0-r5`        | apk  | GPL-2.0-or-later, AND, LGPL-2.1-or-later                                      |
-| `libgd`                     | `2.3.3-r10`        | apk  | GD                                                                            |
-| `libice`                    | `1.1.2-r0`         | apk  | X11                                                                           |
-| `libidn2`                   | `2.3.8-r0`         | apk  | GPL-2.0-or-later, OR, LGPL-3.0-or-later                                       |
-| `libintl`                   | `1.0-r0`           | apk  | LGPL-2.1-or-later                                                             |
-| `libjpeg-turbo`             | `3.1.3-r0`         | apk  | BSD-3-Clause, AND, IJG, AND, Zlib                                             |
-| `libmd`                     | `1.2.0-r0`         | apk  | BSD-3-Clause, AND, BSD-2-Clause, AND, ISC, AND, Beerware, AND, Public, Domain |
-| `libncursesw`               | `6.6_p20260516-r0` | apk  | X11                                                                           |
-| `libpng`                    | `1.6.59-r0`        | apk  | Libpng                                                                        |
-| `libpsl`                    | `0.21.5-r3`        | apk  | MIT                                                                           |
-| `libsharpyuv`               | `1.6.0-r0`         | apk  | BSD-3-Clause                                                                  |
-| `libsm`                     | `1.2.6-r0`         | apk  | MIT                                                                           |
-| `libssl3`                   | `3.5.9-r1`         | apk  | Apache-2.0                                                                    |
-| `libstdc++`                 | `15.2.0-r5`        | apk  | GPL-2.0-or-later, AND, LGPL-2.1-or-later                                      |
-| `libunistring`              | `1.4.2-r0`         | apk  | GPL-2.0-or-later, OR, LGPL-3.0-or-later                                       |
-| `libuuid`                   | `2.42.3-r1`        | apk  | BSD-3-Clause                                                                  |
-| `libwebp`                   | `1.6.0-r0`         | apk  | BSD-3-Clause                                                                  |
-| `libx11`                    | `1.8.14-r0`        | apk  | X11                                                                           |
-| `libxau`                    | `1.0.12-r0`        | apk  | MIT                                                                           |
-| `libxcb`                    | `1.17.0-r2`        | apk  | MIT                                                                           |
-| `libxdmcp`                  | `1.1.5-r1`         | apk  | MIT                                                                           |
-| `libxext`                   | `1.3.7-r0`         | apk  | MIT                                                                           |
-| `libxml2`                   | `2.13.9-r3`        | apk  | MIT                                                                           |
-| `libxpm`                    | `3.5.20-r0`        | apk  | X11                                                                           |
-| `libxslt`                   | `1.1.43-r4`        | apk  | X11                                                                           |
-| `libxt`                     | `1.3.1-r0`         | apk  | MIT                                                                           |
-| `libyuv`                    | `0.0.1928-r0`      | apk  | BSD-3-Clause                                                                  |
-| `musl`                      | `1.2.6-r3`         | apk  | MIT                                                                           |
-| `musl-utils`                | `1.2.6-r3`         | apk  | MIT, AND, BSD-2-Clause, AND, GPL-2.0-or-later                                 |
-| `ncurses-terminfo-base`     | `6.6_p20260516-r0` | apk  | X11                                                                           |
-| `nghttp2-libs`              | `1.70.0-r0`        | apk  | MIT                                                                           |
-| `nginx`                     | `1.30.8-r1`        | apk  | 2-clause, BSD-like, license                                                   |
-| `nginx-module-acme`         | `1.30.8.0.4.2-r1`  | apk  | 2-clause, BSD-like, license                                                   |
-| `nginx-module-geoip`        | `1.30.8-r1`        | apk  | 2-clause, BSD-like, license                                                   |
-| `nginx-module-image-filter` | `1.30.8-r1`        | apk  | 2-clause, BSD-like, license                                                   |
-| `nginx-module-njs`          | `1.30.8.1.0.2-r1`  | apk  | 2-clause, BSD-like, license                                                   |
-| `nginx-module-xslt`         | `1.30.8-r1`        | apk  | 2-clause, BSD-like, license                                                   |
-| `pcre2`                     | `10.49-r0`         | apk  | BSD-3-Clause                                                                  |
-| `scanelf`                   | `1.3.9-r1`         | apk  | GPL-2.0-only                                                                  |
-| `ssl_client`                | `1.37.0-r31`       | apk  | GPL-2.0-only                                                                  |
-| `tiff`                      | `4.7.2-r0`         | apk  | libtiff                                                                       |
-| `tzdata`                    | `2026f-r0`         | apk  | Public-Domain                                                                 |
-| `xz-libs`                   | `5.8.4-r0`         | apk  | GPL-2.0-or-later, AND, 0BSD, AND, Public-Domain, AND, LGPL-2.1-or-later       |
-| `zlib`                      | `1.3.2-r1`         | apk  | Zlib                                                                          |
-| `zstd-libs`                 | `1.5.7-r2`         | apk  | BSD-3-Clause, OR, GPL-2.0-or-later                                            |
 
 ## Follow-up verification of 3DCityDB image components
 
@@ -2340,7 +1987,7 @@ includes the package's licence text.
    `bitmap-sdf`, `draco3d`, `lerc`, `mersenne-twister`, `pg-types`, `pgpass` and `pmtiles`.
    For `pg-types` and `pgpass`, full notices were recovered from their package READMEs and
    reproduced above. Check upstream notices and bundled binaries/assets for the others if
-   distributing those packages. They are not among the reviewed web or server production
+   distributing those packages. They are not among the reviewed editor or server
    modules listed above.
 4. Confirm Shazarch's authority over all contributions and check any applicable agreements;
    agree how future contributions are licensed. Update this document and regenerate web and

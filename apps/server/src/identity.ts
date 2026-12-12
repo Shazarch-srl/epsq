@@ -1,16 +1,13 @@
 /**
- * Who makes each request, from the server's settings: an authenticating proxy's header in a
- * served stack (ADR-0011), the workstation's person on the desktop (ADR-0031), or a fixed person
- * in development.
+ * Who makes each request, from the server's settings: the workstation's person on the desktop
+ * (ADR-0031, ADR-0034), or a fixed person in development.
  */
 import { timingSafeEqual } from "node:crypto";
 import { err, ok, type Result } from "@epsq/core";
 import type { MiddlewareHandler } from "hono";
 
-/** The settings that name people (EPSQ_AUTH_HEADER, EPSQ_PERSON, EPSQ_ACCESS_TOKEN, …). */
+/** The settings that name people (EPSQ_PERSON, EPSQ_ACCESS_TOKEN, EPSQ_DEV_PERSON). */
 export interface IdentitySettings {
-  /** The header in which an authenticating proxy names the signed-in person. */
-  readonly authHeader?: string;
   /** The person every request is made by on the desktop; needs `accessToken`. */
   readonly person?: string;
   /** The secret every request must carry: only the shell that started the server has it. */
@@ -19,43 +16,33 @@ export interface IdentitySettings {
   readonly devPerson?: string;
 }
 
-/** How the server identifies people. */
+/** Who the server works for. */
 export interface Identity {
-  /** The person making a request; undefined when nobody is identified. */
-  readonly identify: (headers: Headers) => string | undefined;
+  /** The person making every request; undefined when nobody is named. */
+  readonly person?: string;
   /** The secret every request must carry, when there is one. */
   readonly accessToken?: string;
-  /** Where people come from, for the log. */
+  /** Who makes the requests, for the log. */
   readonly summary: string;
 }
 
-/** The identity the settings describe, or why they contradict each other. */
+/** The identity the settings describe, or why the server cannot start with them. */
 export function identityFrom(settings: IdentitySettings): Result<Identity, string> {
-  const { authHeader, person, accessToken, devPerson } = settings;
+  const { person, accessToken, devPerson } = settings;
   const token = accessToken === undefined ? {} : { accessToken };
   if (person !== undefined) {
-    if (authHeader !== undefined) {
-      return err("EPSQ_PERSON and EPSQ_AUTH_HEADER both say who makes requests: set one");
-    }
     // Without a secret, anyone reaching the port would act as this person.
     if (accessToken === undefined) {
       return err("EPSQ_PERSON needs EPSQ_ACCESS_TOKEN, so that only its shell can act as them");
     }
     return ok({
-      identify: () => person,
+      person,
       accessToken,
       summary: `desktop: every request is made by ${person}`,
     });
   }
-  if (authHeader !== undefined) {
-    return ok({
-      identify: (headers) => headers.get(authHeader)?.trim() || undefined,
-      ...token,
-      summary: `people identified by the ${authHeader} header`,
-    });
-  }
   return ok({
-    identify: () => devPerson,
+    ...(devPerson === undefined ? {} : { person: devPerson }),
     ...token,
     summary:
       devPerson === undefined

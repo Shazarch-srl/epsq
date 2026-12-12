@@ -21,7 +21,7 @@ Reading:
 | `GET /tiles/*`                                        | context tileset from `EPSQ_TILES_DIR`, if set                                                                                                              |
 | `GET /history?objectid=`                              | every version of a feature, with its change set, proposers and changes                                                                                     |
 | `GET /geometry-check?objectid=`                       | geometry defects of a current feature as stored, where, polygons read                                                                                      |
-| `GET /me`                                             | the identified person, or `null`                                                                                                                           |
+| `GET /me`                                             | the person the server works for, or `null`                                                                                                                 |
 | `GET /sources`                                        | every source                                                                                                                                               |
 | `GET /change-sets?status=`                            | change sets, newest first                                                                                                                                  |
 | `GET /change-sets/:id`                                | a change set with its journal and findings                                                                                                                 |
@@ -65,7 +65,7 @@ parts tool. The `add-building-parts` operation records the observed row ID, new 
 and the contact choice. The server verifies the prepared geometry at append and commit
 ([ADR-0020](../../docs/adr/0020-model-building-parts-with-classified-contacts.md)).
 
-Editing (an identified person is required, ADR-0011; otherwise 401):
+Editing (a person must be named, ADR-0034; otherwise 401):
 
 | Route                              | Does                                                   |
 | ---------------------------------- | ------------------------------------------------------ |
@@ -78,8 +78,14 @@ Editing (an identified person is required, ADR-0011; otherwise 401):
 | `POST /change-sets/:id/reject`     | abandons the change set; it stays in the ledger        |
 | `POST /findings/:id/waive`         | accepts an open finding with a `reason`                |
 
-Who is the person: the header named by `EPSQ_AUTH_HEADER` (production, behind an
-authenticating proxy), `EPSQ_PERSON` (the desktop, only with `EPSQ_ACCESS_TOKEN`) or
-`EPSQ_DEV_PERSON` (development only).
+Who is the person: the one the server is started for, named by `EPSQ_PERSON` (the desktop, only
+with `EPSQ_ACCESS_TOKEN`) or `EPSQ_DEV_PERSON` (development only).
+
+Asking a language model (`docs/architecture/llm-tools.md`):
+
+| Route                             | Does                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `GET /assistant`                  | `available`, with the provider and model, or the `reason` it cannot be used |
+| `POST /assistant` (`instruction`) | runs one instruction; 409 without a model, 502 when the model fails         |
 
 The editor reaches these under `/api/` (see `docs/architecture/deployment.md`).

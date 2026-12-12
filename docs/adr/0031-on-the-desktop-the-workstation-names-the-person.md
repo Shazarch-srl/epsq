@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-11
+- The only way to name people since [ADR-0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)
 
 ## Context
 
@@ -27,14 +28,12 @@ authenticates and authorises. Several people may share one role, or each may hav
   role may only read: the name EPSq records for that connection, kept with it. It can be
   reviewed in Settings. The database's grants decide what that person may do.
 - The commit confirmation names the person who approves; cancelling leaves the draft open.
-- ADR-0011 stays the rule for served stacks.
 
 ## Consequences
 
 - On the desktop the recorded name is declared by the workstation's user, not verified by an
   identity provider. The database role is what authenticates. An institution that needs to
-  know who approved each change gives each person their own database role, or serves EPSq
-  behind its single sign-on as ADR-0011 describes.
+  know who approved each change gives each person their own database role.
 - The same person on two workstations is one agent if both use the same name; a different
   spelling makes another agent, as a renamed person does under ADR-0011.
 - Recording the database role beside the person's name, so the two can be compared later, is

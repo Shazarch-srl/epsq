@@ -460,7 +460,7 @@ describe("editing routes", () => {
     return Promise.resolve({ ok: true as const, value: { args } });
   };
   const editing = new Proxy({} as Editing, { get: () => answer });
-  const withPerson = createApp({ version: "test", editing, identify: () => "Ada" });
+  const withPerson = createApp({ version: "test", editing, person: "Ada" });
   const anonymous = createApp({ version: "test", editing });
   const post = (target: ReturnType<typeof createApp>, path: string, body: unknown) =>
     target.request(path, {
@@ -494,7 +494,7 @@ describe("editing routes", () => {
       version: "test",
       store,
       editing,
-      identify: () => "Ada",
+      person: "Ada",
       readOnly: "the database role reader may not write citydb.feature",
     });
     expect(await (await readOnly.request("/me")).json()).toEqual({

@@ -10,7 +10,14 @@ comes back to it; the open project stays open until another one opens.
 pnpm --filter @epsq/desktop start
 ```
 
-`start` builds the editor, then runs Electron, which downloads its binary on first use.
+`start` builds the editor, then runs Electron, which downloads its binary on first use. While
+developing, `pnpm dev:desktop` from the repository's root runs the same shell on the editor's
+sources through Vite (`scripts/dev.ts`): a change to the editor shows at once. Restart it
+after changing the shell or the server.
+
+Settings… (⌘, or Ctrl+,; also on the start screen) opens a window of its own for what holds in
+every project: the language model Ask EPSq uses. It is kept in `language-model.json` in the
+user's data folder, its key in `secrets.json`.
 
 Each saved project has its settings beside it in the list: its name and the name approvals
 record, a saved connection's details and password (checked again when they change), and
@@ -28,7 +35,7 @@ the front. The kept server is `local-server.json` in the user's data folder, its
 
 3DCityDB's setup scripts come from `packages/db/citydb`. To try the setup without
 installing PostgreSQL, the advanced section takes another port, such as the development
-stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
+stack's 54320.
 [`AGENTS.md`](AGENTS.md) lists what to check before a release.
 
 - `src/main.ts` wires the window, the menu, the shell's origins and the bridge, and finds the
@@ -48,6 +55,8 @@ stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
 - `src/open-project.ts` starts a project's server (`src/server-process.ts`) with a new
   secret and the project's person (`EPSQ_PERSON`, [ADR-0031](../../docs/adr/0031-on-the-desktop-the-workstation-names-the-person.md)),
   and stops the previous one only once it listens.
+- `src/language-model.ts` checks the language model (`apps/server/scripts/check-model.ts`),
+  saves it and gives it to the open project's server by message, so nothing restarts.
 - `src/projects.ts` is the saved list and what reaches a server; `src/project-store.ts`
   keeps it in `projects.json` in the user's data folder and the passwords apart in
   `secrets.json`, encrypted with the system keychain (`safeStorage`).
@@ -70,7 +79,7 @@ pnpm --filter @epsq/desktop dist
 `build-example.sh` builds the example's rows into `cases/berlin-mitte/.cache/example.sql`, with
 Docker. Run it once, and again when the case, the ledger's schema or 3DCityDB's version changes.
 
-`dist` builds the editor, bundles the shell, the server and the connection check into `stage/`
+`dist` builds the editor, bundles the shell, the server and its checks into `stage/`
 (`scripts/bundle.ts`), gathers the example and its guide there (`scripts/example.ts`) and makes, in `release/`, a `.dmg` for macOS on Apple Silicon
 and an NSIS installer for Windows x64, both from macOS ([ADR-0032](../../docs/adr/0032-package-the-desktop-as-one-bundle-per-process.md)).
 `electron-builder.yml` holds their settings; the icon is `build/icon.svg`, rendered to

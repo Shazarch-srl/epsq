@@ -32,13 +32,14 @@ classes and the properties it adds to existing classes.
 
 ### R12 — EPSq Desktop v0.1
 
-One desktop editor for people without a server or Docker. Its first screen offers **New local
+EPSq is this application (ADR-0034), for people without a server or Docker. Its first screen offers **New local
 project** and **Connect to a 3DCityDB**, and lists recent projects and saved connections.
 The editor and the EPSq server run on the workstation; local projects live in a PostgreSQL
 that EPSq guides the person to install there ([ADR-0030](../adr/0030-run-editor-server-and-postgresql-on-the-workstation.md)).
 The person who approves is named by the workstation's profile
-([ADR-0031](../adr/0031-on-the-desktop-the-workstation-names-the-person.md)). Docker stays
-the way to develop, test and serve EPSq to a team.
+([ADR-0031](../adr/0031-on-the-desktop-the-workstation-names-the-person.md)). People work
+together through a shared 3DCityDB, not a shared EPSq server, and Docker is for development
+([ADR-0034](../adr/0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)).
 
 - **New local project.** A name and a projected CRS, searched by name or EPSG code. The first
   project opens a guided setup, without a terminal: EPSq finds PostgreSQL and PostGIS on the
@@ -60,7 +61,10 @@ the way to develop, test and serve EPSq to a team.
 - **One model at a time.** Opening another project or connection keeps the current one
   usable until the candidate passes the check. Drafts stay in the database they were made in;
   view preferences survive restarts. Passwords are kept in the system keychain.
-- **Settings.** The project, its connection and the name used for approvals. Backup and
+- **Language model.** A Settings window, the same for every project, takes the person's own
+  provider: Anthropic, OpenAI or a compatible server such as Ollama. The model answers a check
+  before it is saved, and its key is kept in the system keychain.
+- **Project settings.** The project, its connection and the name used for approvals. Backup and
   **Restore as new project** are actions of local projects: a backup holds the model and the
   ledger together.
 - **Approval.** The commit confirmation names who approves, and cancelling it leaves the
@@ -100,9 +104,9 @@ web publishing and offline synchronisation follow the pilot.
   [UX checklist](../ux/guidelines.md#less-is-more--checklist-before-adding-ui) for accessibility
   and for slow and failing operations.
 
-## Priorities after R11
+## Priorities after R12
 
-### R12 — More flexible drawing and editing
+### R13 — More flexible drawing and editing
 
 Review the tools together, starting with common tasks such as drawing a footprint, adding
 a construction part and correcting a roof. Make selection, snapping, guides, dimensions,
@@ -117,7 +121,7 @@ and the [UX guidelines](../ux/guidelines.md).
 model. Verify snapping, typed dimensions and direct manipulation in the 3D view. Check that
 the preview matches the geometry added to the draft, and that undo restores the prior shape.
 
-### R13 — Import CityGML files in the editor
+### R14 — Import CityGML files in the editor
 
 Start with CityGML 3.0 in its GML encoding (`.gml` and `.xml`). Inspect the file before
 creating a draft and show the features to import, the CRS, identifier conflicts and any
@@ -131,7 +135,7 @@ Review and commit its draft, then compare the accepted features and their proven
 the input. Verify that a CRS mismatch, a conflicting identifier and unsupported content
 are reported in review and cannot silently change existing data or drop content.
 
-### R14 — Extend LoD 3 editing and review
+### R15 — Extend LoD 3 editing and review
 
 Start the analysis during R11 with the [existing LoD 3 compatibility cases](../architecture/compatibility.md)
 and the [opening workflow](../adr/0024-openings-are-filling-surfaces-in-an-lod3-shell.md).
@@ -139,7 +143,7 @@ Find which existing shells can be edited while preserving their detail, includin
 with only LoD 3 and walls made of multiple polygons. Use real cases to prioritise further
 operations, including roof and non-rectangular openings. Review how people select the
 host surface, see which LoD they are editing, and inspect openings and validation findings.
-Apply the shared drawing and editing interactions from R12 where the analysis finds gaps.
+Apply the shared drawing and editing interactions from R13 where the analysis finds gaps.
 
 **Exit check.** Document supported edits and known limits against the cases. Demonstrate
 an edit on an existing LoD 3 model with a valid shell, then export and read it back to
@@ -165,6 +169,10 @@ authoring, the Blender and MCP workflows, and editing beyond buildings.
 
 ## Work without a release assignment
 
+- **Completeness profile in EPSq Desktop.** Choose a project's profile in its settings. Only the
+  development server and the Berlin Mitte example have one today.
+- **MCP from EPSq Desktop.** Let the person's own MCP clients reach the open project. The server
+  answers only the shell today, so this needs a decision on how a client is allowed in.
 - **Search and selection.** Search within a drawn area, expose computed volume as a filter
   in the editor, and improve the time it takes to load model-wide counts. Explore browsing
   nested features in the Model panel and showing mixed values in the selection inspector.

@@ -13,7 +13,8 @@ export interface McpDeps {
   readonly editing?: Editing;
   /** Whether `editing` may write; on a read-only database only `find` and `explain` are offered. */
   readonly writable?: boolean;
-  readonly identify: (headers: Headers) => string | undefined;
+  /** The person the models work for; without one, only read-only tools work. */
+  readonly person: string | undefined;
   /** A fresh unique suffix for objectids of proposed buildings. */
   readonly newId: () => string;
 }
@@ -30,7 +31,7 @@ export interface Tool {
   readonly description: string;
   readonly inputSchema: object;
   readonly readOnly: boolean;
-  call(args: Record<string, unknown>, headers: Headers): Promise<ToolOutcome>;
+  call(args: Record<string, unknown>): Promise<ToolOutcome>;
 }
 
 /** A tool's answer, and the readers of the loosely typed arguments a model sends. */

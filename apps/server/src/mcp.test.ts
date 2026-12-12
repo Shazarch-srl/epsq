@@ -220,11 +220,14 @@ describe("MCP endpoint", () => {
 });
 
 describe("command bar routes", () => {
-  const assistant = {
-    provider: "test",
-    model: "m1",
-    turn: async () => ({ ok: true as const, text: "Hello.", calls: [] }),
-  };
+  const assistant = () => ({
+    ok: true as const,
+    value: {
+      provider: "test",
+      model: "m1",
+      turn: async () => ({ ok: true as const, text: "Hello.", calls: [] }),
+    },
+  });
 
   it("say whether a model is configured", async () => {
     expect(await (await readOnly.request("/assistant")).json()).toEqual({ available: false });
@@ -236,9 +239,45 @@ describe("command bar routes", () => {
     });
   });
 
+  it("say why the settings name no model that can be asked", async () => {
+    const problem = { ok: false as const, error: "The key for openai is missing." };
+    const app = createApp({
+      version: "test",
+      store,
+      editing: {} as Editing,
+      assistant: () => problem,
+    });
+    expect(await (await app.request("/assistant")).json()).toEqual({
+      available: false,
+      reason: "The key for openai is missing.",
+    });
+  });
+
+  it("follow the model while the server runs", async () => {
+    let model: ReturnType<typeof assistant> | undefined;
+    const app = createApp({
+      version: "test",
+      store,
+      editing: {} as Editing,
+      assistant: () => model,
+      person: "Ada",
+    });
+    const ask = () =>
+      app.request("/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ instruction: "Hi" }),
+      });
+    const refused = await ask();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "No language model is set up." });
+    model = assistant();
+    expect((await ask()).status).toBe(200);
+  });
+
   it("answer an identified person's instruction, and nobody else's", async () => {
-    const ask = (identify: () => string | undefined) =>
-      createApp({ version: "test", store, editing: {} as Editing, assistant, identify }).request(
+    const ask = (named: { person?: string }) =>
+      createApp({ version: "test", store, editing: {} as Editing, assistant, ...named }).request(
         "/assistant",
         {
           method: "POST",
@@ -246,7 +285,11 @@ describe("command bar routes", () => {
           body: JSON.stringify({ instruction: "Hi" }),
         },
       );
-    expect((await ask(() => undefined)).status).toBe(401);
-    expect(await (await ask(() => "Ada")).json()).toEqual({ ok: true, reply: "Hello.", steps: [] });
+    expect((await ask({})).status).toBe(401);
+    expect(await (await ask({ person: "Ada" })).json()).toEqual({
+      ok: true,
+      reply: "Hello.",
+      steps: [],
+    });
   });
 });

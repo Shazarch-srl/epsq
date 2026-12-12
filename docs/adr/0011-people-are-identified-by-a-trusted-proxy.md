@@ -1,6 +1,6 @@
 # ADR-0011: Identify people through a trusted proxy header; a fixed person in development
 
-- Status: Accepted (2026-12-03; option chosen by the maintainer when M1 started)
+- Status: Superseded by [ADR-0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)
 - Date: 2026-12-03
 - The desktop editor names the person differently: [ADR-0031](0031-on-the-desktop-the-workstation-names-the-person.md).
 

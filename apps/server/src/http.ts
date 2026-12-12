@@ -2,9 +2,9 @@
 import type { Context } from "hono";
 import type { Outcome } from "./transaction.ts";
 
-/** Who makes a request, and why the database may not be written (absent when it may). */
+/** Who the server works for, and why the database may not be written (absent when it may). */
 export interface WriteGuard {
-  readonly identify: (headers: Headers) => string | undefined;
+  readonly person: string | undefined;
   readonly readOnly: string | undefined;
 }
 
@@ -20,15 +20,14 @@ export function writer(
       refused: c.json({ error: `This database is open read-only: ${guard.readOnly}.` }, 403),
     };
   }
-  const person = guard.identify(c.req.raw.headers);
-  return person === undefined
+  return guard.person === undefined
     ? {
         refused: c.json(
-          { error: "Sign in to edit: this request does not identify a person." },
+          { error: "Nobody is named to edit: the server was started without a person." },
           401,
         ),
       }
-    : { person };
+    : { person: guard.person };
 }
 
 /** An outcome as a response: its value, or its error with its status. */

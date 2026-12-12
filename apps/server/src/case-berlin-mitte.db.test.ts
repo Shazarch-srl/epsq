@@ -185,7 +185,7 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
       store,
       editing,
       terrains,
-      identify: () => "Tina Trainee",
+      person: "Tina Trainee",
       newId: () => "case-annex",
     });
     const post = async (path: string, body: unknown = {}) => {

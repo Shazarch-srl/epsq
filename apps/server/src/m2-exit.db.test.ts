@@ -152,7 +152,7 @@ describe.skipIf(!configured)("M2 exit: a block of 20 LoD 2 buildings from footpr
         newId: () => `00000000-0000-4000-8002-${String(++ids).padStart(12, "0")}`,
         now: () => new Date(Date.UTC(2026, 11, 4, 12, ids)),
       }),
-      identify: () => "Bea Modeller",
+      person: "Bea Modeller",
     });
     const post = async (path: string, body: unknown = {}) => {
       const response = await app.request(path, {

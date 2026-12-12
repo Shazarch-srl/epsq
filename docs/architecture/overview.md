@@ -1,9 +1,14 @@
 # Architecture overview
 
+EPSq Desktop runs all of this on the person's computer: its shell (`apps/desktop`) starts the
+server, gives it its settings and shows the editor
+([ADR-0034](../adr/0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)). The database is
+there too, or one they connect to.
+
 ```
  Blender add-on ──import package──┐
                                   ▼
- Web editor (apps/web) ◄──HTTP──► Server (apps/server) ◄──MCP──► LLM clients
+ Editor (apps/web)     ◄──HTTP──► Server (apps/server) ◄──MCP──► LLM clients
    │  schema · geometry ·            │  HTTP API + MCP tools        (Anthropic, OpenAI,
    │  core · validation              │                               local models)
    │  (instant feedback)             ▼

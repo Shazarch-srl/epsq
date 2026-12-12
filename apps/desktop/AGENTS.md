@@ -36,6 +36,12 @@ Update `electron` in `package.json` to a supported major, read its breaking chan
 APIs the shell uses (`safeStorage`, `utilityProcess`, `protocol`), and update
 `THIRD_PARTY_NOTICES.md`.
 
+## Language models
+
+The adapters (`apps/server/src/model-providers.ts`) follow three providers' APIs. Check that
+Settings still accepts a current model of Anthropic and of OpenAI and one on a compatible server,
+and that each answers a question that needs a tool.
+
 ## The installers
 
 `pnpm --filter @epsq/desktop dist` builds the macOS `.dmg` and the Windows installer in
@@ -46,6 +52,8 @@ APIs the shell uses (`safeStorage`, `utilityProcess`, `protocol`), and update
   only from the repository.
 - Build the example again (`cases/berlin-mitte/build-example.sh`), and make it in the built app:
   its code lists, orthophotos, steps and guide are there. Make it once offline too.
+- Set up a language model in Settings, ask it something in the editor, and find it again after a
+  restart.
 - Try the Windows installer on Windows 11 x64: install, set up the local server with the EDB
   installer, make a project, reopen it after a restart, uninstall.
 - Sign and notarise the macOS app with the Developer ID (`apps/desktop/README.md`), and check

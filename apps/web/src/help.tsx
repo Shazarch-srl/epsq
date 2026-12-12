@@ -165,7 +165,7 @@ const PLACES = [
   {
     id: "commands",
     term: "Commands",
-    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Its last entry asks EPSq in words, when a language model is set up; any change it prepares comes back as a draft change set for you to review.",
+    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Ask EPSq puts a question or an instruction in words to a language model, which EPSq Desktop's Settings (⌘, or Ctrl+,) sets up; any change it prepares comes back as a draft change set for you to review.",
   },
 ] as const;
 

@@ -129,7 +129,7 @@ describe.skipIf(!configured)("an ADE registered in the database", () => {
       getFeature: (id) => getFeature(tx, registry, id),
       findFeatures: (query, page) => findFeatures(tx, registry, query, page),
     } as Partial<ReadStore> as ReadStore;
-    const app = createApp({ version: "test", store, editing, identify: () => "Ada Tester" });
+    const app = createApp({ version: "test", store, editing, person: "Ada Tester" });
     const get = async <T = unknown>(path: string): Promise<T> => {
       const response = await app.request(path);
       expect(response.status, path).toBe(200);

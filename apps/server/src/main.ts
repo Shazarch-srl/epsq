@@ -54,18 +54,13 @@ import { checkGeometry, footingOf, joinGround, outlinesOf } from "@epsq/validati
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { createApp } from "./app.ts";
-import {
-  anthropicProvider,
-  type ChatProvider,
-  openAiProvider,
-  openAiResponsesProvider,
-} from "./assistant.ts";
 import { parseCase, toSteps } from "./case.ts";
 import { openDatabase } from "./connection.ts";
 import { createEditing } from "./editing.ts";
 import { identityFrom } from "./identity.ts";
 import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
+import { modelFrom, modelSettingsOf } from "./model-settings.ts";
 import type { ReadStore } from "./reads.ts";
 import type { TerrainStore } from "./terrains.ts";
 import type { TextureStore } from "./textures.ts";
@@ -87,10 +82,8 @@ const setting = <K extends string>(
   value: string | undefined,
 ): Partial<Record<K, string>> => (value ? ({ [key]: value } as Record<K, string>) : {});
 
-// Who makes each request: a proxy's header (ADR-0011), the desktop's person (ADR-0031) or, in
-// development, a fixed person. Settings that contradict each other stop the server.
+// Who makes every request: the desktop's person (ADR-0031) or, in development, a fixed person.
 const identity = identityFrom({
-  ...setting("authHeader", process.env.EPSQ_AUTH_HEADER),
   ...setting("person", process.env.EPSQ_PERSON),
   ...setting("accessToken", process.env.EPSQ_ACCESS_TOKEN),
   ...setting("devPerson", process.env.EPSQ_DEV_PERSON),
@@ -99,7 +92,7 @@ if (!identity.ok) {
   console.error(identity.error);
   process.exit(1);
 }
-const { identify, accessToken } = identity.value;
+const { person, accessToken } = identity.value;
 console.log(identity.value.summary);
 
 // The database, its registry and the project's completeness profile (ADR-0013), checked as the
@@ -292,34 +285,30 @@ const editing = createEditing({
   groundUnder,
 });
 
-// The command bar's model (ADR-0014), off unless configured. The key is never logged.
-const llm = {
-  provider: process.env.EPSQ_LLM_PROVIDER || undefined,
-  model: process.env.EPSQ_LLM_MODEL || undefined,
-  apiKey: process.env.EPSQ_LLM_API_KEY || undefined,
-  baseUrl: process.env.EPSQ_LLM_BASE_URL || undefined,
+// The command bar's model (ADR-0014), off unless set up. The key is never logged.
+let assistant: ReturnType<typeof modelFrom>;
+const setModel = (variables: Readonly<Record<string, string | undefined>>) => {
+  assistant = modelFrom(modelSettingsOf(variables));
+  console.log(
+    assistant === undefined
+      ? "command bar: no model is set up"
+      : assistant.ok
+        ? `command bar: ${assistant.value.provider} ${assistant.value.model}`
+        : `command bar: off. ${assistant.error}`,
+  );
 };
-let assistant: ChatProvider | undefined;
-if (llm.provider !== undefined && llm.model !== undefined) {
-  const base = llm.baseUrl === undefined ? {} : { baseUrl: llm.baseUrl };
-  if (llm.provider === "anthropic" && llm.apiKey !== undefined) {
-    assistant = anthropicProvider({ apiKey: llm.apiKey, model: llm.model, ...base });
-  } else if (llm.provider === "openai" && llm.apiKey !== undefined) {
-    assistant = openAiResponsesProvider({ apiKey: llm.apiKey, model: llm.model, ...base });
-  } else if (llm.provider !== "anthropic" && llm.provider !== "openai") {
-    assistant = openAiProvider({
-      provider: llm.provider,
-      model: llm.model,
-      ...base,
-      ...(llm.apiKey === undefined ? {} : { apiKey: llm.apiKey }),
-    });
-  }
-}
-console.log(
-  assistant === undefined
-    ? "command bar: no model configured"
-    : `command bar: ${assistant.provider} ${assistant.model}`,
-);
+setModel(process.env);
+// The desktop's shell sends the person's model once the server listens and whenever it changes
+// (ADR-0034), so that nothing under way is cut off by a restart. Only Electron gives the port.
+const { parentPort } = process as {
+  readonly parentPort?: {
+    on(
+      event: "message",
+      listener: (message: { readonly data: Record<string, string> }) => void,
+    ): void;
+  };
+};
+parentPort?.on("message", (message) => setModel(message.data));
 
 const port = Number(process.env.PORT ?? 4310);
 serve(
@@ -331,16 +320,16 @@ serve(
       terrains,
       mapLayers,
       textures,
-      identify,
+      ...(person === undefined ? {} : { person }),
       ...(accessToken === undefined ? {} : { accessToken }),
       ...(tilesDir === undefined ? {} : { tilesDir }),
       ...(installedCase === undefined ? {} : { installedCase }),
-      ...(assistant === undefined ? {} : { assistant }),
+      assistant: () => assistant,
       ...(access.reason === undefined ? {} : { readOnly: access.reason }),
     }).fetch,
     port,
-    // A server only its shell may call listens only on this machine (ADR-0030).
-    ...(accessToken === undefined ? {} : { hostname: "127.0.0.1" }),
+    // Only this computer reaches it (ADR-0034), except inside a development container.
+    hostname: process.env.EPSQ_HOST || "127.0.0.1",
   },
   // The port actually taken: the desktop starts the server on port 0, any free one.
   (info) => {

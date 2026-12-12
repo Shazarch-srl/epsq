@@ -88,7 +88,7 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
 | **Existing models**      | Browse registered classes and properties in **3DCityDB v5**, including with a read-only role. EPSq stores its change ledger in a separate schema and writes committed features in 3DCityDB's own format.                                                                                                                                                                |
 | **File exchange**        | Use citydb-tool to load CityGML. The exchange scripts export **CityGML 3.0 with Versioning** and **CityJSON 2.0** for the current model, then import both into fresh databases and compare. CityJSON carries fewer properties and omits version history. Provenance can also be exported as PROV-JSON.                                                                  |
 | **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings. Optional 3D Tiles provide read-only context in development.                                                                                                                           |
-| **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar and MCP endpoint support querying the model and proposing edits.                                                                                                                                                                                                              |
+| **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar asks a language model you choose (Anthropic, OpenAI or a compatible server such as Ollama) about the model and has it propose edits; the MCP endpoint offers the same tools to other clients, in development.                                                                 |
 
 Support for registered classes and forms has been exercised with a test Application
 Domain Extension (ADE). The [roadmap](docs/product/roadmap.md) tracks import of ADE data,
@@ -119,8 +119,8 @@ pnpm case:up
 ```
 
 Open <http://localhost:4330> once the server starts. The initial load downloads the
-Berlin tile and its code lists. For an empty stack or an existing database, see the
-[deployment guide](docs/architecture/deployment.md).
+Berlin tile and its code lists. To develop EPSq or connect it to an existing database, see
+[Developing EPSq and connecting databases](docs/architecture/deployment.md).
 
 [Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
 

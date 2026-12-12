@@ -1,6 +1,6 @@
 /**
- * Gathers what the installers carry into `stage/` (ADR-0032): the shell, the server and the
- * connection check bundled with their dependencies in `lib/`, the built editor in `web/`, the
+ * Gathers what the installers carry into `stage/` (ADR-0032): the shell, the server and its
+ * checks bundled with their dependencies in `lib/`, the built editor in `web/`, the
  * files `@epsq/db` reads beside its code, `citydb/` and `migrations/`, and the Berlin Mitte
  * example in `example/` (ADR-0033). Run it after `pnpm --filter @epsq/web build`;
  * `pnpm --filter @epsq/desktop dist` does both.
@@ -19,6 +19,7 @@ await build({
     main: at("../src/main.ts"),
     server: at("../../server/src/main.ts"),
     "check-connection": at("../../server/scripts/check-connection.ts"),
+    "check-model": at("../../server/scripts/check-model.ts"),
   },
   platform: "node",
   // Electron gives the shell its API; pg's optional native binding is not shipped.

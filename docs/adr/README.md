@@ -8,15 +8,16 @@ Use the [ADR template](0000-template.md) to record a new decision.
 
 ## Platform and tooling
 
-| ADR                                                                 | Decision                                                                                     | Status   |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------- |
-| [0005](0005-typescript-monorepo.md)                                 | TypeScript monorepo with pnpm, Biome and Vitest                                              | Accepted |
-| [0009](0009-renderer.md)                                            | Choose the 3D renderer by spike                                                              | Accepted |
-| [0011](0011-people-are-identified-by-a-trusted-proxy.md)            | Identify people through a trusted proxy header; a fixed person in development                | Accepted |
-| [0030](0030-run-editor-server-and-postgresql-on-the-workstation.md) | Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place | Accepted |
-| [0031](0031-on-the-desktop-the-workstation-names-the-person.md)     | On the desktop, the workstation names the person                                             | Accepted |
-| [0032](0032-package-the-desktop-as-one-bundle-per-process.md)       | Package EPSq Desktop as one bundle per process, built with electron-builder                  | Accepted |
-| [0033](0033-ship-the-berlin-case-as-rows-for-a-local-project.md)    | Ship the Berlin case as rows for a local project                                             | Accepted |
+| ADR                                                                    | Decision                                                                                     | Status                                                                                   |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [0005](0005-typescript-monorepo.md)                                    | TypeScript monorepo with pnpm, Biome and Vitest                                              | Accepted                                                                                 |
+| [0009](0009-renderer.md)                                               | Choose the 3D renderer by spike                                                              | Accepted                                                                                 |
+| [0011](0011-people-are-identified-by-a-trusted-proxy.md)               | Identify people through a trusted proxy header; a fixed person in development                | Superseded by [ADR-0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md) |
+| [0030](0030-run-editor-server-and-postgresql-on-the-workstation.md)    | Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place | Accepted                                                                                 |
+| [0031](0031-on-the-desktop-the-workstation-names-the-person.md)        | On the desktop, the workstation names the person                                             | Accepted                                                                                 |
+| [0032](0032-package-the-desktop-as-one-bundle-per-process.md)          | Package EPSq Desktop as one bundle per process, built with electron-builder                  | Accepted                                                                                 |
+| [0033](0033-ship-the-berlin-case-as-rows-for-a-local-project.md)       | Ship the Berlin case as rows for a local project                                             | Accepted                                                                                 |
+| [0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md) | Make EPSq a desktop application; its server is the engine inside it                          | Accepted                                                                                 |
 
 ## Database, schema and provenance
 

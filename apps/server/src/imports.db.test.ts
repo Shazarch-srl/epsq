@@ -97,7 +97,7 @@ describe.skipIf(!configured)(
         version: "test",
         store,
         editing,
-        identify: () => "Dora Importer",
+        person: "Dora Importer",
         newId: () => `m3exit${String(++suffix).padStart(2, "0")}`,
       });
       const form = (fields: Record<string, string>) => {

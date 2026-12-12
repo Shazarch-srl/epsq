@@ -60,7 +60,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       version: "test",
       store,
       editing,
-      identify: () => "Cleo Planner",
+      person: "Cleo Planner",
       newId: () => "mcp-test",
     });
     const instruction = "Add a small gabled shed on the empty lot at 393100, 5819800.";
@@ -181,7 +181,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       version: "test",
       store,
       editing,
-      identify: () => "Cleo Planner",
+      person: "Cleo Planner",
       newId: () => `mcp-reshape-${++suffix}`,
     });
     const propose = async (args: object) => {
@@ -320,7 +320,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       version: "test",
       store,
       editing,
-      identify: () => "Cleo Planner",
+      person: "Cleo Planner",
       newId: () => "mcp-none",
     });
     const response = await app.request("/mcp", {

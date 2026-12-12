@@ -22,7 +22,7 @@ export function routeMcp(app: Hono, deps: McpDeps) {
     if (!sameOrigin(c)) return c.json({ error: "Requests from other origins are refused." }, 403);
     const message: unknown = await c.req.json().catch(() => undefined);
     if (message === undefined) return c.json(rpcError(null, -32700, "Parse error."), 400);
-    const answer = await handle(message, tools, deps, c.req.raw.headers);
+    const answer = await handle(message, tools, deps);
     return answer === undefined ? c.body(null, 202) : c.json(answer);
   });
 }
@@ -32,7 +32,6 @@ export async function handle(
   message: unknown,
   tools: readonly Tool[],
   deps: Pick<McpDeps, "version">,
-  headers: Headers,
 ): Promise<object | undefined> {
   if (!isRecord(message) || message.jsonrpc !== "2.0") {
     return rpcError(null, -32600, "Send one JSON-RPC 2.0 message.");
@@ -73,7 +72,7 @@ export async function handle(
       if (tool === undefined)
         return rpcError(id, -32602, `There is no tool ${String(params.name)}.`);
       const args = isRecord(params.arguments) ? params.arguments : {};
-      const outcome = await tool.call(args, headers);
+      const outcome = await tool.call(args);
       return result(
         outcome.ok
           ? {

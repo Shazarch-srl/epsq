@@ -1,6 +1,6 @@
 /**
  * One 3DCityDB version across the repository: the setup scripts EPSq ships for local projects,
- * the database image of the Docker stacks, and the metadata the registry's tests read. An
+ * the database image of the development stacks, and the metadata the registry's tests read. An
  * update changes all three together, and the citydb-tool image with them when it must
  * (packages/db/citydb/README.md).
  */
@@ -20,14 +20,13 @@ const toolTag = async (file: string) =>
   /3dcitydb\/citydb-tool:([\w.-]+)/.exec(await text(file))?.[1];
 
 describe("the 3DCityDB version", () => {
-  it("is the same in the shipped scripts, both Docker stacks and the registry fixture", async () => {
+  it("is the same in the shipped scripts, the development stacks and the registry fixture", async () => {
     const shipped = (await text("packages/db/citydb/version.txt")).trim();
     const fixture = JSON.parse(await text("packages/schema/fixtures/citydb-metadata.json"));
     expect({
-      compose: await imageVersion("compose.yaml"),
-      composeDev: await imageVersion("compose-dev.yaml"),
+      compose: await imageVersion("compose-dev.yaml"),
       fixture: fixture.citydbVersion,
-    }).toEqual({ compose: shipped, composeDev: shipped, fixture: shipped });
+    }).toEqual({ compose: shipped, fixture: shipped });
   });
 
   it("ships the setup script local projects run", async () => {

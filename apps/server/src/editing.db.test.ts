@@ -19,15 +19,14 @@ const FUNCTION_LIST =
 describe.skipIf(!configured)("editing a feature end to end", () => {
   let pool: pg.Pool;
   let tx: pg.PoolClient;
-  let app: ReturnType<typeof createApp>;
   let editing: ReturnType<typeof createEditing>;
 
   beforeAll(() => {
     pool = new pg.Pool();
   });
   afterAll(() => pool?.end());
-  /** An app over this transaction, validating under `profile`. */
-  // Shared by every app a test starts, so change set ids never repeat within its transaction.
+  /** Editing over this transaction, validating under `profile`. */
+  // Shared by everything a test starts, so change set ids never repeat within its transaction.
   let ids = 0;
   let minutes = 0;
   async function start(profile: Profile) {
@@ -37,11 +36,6 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       transact: savepointTransact(tx),
       newId: () => `00000000-0000-0000-0000-${String(++ids).padStart(12, "0")}`,
       now: () => new Date(Date.UTC(2026, 11, 3, 12, minutes++)),
-    });
-    app = createApp({
-      version: "test",
-      editing,
-      identify: (headers) => headers.get("x-test-user") ?? undefined,
     });
   }
   beforeEach(async () => {
@@ -77,9 +71,10 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     readonly 0?: unknown;
   }
   const call = async (method: string, path: string, body?: unknown, user = "Ada Surveyor") => {
-    const response = await app.request(path, {
+    // Each person has their own EPSq, all on one database (ADR-0034).
+    const response = await createApp({ version: "test", editing, person: user }).request(path, {
       method,
-      headers: { "content-type": "application/json", "x-test-user": user },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { status: response.status, body: (await response.json()) as Reply };

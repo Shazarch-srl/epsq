@@ -66,7 +66,7 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
         newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
         now: () => new Date(Date.UTC(2026, 11, 3, 12, ids)),
       }),
-      identify: () => "Max Mapper",
+      person: "Max Mapper",
     });
     const post = async (path: string, body: unknown = {}) => {
       const response = await app.request(path, {
