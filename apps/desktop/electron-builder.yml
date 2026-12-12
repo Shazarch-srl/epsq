@@ -1,6 +1,6 @@
 # EPSq Desktop's installers (ADR-0032): a .dmg for macOS on Apple Silicon and an NSIS installer
 # for Windows x64, from what scripts/bundle.ts gathers in stage/.
-appId: com.gitlab.shazarch.epsq
+appId: com.shazarch.epsq
 productName: EPSq
 copyright: Copyright © 2026 Shazarch s.r.l. and the EPSq contributors
 electronVersion: 45.7.0

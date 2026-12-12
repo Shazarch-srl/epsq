@@ -1,7 +1,7 @@
 # Roadmap
 
-The first public release is for GIS technicians and researchers who maintain an existing
-city model. The [README](../../README.md) lists the capabilities available today. The
+EPSq is for GIS technicians and researchers who maintain an existing city model. The
+[README](../../README.md) lists the capabilities available today. The
 [Berlin Mitte tutorial](../tutorial/berlin-mitte.md) exercises the workflow from opening a
 model through reviewing, committing and exporting an edit.
 
@@ -32,66 +32,20 @@ classes and the properties it adds to existing classes.
 
 ### R12 — EPSq Desktop v0.1
 
-EPSq is this application (ADR-0034), for people without a server or Docker. Its first screen offers **New local
-project** and **Connect to a 3DCityDB**, and lists recent projects and saved connections.
-The editor and the EPSq server run on the workstation; local projects live in a PostgreSQL
-that EPSq guides the person to install there ([ADR-0030](../adr/0030-run-editor-server-and-postgresql-on-the-workstation.md)).
-The person who approves is named by the workstation's profile
-([ADR-0031](../adr/0031-on-the-desktop-the-workstation-names-the-person.md)). People work
-together through a shared 3DCityDB, not a shared EPSq server, and Docker is for development
-([ADR-0034](../adr/0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)).
+EPSq is this application ([ADR-0034](../adr/0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)),
+for people without a server or Docker: local projects in a PostgreSQL on the workstation, connections
+to a shared 3DCityDB, the Berlin Mitte example, backups, approvals under the person's name and an
+optional language model. [How it is built](../../apps/desktop/README.md)
 
-- **New local project.** A name and a projected CRS, searched by name or EPSG code. The first
-  project opens a guided setup, without a terminal: EPSq finds PostgreSQL and PostGIS on the
-  computer, or says how to install them for this system (Postgres.app on macOS, the EDB
-  installer with Stack Builder on Windows), checks again when the person comes back, and
-  checks the version, PostGIS and the right to create extensions. Each project is a database
-  of that server. Preparing it creates PostGIS, runs 3DCityDB's own setup script, applies the
-  EPSq migrations and gives daily work a role with only the editor grants. An interrupted
-  preparation says what failed and can be retried; a half-prepared database is never listed.
-- **Connect to a 3DCityDB.** A database managed by others, on this machine or elsewhere. The
-  connection needs the name EPSq records for approvals, even when its role may only read.
-  Before anything opens, a read-only check reports whether the target is unavailable,
-  incompatible, read-only or ready for editing, and why: login, PostGIS, 3DCityDB version,
-  the `citydb` schema, CRS, ledger, privileges, the project's profile and, for a remote host,
-  TLS. Installing or upgrading the EPSq ledger there stays an administrator's action.
-- **Explore Berlin Mitte.** The [onboarding case](../tutorial/berlin-mitte.md) as a local
-  project, made from what the installer ships: the model, its terrain, orthophotos and
-  cadastral building footprints, and the guide ([ADR-0033](../adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
-- **One model at a time.** Opening another project or connection keeps the current one
-  usable until the candidate passes the check. Drafts stay in the database they were made in;
-  view preferences survive restarts. Passwords are kept in the system keychain.
-- **Language model.** A Settings window, the same for every project, takes the person's own
-  provider: Anthropic, OpenAI or a compatible server such as Ollama. The model answers a check
-  before it is saved, and its key is kept in the system keychain.
-- **Project settings.** The project, its connection and the name used for approvals. Backup and
-  **Restore as new project** are actions of local projects: a backup holds the model and the
-  ledger together.
-- **Approval.** The commit confirmation names who approves, and cancelling it leaves the
-  draft open. History already shows who proposed and who approved each version.
+Version 0.1 is released for macOS on Apple silicon. Still to do:
 
-Work in this order; the first two can proceed side by side.
-
-1. **Server foundations**, platform-neutral and tested against Docker: the connection check
-   shared by server start and the desktop, migrations applied without a shell, project
-   preparation, and a server that answers only its shell, as its person.
-2. **Shell spike** on macOS (Apple Silicon) and Windows 11 x64: Electron starts the server,
-   and the guided setup takes a clean machine with Postgres.app or the EDB installer to an
-   empty local project, from an unsigned build.
-3. **Start screen, projects and connections**, with the keychain, backups and restore.
-4. **Identity and approval** as ADR-0031 describes.
-5. **Release**: a signed and notarised `.dmg` and a signed Windows installer on the project's
-   releases page, with 3DCityDB's setup scripts (`packages/db/citydb`) inside, after the
-   checks in `apps/desktop/AGENTS.md`. Updating, uninstalling and reinstalling keep projects.
-   Licence notices cover what the installers actually ship.
-
-**Exit check.** Unassisted, on both platforms, a GIS technician installs EPSq, creates a local
-project, connects to an existing 3DCityDB (read-only without the ledger, then editable with
-it), and takes an edit from draft to commit. A failed login or an incompatible target leaves
-the open project usable. After a restart the model, its sources and the approver's name are
-there; a second client reads the commit. A backup restored as a new project has the model
-and its history. Berlin Mitte can serve as the guided example. Importing arbitrary CityGML,
-web publishing and offline synchronisation follow the pilot.
+- **Windows.** Try the installer on Windows 11 x64, from the guided PostgreSQL setup to a reopened
+  project, and sign it with a Windows certificate.
+- **Exit check.** Unassisted, on both platforms, a GIS technician installs EPSq, creates a local
+  project, connects to an existing 3DCityDB (read-only without the ledger, then editable with it),
+  and takes an edit from draft to commit. A failed login or an incompatible target leaves the open
+  project usable. After a restart the model, its sources and the approver's name are there; a second
+  client reads the commit. A backup restored as a new project has the model and its history.
 
 ## Verification to complete
 

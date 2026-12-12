@@ -52,6 +52,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "epsq", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+/** Where EPSq is published and its problems are reported. */
+const REPOSITORY = "https://github.com/Shazarch-srl/epsq";
+
 let window: BrowserWindow | undefined;
 let settingsWindow: BrowserWindow | undefined;
 
@@ -177,8 +180,9 @@ function openSettings() {
 }
 
 /**
- * The menu: the system's own, with File › Open… back to the start screen, and Settings… where
- * each system keeps it: in the app's menu on macOS, in File elsewhere.
+ * The menu: the system's own, with File › Open… back to the start screen, Settings… where
+ * each system keeps it (in the app's menu on macOS, in File elsewhere), and Help, which leads to
+ * the project's page.
  */
 function setMenu() {
   const mac = process.platform === "darwin";
@@ -216,6 +220,16 @@ function setMenu() {
       { role: "editMenu" },
       { role: "viewMenu" },
       { role: "windowMenu" },
+      {
+        role: "help",
+        submenu: [
+          { label: "EPSq on GitHub", click: () => void shell.openExternal(REPOSITORY) },
+          {
+            label: "Report a Problem…",
+            click: () => void shell.openExternal(`${REPOSITORY}/issues/new`),
+          },
+        ],
+      },
     ]),
   );
 }

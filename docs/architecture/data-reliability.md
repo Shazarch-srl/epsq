@@ -57,13 +57,13 @@ the draft can be replayed and reviewed.
 
 For each new FEATURE row:
 
-| Column                               | Value                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `lineage`                            | `epsq:change_set:<uuid>` (machine-readable link to the ledger; `groma:` before 2026-12-07) |
-| `reason_for_update`                  | the change-set intent                                                                      |
-| `updating_person`                    | the committer's name                                                                       |
-| `last_modification_date`             | commit time                                                                                |
-| `creation_date` / `termination_date` | database time of the version (previous row terminated)                                     |
+| Column                               | Value                                                          |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `lineage`                            | `epsq:change_set:<uuid>` (machine-readable link to the ledger) |
+| `reason_for_update`                  | the change-set intent                                          |
+| `updating_person`                    | the committer's name                                           |
+| `last_modification_date`             | commit time                                                    |
+| `creation_date` / `termination_date` | database time of the version (previous row terminated)         |
 
 Features a change set creates (ADR-0012) get the same columns and a `create` row in
 `epsq.feature_change`; they have no previous row.
@@ -85,9 +85,7 @@ provenance. citydb-tool's terminate mode instead overwrites `reason_for_update` 
 columns, is the record of history.
 
 These columns stay in the database: citydb-tool's CityGML 3.0 export writes `creationDate`
-but not `lineage`, `reasonForUpdate` or `updatingPerson` (checked with 1.4.1 on the M2 exit
-block, 2026-12-04, and with 2.0.0 on every editing function, 2026-12-11). Provenance leaves
-EPSq with the ledger's PROV export.
+but not `lineage`, `reasonForUpdate` or `updatingPerson`. Provenance leaves EPSq with the ledger's PROV export.
 
 ### Remove a feature from the current model
 
@@ -167,22 +165,14 @@ pnpm exchange --edits            # every editing function, committed into a new 
 `exchange.sh` imports each file into a new, empty 3DCityDB on the same server and compares it
 with the source, fact by fact (`packages/db/scripts/fingerprint.sql`): for every top-level
 version, its identity, lifespan, classes, properties and geometry (polygons in any order, to
-0.1 mm). It lists what differs by property and exits 1 if the history does. Checked on
-2026-12-08:
+0.1 mm). It lists what differs by property and exits 1 if the history does. With 3DCityDB 5.2.0
+and citydb-tool 2.0.0:
 
-- Berlin's tile after the case's commits: 765 versions and 95,625 facts read back the same,
-  in 43 s.
-- Every editing function (`apps/server/scripts/exchange-edits.ts`), openings placed, moved
-  and removed included: 17 versions and 412 facts read back the same. On 2026-12-09, with
-  surface classes, parts of a building and a building recorded as another construction
-  (ADR-0028): 21 versions and 567 facts read back the same.
-- On 2026-12-11, with 3DCityDB 5.2.0 and citydb-tool 2.0.0: every editing function, 21
-  versions and 567 facts, and Berlin's tile as loaded, 763 versions and 95,271 facts, read back
-  the same; CityJSON lost what is listed below.
-- citydb-tool cannot import an `insert` or a `delete` transaction (it expects an old and a
-  new feature; 1.4.1, and 2.0.0 again on 2026-12-11), and 3DCityDB keeps no transitions: the
-  read back leaves them out of the file it imports. Parts read back take their feature's
-  lifespan with 2.0.0; 1.4.1 gave them the import time as creation date and no termination.
+- Every editing function (`apps/server/scripts/exchange-edits.ts`), 21 versions and 567 facts,
+  and Berlin's tile, 763 versions and 95,271 facts, read back the same.
+- citydb-tool cannot import an `insert` or a `delete` transaction (it expects an old and a new
+  feature), and 3DCityDB keeps no transitions: the read back leaves them out of the file it
+  imports.
 - CityJSON keeps less, and the check lists it without failing: external references and
   terrain intersection curves are dropped; a measure's unit comes back as `m` where the
   source had a URN (`urn:adv:uom:m`); a date attribute comes back as a timestamp;

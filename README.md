@@ -9,7 +9,7 @@ reasons and evidence behind it, so the model remains useful and trustworthy over
 
 _EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”._
 
-**[Try it on Berlin Mitte](#try-it-with-a-real-city-model)** · [See the editor](#see-the-editor-in-action) · [Check format support](#citygml-and-interoperability)
+**[Install EPSq](#install)** · [See the editor](#see-the-editor-in-action) · [What it does](#what-you-can-do) · [Formats](#citygml-and-interoperability)
 
 <table>
   <tr>
@@ -19,41 +19,9 @@ _EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”
   </tr>
 </table>
 
-EPSq is in pre-release. The Berlin case exercises the workflow from an existing model
-through a reviewed edit to export and readback. [Roadmap](docs/product/roadmap.md)
-
-## What you can do
-
-- **Find and edit the features you need.** Combine class, area, name, identifier and
-  attribute filters. Inspect building parts and surfaces in 3D, edit attributes in
-  forms driven by the database schema and code lists, or update a selection in bulk.
-  Shaded view adds soft daylight and contact shadows where surfaces meet.
-- **Draw to survey measurements.** See nearby corners, facades and vector edges projected
-  onto the drawing plane, and snap to them. Set guides at measured offsets and follow them
-  over visible terrain. Type exact lengths and preview flat, shed, gable and hip roofs.
-  Add a part to a building, bridge or tunnel by snapping its first side to an existing base
-  edge. Split or merge
-  adjoining features, or correct a roof while retaining the identifier of the building or part.
-  The inspector checks whether a building
-  can take another part before you draw and shows any geometry that blocks the edit; a
-  surface the data classifies wrongly, such as a ground stored as a wall, can take its right class,
-  and so can a construction, such as a bridge stored as a building. The
-  LoD 2 terrain intersection curve of a single-volume building follows its envelope to the first part.
-- **Remove a feature from the current model.** Propose the removal of a top-level
-  feature and its parts from the Inspector. Commit keeps their history and refuses
-  the removal while features in the resulting model still refer to them.
-- **Bring your references into the view.** Overlay terrain, map imagery and vector data,
-  align a photo to a facade, and compare heights. When you use terrain to set ground
-  height, EPSq records the terrain file as a source of the edit. Added terrain and map
-  layers stay in the project, and the browser remembers which ones you show.
-- **Check the model as you work.** Locate geometry findings in 3D and distinguish existing
-  defects from those an edit introduces. A project profile can flag missing attributes
-  and check values against local code lists.
-- **Review and trace changes.** Compare the old and proposed shapes in 3D. For changed
-  attributes, see the original, proposed and current values if another edit landed in
-  the meantime. Record a reason and sources before committing, then revisit earlier
-  versions and see who proposed and committed each change. A person reviews and commits
-  every change, including imports and proposals from AI clients.
+EPSq is a desktop application, free and open source. Version 0.1 is its first public release:
+try it on the example or on a copy of your model, and keep backups.
+[What comes next](docs/product/roadmap.md)
 
 ## See the editor in action
 
@@ -80,6 +48,43 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
 
 <sub>Model and terrain from the [Berlin Mitte case](cases/berlin-mitte/README.md).</sub>
 
+## Install
+
+1. **Download EPSq** for macOS (Apple silicon) from the
+   [latest release](https://github.com/Shazarch-srl/epsq/releases/latest), open the `.dmg` and drag
+   EPSq to Applications.
+2. **Open it and choose Explore Berlin Mitte.** The first time, EPSq looks for PostgreSQL with
+   PostGIS, where projects are kept, and guides you if it is missing: the free
+   [Postgres.app](https://postgresapp.com/downloads.html) has both. No terminal, no Docker.
+3. **Follow the guide** in **Help**: in about an hour you bring an official city model up to date
+   from a survey. The model is real; the survey is made up.
+
+Then make a **New local project**, or **Connect to a 3DCityDB** v5 you already have: EPSq checks it
+before opening it and never changes the model before you commit. A database shared with others needs EPSq's
+ledger, [which its administrator adds once](docs/architecture/deployment.md#connecting-to-an-existing-3dcitydb).
+
+**Update** by installing a newer version over the old one: projects and settings stay. EPSq does not
+update itself; on GitHub, choose **Watch › Custom › Releases** to hear of new versions.
+
+**Windows** has no installer yet: the build exists but has not been tested there. On Linux,
+and on Windows with WSL, you can [run EPSq from its source](#develop).
+
+## What you can do
+
+- **Find and edit features.** Search by name, class, area and attributes. Edit in forms that come
+  from the database's own schema and code lists, one feature or many at once.
+- **Draw precisely.** Snap to corners, facades and vector layers, set guides at measured offsets,
+  type exact lengths. Draw buildings with flat, shed, gable and hip roofs, add parts, correct a
+  roof, split and merge, place doors and windows. Each feature keeps its identity through the edit.
+- **Use your references.** Lay terrain, orthophotos and vector data under the model and photos on
+  its facades. What an edit relies on is recorded as its source.
+- **Check as you work.** See geometry defects in 3D, those already in the data apart from those an
+  edit introduces, and missing attributes or values outside your code lists.
+- **Review, commit, trace.** Every change goes through a draft with a reason and a source. Compare
+  old and new, commit, and later see who changed what and why. Nothing is overwritten.
+- **Work with AI, on your terms.** Ask a language model you choose, a local one included, to search
+  the model and propose edits. Only a person can commit them.
+
 ## CityGML and interoperability
 
 | Area                     | Available today                                                                                                                                                                                                                                                                                                                                                         |
@@ -87,7 +92,7 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
 | **CityGML authoring**    | LoD 1 and LoD 2 buildings, building parts and classified ground, roof, wall and closure surfaces. Add doors and windows to a LoD 3 shell and apply a rectified facade photo as a texture. Tools also cover land use, plant cover, water bodies, road and square surfaces, trees, street furniture and generic occupied spaces. Organise features with CityObjectGroups. |
 | **Existing models**      | Browse registered classes and properties in **3DCityDB v5**, including with a read-only role. EPSq stores its change ledger in a separate schema and writes committed features in 3DCityDB's own format.                                                                                                                                                                |
 | **File exchange**        | Use citydb-tool to load CityGML. The exchange scripts export **CityGML 3.0 with Versioning** and **CityJSON 2.0** for the current model, then import both into fresh databases and compare. CityJSON carries fewer properties and omits version history. Provenance can also be exported as PROV-JSON.                                                                  |
-| **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings. Optional 3D Tiles provide read-only context in development.                                                                                                                           |
+| **Working references**   | GeoTIFF, ESRI ASCII Grid and XYZ terrain grids. WMS, WMTS and XYZ imagery. GeoJSON, GeoPackage and Shapefile vector layers. GeoJSON footprints can also be imported as buildings.                                                                                                                                                                                       |
 | **Blender and AI tools** | The Blender add-on packages meshes for import as sourced building drafts. The command bar asks a language model you choose (Anthropic, OpenAI or a compatible server such as Ollama) about the model and has it propose edits; the MCP endpoint offers the same tools to other clients, in development.                                                                 |
 
 Support for registered classes and forms has been exercised with a test Application
@@ -99,39 +104,33 @@ Besides Berlin's CityGML 1.0, EPSq is checked on OGC's CityGML 3.0 examples, a 3
 
 [Compatibility with existing models](docs/architecture/compatibility.md) · [Exchange checks and known differences](docs/architecture/data-reliability.md) · [Blender add-on](integrations/blender/README.md) · [MCP tools](docs/architecture/llm-tools.md)
 
-## Try it with a real city model
+## Develop
 
-Make a survey correction on an official LoD 2 tile of Berlin Mitte, then export the
-model with its history. The survey is fictional and the guided exercise takes about
-an hour. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
-
-In EPSq Desktop, which is not released yet, choose **Explore Berlin Mitte** on the start screen:
-it makes the model a project on your computer, with its terrain, orthophotos and a guide that
-includes tracing a new building from a cadastral footprint.
-[Build it from the repository](apps/desktop/README.md#installers)
-
-With Docker Compose, Node.js 22.18 or later and Corepack installed, run from a local checkout:
+With Node.js 22.18 or later and Docker:
 
 ```bash
+git clone https://github.com/Shazarch-srl/epsq.git && cd epsq
 corepack enable
 pnpm install
 pnpm case:load
 pnpm case:up
 ```
 
-Open <http://localhost:4330> once the server starts. The initial load downloads the
-Berlin tile and its code lists. To develop EPSq or connect it to an existing database, see
-[Developing EPSq and connecting databases](docs/architecture/deployment.md).
-
-[Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
+Then open <http://localhost:4330>: the editor, on the Berlin Mitte model, reloading as you change the
+code. [Other ways to run it](docs/architecture/deployment.md) · [Contributing](CONTRIBUTING.md) ·
+[Documentation](docs/README.md) · [Report a problem](https://github.com/Shazarch-srl/epsq/issues)
 
 ## Who makes EPSq
 
 <a href="https://shazarch.com"><img height="35" src="docs/images/shazarch-on-white.png" alt="Shazarch" /></a>
 
 EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch with the
-EPSq contributors. Contributions are welcome; start with
-[CONTRIBUTING.md](CONTRIBUTING.md).
+EPSq contributors. [Contributions are welcome](CONTRIBUTING.md).
+
+It builds on [3DCityDB and citydb-tool](https://www.3dcitydb.org/), PostgreSQL, PostGIS,
+[three.js](https://threejs.org/), [Electron](https://www.electronjs.org/) and the CityGML standard of
+the [OGC](https://www.ogc.org/standards/citygml/). The example uses open data of
+[Berlin](https://daten.berlin.de/).
 
 ## Licence
 

@@ -31,9 +31,12 @@ The editor always calls the API under `/api/`. Vite's proxy strips the prefix he
 shell does in the desktop, so client code is identical in both.
 
 On macOS, file events through the bind mount are sometimes lost and the dev `server` keeps
-running old code (seen 2026-12-04: a change to `apps/server/src` was not picked up, and
-touching the file did not help). If an API answer contradicts the source, restart it:
+running old code. If an API answer contradicts the source, restart it:
 `docker compose -f compose-dev.yaml --env-file .env.dev restart server`.
+
+`pnpm check` skips the tests that need a database. `pnpm test:db` runs them on this stack, whose
+database must hold the [Berlin tile](../../cases/berlin-mitte/README.md#the-model): some read
+its features. Every test is rolled back.
 
 ## Importing data
 
@@ -194,8 +197,3 @@ not automated yet.
   a new volume (or 3DCityDB's SRID change function), not just a new value.
 - Backups: EPSq Desktop backs up its local projects. For any other database use `pg_dump`; the
   ledger (`epsq` schema) and the model (`citydb` schema) must be backed up together.
-- The project was renamed from Groma to Gromatica, then to EPSq (both 2026-12-04). On
-  2026-12-07 the remaining names followed: the `EPSQ_*` environment variables, the Compose
-  projects `epsq-dev` and `epsq`, the ledger schema `epsq`, and the database name and user
-  `epsq`. Features committed before carry `groma:change_set:<uuid>` as lineage; committed
-  rows are not rewritten (ADR-0003).

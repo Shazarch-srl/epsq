@@ -36,7 +36,7 @@ have yet, and macOS distribution needs a Developer ID and notarisation.
 - The macOS app is signed ad hoc until a Developer ID Application certificate signs it, never
   with a development certificate that happens to be in the keychain. A signed release is
   notarised with credentials kept by `notarytool`, outside the repository.
-- The app's identifier is `com.gitlab.shazarch.epsq`; its name is EPSq, so the installed app
+- The app's identifier is `com.shazarch.epsq`; its name is EPSq, so the installed app
   and the one run from the repository share the user's data folder.
 
 ## Consequences

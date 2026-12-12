@@ -2,13 +2,14 @@
 
 ## Try the editor
 
+- [Install EPSq](../README.md#install) on your computer.
 - [Berlin Mitte tutorial](tutorial/berlin-mitte.md) guides a survey update on an official
   city model, through review, commit, export and readback.
 - [Glossary](glossary.md) defines the terms used in the editor and documentation.
 
 ## Run EPSq
 
-- [EPSq Desktop](../apps/desktop/README.md) is the application: how to build, run and package it.
+- [EPSq Desktop](../apps/desktop/README.md) explains how to build, run and package the application.
 - [Developing EPSq and connecting databases](architecture/deployment.md) covers the development
   stack, existing 3DCityDB databases, access roles and the language model.
 - [Compatibility](architecture/compatibility.md) lists the models EPSq has been tested on,

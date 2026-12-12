@@ -56,8 +56,7 @@ Found in the data or in citydb-tool, not in EPSq:
   one CRS. The FZK-Haus and `building_unit_example_1` overlap: their files share coordinates.
 - The FZK-Haus's rooms refer to furniture and installations with `xlink:href` values that lack
   `#`, or are empty. citydb-tool does not export these references, so the history read back
-  lacks 15 furniture and 10 installation references (again with citydb-tool 2.0.0 on
-  3DCityDB 5.2.0, 2026-12-11).
+  lacks 15 furniture and 10 installation references.
 - 3,403 invalid rings on the FZK-Haus's furniture and railings: triangles under a millimetre.
 - PLATEAU's files give latitude first, as EPSG:6697 orders its axes; the case imports them with
   citydb-tool's `--transform=swap-xy`. citydb-tool drops the i-UR ADE (217 properties), and the
