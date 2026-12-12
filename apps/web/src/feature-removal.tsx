@@ -35,7 +35,9 @@ export function FeatureRemoval(props: {
     else if (editing.canEdit) setConfirming(true);
     else onNeedChangeSet("A feature removal", () => setConfirming(true));
   };
-  usePublishCommands("feature-removal", eligible ? [{ name, run, unavailable }] : []);
+  const icon = pending ? "undo" : "remove";
+  const menu = { place: "remove", label: pending ? "Undo removal" : "Remove…" } as const;
+  usePublishCommands("feature-removal", eligible ? [{ name, icon, menu, run, unavailable }] : []);
   if (!eligible) return null;
   const contained = pending || confirming ? containedClasses(detail.properties) : [];
 
@@ -80,7 +82,7 @@ export function FeatureRemoval(props: {
             title={unavailable}
             onClick={run}
           >
-            <Icon name={pending ? "undo" : "remove"} size={16} />
+            <Icon name={icon} size={16} />
             {name}
           </button>
         )}

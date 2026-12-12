@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createAnnotationLines } from "./annotation-lines.ts";
 import { createCameraRig, MIN_FRAME_DISTANCE } from "./camera-rig.ts";
 import { CONTACT_LAYER, createContactShading } from "./contact-shading.ts";
+import { isContextClick, type PressPoint } from "./context-click.ts";
 import { createContextTiles } from "./context-tiles.ts";
 import { createDrawingTool } from "./drawing-tool.ts";
 import { createFeatureOutline, type OutlinedFeatures } from "./feature-outline.ts";
@@ -20,13 +21,13 @@ import { createLocalFrame } from "./local-frame.ts";
 import { createMapFeatureOverlay } from "./map-feature-overlay.ts";
 import { batchCells, cornersAround, edgesAround, emptyCells } from "./plan-cells.ts";
 import { createSceneBackdrop } from "./scene-backdrop.ts";
+import { createSelectBox } from "./select-box.ts";
 import { createShapeOutlines } from "./shape-outlines.ts";
 import type { PlanPoint } from "./sketch.ts";
 import { createSunPenumbra } from "./sun-penumbra.ts";
 import { createTerrainLayers } from "./terrain-layers.ts";
 import type {
   MarkSeverity,
-  PickedFeature,
   PointerMode,
   Tool,
   ViewAppearance,
@@ -417,48 +418,42 @@ export function createThreeViewport(
   document.addEventListener("keydown", onAlt);
   document.addEventListener("keyup", onAlt);
   window.addEventListener("blur", onBlur);
-  const box = document.createElement("div");
-  box.className = "select-box";
-  box.hidden = true;
-  canvas.parentElement?.append(box);
-  /** The shown features whose middle falls inside a rectangle of the canvas (client px). */
-  const featuresIn = (x0: number, y0: number, x1: number, y1: number): PickedFeature[] => {
-    if (batch === undefined || mesh === undefined) return [];
-    const rect = canvas.getBoundingClientRect();
-    const [left, right] = [Math.min(x0, x1), Math.max(x0, x1)];
-    const [top, bottom] = [Math.min(y0, y1), Math.max(y0, y1)];
-    const point = new THREE.Vector3();
-    return viewport.shownFeatures().filter((feature) => {
-      const range = ranges.get(feature.id);
-      if (range === undefined || batch === undefined || mesh === undefined) return false;
-      const box3 = new THREE.Box3();
-      for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-        const p = batch.positions;
-        box3.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
-      }
-      box3.getCenter(point).add(mesh.position).project(camera);
-      if (point.z > 1) return false; // behind the camera
-      const x = rect.left + ((point.x + 1) / 2) * rect.width;
-      const y = rect.top + ((1 - point.y) / 2) * rect.height;
-      return x >= left && x <= right && y >= top && y <= bottom;
-    });
-  };
+  const box = createSelectBox({
+    canvas,
+    camera,
+    state: () => ({ batch, mesh, ranges, shown: viewport.shownFeatures() }),
+  });
 
   // A click without a drag picks; dragging moves the camera, or draws a selection box.
-  let down: { x: number; y: number; box: boolean } | undefined;
+  // A right click, or a Ctrl-click that asks for the menu (macOS), opens the context menu.
+  let down: (PressPoint & { button: number; box: boolean; menu: boolean }) | undefined;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  const pressAt = (event: MouseEvent) => ({
+    x: event.clientX,
+    y: event.clientY,
+    at: event.timeStamp,
+  });
   const onPointerDown = (event: PointerEvent) => {
-    down = { x: event.clientX, y: event.clientY, box: event.button === 0 && boxing() };
+    const box = event.button === 0 && boxing();
+    down = { ...pressAt(event), button: event.button, box, menu: false };
+  };
+  const onContextMenu = () => {
+    if (down?.button === 0) down.menu = true;
   };
   const onPointerUp = (event: PointerEvent) => {
-    if (down === undefined || event.button !== 0) return;
-    const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     const start = down;
+    if (start === undefined || event.button !== start.button) return;
     down = undefined;
-    box.hidden = true;
+    box.hide();
+    if (event.button === 2 || start.menu) {
+      if (tool === "select" && isContextClick(start, pressAt(event))) contextClick(event);
+      return;
+    }
+    if (event.button !== 0) return;
+    const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
     if (moved > CLICK_TOLERANCE) {
       if (start.box) {
-        const found = featuresIn(start.x, start.y, event.clientX, event.clientY);
+        const found = box.featuresIn(start.x, start.y, event.clientX, event.clientY);
         callbacks.onBoxSelect(found, event.shiftKey);
       }
       return;
@@ -510,12 +505,7 @@ export function createThreeViewport(
     clearTimeout(hoverTimer);
     restingAt = undefined;
     if (down?.box === true && (event.buttons & 1) === 1) {
-      const rect = canvas.getBoundingClientRect();
-      box.hidden = false;
-      box.style.left = `${Math.min(down.x, event.clientX) - rect.left}px`;
-      box.style.top = `${Math.min(down.y, event.clientY) - rect.top}px`;
-      box.style.width = `${Math.abs(event.clientX - down.x)}px`;
-      box.style.height = `${Math.abs(event.clientY - down.y)}px`;
+      box.show(down.x, down.y, event.clientX, event.clientY);
       return;
     }
     if (event.buttons !== 0 || event.pointerType === "touch") return;
@@ -562,6 +552,11 @@ export function createThreeViewport(
     restingAt = undefined;
     drawing.leave();
   };
+  /** What a click selects, or the selection itself when it is under the pointer, for its menu. */
+  const contextClick = (event: MouseEvent) => {
+    const picked = picking.pick(event.clientX, event.clientY, { deep: false, further: false });
+    if (picked !== undefined) callbacks.onContextMenu?.(picked, pressAt(event));
+  };
   const onDoubleClick = (event: MouseEvent) => {
     if (tool !== "select") return;
     // The first click selected; fly to what it selected.
@@ -583,6 +578,7 @@ export function createThreeViewport(
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("dblclick", onDoubleClick);
+  canvas.addEventListener("contextmenu", onContextMenu);
 
   const frameFeature = (featureId: number): boolean => {
     const range = ranges.get(featureId);
@@ -934,10 +930,11 @@ export function createThreeViewport(
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("dblclick", onDoubleClick);
+      canvas.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("keydown", onAlt);
       document.removeEventListener("keyup", onAlt);
       window.removeEventListener("blur", onBlur);
-      box.remove();
+      box.dispose();
       cancelAnimationFrame(rayFrame);
       rig.dispose();
       contactShading.dispose();

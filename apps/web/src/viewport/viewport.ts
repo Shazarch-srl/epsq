@@ -135,6 +135,14 @@ export interface ViewportCallbacks {
   readonly onIdleClick?: () => void;
   /** With the point tool: the line of sight under the pointer, each frame it moves; undefined when it leaves. */
   readonly onPointerRay?: (ray: PointerRay | undefined) => void;
+  /**
+   * A right click on a feature, or a draft, with the select tool: what to select for the
+   * context menu, and where it was asked for (client px).
+   */
+  readonly onContextMenu?: (
+    picked: { readonly feature: PickedFeature } | { readonly draft: string },
+    at: { readonly x: number; readonly y: number },
+  ) => void;
   /** A vector map layer's feature under a click where no feature of the model is. */
   readonly onPickMapFeature?: (layer: string, index: number) => void;
 }

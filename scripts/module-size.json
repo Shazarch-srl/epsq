@@ -3,8 +3,8 @@
   "apps/web/src/MapLayers.tsx": 861,
   "apps/web/src/new-feature.tsx": 633,
   "apps/web/src/openings.tsx": 858,
-  "apps/web/src/viewport/ViewportPanel.tsx": 1794,
-  "apps/web/src/viewport/three-viewport.ts": 965,
+  "apps/web/src/viewport/ViewportPanel.tsx": 1728,
+  "apps/web/src/viewport/three-viewport.ts": 962,
   "apps/web/src/viewport/tool-guide.ts": 637,
   "packages/db/src/commit.ts": 653,
   "packages/geometry/src/openings.ts": 979

@@ -70,6 +70,11 @@ export function useLayout(): Layout {
     {
       name: sizes.rightOpen ? "Fold the inspector" : "Unfold the inspector",
       key: "]",
+      // Folded, the inspector is where the selection's context menu sends you to read it.
+      ...(!sizes.rightOpen && {
+        icon: "fold-right",
+        menu: { place: "inspect", label: "Unfold inspector" },
+      }),
       run: () => toggle("right"),
     },
   ]);

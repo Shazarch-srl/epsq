@@ -145,12 +145,12 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing or wrong counts what the profile requires and features lack, and codes that are not in the list it binds; a count selects them, to put it right from the inspector.",
+    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Right-click (or Shift+F10) a class to show, hide or find in it, and a feature for the same menu as in the 3D view. Missing or wrong counts what the profile requires and features lack, and codes that are not in the list it binds; a count selects them, to put it right from the inspector.",
   },
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds to the selection, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. Open the corner menu of the creation tool to see all feature types. During outline drawing, dots and dashed lines mark nearby snap targets. When placing points such as trees, the tool stays on after each addition. Press Esc to stop and ? for shortcuts. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds to the selection, ⌘A selects all shown. A right-click (or Shift+F10) opens the selection's menu: the tools that apply to it with their keys, framing and layers, its details in the inspector and Remove from model. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. Open the corner menu of the creation tool to see all feature types. During outline drawing, dots and dashed lines mark nearby snap targets. When placing points such as trees, the tool stays on after each addition. Press Esc to stop and ? for shortcuts. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
   },
   {
     id: "inspector",
@@ -383,6 +383,12 @@ function Keys(props: { readonly commands: readonly Command[] }) {
           <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
         </dt>
         <dd>Find any command, or ask EPSq</dd>
+      </div>
+      <div>
+        <dt>
+          <kbd>Shift+F10</kbd> / right-click
+        </dt>
+        <dd>The menu of the selection or of a class, with the commands that apply to it</dd>
       </div>
       {keyed.map((c) => (
         <div key={c.name}>
