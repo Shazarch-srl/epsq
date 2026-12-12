@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  readGeoJson,
-  readGeoPackageGeometry,
-  readShapefile,
-  readWkb,
-  sridIn,
-} from "./vector-files.ts";
+import { readGeoJson, readGeoPackageGeometry, readShapefile, readWkb } from "./vector-files.ts";
 
 describe("readGeoJson", () => {
   it("reads a FeatureCollection in longitude and latitude, leaving out features without a geometry", () => {
@@ -44,27 +38,17 @@ describe("readGeoJson", () => {
     });
   });
 
+  it("leaves the CRS out when the crs member names no EPSG code, rather than take it for WGS 84", () => {
+    const crs = { type: "name", properties: { name: "Monte Mario / Italy zone 1" } };
+    const read = readGeoJson(JSON.stringify({ type: "Point", coordinates: [4e5, 5e6], crs }));
+    expect(read.ok).toBe(true);
+    expect(read).not.toHaveProperty("srid");
+  });
+
   it("refuses what is not JSON or has no geometry", () => {
     expect(readGeoJson("{")).toEqual({ ok: false, problem: "The file is not JSON." });
     expect(readGeoJson('{"type":"FeatureCollection","features":[]}')).toMatchObject({ ok: false });
     expect(readGeoJson('{"type":"Point","coordinates":"x"}')).toMatchObject({ ok: false });
-  });
-});
-
-describe("sridIn", () => {
-  it("finds the code in names, URNs and WKT", () => {
-    expect(sridIn("EPSG:25833")).toBe(25833);
-    expect(sridIn("urn:ogc:def:crs:OGC:1.3:CRS84")).toBe(4326);
-    const wkt =
-      'PROJCS["ETRS89 / UTM 33N",GEOGCS["ETRS89",AUTHORITY["EPSG","4258"]],AUTHORITY["EPSG","25833"]]';
-    expect(sridIn(wkt)).toBe(25833);
-  });
-
-  it("names ESRI's UTM zones and WGS 84", () => {
-    expect(sridIn('PROJCS["ETRS_1989_UTM_Zone_33N",GEOGCS["GCS_ETRS_1989"]]')).toBe(25833);
-    expect(sridIn('PROJCS["WGS_1984_UTM_Zone_32N",GEOGCS["GCS_WGS_1984"]]')).toBe(32632);
-    expect(sridIn('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984"]]')).toBe(4326);
-    expect(sridIn('PROJCS["Monte_Mario_Italy_1"]')).toBeUndefined();
   });
 });
 
@@ -187,6 +171,27 @@ describe("readShapefile", () => {
     });
     const deleted = readShapefile({ shp: polygonShp([outer]), dbf: dbf("x", 1, true) });
     expect(deleted).toMatchObject({ ok: true, features: [{ properties: {} }] });
+  });
+
+  it("decodes the attributes as the .cpg says, however it writes the encoding", () => {
+    const named = (cpg: string) =>
+      readShapefile({ shp: polygonShp([outer]), dbf: dbf("Straße", 4), cpg });
+    for (const cpg of ["1252", "ANSI 1252", "ISO-8859-1", "ISO-88591", "88591"]) {
+      expect(named(cpg), cpg).toMatchObject({
+        ok: true,
+        features: [{ properties: { NAME: "Straße" } }],
+      });
+    }
+  });
+
+  it("says which encoding it cannot read, rather than that the file is damaged", () => {
+    const shp = polygonShp([outer]);
+    expect(readShapefile({ shp, dbf: dbf("x", 1), cpg: "OEM 850" })).toEqual({
+      ok: false,
+      problem:
+        'The attributes\' encoding in the .cpg file, "OEM 850", is not read: save the Shapefile in UTF-8.',
+    });
+    expect(readShapefile({ shp, cpg: "OEM 850" })).toMatchObject({ ok: true });
   });
 
   it("refuses a file that is not a Shapefile or is cut short", () => {

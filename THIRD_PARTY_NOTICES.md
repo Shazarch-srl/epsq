@@ -110,8 +110,10 @@ alone. In particular:
 - **Terrain test fixtures:** `packages/geometry/src/terrain-fixtures/grid.asc` contains a
   synthetic 7 × 5 plane. Its heights are `(345 + column - row) / 10` at zero-based indices,
   with one missing cell at column 2, row 2. A GDAL export to XYZ verifies all 35 cells in
-  each of the five GeoTIFF fixtures against this formula. The integer LZW variant scales the
-  valid heights by 100. Git introduced the six files together in `26700e1`. The real Berlin
+  each of the first five GeoTIFF fixtures against this formula. The integer LZW variant scales the
+  valid heights by 100. Git introduced these six files together in `26700e1`.
+  `two-bands-float.tif` (the plane in both bands) and `sparse.tif` (the plane in one corner of
+  an otherwise empty 32 × 32 raster) were made from `plain.tif` with GDAL. The real Berlin
   terrain is the separate DGM1 file documented above.
 - **Compatibility cases:** `cases/compat.sh` downloads models from other producers into each
   case's `.cache/` (excluded by `.gitignore` and `.dockerignore`), pinned by SHA-256: OGC's

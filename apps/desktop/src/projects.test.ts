@@ -71,6 +71,12 @@ describe("connectionEnv", () => {
     });
   });
 
+  it("gives an IPv6 address without the brackets of a URL", () => {
+    expect(connectionEnv({ ...target, host: "[::1]" })).toEqual(
+      connectionEnv({ ...target, host: "::1" }),
+    );
+  });
+
   it("requires TLS with a matching certificate for a host elsewhere", () => {
     expect(connectionEnv({ ...target, host: "db.example.org" })).toMatchObject({
       PGSSLMODE: "verify-full",

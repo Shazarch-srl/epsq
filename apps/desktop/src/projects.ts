@@ -99,7 +99,8 @@ export function connectionEnv(target: {
   readonly password: string;
 }): Record<string, string> {
   return {
-    PGHOST: target.host,
+    // An IPv6 address in brackets, as in a URL, is not a host PostgreSQL clients can look up.
+    PGHOST: target.host.replace(/^\[(.*)\]$/, "$1"),
     PGPORT: String(target.port),
     PGDATABASE: target.database,
     PGUSER: target.user,

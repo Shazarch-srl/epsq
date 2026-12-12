@@ -14,20 +14,26 @@ export type Outcome<T> =
 /** Runs work in one transaction; it is rolled back when the work fails or throws. */
 export type Transact = <T>(work: (tx: Queryable) => Promise<Outcome<T>>) => Promise<Outcome<T>>;
 
-/** A transaction per call on a pooled connection. */
+/**
+ * A transaction per call on a pooled connection. When the connection itself breaks, it leaves the
+ * pool and the caller gets the error that broke it.
+ */
 export function poolTransact(pool: pg.Pool): Transact {
   return async (work) => {
     const client = await pool.connect();
+    let broken: Error | undefined;
     try {
       await client.query("begin");
       const outcome = await work(client);
       await client.query(outcome.ok ? "commit" : "rollback");
       return outcome;
     } catch (error) {
-      await client.query("rollback");
+      await client.query("rollback").catch((lost: Error) => {
+        broken = lost;
+      });
       throw error;
     } finally {
-      client.release();
+      client.release(broken);
     }
   };
 }

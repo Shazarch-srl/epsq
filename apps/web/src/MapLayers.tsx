@@ -3,7 +3,7 @@
  * layers in the Model panel, show or hide each, set how it is drawn, retire one. Adding or
  * retiring changes no feature, so neither needs a change set.
  */
-import type { Vec3, VectorResult } from "@epsq/geometry";
+import { epsgOf, type Vec3, type VectorResult } from "@epsq/geometry";
 import { useEffect, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import { send } from "./api.ts";
@@ -12,7 +12,7 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { Sheet, SheetRow } from "./inspector-parts.tsx";
-import { chooseSrid, epsgOf, type ImageryService, type TileMatrix } from "./map-imagery.ts";
+import { chooseSrid, type ImageryService, type TileMatrix } from "./map-imagery.ts";
 import { type ReadVector, readVectorFiles } from "./vector-import.ts";
 
 const NO_PLACEMENT: DefectLines = [];

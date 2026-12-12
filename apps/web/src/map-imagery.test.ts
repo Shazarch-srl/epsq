@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   boxOf,
   chooseSrid,
-  epsgOf,
   getMapUrl,
   groundFrame,
   latticeOver,
@@ -159,19 +158,11 @@ describe("getMapUrl", () => {
   });
 });
 
-describe("chooseSrid and epsgOf", () => {
+describe("chooseSrid", () => {
   it("prefers the model's CRS, then Web Mercator, then WGS 84", () => {
     expect(chooseSrid([4326, 3857, 25833], 25833)).toBe(25833);
     expect(chooseSrid([4326, 3857], 25833)).toBe(3857);
     expect(chooseSrid([4326], 25833)).toBe(4326);
     expect(chooseSrid([31468], 25833)).toBeUndefined();
-  });
-
-  it("reads EPSG codes as capabilities name them", () => {
-    expect(epsgOf("EPSG:25833")).toBe(25833);
-    expect(epsgOf("urn:ogc:def:crs:EPSG::25833")).toBe(25833);
-    expect(epsgOf("http://www.opengis.net/def/crs/EPSG/0/3857")).toBe(3857);
-    expect(epsgOf("CRS:84")).toBe(4326);
-    expect(epsgOf("AUTO:42001")).toBeUndefined();
   });
 });

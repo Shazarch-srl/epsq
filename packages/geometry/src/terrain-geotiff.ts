@@ -3,7 +3,8 @@
  * included, whose first image is the full resolution), its first band, in strips or tiles,
  * uncompressed, LZW or Deflate, with or without a predictor; placed by the GeoTIFF tags
  * (OGC 19-008r4: ModelTiepoint and ModelPixelScale, the projected and vertical CRS keys).
- * GDAL's no-data tag marks cells without a height.
+ * GDAL's no-data tag marks cells without a height; a strip or tile a sparse file leaves out has
+ * none in any of its cells.
  */
 import { checkedGrid, type GridResult, MAX_CELLS } from "./terrain.ts";
 
@@ -139,12 +140,16 @@ export async function readGeoTiff(bytes: Uint8Array): Promise<GridResult> {
   const across = Math.ceil(columns / chunkWidth);
   const down = Math.ceil(rows / chunkHeight);
 
+  const noDataText = text.get(TAG.noData)?.trim() ?? "";
   const heights = new Float32Array(columns * rows);
+  // A chunk a sparse file leaves out (GDAL's SPARSE_OK) holds no data, or zeros without the tag.
+  if (noDataText !== "") heights.fill(Number.NaN);
   for (let chunk = 0; chunk < across * down; chunk++) {
     const [offset, length] = [offsets[chunk], counts[chunk]];
     if (offset === undefined || length === undefined || offset + length > bytes.length) {
       return refuse("The TIFF's image is cut short.");
     }
+    if (offset === 0 && length === 0) continue;
     const chunkRows = tiled ? chunkHeight : Math.min(chunkHeight, rows - chunk * chunkHeight);
     const rowBytes = chunkWidth * perPixel * bytesPer;
     let data: Uint8Array;
@@ -160,7 +165,7 @@ export async function readGeoTiff(bytes: Uint8Array): Promise<GridResult> {
     if (data.length < rowBytes * chunkRows) return refuse("The TIFF's image is cut short.");
     const big =
       predictor === 3
-        ? floatPredictor(data, chunkRows, chunkWidth * perPixel, bytesPer)
+        ? floatPredictor(data, { rows: chunkRows, columns: chunkWidth, perPixel, bytesPer })
         : undefined;
     const source = new DataView(
       (big ?? data).buffer,
@@ -185,9 +190,8 @@ export async function readGeoTiff(bytes: Uint8Array): Promise<GridResult> {
       }
     }
   }
-  const noData = text.get(TAG.noData);
-  if (noData !== undefined && noData.trim() !== "") {
-    const missing = Math.fround(Number(noData));
+  if (noDataText !== "") {
+    const missing = Math.fround(Number(noDataText));
     for (let i = 0; i < heights.length; i++) if (heights[i] === missing) heights[i] = Number.NaN;
   }
 
@@ -274,21 +278,26 @@ function wrap(value: number, format: number, bits: number): number {
 
 /**
  * Undo the floating-point predictor (Adobe Photoshop TIFF Technical Note 3): each row holds
- * the samples' bytes as planes, most significant first, differenced byte by byte. Answers the
- * samples big-endian.
+ * the samples' bytes as planes, most significant first, each differenced from the byte
+ * `perPixel` before it, so a band from itself. Answers the samples big-endian.
  */
 function floatPredictor(
   data: Uint8Array,
-  rows: number,
-  samples: number,
-  bytesPer: number,
+  chunk: {
+    readonly rows: number;
+    readonly columns: number;
+    readonly perPixel: number;
+    readonly bytesPer: number;
+  },
 ): Uint8Array {
+  const { rows, columns, perPixel, bytesPer } = chunk;
+  const samples = columns * perPixel;
   const out = new Uint8Array(rows * samples * bytesPer);
   const rowBytes = samples * bytesPer;
   for (let r = 0; r < rows; r++) {
     const row = data.slice(r * rowBytes, (r + 1) * rowBytes);
-    for (let k = 1; k < rowBytes; k++)
-      row[k] = ((row[k] as number) + (row[k - 1] as number)) & 0xff;
+    for (let k = perPixel; k < rowBytes; k++)
+      row[k] = ((row[k] as number) + (row[k - perPixel] as number)) & 0xff;
     for (let s = 0; s < samples; s++) {
       for (let b = 0; b < bytesPer; b++)
         out[r * rowBytes + s * bytesPer + b] = row[b * samples + s] as number;
@@ -313,7 +322,10 @@ async function decompress(
   return new Uint8Array(await new Response(inflate.readable).arrayBuffer());
 }
 
-/** TIFF's LZW (TIFF 6.0 §13): codes of 9 to 12 bits, most significant bit first, early change. */
+/**
+ * TIFF's LZW (TIFF 6.0 §13): codes of 9 to 12 bits, most significant bit first, early change.
+ * Answers what the data holds, up to `expected` bytes: fewer when it is cut short.
+ */
 function lzw(data: Uint8Array, expected: number): Uint8Array {
   const CLEAR = 256;
   const END = 257;
@@ -371,7 +383,7 @@ function lzw(data: Uint8Array, expected: number): Uint8Array {
     // Early change: the code width grows one code before the table fills it.
     if (table.length + 1 >= 2 ** width && width < 12) width++;
   }
-  return out;
+  return out.subarray(0, Math.min(written, expected));
 }
 
 /** GeoKeyDirectory (OGC 19-008r4 §7.1.4) as key → value, for keys held in the directory. */

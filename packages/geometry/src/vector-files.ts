@@ -4,6 +4,8 @@
  * the file's CRS, with their attributes; nothing is reprojected here.
  */
 
+import { sridIn } from "./crs-name.ts";
+
 /** A GeoJSON geometry (RFC 7946 §3.1), coordinates as the file gives them. */
 export type VectorGeometry =
   | { readonly type: "Point"; readonly coordinates: readonly number[] }
@@ -48,7 +50,8 @@ const TYPES = new Set([
 
 /**
  * A GeoJSON text: a FeatureCollection, a Feature or a geometry. RFC 7946 puts coordinates in
- * longitude and latitude (EPSG:4326); an older `crs` member naming an EPSG code overrides it.
+ * longitude and latitude (EPSG:4326); an older `crs` member says another, and when it names no
+ * EPSG code the CRS is left for the person to say.
  */
 export function readGeoJson(text: string): VectorResult {
   let json: unknown;
@@ -77,25 +80,14 @@ export function readGeoJson(text: string): VectorResult {
     });
   }
   if (features.length === 0) return { ok: false, problem: "The file has no geometries." };
-  const named = isObject(json.crs) && isObject(json.crs.properties) ? json.crs.properties.name : "";
-  const srid = typeof named === "string" ? sridIn(named) : undefined;
-  return { ok: true, features, srid: srid ?? 4326, withoutGeometry };
+  const srid = isObject(json.crs) ? namedSrid(json.crs) : 4326;
+  return { ok: true, features, ...(srid === undefined ? {} : { srid }), withoutGeometry };
 }
 
-/** The EPSG code in a CRS name or WKT: `EPSG:25833`, `urn:ogc:def:crs:EPSG::25833`, AUTHORITY. */
-export function sridIn(text: string): number | undefined {
-  if (/CRS84\s*$/i.test(text)) return 4326;
-  const match = /AUTHORITY\["EPSG","(\d+)"\]\]\s*$/.exec(text) ?? /EPSG:{1,2}(\d+)/i.exec(text);
-  if (match !== null) return Number(match[1]);
-  // ESRI's WKT in .prj files names UTM zones without a code.
-  const utm = /PROJCS\["([^"]*)UTM[_ ]Zone[_ ](\d+)(N?)/i.exec(text);
-  if (utm !== null) {
-    const [, datum = "", zone = "", north] = utm;
-    if (/ETRS|ETRF/i.test(datum) && north === "N") return 25800 + Number(zone);
-    if (/WGS/i.test(datum)) return (north === "N" ? 32600 : 32700) + Number(zone);
-  }
-  if (/^GEOGCS\["GCS_WGS_1984"/.test(text.trim())) return 4326;
-  return undefined;
+/** The EPSG code a GeoJSON `crs` member names (GeoJSON 2008 §3), if it does. */
+function namedSrid(crs: Record<string, unknown>): number | undefined {
+  const name = isObject(crs.properties) ? crs.properties.name : undefined;
+  return typeof name === "string" ? sridIn(name) : undefined;
 }
 
 /** The files of a Shapefile: the geometries, and optionally attributes, CRS and encoding. */
@@ -126,7 +118,15 @@ function readShapefileOrThrow(parts: ShapefileParts): VectorResult {
   if (parts.shp.byteLength < 100 || view.getInt32(0, false) !== 9994) {
     return { ok: false, problem: "The .shp file is not a Shapefile." };
   }
-  const attributes = parts.dbf === undefined ? undefined : readDbf(parts.dbf, parts.cpg);
+  const decoder = decoderOf(parts.cpg);
+  if (parts.dbf !== undefined && decoder === undefined) {
+    return {
+      ok: false,
+      problem: `The attributes' encoding in the .cpg file, "${parts.cpg?.trim()}", is not read: save the Shapefile in UTF-8.`,
+    };
+  }
+  const attributes =
+    parts.dbf === undefined || decoder === undefined ? undefined : readDbf(parts.dbf, decoder);
   const features: VectorFeature[] = [];
   let withoutGeometry = 0;
   let offset = 100;
@@ -200,13 +200,15 @@ function signedArea(ring: readonly (readonly number[])[]): number {
 }
 
 /** A dBase III table's records, deleted ones as empty: one per shape, in order. */
-function readDbf(buffer: ArrayBuffer, cpg: string | undefined): Record<string, unknown>[] {
+function readDbf(
+  buffer: ArrayBuffer,
+  decoder: InstanceType<typeof TextDecoder>,
+): Record<string, unknown>[] {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   const count = view.getUint32(4, true);
   const headerLength = view.getUint16(8, true);
   const recordLength = view.getUint16(10, true);
-  const decoder = new TextDecoder(encodingOf(cpg));
   const fields: { name: string; type: string; length: number; at: number }[] = [];
   let at = 1;
   for (let f = 32; f + 32 <= headerLength && bytes[f] !== 0x0d; f += 32) {
@@ -242,12 +244,30 @@ function fieldValue(type: string, raw: string): unknown {
   return raw;
 }
 
-function encodingOf(cpg: string | undefined): string {
+/**
+ * The decoder of the encoding a `.cpg` names, Latin-1 without one; undefined when it is not one
+ * the platform reads. Programs write it their own way: `1252`, `ANSI 1252`, `ISO-88591`.
+ */
+function decoderOf(cpg: string | undefined): InstanceType<typeof TextDecoder> | undefined {
   const name = cpg?.trim().toLowerCase() ?? "";
-  if (name === "") return "latin1";
-  if (/^(utf-?8|65001)$/.test(name)) return "utf-8";
-  if (/^\d+$/.test(name)) return `windows-${name}`;
-  return name;
+  const iso = /^(?:iso)?[-_ ]?8859[-_ ]?(\d{1,2})$/.exec(name);
+  const codePage = /^(?:ansi|cp|windows)?[-_ ]?(\d+)$/.exec(name);
+  const label =
+    name === ""
+      ? "latin1"
+      : /^(utf-?8|65001)$/.test(name)
+        ? "utf-8"
+        : iso !== null
+          ? `iso-8859-${iso[1]}`
+          : codePage !== null
+            ? `windows-${codePage[1]}`
+            : name;
+  try {
+    return new TextDecoder(label);
+  } catch {
+    // The platform has no such encoding: the caller says so.
+    return undefined;
+  }
 }
 
 /**
