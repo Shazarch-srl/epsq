@@ -64,6 +64,12 @@ export function LocalServerSetup(props: {
     }
   };
 
+  /** What was found is about another server once the person names one. */
+  const forgetReport = () => {
+    setReport(undefined);
+    setProblem(undefined);
+  };
+
   // The first look, with the usual port and accounts.
   useEffect(() => {
     void check({ port: DEFAULT_PORT });
@@ -121,6 +127,11 @@ export function LocalServerSetup(props: {
           )}
         </Finding>
       )}
+      {busy !== undefined && props.platform === "darwin" && (
+        <p className="support" role="status">
+          If Postgres.app asks whether EPSq may connect, allow it.
+        </p>
+      )}
       {problem !== undefined && (
         <p className="import-problem" role="alert">
           {problem}
@@ -137,7 +148,10 @@ export function LocalServerSetup(props: {
               placeholder="The installer's account"
               value={user}
               disabled={busy !== undefined}
-              onChange={(e) => setUser(e.target.value)}
+              onChange={(e) => {
+                setUser(e.target.value);
+                forgetReport();
+              }}
             />
           </div>
           <div className="field">
@@ -148,7 +162,10 @@ export function LocalServerSetup(props: {
               type="number"
               value={port}
               disabled={busy !== undefined}
-              onChange={(e) => setPort(Number(e.target.value))}
+              onChange={(e) => {
+                setPort(Number(e.target.value));
+                forgetReport();
+              }}
             />
           </div>
         </div>

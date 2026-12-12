@@ -194,6 +194,19 @@ export function getMapUrl(
   return url.toString();
 }
 
+/**
+ * What a map service says went wrong when it answers with text in place of an image: the
+ * exception's own words (OGC 06-042 §7.3.3.11, OWS Common for WMTS), or undefined.
+ */
+export function serviceFault(body: string): string | undefined {
+  const words = /<(?:\w+:)?(?:ServiceException|ExceptionText)\b[^>]*>([\s\S]*?)<\//.exec(body)?.[1];
+  const plain = words
+    ?.replace(/<!\[CDATA\[|\]\]>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain === "" ? undefined : plain?.slice(0, 200);
+}
+
 /** Geographic CRSs whose EPSG axis order is latitude first. */
 const LATITUDE_FIRST = new Set([4326, 4258, 4937, 4979]);
 

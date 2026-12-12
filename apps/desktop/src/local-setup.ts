@@ -81,9 +81,9 @@ export async function findPsql(
 }
 
 /** Why signing in failed, as far as the setup's next step is concerned. */
-export type ConnectFailure = "refused" | "password" | "no-role" | "other";
+export type ConnectFailure = "refused" | "password" | "no-role" | "no-answer" | "other";
 
-/** Sorts a failed sign-in: no server, a password wanted or wrong, an unknown role, or else. */
+/** Sorts a failed sign-in: no server, a password wanted or wrong, an unknown role, no answer, or else. */
 export function connectFailure(error: unknown): ConnectFailure {
   // Node tries ::1 and 127.0.0.1 for localhost and reports both in an AggregateError.
   const first = error instanceof AggregateError ? error.errors[0] : error;
@@ -91,8 +91,22 @@ export function connectFailure(error: unknown): ConnectFailure {
   if (code === "ECONNREFUSED") return "refused";
   if (code === "28P01" || /password/i.test(message ?? "")) return "password";
   if (code === "28000" && /does not exist/.test(message ?? "")) return "no-role";
+  // pg's own words when `connectionTimeoutMillis` runs out, then the server's when its wait does.
+  if (/^timeout expired$|authentication due to timeout/.test(message ?? "")) return "no-answer";
   return "other";
 }
+
+/** What to say of a server that takes the connection and then does not answer. */
+const noAnswer = (platform: Platform) =>
+  platform === "darwin"
+    ? "PostgreSQL did not answer: when Postgres.app asks whether EPSq may connect, allow it, then check again"
+    : "PostgreSQL did not answer within a minute";
+
+/**
+ * How long a sign-in may take: as long as PostgreSQL waits for one by default, because
+ * Postgres.app asks the person first whether EPSq may connect. No server refuses at once.
+ */
+const SIGN_IN_MILLIS = 60_000;
 
 /**
  * The accounts to try: the one the person named, else those the installers make (the computer
@@ -126,7 +140,7 @@ export async function probeLocalServer(options: {
       user,
       database: "postgres",
       ...(input.password === undefined ? {} : { password: input.password }),
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: SIGN_IN_MILLIS,
     });
     try {
       await client.connect();
@@ -148,7 +162,8 @@ export async function probeLocalServer(options: {
         continue;
       }
       if (failure === "no-role") continue;
-      return { report: { state: "unsuitable", reason: messageOf(error) } };
+      const reason = failure === "no-answer" ? noAnswer(platform) : messageOf(error);
+      return { report: { state: "unsuitable", reason } };
     }
     try {
       const facts = await readServerFacts(client);

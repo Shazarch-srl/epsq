@@ -8,6 +8,7 @@ import {
   latticeOver,
   placeIn,
   resolutionOf,
+  serviceFault,
   tilesFor,
   tileUrl,
   uvsIn,
@@ -164,5 +165,23 @@ describe("chooseSrid", () => {
     expect(chooseSrid([4326, 3857], 25833)).toBe(3857);
     expect(chooseSrid([4326], 25833)).toBe(4326);
     expect(chooseSrid([31468], 25833)).toBeUndefined();
+  });
+});
+
+describe("serviceFault", () => {
+  it("reads the words of a WMS and of a WMTS exception", () => {
+    const wms =
+      '<?xml version="1.0"?><ServiceExceptionReport version="1.3.0" xmlns="http://www.opengis.net/ogc"><ServiceException code="LayerNotDefined">\n  No such\n layer </ServiceException></ServiceExceptionReport>';
+    expect(serviceFault(wms)).toBe("No such layer");
+    expect(
+      serviceFault(
+        "<ows:Exception><ows:ExceptionText><![CDATA[Server busy]]></ows:ExceptionText></ows:Exception>",
+      ),
+    ).toBe("Server busy");
+  });
+
+  it("finds none in a page that is not an exception, or in an empty one", () => {
+    expect(serviceFault("<html><body>Maintenance</body></html>")).toBeUndefined();
+    expect(serviceFault("<ServiceException> </ServiceException>")).toBeUndefined();
   });
 });

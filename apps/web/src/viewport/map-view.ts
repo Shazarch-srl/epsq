@@ -14,6 +14,7 @@ import {
   type ImageryService,
   latticeOver,
   placeIn,
+  serviceFault,
   tilesFor,
   tileUrl,
   uvsIn,
@@ -371,8 +372,11 @@ async function bitmapAt(url: string, signal: AbortSignal): Promise<ImageBitmap> 
   if (!response.ok) throw new Error(`the map service answered HTTP ${response.status}.`);
   const type = response.headers.get("content-type") ?? "";
   if (!type.startsWith("image/")) {
+    const fault = serviceFault(await response.text());
     throw new Error(
-      `the map service answered ${type || "no image"}: ${(await response.text()).slice(0, 200)}`,
+      fault === undefined
+        ? `the map service answered ${type || "without a type"} instead of an image.`
+        : `the map service answered: ${fault}`,
     );
   }
   return createImageBitmap(await response.blob());

@@ -40,6 +40,11 @@ describe("connectFailure", () => {
     expect(connectFailure(new AggregateError([refused, refused]))).toBe("refused");
   });
 
+  it("knows a server that keeps the person waiting, as when Postgres.app asks about EPSq", () => {
+    expect(connectFailure(new Error("timeout expired"))).toBe("no-answer");
+    expect(connectFailure(new Error("canceling authentication due to timeout"))).toBe("no-answer");
+  });
+
   it("knows a server that wants a password, or got a wrong one", () => {
     expect(
       connectFailure(
@@ -61,7 +66,7 @@ describe("connectFailure", () => {
   });
 
   it("leaves any other failure for its own message", () => {
-    expect(connectFailure(new Error("timeout expired"))).toBe("other");
+    expect(connectFailure(new Error("too many clients already"))).toBe("other");
   });
 });
 
