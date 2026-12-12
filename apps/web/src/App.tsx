@@ -7,6 +7,7 @@ import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
+import { type ChangeSetSection, showChangeSetSection } from "./change-set-sections.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { useDraftFeatures } from "./drafts.ts";
@@ -252,12 +253,10 @@ function Editor() {
   };
   const selectFeatures = (members: readonly Member[], add: boolean) =>
     selectMany(add ? [...current(), ...members] : members);
-  const review = () => {
+  const showInChangeSet = (section: ChangeSetSection) => {
     setLeftTab("change-set");
     if (!sizes.leftOpen) layout.toggle("left");
-    requestAnimationFrame(() =>
-      document.getElementById("change-set-review")?.scrollIntoView({ block: "nearest" }),
-    );
+    showChangeSetSection(section);
   };
 
   useEffect(() => {
@@ -301,7 +300,7 @@ function Editor() {
 
   return (
     <div className="frame" style={layout.style}>
-      <ChangeSetBar onReview={review} />
+      <ChangeSetBar onReview={() => showInChangeSet("review")} />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
@@ -504,6 +503,7 @@ function Editor() {
           hiddenClasses={hiddenClasses}
           onStatus={onViewStatus}
           onNeedChangeSet={onNeedChangeSet}
+          onShowFindings={() => showInChangeSet("findings")}
         />
         {sizes.rightOpen && (
           <Splitter
@@ -562,7 +562,11 @@ function Editor() {
                 onNeedChangeSet={onNeedChangeSet}
               />
             ) : splitPiece !== undefined ? (
-              <SplitPieceInspector feature={splitPiece} onFrame={requestFrame} onReview={review} />
+              <SplitPieceInspector
+                feature={splitPiece}
+                onFrame={requestFrame}
+                onReview={() => showInChangeSet("review")}
+              />
             ) : newFeature !== undefined ? (
               <NewFeatureInspector
                 key={newFeature.objectid}

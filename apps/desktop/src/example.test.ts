@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createExample, exampleEnv, exampleName, readCodeLists } from "./example.ts";
 import { localProject, parseProjects } from "./projects.ts";
+
+// Reached only when the app runs; loading it in a fresh checkout would install Electron.
+vi.mock("electron", () => ({ utilityProcess: {} }));
 
 const XML = `<gml:Dictionary xmlns:gml="http://www.opengis.net/gml"><gml:name>Roofs</gml:name>
 <gml:dictionaryEntry><gml:Definition><gml:description>Flachdach</gml:description>
