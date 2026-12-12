@@ -41,6 +41,8 @@ export interface StartState {
   readonly local:
     | { readonly state: "ready" | "setup" }
     | { readonly state: "unavailable"; readonly reason: string };
+  /** Whether this build ships the Berlin Mitte example (ADR-0033). */
+  readonly example: boolean;
   /** The full name of the computer's account: the default name for approvals. */
   readonly accountName: string;
   /** The operating system, for the setup's steps. */
@@ -156,6 +158,8 @@ export interface DesktopBridge {
     readonly srid: number;
     readonly person: string;
   }): Promise<Outcome>;
+  /** Makes a local project that holds the Berlin Mitte example, saves it and opens it. */
+  createExample(input: { readonly person: string }): Promise<Outcome>;
   /** Reads the database as the server would, writing nothing. */
   checkConnection(input: ConnectionInput): Promise<ConnectionReport>;
   /** Checks the connection again, saves it and opens it. */

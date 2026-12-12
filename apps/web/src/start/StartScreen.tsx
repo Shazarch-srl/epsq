@@ -1,6 +1,6 @@
 /**
- * EPSq Desktop's start screen (roadmap R12): make a local project, connect to a 3DCityDB, or
- * reopen a saved one. One model is open at a time; the one open stays open until another one
+ * EPSq Desktop's start screen (roadmap R12): make a local project, connect to a 3DCityDB,
+ * explore the Berlin Mitte example, or reopen a saved project. One model is open at a time; the one open stays open until another one
  * opens.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import type { DesktopBridge, ProjectSummary, StartState } from "../desktop-types
 import { Icon } from "../icons.tsx";
 import { formatDate } from "../inspector-parts.tsx";
 import { ConnectDatabase } from "./ConnectDatabase.tsx";
+import { ExploreExample } from "./ExploreExample.tsx";
 import { LocalServerSetup } from "./LocalServerSetup.tsx";
 import { NewLocalProject } from "./NewLocalProject.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
@@ -23,7 +24,7 @@ type Loaded =
 export function StartScreen(props: { readonly bridge: DesktopBridge }) {
   const { bridge } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [form, setForm] = useState<"local" | "connection" | "restore">();
+  const [form, setForm] = useState<"local" | "connection" | "example" | "restore">();
 
   const load = useCallback(() => {
     // A reload after the setup keeps the screen as it is until the answer comes.
@@ -63,11 +64,7 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 title="New local project"
                 detail="A new model on this computer"
                 expanded={form === "local"}
-                unavailable={
-                  loaded.value.local.state === "unavailable"
-                    ? `${loaded.value.local.reason}.`
-                    : undefined
-                }
+                unavailable={unavailableLocally(loaded.value)}
                 onClick={() => setForm(form === "local" ? undefined : "local")}
               />
               <StartAction
@@ -77,6 +74,16 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 expanded={form === "connection"}
                 onClick={() => setForm(form === "connection" ? undefined : "connection")}
               />
+              {loaded.value.example && (
+                <StartAction
+                  icon="example"
+                  title="Explore Berlin Mitte"
+                  detail="A real model and a guide to learn EPSq"
+                  expanded={form === "example"}
+                  unavailable={unavailableLocally(loaded.value)}
+                  onClick={() => setForm(form === "example" ? undefined : "example")}
+                />
+              )}
             </div>
             {loaded.value.local.state !== "unavailable" && (
               <p className="start-more">
@@ -90,16 +97,25 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
                 </button>
               </p>
             )}
-            {(form === "local" || form === "restore") && loaded.value.local.state === "setup" && (
-              <LocalServerSetup
+            {form !== undefined &&
+              form !== "connection" &&
+              loaded.value.local.state === "setup" && (
+                <LocalServerSetup
+                  bridge={bridge}
+                  platform={loaded.value.platform}
+                  onReady={load}
+                  onCancel={() => setForm(undefined)}
+                />
+              )}
+            {form === "local" && loaded.value.local.state === "ready" && (
+              <NewLocalProject
                 bridge={bridge}
-                platform={loaded.value.platform}
-                onReady={load}
+                accountName={loaded.value.accountName}
                 onCancel={() => setForm(undefined)}
               />
             )}
-            {form === "local" && loaded.value.local.state === "ready" && (
-              <NewLocalProject
+            {form === "example" && loaded.value.local.state === "ready" && (
+              <ExploreExample
                 bridge={bridge}
                 accountName={loaded.value.accountName}
                 onCancel={() => setForm(undefined)}
@@ -137,9 +153,13 @@ function OpenNow(props: { readonly project: ProjectSummary }) {
   );
 }
 
-/** One of the two ways to start; a disabled one says why beside it. */
+/** Why no local project can be made now, if none can. */
+const unavailableLocally = ({ local }: StartState) =>
+  local.state === "unavailable" ? `${local.reason}.` : undefined;
+
+/** One of the ways to start; a disabled one says why beside it. */
 function StartAction(props: {
-  readonly icon: "local-project" | "connection";
+  readonly icon: "local-project" | "connection" | "example";
   readonly title: string;
   readonly detail: string;
   readonly expanded: boolean;
@@ -203,10 +223,7 @@ function Recent(props: {
         </p>
       )}
       {projects.length === 0 && listProblem === undefined && (
-        <p className="empty">
-          No projects yet. Make a local project or connect to a 3DCityDB, and it will be listed
-          here.
-        </p>
+        <p className="empty">No projects yet. The model you open first will be listed here.</p>
       )}
       <ul className="start-projects">
         {projects.map((p) => (

@@ -7,16 +7,20 @@
 import { basename, dirname, join } from "node:path";
 import { err, ok, type Result } from "@epsq/core";
 import {
+  type CodelistInput,
   CRS_CATALOG,
   type CrsChoice,
   type DumpPrograms,
+  inDatabase,
   type PreparationFailure,
   prepareCrsCatalog,
   prepareProject,
   readMigrations,
+  registerCodelist,
   restoreProject,
   runBackup,
   runCityDbSetup,
+  runDataLoad,
   runRestore,
   searchProjectedCrs,
 } from "@epsq/db";
@@ -55,11 +59,26 @@ export function parseLocalServerConfig(text: string): Result<LocalServerConfig, 
   return ok({ port, user: v.user, psql: v.psql });
 }
 
+/** A model a new project starts with instead of an empty one (ADR-0033). */
+export interface StartingModel {
+  /** The SQL file of its rows. */
+  readonly data: string;
+  /** The code lists its codes come from, registered beside it. */
+  readonly codeLists: readonly CodelistInput[];
+}
+
 /** The local server, as the shell uses it. */
 export interface LocalInstance {
   readonly address: InstanceAddress;
-  /** Prepares the project's database and worker role, or says which step failed. */
-  prepare(project: LocalProject, password: string): Promise<Result<void, PreparationFailure>>;
+  /**
+   * Prepares the project's database and worker role, empty or holding `model`, or says which
+   * step failed.
+   */
+  prepare(
+    project: LocalProject,
+    password: string,
+    model?: StartingModel,
+  ): Promise<Result<void, PreparationFailure>>;
   /** The projected CRSs a new project can be made in that match `text`. */
   searchCrs(text: string): Promise<CrsChoice[]>;
   /** Makes the database the CRS search reads, if it is not there. */
@@ -120,7 +139,7 @@ export function localInstance(options: {
   });
   return {
     address: { host: HOST, port: config.port },
-    prepare: async (project, password) =>
+    prepare: async (project, password, model) =>
       prepareProject(
         {
           connect,
@@ -129,6 +148,21 @@ export function localInstance(options: {
           migrations: await readMigrations(),
         },
         { ...worker(project, password), srid: project.srid },
+        model === undefined
+          ? []
+          : [
+              [
+                "load the model",
+                () => runDataLoad({ psql: config.psql, env }, project.database, model.data),
+              ],
+              [
+                "register its code lists",
+                () =>
+                  inDatabase({ connect }, project.database, async (db) => {
+                    for (const list of model.codeLists) await registerCodelist(db, list);
+                  }),
+              ],
+            ],
       ),
     searchCrs: async (text) => {
       const db = await connect(CRS_CATALOG);

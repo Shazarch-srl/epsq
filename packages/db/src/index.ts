@@ -118,12 +118,14 @@ export { groundIn, reprojectPlan } from "./placement.ts";
 export {
   CITYDB_SCRIPTS,
   type CityDbSetup,
+  inDatabase,
   type NewProject,
   type OwnerSession,
   type PreparationFailure,
   type ProjectTools,
   prepareProject,
   runCityDbSetup,
+  runDataLoad,
 } from "./project.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";

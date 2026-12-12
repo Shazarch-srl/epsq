@@ -3,11 +3,12 @@
  * person makes a local project, connects to a 3DCityDB or reopens a saved one; the shell then
  * starts that project's server and shows the editor on the project's own origin.
  */
+import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CITYDB_SCRIPTS } from "@epsq/db";
-import { app, BrowserWindow, dialog, Menu, net, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, net, protocol, shell, type WebContents } from "electron";
 import { accountName } from "./account.ts";
 import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
 import { serveBridge } from "./bridge.ts";
@@ -26,6 +27,9 @@ const here = (bundle: string, source: string) =>
 const serverEntry = here("./server.mjs", "../../server/src/main.ts");
 const checkEntry = here("./check-connection.mjs", "../../server/scripts/check-connection.ts");
 const webDir = here("../web/", "../../web/dist/");
+// The example is built for the installers; from the repository, the last one built, if any.
+const exampleDir = here("../example/", "../stage/example/");
+const example = existsSync(join(exampleDir, "example.sql")) ? { example: exampleDir } : {};
 const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));
 
 /** Settings every server gets from the shell's environment: the command bar's model. */
@@ -51,6 +55,7 @@ const opener = projectOpener({
     const local = await localState({ store, scripts });
     return local.state === "ready" ? local.instance.address : undefined;
   },
+  ...example,
   shared: Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => SHARED.test(entry[0]) && entry[1] !== undefined,
@@ -80,6 +85,35 @@ function serveOrigins() {
 
 const showStart = () => void window?.loadURL(`${START_ORIGIN}/`);
 
+/**
+ * Keeps a page on the shell's origins: links elsewhere open in the person's browser. Only an
+ * installed case's guide gets a window of its own, to read beside the editor.
+ */
+function guardLinks(contents: WebContents) {
+  const external = (url: string) => {
+    if (/^https?:/.test(url)) void shell.openExternal(url);
+  };
+  contents.setWindowOpenHandler(({ url }) => {
+    const open = opener.current()?.project;
+    if (open !== undefined && url.startsWith(`${projectOrigin(open.id)}/api/case/guide/`)) {
+      const overrideBrowserWindowOptions = {
+        width: 760,
+        height: 900,
+        webPreferences: { sandbox: true, contextIsolation: true },
+      };
+      return { action: "allow", overrideBrowserWindowOptions };
+    }
+    external(url);
+    return { action: "deny" };
+  });
+  contents.on("did-create-window", (created) => guardLinks(created.webContents));
+  contents.on("will-navigate", (event, url) => {
+    if (url.startsWith("epsq://")) return;
+    event.preventDefault();
+    external(url);
+  });
+}
+
 /** The window, which leaves the shell's origins only for the person's browser. */
 function openWindow() {
   window = new BrowserWindow({
@@ -88,18 +122,7 @@ function openWindow() {
     title: "EPSq",
     webPreferences: { sandbox: true, contextIsolation: true, preload },
   });
-  const external = (url: string) => {
-    if (/^https?:/.test(url)) void shell.openExternal(url);
-  };
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    external(url);
-    return { action: "deny" };
-  });
-  window.webContents.on("will-navigate", (event, url) => {
-    if (url.startsWith("epsq://")) return;
-    event.preventDefault();
-    external(url);
-  });
+  guardLinks(window.webContents);
   // The editor's title, after the name of the project it shows: one is open at a time.
   window.on("page-title-updated", (event, title) => {
     const open = opener.current()?.project;
@@ -135,6 +158,13 @@ function setMenu() {
   );
 }
 
+/** Downloads a file through the system's proxy settings; rejects after half a minute. */
+async function download(url: string): Promise<Uint8Array> {
+  const response = await net.fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /** The file dialogs of backups, attached to the window; backups go to Documents by default. */
 const backupFiles: BackupFiles = {
   saveBackup: async (name) => {
@@ -165,6 +195,8 @@ const backupFiles: BackupFiles = {
 app.whenReady().then(() => {
   serveBridge({
     files: backupFiles,
+    ...example,
+    download,
     now: () => new Date(),
     store,
     opener,

@@ -1,0 +1,54 @@
+{
+  "person": "Case author",
+  "terrain": {
+    "file": "dgm1/dgm1_392_5819.tif",
+    "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)"
+  },
+  "layers": [
+    {
+      "kind": "wms",
+      "name": "Orthophotos 2024",
+      "source": {
+        "title": "Digitale farbige TrueOrthophotos 2024 (DOP20RGBI), Geoportal Berlin",
+        "uri": "https://gdi.berlin.de/services/wms/truedop_2024",
+        "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)",
+        "crs": "EPSG:25833"
+      },
+      "service": {
+        "protocol": "wms",
+        "version": "1.3.0",
+        "url": "https://gdi.berlin.de/services/wms/truedop_2024?SERVICE=WMS&",
+        "layers": "truedop_2024",
+        "styles": "",
+        "format": "image/jpeg",
+        "srid": 25833
+      }
+    },
+    {
+      "kind": "vector",
+      "name": "Parcels",
+      "file": "map/parcels.geojson",
+      "srid": 25833,
+      "source": {
+        "title": "ALKIS Berlin Flurstücke, Geoportal Berlin",
+        "uri": "https://gdi.berlin.de/services/wfs/alkis_flurstuecke",
+        "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)",
+        "crs": "EPSG:25833",
+        "capturedAt": "2026-12-12"
+      }
+    },
+    {
+      "kind": "vector",
+      "name": "Streets",
+      "file": "map/streets.geojson",
+      "srid": 25833,
+      "source": {
+        "title": "Detailnetz Berlin, Straßenabschnitte, Geoportal Berlin",
+        "uri": "https://gdi.berlin.de/services/wfs/detailnetz",
+        "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)",
+        "crs": "EPSG:25833",
+        "capturedAt": "2026-12-12"
+      }
+    }
+  ]
+}

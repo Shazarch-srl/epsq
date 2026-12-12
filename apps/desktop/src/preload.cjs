@@ -10,6 +10,7 @@ if (location.protocol === "epsq:" && location.host === "start") {
     checkLocalServer: (input) => ipcRenderer.invoke("check-local-server", input),
     keepLocalServer: (input) => ipcRenderer.invoke("keep-local-server", input),
     createLocalProject: (input) => ipcRenderer.invoke("create-local-project", input),
+    createExample: (input) => ipcRenderer.invoke("create-example", input),
     checkConnection: (input) => ipcRenderer.invoke("check-connection", input),
     saveConnection: (input) => ipcRenderer.invoke("save-connection", input),
     open: (id) => ipcRenderer.invoke("open", id),

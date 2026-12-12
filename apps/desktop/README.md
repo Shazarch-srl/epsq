@@ -2,7 +2,8 @@
 
 EPSq Desktop's shell (Electron, [ADR-0030](../../docs/adr/0030-run-editor-server-and-postgresql-on-the-workstation.md),
 roadmap [R12](../../docs/product/roadmap.md#r12--epsq-desktop-v01)). It opens on the start
-screen: make a local project, connect to a 3DCityDB, or reopen a saved one. File › Open… (⌘O)
+screen: make a local project, connect to a 3DCityDB, explore the Berlin Mitte example, or reopen
+a saved project. File › Open… (⌘O)
 comes back to it; the open project stays open until another one opens.
 
 ```bash
@@ -41,6 +42,9 @@ stack's 54320. `EPSQ_LLM_*` variables reach every server, for the command bar.
 - `src/project-actions.ts` is what the start screen does to saved projects: keeping a new
   one, settings, forgetting a connection, backup and restore (`restoreProject` in
   `@epsq/db`).
+- `src/example.ts` makes the Berlin Mitte example ([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)):
+  a local project filled with the rows the build ships, with its code lists downloaded. Run from
+  the repository, the start screen offers it once `stage/example/` exists.
 - `src/open-project.ts` starts a project's server (`src/server-process.ts`) with a new
   secret and the project's person (`EPSQ_PERSON`, [ADR-0031](../../docs/adr/0031-on-the-desktop-the-workstation-names-the-person.md)),
   and stops the previous one only once it listens.
@@ -59,11 +63,15 @@ matches the host (`PGSSLMODE=verify-full`).
 ## Installers
 
 ```bash
+sh cases/berlin-mitte/build-example.sh
 pnpm --filter @epsq/desktop dist
 ```
 
-`dist` builds the editor, bundles the shell, the server and the connection check into
-`stage/` (`scripts/bundle.ts`) and makes, in `release/`, a `.dmg` for macOS on Apple Silicon
+`build-example.sh` builds the example's rows into `cases/berlin-mitte/.cache/example.sql`, with
+Docker. Run it once, and again when the case, the ledger's schema or 3DCityDB's version changes.
+
+`dist` builds the editor, bundles the shell, the server and the connection check into `stage/`
+(`scripts/bundle.ts`), gathers the example and its guide there (`scripts/example.ts`) and makes, in `release/`, a `.dmg` for macOS on Apple Silicon
 and an NSIS installer for Windows x64, both from macOS ([ADR-0032](../../docs/adr/0032-package-the-desktop-as-one-bundle-per-process.md)).
 `electron-builder.yml` holds their settings; the icon is `build/icon.svg`, rendered to
 `build/icon.png` at 1024 px.

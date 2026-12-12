@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FeatureDetail, MAX_OBJECTIDS } from "@epsq/core";
@@ -149,6 +149,34 @@ describe("GET /case", () => {
       steps: [{ step: "Loaded", done: true }],
     });
     expect(await (await createApp({ version: "test" }).request("/case")).json()).toBeNull();
+  });
+
+  it("serves the case's guide, and nothing beside its folder", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "epsq-case-"));
+    try {
+      await mkdir(join(folder, "guide"));
+      await writeFile(join(folder, "guide", "index.html"), "<h1>The case</h1>");
+      await writeFile(join(folder, "check.sql"), "select 1");
+      const withGuide = createApp({
+        version: "test",
+        installedCase: {
+          title: "The case",
+          summary: "Bring it up to date.",
+          tutorial: "docs/tutorial/case.md",
+          guide: "index.html",
+          guideDir: join(folder, "guide"),
+          steps: async () => [],
+        },
+      });
+      expect(await (await withGuide.request("/case/guide/index.html")).text()).toContain(
+        "The case",
+      );
+      expect((await withGuide.request("/case/guide/../check.sql")).status).toBe(404);
+      expect((await withGuide.request("/case/guide/..%2Fcheck.sql")).status).toBe(404);
+      expect(await (await withGuide.request("/case")).json()).not.toHaveProperty("guideDir");
+    } finally {
+      await rm(folder, { recursive: true });
+    }
   });
 });
 

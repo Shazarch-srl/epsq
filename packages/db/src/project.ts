@@ -43,12 +43,14 @@ export interface PreparationFailure {
 }
 
 /**
- * Prepares `project` on the instance. On failure, drops what it made, so the same project can
- * be prepared again, and says which step failed.
+ * Prepares `project` on the instance, then runs `filling`: the steps that put a first model in
+ * it, if it does not start empty. On failure, drops what it made, so the same project can be
+ * prepared again, and says which step failed.
  */
 export async function prepareProject(
   tools: ProjectTools,
   project: NewProject,
+  filling: readonly ProjectStep[] = [],
 ): Promise<Result<void, PreparationFailure>> {
   const { database } = project;
   const maintenance = tools.maintenanceDatabase;
@@ -60,6 +62,7 @@ export async function prepareProject(
       "create the EPSq ledger",
       () => inDatabase(tools, database, (db) => applyMigrations(db, tools.migrations)),
     ],
+    ...filling,
     ["create the role for daily work", () => inDatabase(tools, database, createWorker(project))],
   ];
   return runSteps(tools, project, steps);
@@ -161,6 +164,25 @@ export function runCityDbSetup(setup: CityDbSetup) {
       ],
       { cwd: setup.scripts, env: setup.env },
     );
+}
+
+/**
+ * Loads the rows of the SQL file `file` into `database` with `psql`, all or none: a model
+ * shipped as data for a project just prepared (ADR-0033).
+ */
+export function runDataLoad(
+  login: Pick<CityDbSetup, "psql" | "env">,
+  database: string,
+  file: string,
+): Promise<void> {
+  return runProgram(
+    login.psql,
+    [
+      ...["-X", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction"],
+      ...["-d", database, "-f", file],
+    ],
+    { env: login.env },
+  );
 }
 
 /**

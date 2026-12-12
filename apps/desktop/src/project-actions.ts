@@ -5,6 +5,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { err, ok, type Result } from "@epsq/core";
+import type { PreparationFailure } from "@epsq/db";
 import type {
   BackupChoice,
   BackupOutcome,
@@ -19,6 +20,7 @@ import {
   projectNamesOf,
   record,
 } from "./bridge-input.ts";
+import type { LocalInstance, StartingModel } from "./local-instance.ts";
 import { localState } from "./local-state.ts";
 import type { ProjectOpener } from "./open-project.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -83,6 +85,38 @@ export async function keepAndOpen(
   return deps.opener.open(project);
 }
 
+/**
+ * The local server, ready for a new project whose password can be kept, or why it is not. Asked
+ * first: a database whose password cannot be kept could never be opened again.
+ */
+export async function readyInstance(
+  deps: Pick<ActionDeps, "store" | "scripts">,
+): Promise<Result<LocalInstance, string>> {
+  const local = await localState(deps);
+  if (local.state === "unavailable") return err(`${local.reason}.`);
+  if (local.state === "setup") return err("Set up the local server first.");
+  const keychain = await deps.store.canKeepPasswords();
+  return keychain.ok ? ok(local.instance) : err(`The project was not made: ${keychain.error}.`);
+}
+
+/** Prepares a new local project, empty or holding `model`, saves it and opens it. */
+export async function prepareAndOpen(
+  deps: Pick<ActionDeps, "store" | "opener">,
+  instance: LocalInstance,
+  project: LocalProject,
+  model?: StartingModel,
+): Promise<Outcome> {
+  const password = newPassword();
+  const prepared = await instance.prepare(project, password, model);
+  if (!prepared.ok) return { ok: false, error: failureOf(prepared.error) };
+  return keepAndOpen(deps, project, password);
+}
+
+/** The password of a new project's worker role. */
+const newPassword = () => randomBytes(24).toString("base64url");
+
+const failureOf = ({ step, message }: PreparationFailure) => `Could not ${step}: ${message}`;
+
 /** The saved project the page names, or why there is none. */
 async function savedProject(
   deps: Pick<ActionDeps, "store">,
@@ -138,24 +172,17 @@ export async function chooseBackup(deps: ActionDeps): Promise<BackupChoice | und
 
 /** Restores a backup as a new local project, saves it and opens it. */
 export async function restoreBackup(deps: ActionDeps, input: unknown): Promise<Outcome> {
-  const local = await localState(deps);
-  if (local.state === "unavailable") return { ok: false, error: `${local.reason}.` };
-  if (local.state === "setup") return { ok: false, error: "Set up the local server first." };
+  const instance = await readyInstance(deps);
+  if (!instance.ok) return instance;
   const names = projectNamesOf(input);
   if (!names.ok) return names;
   const file = backupFileOf(input);
   if (!file.ok) return file;
-  // Checked first: a database whose password cannot be kept could never be opened again.
-  const keychain = await deps.store.canKeepPasswords();
-  if (!keychain.ok) return { ok: false, error: `The backup was not restored: ${keychain.error}.` };
   // The CRS is the backup's, read once it is restored.
   const project = localProject(randomUUID(), { ...names.value, srid: 0 });
-  const password = randomBytes(24).toString("base64url");
-  const restored = await local.instance.restore(project, password, file.value);
-  if (!restored.ok) {
-    const { step, message } = restored.error;
-    return { ok: false, error: `Could not ${step}: ${message}` };
-  }
+  const password = newPassword();
+  const restored = await instance.value.restore(project, password, file.value);
+  if (!restored.ok) return { ok: false, error: failureOf(restored.error) };
   return keepAndOpen(deps, { ...project, srid: restored.value }, password);
 }
 

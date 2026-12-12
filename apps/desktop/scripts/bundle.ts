@@ -1,12 +1,14 @@
 /**
  * Gathers what the installers carry into `stage/` (ADR-0032): the shell, the server and the
- * connection check bundled with their dependencies in `lib/`, the built editor in `web/`, and
- * the files `@epsq/db` reads beside its code, `citydb/` and `migrations/`. Run it after
- * `pnpm --filter @epsq/web build`; `pnpm --filter @epsq/desktop dist` does both.
+ * connection check bundled with their dependencies in `lib/`, the built editor in `web/`, the
+ * files `@epsq/db` reads beside its code, `citydb/` and `migrations/`, and the Berlin Mitte
+ * example in `example/` (ADR-0033). Run it after `pnpm --filter @epsq/web build`;
+ * `pnpm --filter @epsq/desktop dist` does both.
  */
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
+import { stageExample } from "./example.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const stage = at("../stage/");
@@ -33,6 +35,7 @@ await cp(at("../src/preload.cjs"), `${stage}lib/preload.cjs`);
 await cp(at("../../../packages/db/citydb/"), `${stage}citydb`, { recursive: true });
 await cp(at("../../../packages/db/migrations/"), `${stage}migrations`, { recursive: true });
 await cp(at("../../web/dist/"), `${stage}web`, { recursive: true });
+await stageExample(`${stage}example/`);
 
 const shell = JSON.parse(await readFile(at("../package.json"), "utf8")) as {
   readonly productName: string;
