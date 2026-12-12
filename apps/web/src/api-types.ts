@@ -68,6 +68,11 @@ export interface RequirementCount {
   readonly missing: number;
 }
 
+/** What POST /completeness counts in a selection, with the features that lack the property. */
+export interface SelectionRequirementCount extends RequirementCount {
+  readonly objectids: readonly string[];
+}
+
 /** Features with a property the profile binds to a code list, and with a code outside it. */
 export interface CodeListCount {
   readonly className: string;

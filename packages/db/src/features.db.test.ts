@@ -364,7 +364,13 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
     const ofParts = () =>
       countMissing(tx, registry, required, ["epsq-test-part-1", "epsq-test-part-2"]);
     expect(await ofParts()).toEqual([
-      { className: "bldg:BuildingPart", property: "bldg:roofType", features: 2, missing: 1 },
+      {
+        className: "bldg:BuildingPart",
+        property: "bldg:roofType",
+        features: 2,
+        missing: 1,
+        objectids: ["epsq-test-part-2"],
+      },
     ]);
 
     await tx.query(`
@@ -384,7 +390,13 @@ describe.skipIf(!configured)("completeness queries on 3DCityDB", () => {
     const required = [{ class: "bldg:AbstractBuilding", properties: ["bldg:roofType"] }];
     const counts = await countMissing(tx, registry, required, ["epsq-test-building"]);
     expect(counts).toEqual([
-      { className: BUILDING, property: "bldg:roofType", features: 1, missing: 1 },
+      {
+        className: BUILDING,
+        property: "bldg:roofType",
+        features: 1,
+        missing: 1,
+        objectids: ["epsq-test-building"],
+      },
     ]);
     expect(await countMissing(tx, registry, required, [])).toEqual([]);
   });

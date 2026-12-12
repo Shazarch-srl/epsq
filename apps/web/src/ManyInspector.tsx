@@ -4,9 +4,9 @@
 import { collectEdits, MAX_OBJECTIDS, type PropertyInput } from "@epsq/core";
 import { classLabel, label } from "@epsq/schema";
 import { useCallback, useEffect, useState } from "react";
-import { useBeginActivity, useTrackActivity } from "./activity.tsx";
+import { useBeginActivity } from "./activity.tsx";
 import { get, type Resource, type Sent, send } from "./api.ts";
-import type { ClassPropertyView, RequirementCount } from "./api-types.ts";
+import type { ClassPropertyView, SelectionRequirementCount } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { useEditing } from "./editing.tsx";
 import { ClassTile } from "./face.tsx";
@@ -225,10 +225,8 @@ function SelectionCompleteness(props: {
   readonly onSelect: (members: readonly Member[]) => void;
 }) {
   const begin = useBeginActivity();
-  const track = useTrackActivity();
   const { profile, dataVersion } = useEditing();
-  const [counts, setCounts] = useState<Sent<RequirementCount[]>>();
-  const [problem, setProblem] = useState<string>();
+  const [counts, setCounts] = useState<Sent<SelectionRequirementCount[]>>();
   const key = props.members.map((m) => m.objectid).join(" ");
   const required = profile !== undefined && profile.required.length > 0;
   const tooMany = props.members.length > MAX_OBJECTIDS;
@@ -238,7 +236,7 @@ function SelectionCompleteness(props: {
     let current = true;
     const end = begin("Checking selection completeness");
     setCounts(undefined);
-    void send<RequirementCount[]>("POST", "/completeness", { objectids: key.split(" ") })
+    void send<SelectionRequirementCount[]>("POST", "/completeness", { objectids: key.split(" ") })
       .then((sent) => {
         if (current) setCounts(sent);
       })
@@ -251,18 +249,10 @@ function SelectionCompleteness(props: {
   if (!required || tooMany) return null;
 
   const lacking = counts?.ok === true ? counts.data.filter((c) => c.missing > 0) : [];
-  const narrow = (c: RequirementCount) =>
-    track("Finding features with missing values", async () => {
-      setProblem(undefined);
-      const query = new URLSearchParams({ class: c.className, property: c.property });
-      const answer = await get<{ objectids: string[] }>(`/features/select?${query}`);
-      if (!answer.ok) {
-        setProblem(`Could not find those features: ${answer.message}`);
-        return;
-      }
-      const found = new Set(answer.data.objectids);
-      props.onSelect(props.members.filter((m) => found.has(m.objectid)));
-    });
+  const narrow = (c: SelectionRequirementCount) => {
+    const found = new Set(c.objectids);
+    props.onSelect(props.members.filter((m) => found.has(m.objectid)));
+  };
   return (
     <Section
       id="many-completeness"
@@ -270,7 +260,7 @@ function SelectionCompleteness(props: {
       title="Completeness"
       count={counts?.ok === true ? lacking.length || undefined : undefined}
       tone={lacking.length > 0 ? "warning" : undefined}
-      explain={`What the profile “${profile.title}” requires and these features lack.`}
+      explain={`Missing values required by the active profile (${profile.title}) for this selection.`}
     >
       {counts === undefined && <Skeleton lines={2} />}
       {counts?.ok === false && (
@@ -296,18 +286,13 @@ function SelectionCompleteness(props: {
                 type="button"
                 className="link-button"
                 title="Select and frame these features"
-                onClick={() => void narrow(c)}
+                onClick={() => narrow(c)}
               >
                 {c.missing.toLocaleString()} of {c.features.toLocaleString()} missing
               </button>
             </li>
           ))}
         </ul>
-      )}
-      {problem !== undefined && (
-        <p className="bar-problem" role="alert">
-          {problem}
-        </p>
       )}
     </Section>
   );
