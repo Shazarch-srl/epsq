@@ -20,6 +20,13 @@ import type { IconName } from "./icons.tsx";
 export const MENU_PLACES = ["tools", "view", "inspect", "remove"] as const;
 export type MenuPlace = (typeof MENU_PLACES)[number];
 
+/** A command's place in the selection's context menu, and its short name there. */
+export interface MenuEntry {
+  readonly place: MenuPlace;
+  /** Short, since the menu's heading already names what it acts on: "Split", "Frame". */
+  readonly label: string;
+}
+
 export interface Command {
   readonly name: string;
   /** `KeyboardEvent.key` of its single-key shortcut, lower case for letters. */
@@ -31,7 +38,7 @@ export interface Command {
   /** Why the command cannot run now; undefined when it can. */
   readonly unavailable?: string | undefined;
   /** Where the selection's context menu lists it; undefined when it has no place there. */
-  readonly menu?: MenuPlace | undefined;
+  readonly menu?: MenuEntry | undefined;
   readonly icon?: IconName | undefined;
 }
 

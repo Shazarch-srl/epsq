@@ -3165,18 +3165,30 @@ code {
 }
 
 /* Context menus: the selection's or a class's, at the pointer, over everything */
+/* Denser than the tool bar's menus, like the system's own: short rows, smaller type. */
 .context-menu {
   position: fixed;
   z-index: 30;
-  min-width: 28ch;
-  max-width: 48ch;
+  min-width: 18ch;
+  max-width: 32ch;
+  font-size: var(--text-sm);
+}
+
+.context-menu-item {
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
+}
+
+.context-menu .shortcut {
+  padding: 0 var(--space-1);
 }
 
 .context-menu-heading {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
 }
 
 .context-menu-names {
@@ -3205,5 +3217,5 @@ code {
 
 /* Keeps the names in line when a command has no icon. */
 .context-menu-no-icon {
-  width: var(--space-5);
+  width: var(--space-4);
 }

@@ -38,7 +38,7 @@ export function toolsFor(
 
 /** The commands with a place in the selection's context menu, in its groups and their order. */
 export function selectionMenu(commands: readonly Command[]): Command[][] {
-  return MENU_PLACES.map((place) => commands.filter((c) => c.menu === place)).filter(
+  return MENU_PLACES.map((place) => commands.filter((c) => c.menu?.place === place)).filter(
     (group) => group.length > 0,
   );
 }

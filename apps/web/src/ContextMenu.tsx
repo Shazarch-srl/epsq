@@ -213,10 +213,10 @@ export function ContextMenu(props: {
             type="button"
             role="menuitem"
             tabIndex={-1}
-            className="tool-menu-item"
+            className="tool-menu-item context-menu-item"
             aria-disabled={command.unavailable !== undefined || undefined}
             aria-keyshortcuts={shortcutLabel(command)}
-            title={command.unavailable}
+            title={command.unavailable ?? command.name}
             onMouseDown={(event) => {
               // An item that cannot act keeps the focus in the menu.
               if (command.unavailable !== undefined) event.preventDefault();
@@ -226,9 +226,9 @@ export function ContextMenu(props: {
             {command.icon === undefined ? (
               <span className="context-menu-no-icon" />
             ) : (
-              <Icon name={command.icon} />
+              <Icon name={command.icon} size={16} />
             )}
-            <span>{command.name}</span>
+            <span>{command.menu?.label ?? command.name}</span>
             {shortcutLabel(command) !== undefined && (
               <kbd className="shortcut">{shortcutLabel(command)}</kbd>
             )}

@@ -36,10 +36,8 @@ export function FeatureRemoval(props: {
     else onNeedChangeSet("A feature removal", () => setConfirming(true));
   };
   const icon = pending ? "undo" : "remove";
-  usePublishCommands(
-    "feature-removal",
-    eligible ? [{ name, icon, menu: "remove", run, unavailable }] : [],
-  );
+  const menu = { place: "remove", label: pending ? "Undo removal" : "Remove…" } as const;
+  usePublishCommands("feature-removal", eligible ? [{ name, icon, menu, run, unavailable }] : []);
   if (!eligible) return null;
   const contained = pending || confirming ? containedClasses(detail.properties) : [];
 

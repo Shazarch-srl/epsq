@@ -42,12 +42,23 @@ describe("toolsFor", () => {
 
 describe("selectionMenu", () => {
   const commands: Command[] = [
-    { name: "Remove from model…", menu: "remove", run },
-    { name: "Frame the selection", key: "f", menu: "view", run },
+    { name: "Remove from model…", menu: { place: "remove", label: "Remove…" }, run },
+    { name: "Frame the selection", key: "f", menu: { place: "view", label: "Frame" }, run },
     { name: "Top view", key: "t", run },
-    { name: "Split the selection in two", key: "s", menu: "tools", unavailable: "Busy", run },
-    { name: "Correct the roof of the selection", key: "c", menu: "tools", run },
-    { name: "Copy the object ID", menu: "inspect", run },
+    {
+      name: "Split the selection in two",
+      key: "s",
+      menu: { place: "tools", label: "Split" },
+      unavailable: "Busy",
+      run,
+    },
+    {
+      name: "Correct the roof of the selection",
+      key: "c",
+      menu: { place: "tools", label: "Correct roof" },
+      run,
+    },
+    { name: "Copy the object ID", menu: { place: "inspect", label: "Copy object ID" }, run },
   ];
 
   it("groups the commands with a place in the menu's order, each group as published", () => {

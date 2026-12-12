@@ -88,8 +88,10 @@ every addition passes the checklist at the end of this file.
   derived, never a list per class: a heading naming the target (its face, name and class),
   then the published commands that place themselves in it, each with its key, in four groups:
   the tools that apply to the selection, the view (frame, layers, the shape before), what the
-  inspector shows (findings, versions, the identifier), and Remove from model last. A tool
-  that applies but cannot run now is dimmed with why. A right-click first selects what a click
+  inspector shows (findings, versions, the identifier), and Remove from model last. Since the
+  heading names the target, each command shows a short label there ("Split", "Frame",
+  "Versions"), its full name on hover; rows are denser than the tool bar's menus, like the
+  system's own. A tool that applies but cannot run now is dimmed with why. A right-click first selects what a click
   would, but keeps the selection when it is on it; a right-drag still pans, so the menu opens
   only on a short, still click. While a tool is under way, the right-click is the tool's. The
   menu is a WAI-ARIA menu: arrows, Home and End move, Enter runs, a command's key runs it, Esc

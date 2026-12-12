@@ -29,7 +29,7 @@ import {
 } from "../ContextMenu.tsx";
 import { PARTS_HINT, useClassChecks } from "../class-checks.ts";
 import type { Classer } from "../class-tool.tsx";
-import { type Command, type MenuPlace, useLastRefusal, usePublishCommands } from "../commands.tsx";
+import { type Command, type MenuEntry, useLastRefusal, usePublishCommands } from "../commands.tsx";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { editRefusal, useEditing } from "../editing.tsx";
 import { SEVERITY, useOpenFindings, worst } from "../findings.tsx";
@@ -1090,8 +1090,8 @@ export function ViewportPanel(props: {
       surface: (c) => SURFACE_CLASSES.includes(c),
     },
   );
-  const menuFor = (tool: SelectionTool): MenuPlace | undefined =>
-    applies.has(tool) ? "tools" : undefined;
+  const menuFor = (tool: SelectionTool, label: string): MenuEntry | undefined =>
+    applies.has(tool) ? { place: "tools", label } : undefined;
   /** How a tool shows on the bar: pressed while under way, with what its guide marks. */
   const state = (kind: ToolKind, also = true) =>
     guide?.kind === kind && also ? { pressed: true, attention: attention(guide) } : {};
@@ -1119,7 +1119,7 @@ export function ViewportPanel(props: {
     className: BUILDING_PARTS.part,
     group: faceOf(BUILDING_PARTS.part).module,
     key: "j",
-    menu: menuFor("part"),
+    menu: menuFor("part", "Add part"),
     ...state("part"),
     unavailable: onSelected("parts", PARTS_HINT) ?? classChecks.parts(feature?.className),
     run: () => {
@@ -1180,7 +1180,7 @@ export function ViewportPanel(props: {
         name: "Correct the roof of the selection",
         icon: "roof",
         key: "c",
-        menu: menuFor("roof"),
+        menu: menuFor("roof", "Correct roof"),
         ...state("roof"),
         unavailable: onSelected("a roof correction"),
         run: () => startOnSelected("A roof correction", corrector),
@@ -1189,7 +1189,7 @@ export function ViewportPanel(props: {
         name: "Split the selection in two",
         icon: "split",
         key: "s",
-        menu: menuFor("split"),
+        menu: menuFor("split", "Split"),
         ...state("split"),
         unavailable: onSelected("a split"),
         run: () => startOnSelected("A split", props.splitter),
@@ -1198,7 +1198,7 @@ export function ViewportPanel(props: {
         name: "Windows and doors in the walls of the selection",
         icon: "window",
         key: "o",
-        menu: menuFor("openings"),
+        menu: menuFor("openings", "Windows and doors"),
         ...state("openings"),
         unavailable: onSelected("openings", "Select a building, a building part or a wall first"),
         run: startOpenings,
@@ -1207,7 +1207,7 @@ export function ViewportPanel(props: {
         name: "Merge the selected parts or buildings into one",
         icon: "merge",
         key: "m",
-        menu: menuFor("merge"),
+        menu: menuFor("merge", "Merge"),
         ...state("merge"),
         unavailable: mergeable,
         run: startMerge,
@@ -1216,7 +1216,7 @@ export function ViewportPanel(props: {
         name: "Group the selected features",
         icon: "group",
         key: "k",
-        menu: menuFor("group"),
+        menu: menuFor("group", "Group"),
         ...state("group"),
         unavailable: groupable,
         run: () => whenEditable("A group", () => props.grouper.start(members)),
@@ -1228,7 +1228,7 @@ export function ViewportPanel(props: {
         name: "Frame the selection",
         icon: "frame",
         key: "f",
-        menu: "view",
+        menu: { place: "view", label: "Frame" },
         unavailable: nothingSelected && "Select a feature first",
         run: frameSelection,
       },
@@ -1251,7 +1251,7 @@ export function ViewportPanel(props: {
         name: "Show the shape before the change",
         icon: "compare",
         key: "y",
-        menu: "view",
+        menu: { place: "view", label: "Shape before" },
         pressed: outliningBefore,
         unavailable:
           replaced.size === 0

@@ -419,7 +419,7 @@ function layerCommands(
     {
       name: off ? `Show ${name} in the 3D view` : `Hide ${name} in the 3D view`,
       icon: off ? "eye" : "hidden",
-      menu: "view",
+      menu: { place: "view", label: off ? `Show ${name}` : `Hide ${name}` },
       run: () => toggle(className),
     },
     ...(classes.length > 1
@@ -429,7 +429,10 @@ function layerCommands(
               ? "Show every class again"
               : `Show only ${name} in the 3D view`,
             icon: "isolate",
-            menu: "view",
+            menu: {
+              place: "view",
+              label: alone(className, classes, hidden) ? "Show every class" : `Show only ${name}`,
+            },
             run: () => isolate(className),
           } satisfies Command,
         ]

@@ -53,7 +53,7 @@ export function Inspector(props: {
           {
             name: "Change the class of the selection",
             icon: "class-change",
-            menu: "tools",
+            menu: { place: "tools", label: "Change class" },
             ...changeClass,
           } satisfies Command,
         ]),
@@ -385,7 +385,7 @@ function inspectCommands(
           {
             name: "Show the findings of the selection",
             icon: "warning",
-            menu: "inspect",
+            menu: { place: "inspect", label: "Findings" },
             run: () => show("findings"),
           } satisfies Command,
         ]
@@ -393,13 +393,13 @@ function inspectCommands(
     {
       name: "Show the versions of the selection",
       icon: "history",
-      menu: "inspect",
+      menu: { place: "inspect", label: "Versions" },
       run: () => show("history"),
     },
     {
       name: "Copy the object ID of the selection",
       icon: "link",
-      menu: "inspect",
+      menu: { place: "inspect", label: "Copy object ID" },
       run: () => void navigator.clipboard?.writeText(detail.objectid),
     },
   ];
