@@ -4,6 +4,9 @@
  * later: set EPSQ_PSQL=<psql>; without it those tests are skipped.
  */
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { probeAccess } from "./access.ts";
@@ -15,6 +18,7 @@ import {
   type ProjectTools,
   prepareProject,
   runCityDbSetup,
+  runDataLoad,
 } from "./project.ts";
 
 const configured = process.env.PGHOST !== undefined;
@@ -116,6 +120,44 @@ describe.skipIf(!configured)("prepareProject on PostgreSQL", () => {
         expect(srid.rows).toEqual([{ srid: 25833 }]);
       } finally {
         await worker.end();
+      }
+    });
+
+    it("fills a project with a model's rows and their statistics, or leaves nothing behind when they do not load", async () => {
+      const folder = await mkdtemp(join(tmpdir(), "epsq-data-"));
+      const rows = join(folder, "rows.sql");
+      const agent = "insert into epsq.agent (kind, name) values ('person', 'Case author');\n";
+      const filled = async (sql: string) => {
+        await writeFile(rows, sql);
+        const project = newProject();
+        made.push(project);
+        const load = () => runDataLoad({ psql: psql ?? "", env }, project.database, rows);
+        const prepared = await prepareProject(await tools(setUp()), project, [
+          ["load the model", load],
+        ]);
+        return { project, prepared };
+      };
+      try {
+        const { project, prepared } = await filled(agent);
+        expect(prepared.ok).toBe(true);
+        const db = new pg.Client({ database: project.database });
+        await db.connect();
+        const agents = await db.query("select name from epsq.agent");
+        const analysed = await db.query(
+          "select reltuples::int as rows from pg_class where oid = 'epsq.agent'::regclass",
+        );
+        await db.end();
+        expect(agents.rows).toEqual([{ name: "Case author" }]);
+        expect(analysed.rows).toEqual([{ rows: 1 }]);
+
+        const failed = await filled(`${agent}insert into epsq.nowhere values (1);\n`);
+        expect(failed.prepared).toMatchObject({
+          ok: false,
+          error: { step: "load the model", message: expect.stringContaining("epsq.nowhere") },
+        });
+        expect(await leftovers(failed.project)).toEqual({ database: false, role: false });
+      } finally {
+        await rm(folder, { recursive: true });
       }
     });
 

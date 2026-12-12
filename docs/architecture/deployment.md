@@ -131,7 +131,9 @@ covers loading, running and resetting the case.
 `EPSQ_CASE` identifies the case folder inside the server container. The server reads
 `case.json` for the title, summary and tutorial path, and runs `check.sql` read-only to report
 progress through `GET /case`. The editor shows the case and its progress in the welcome
-screen and Getting started only when a case is configured.
+screen and Getting started only when a case is configured. Where `case.json` also names a
+`guide`, a page in the folder's `guide/`, the server serves that folder under `/case/guide/` and
+the editor links the page, as EPSq Desktop's example does (ADR-0033).
 
 ## Command bar model (optional)
 

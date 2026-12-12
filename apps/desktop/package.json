@@ -13,6 +13,7 @@
   "dependencies": {
     "@epsq/core": "workspace:*",
     "@epsq/db": "workspace:*",
+    "@epsq/schema": "workspace:*",
     "pg": "8.23.1"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@
  * answered over IPC. Only the start screen's origin may call it, and what it sends is checked
  * here: the page is not trusted with the shell's powers.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import type {
   ConnectionReport,
@@ -16,6 +16,7 @@ import type {
 } from "../../web/src/desktop-types.ts";
 import { START_ORIGIN } from "./app-origin.ts";
 import { connectionInputOf, localServerInputOf, record, text } from "./bridge-input.ts";
+import { createExample, type ExampleDeps } from "./example.ts";
 import { localInstance } from "./local-instance.ts";
 import { probeLocalServer } from "./local-setup.ts";
 import { localState } from "./local-state.ts";
@@ -27,6 +28,8 @@ import {
   chooseBackup,
   forgetConnection,
   keepAndOpen,
+  prepareAndOpen,
+  readyInstance,
   restoreBackup,
   saveSettings,
 } from "./project-actions.ts";
@@ -34,7 +37,7 @@ import type { ProjectStore } from "./project-store.ts";
 import { localProject, savedConnection, summaryOf } from "./projects.ts";
 
 /** What the bridge works with. */
-export interface BridgeDeps extends ActionDeps {
+export interface BridgeDeps extends ActionDeps, ExampleDeps {
   readonly store: ProjectStore;
   readonly opener: ProjectOpener;
   readonly accountName: () => Promise<string>;
@@ -69,6 +72,7 @@ export function serveBridge(deps: BridgeDeps): void {
   });
   handle("keep-local-server", (input) => keepLocalServer(deps, input));
   handle("create-local-project", (input) => createLocalProject(deps, input));
+  handle("create-example", (input) => createExample(deps, input));
   handle("check-connection", async (input): Promise<ConnectionReport> => {
     const connection = connectionInputOf(input);
     if (!connection.ok) return { state: "unavailable", reason: connection.error };
@@ -99,6 +103,7 @@ async function startState(deps: BridgeDeps): Promise<StartState> {
     ...(saved.ok ? {} : { listProblem: saved.error }),
     ...(open === undefined ? {} : { open: summaryOf(open) }),
     local: await localSummary(deps),
+    example: deps.example !== undefined,
     accountName: await deps.accountName(),
     platform: deps.platform,
   };
@@ -139,9 +144,8 @@ async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcom
 }
 
 async function createLocalProject(deps: BridgeDeps, input: unknown): Promise<Outcome> {
-  const local = await localState(deps);
-  if (local.state === "unavailable") return { ok: false, error: `${local.reason}.` };
-  if (local.state === "setup") return { ok: false, error: "Set up the local server first." };
+  const instance = await readyInstance(deps);
+  if (!instance.ok) return instance;
   const fields = record(input);
   const name = text(fields.name);
   const person = text(fields.person);
@@ -149,17 +153,8 @@ async function createLocalProject(deps: BridgeDeps, input: unknown): Promise<Out
   if (name === "" || person === "" || typeof srid !== "number" || !Number.isInteger(srid)) {
     return { ok: false, error: "A project needs a name, a CRS and the name used for approvals." };
   }
-  // Checked first: a database whose password cannot be kept could never be opened again.
-  const keychain = await deps.store.canKeepPasswords();
-  if (!keychain.ok) return { ok: false, error: `The project was not made: ${keychain.error}.` };
   const project = localProject(randomUUID(), { name, person, srid });
-  const password = randomBytes(24).toString("base64url");
-  const prepared = await local.instance.prepare(project, password);
-  if (!prepared.ok) {
-    const { step, message } = prepared.error;
-    return { ok: false, error: `Could not ${step}: ${message}` };
-  }
-  return keepAndOpen(deps, project, password);
+  return prepareAndOpen(deps, instance.value, project);
 }
 
 async function saveConnection(deps: BridgeDeps, input: unknown): Promise<Outcome> {

@@ -132,6 +132,7 @@ if (caseDir !== undefined) {
   const check = await readFile(`${caseDir}/check.sql`, "utf8");
   installedCase = {
     ...parsed.value,
+    ...(parsed.value.guide === undefined ? {} : { guideDir: `${caseDir}/guide` }),
     // Read-only, as a case's check is; without JIT, which compiles longer than it reads.
     steps: async () => {
       const client = await pool.connect();

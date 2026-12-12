@@ -31,7 +31,11 @@ export function createApp(deps: {
   /** Why the database may not be written (`probeAccess`); absent when it may. */
   readonly readOnly?: string;
   /** The onboarding case installed with the database (`EPSQ_CASE`), if any. */
-  readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
+  readonly installedCase?: CaseInfo & {
+    readonly steps: () => Promise<CaseStep[]>;
+    /** The folder of the case's `guide` page and the files it links; served under /case/guide. */
+    readonly guideDir?: string;
+  };
   /** Terrain reference layers (ADR-0021). */
   readonly terrains?: TerrainStore;
   /** Map layers, facade images and heights side by side (ADR-0022). */
@@ -48,9 +52,14 @@ export function createApp(deps: {
   app.get("/case", async (c) => {
     const installed = deps.installedCase;
     if (installed === undefined) return c.json(null);
-    const { steps, ...info } = installed;
+    const { steps, guideDir: _, ...info } = installed;
     return c.json({ ...info, steps: await steps() });
   });
+  const guideDir = deps.installedCase?.guideDir;
+  if (guideDir !== undefined) {
+    const rewriteRequestPath = (path: string) => path.replace(/^\/case\/guide/, "");
+    app.use("/case/guide/*", serveStatic({ root: guideDir, rewriteRequestPath }));
+  }
 
   const tilesDir = deps.tilesDir;
   if (tilesDir !== undefined) {

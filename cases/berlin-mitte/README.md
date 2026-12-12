@@ -70,6 +70,16 @@ before the survey came in, proposing 4 storeys for the court where the survey co
 and decide between (roadmap R4). **The register extract is made up for training**, like the
 survey.
 
+## The example in EPSq Desktop
+
+**Explore Berlin Mitte** on EPSq Desktop's start screen makes this case a local project
+([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
+`build-example.sh` builds its rows into `.cache/example.sql`, in a database of its own: the tile,
+the references of [`references.json`](references.json) and the colleague's draft. Besides the
+terrain, the references are Berlin's orthophotos, linked from their service, and the parcels of
+[`map/`](map/README.md). The AdV code lists are not among them: the app downloads
+the ones [`code-lists.json`](code-lists.json) names when a person makes the example.
+
 ## Run it
 
 The case runs in its own copy of the development stack (project `epsq-case`, ports 54330,
@@ -97,6 +107,10 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 - `load.sh` — downloads and checks the tile and the code lists, imports the tile with
   citydb-tool 2.0.0, registers the lists (`register-codelist` in `@epsq/db`) and opens the
   colleague's draft.
+- `build-example.sh` — builds the rows of EPSq Desktop's example from the tile, `references.json`
+  and `draft.json`.
+- `references.json` — the terrain and map layers the example starts with, and their sources.
+- `code-lists.json` — where the AdV code lists are published, and their checksums.
 - `draft.json` — the colleague's draft: person, intent, source and operations.
 - `profile.json` — the case's completeness profile: the AdV code lists for functions and
   roof types; `.env.case` sets `EPSQ_PROFILE` to it.

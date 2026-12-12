@@ -23,6 +23,11 @@ export interface LocalProject extends SavedCommon {
   readonly srid: number;
   /** The login role daily work uses; its password is a secret. */
   readonly role: string;
+  /** Set on the example EPSq ships (ADR-0033): its server then names its guide and steps. */
+  readonly example?: {
+    /** Whether its code lists were registered: only then can its profile name them. */
+    readonly codeLists: boolean;
+  };
 }
 
 /** A connection to a 3DCityDB managed elsewhere; its password is a secret. */
@@ -66,9 +71,16 @@ function isSavedProject(value: unknown): value is SavedProject {
     text("person") &&
     (v.lastOpened === undefined || text("lastOpened"));
   if (!common || !text("database")) return false;
-  if (v.kind === "local") return Number.isInteger(v.srid) && text("role");
+  if (v.kind === "local") {
+    return Number.isInteger(v.srid) && text("role") && (v.example === undefined || isExample(v));
+  }
   return v.kind === "connection" && text("host") && Number.isInteger(v.port) && text("user");
 }
+
+const isExample = (v: Record<string, unknown>) =>
+  typeof v.example === "object" &&
+  v.example !== null &&
+  typeof (v.example as Record<string, unknown>).codeLists === "boolean";
 
 /** Whether `host` is this machine: there TLS is not required. */
 export function isLoopback(host: string): boolean {

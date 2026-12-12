@@ -37,8 +37,11 @@ alone. In particular:
   `LICENSE`; and EPSq's own `LICENSE` and this file among the app's resources. The Windows
   installer is made with NSIS, whose stub is under the zlib/libpng licence. Rolldown and
   electron-builder only build the installers and are not shipped. PostgreSQL and PostGIS are
-  installed by the person, not shipped. Review the built artifacts before any desktop
-  release.
+  installed by the person, not shipped. The Berlin Mitte example (`example/`, ADR-0033) ships
+  the Berlin tile's model, terrain and parcels as rows, with each source and its
+  licence recorded among them, and the tutorial; it ships no AdV code list, which the app
+  downloads from its publisher for the person who makes the example. Review the built artifacts
+  before any desktop release.
 
 ## Material and provenance
 
@@ -70,12 +73,18 @@ alone. In particular:
   apply to that application and mention attribution for ATKIS; the case uses the public
   ATOM download service. The source records therefore address different channels; retain the
   service-specific evidence and verify any additional terms if the source channel changes.
+- **Berlin parcels:** `cases/berlin-mitte/map/parcels.geojson` is a cut of the ALKIS
+  Flurstücke service of Geoportal Berlin, whose capabilities state Datenlizenz Deutschland –
+  Zero – Version 2.0. The request, changes and date are recorded in
+  [their README](cases/berlin-mitte/map/README.md).
+- **Berlin orthophotos:** the example links Berlin's `truedop_2024` WMS, whose capabilities
+  state the same licence. No image is included.
 - **Gallery:** `docs/images/` includes screenshots of the Berlin model and terrain as described
   in [the gallery notes](docs/images/README.md); the fictional survey is identified there.
   The icons in the screenshots and web bundle use Material Design Icons via `@mdi/js`; the
   [upstream licence](https://github.com/Templarian/MaterialDesign-JS/blob/master/LICENSE)
   distinguishes icons, fonts and code and refers to some icons' respective licences. The
-  metadata in `@mdi/svg` 7.4.47 identifies an author for each of the 100 imported glyphs, but
+  metadata in `@mdi/svg` 7.4.47 identifies an author for each of the 105 imported glyphs, but
   does not specify their individual origin licences. None is tagged as a brand or logo;
   the detailed evidence and remaining limitation are recorded below.
 - **AdV code lists:** `cases/berlin-mitte/load.sh` downloads `BuildingFunctionTypeAdV.xml`
@@ -2191,19 +2200,19 @@ for ISO RELAX. Apply the terms for the chosen licence option to the POM.
 
 ### Icon provenance
 
-The 100 `@mdi/js` imports were matched by name against the version 7.4.47 `@mdi/svg`
+The 105 `@mdi/js` imports were matched by name against the version 7.4.47 `@mdi/svg`
 `meta.json` published in the [exact npm package](https://registry.npmjs.org/@mdi/svg/-/svg-7.4.47.tgz).
 The archive SHA-256 is `de92e5dc9ce46c392ab5c53aa7190b19f82b40cb48872a083f788c7e13e91fef`;
 the checked `apps/web/src/icons.tsx` SHA-256 is
-`3e931fd0cf8e2409f40f11bbde2ceca65d44ec6a4420beef8ffcbca9f058ab26`.
-The package metadata assigns none of the 100 to a tag containing `brand` or `logo`.
+`94b6f500974eb58c3bf08c6ccf9e238f91c73d67e7fd78d8b7b0e9c95a065564`.
+The package metadata assigns none of the 105 to a tag containing `brand` or `logo`.
 [Pictogrammers' licence page](https://pictogrammers.com/docs/general/license/) lists
 `@mdi/js` and `@mdi/svg` as Apache-2.0 and excludes its Brand / Logos category from the
 Material Design Icons licence. It also says some icons may be redistributed under their
 respective licences, without identifying exceptions individually. A Pictogrammers
 collaborator [clarified](https://github.com/Templarian/MaterialDesign/issues/5777)
 that non-brand icons are Apache-2.0 and identified brand icons as the exceptions. Based on
-that clarification and the metadata and names of these 100 imports, Apache-2.0 is the
+that clarification and the metadata and names of these 105 imports, Apache-2.0 is the
 publisher-supported licence for the selected icons. The table records the published authors
 and tags; it does not independently reconstruct every individual contribution. The Vite build
 includes the package's licence text.
@@ -2233,11 +2242,14 @@ includes the package's licence text.
 | `mdiClipboardAlertOutline`      | James Coyle        | Alert / Error                                 |
 | `mdiClose`                      | Google             | Math, Form                                    |
 | `mdiCodeTags`                   | Google             | Developer / Languages                         |
+| `mdiCogOutline`                 | Google             | Settings                                      |
 | `mdiCompare`                    | Google             |                                               |
 | `mdiCrosshairsGps`              | Google             | Navigation, Geographic Information System     |
 | `mdiCubeOutline`                | Austin Andrews     | Shape, Food / Drink                           |
 | `mdiCursorDefaultOutline`       | Austin Andrews     |                                               |
 | `mdiCylinder`                   | Colton Wiscombe    | Shape                                         |
+| `mdiDatabaseImportOutline`      | Colton Wiscombe    | Database                                      |
+| `mdiDatabaseOutline`            | Colton Wiscombe    | Database                                      |
 | `mdiDockLeft`                   | Michael Richins    |                                               |
 | `mdiDockRight`                  | Michael Richins    |                                               |
 | `mdiDomain`                     | Google             | Places                                        |
@@ -2266,10 +2278,12 @@ includes the package's licence text.
 | `mdiImageOutline`               | GreenTurtwig       |                                               |
 | `mdiInformationOutline`         | Google             | Settings                                      |
 | `mdiKeyboardOutline`            | Google             |                                               |
+| `mdiLaptop`                     | Google             | Device / Tech, Home Automation                |
 | `mdiLayersOutline`              | Google             | Geographic Information System                 |
 | `mdiLayersTriple`               | GreenTurtwig       |                                               |
 | `mdiLinkVariant`                | Austin Andrews     |                                               |
 | `mdiMagnify`                    | Google             | Geographic Information System                 |
+| `mdiMapMarkerOutline`           | Google             | Navigation, Geographic Information System     |
 | `mdiMinusCircleOutline`         | Google             | Transportation + Road, Medical/Hospital, Form |
 | `mdiNavigation`                 | Google             | Navigation                                    |
 | `mdiOfficeBuildingOutline`      | Joshua Solomon     | Places                                        |

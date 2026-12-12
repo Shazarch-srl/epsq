@@ -105,6 +105,10 @@ Make a survey correction on an official LoD 2 tile of Berlin Mitte, then export 
 model with its history. The survey is fictional and the guided exercise takes about
 an hour. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
 
+In EPSq Desktop, which is not released yet, choose **Explore Berlin Mitte** on the start screen:
+it makes the model a project on your computer, with its terrain, orthophotos and guide.
+[Build it from the repository](apps/desktop/README.md#installers)
+
 With Docker Compose, Node.js 22.18 or later and Corepack installed, run from a local checkout:
 
 ```bash

@@ -44,6 +44,8 @@ APIs the shell uses (`safeStorage`, `utilityProcess`, `protocol`), and update
 - A module that reads a file beside its code needs that file in `scripts/bundle.ts`, at the
   same place relative to `lib/`. Open a local project and a connection in the built app, not
   only from the repository.
+- Build the example again (`cases/berlin-mitte/build-example.sh`), and make it in the built app:
+  its code lists, orthophotos, steps and guide are there. Make it once offline too.
 - Try the Windows installer on Windows 11 x64: install, set up the local server with the EDB
   installer, make a project, reopen it after a restart, uninstall.
 - Sign and notarise the macOS app with the Developer ID (`apps/desktop/README.md`), and check

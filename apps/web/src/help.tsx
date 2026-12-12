@@ -430,15 +430,23 @@ function CaseAssignment() {
   const installed = useResource<InstalledCase | null>("/case", "Loading the tutorial");
   const titleId = useId();
   if (installed?.status !== "ok" || installed.data === null) return null;
-  const { title, summary, tutorial, steps } = installed.data;
+  const { title, summary, tutorial, guide, steps } = installed.data;
   const done = steps.filter((s) => s.done).length;
   return (
     <section className="case-assignment" aria-labelledby={titleId}>
       <h4 id={titleId}>{title}</h4>
       <p>{summary}</p>
       <p className="muted">
-        The steps are explained in <code>{tutorial}</code>, in the EPSq repository. {done} of{" "}
-        {steps.length} done:
+        {guide === undefined ? (
+          <>
+            The steps are explained in <code>{tutorial}</code>, in the EPSq repository.
+          </>
+        ) : (
+          <a href={`/api/case/guide/${guide}`} target="_blank" rel="noreferrer">
+            Open the step-by-step guide
+          </a>
+        )}{" "}
+        {done} of {steps.length} done:
       </p>
       <ol className="case-steps">
         {steps.map((s) => (

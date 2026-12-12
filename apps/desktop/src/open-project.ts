@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import type { Outcome } from "../../web/src/desktop-types.ts";
 import type { OpenServer } from "./app-origin.ts";
+import { exampleEnv } from "./example.ts";
 import type { ProjectStore } from "./project-store.ts";
 import { type InstanceAddress, markOpened, projectEnv, type SavedProject } from "./projects.ts";
 import { type RunningServer, startServer } from "./server-process.ts";
@@ -24,6 +25,8 @@ export function projectOpener(deps: {
   readonly store: ProjectStore;
   /** Where the local server listens, once it is set up. */
   readonly instance: () => Promise<InstanceAddress | undefined>;
+  /** The folder of the example this build ships, if it does (ADR-0033). */
+  readonly example?: string;
   /** Settings passed to every server, e.g. the command bar's model. */
   readonly shared: Readonly<Record<string, string>>;
   readonly now: () => Date;
@@ -50,6 +53,7 @@ export function projectOpener(deps: {
           env: {
             ...deps.shared,
             ...env.value,
+            ...exampleEnv(project, deps.example),
             EPSQ_PERSON: project.person,
             EPSQ_ACCESS_TOKEN: token,
           },

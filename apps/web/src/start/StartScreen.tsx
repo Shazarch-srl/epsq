@@ -1,7 +1,7 @@
 /**
- * EPSq Desktop's start screen (roadmap R12): make a local project, connect to a 3DCityDB, or
- * reopen a saved one. One model is open at a time; the one open stays open until another one
- * opens.
+ * EPSq Desktop's start screen (roadmap R12): make a local project, connect to a 3DCityDB,
+ * explore the Berlin Mitte example, restore a backup, or reopen a saved project. One model is
+ * open at a time; the one open stays open until another one opens.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../Brand.tsx";
@@ -9,6 +9,7 @@ import type { DesktopBridge, ProjectSummary, StartState } from "../desktop-types
 import { Icon } from "../icons.tsx";
 import { formatDate } from "../inspector-parts.tsx";
 import { ConnectDatabase } from "./ConnectDatabase.tsx";
+import { ExploreExample } from "./ExploreExample.tsx";
 import { LocalServerSetup } from "./LocalServerSetup.tsx";
 import { NewLocalProject } from "./NewLocalProject.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
@@ -23,7 +24,6 @@ type Loaded =
 export function StartScreen(props: { readonly bridge: DesktopBridge }) {
   const { bridge } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [form, setForm] = useState<"local" | "connection" | "restore">();
 
   const load = useCallback(() => {
     // A reload after the setup keeps the screen as it is until the answer comes.
@@ -53,69 +53,7 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
       {loaded.status === "ready" && (
         <>
           {loaded.value.open !== undefined && <OpenNow project={loaded.value.open} />}
-          <section className="start-section" aria-labelledby="start-new">
-            <h1 id="start-new" className="start-title">
-              Open a model
-            </h1>
-            <div className="start-actions">
-              <StartAction
-                icon="local-project"
-                title="New local project"
-                detail="A new model on this computer"
-                expanded={form === "local"}
-                unavailable={
-                  loaded.value.local.state === "unavailable"
-                    ? `${loaded.value.local.reason}.`
-                    : undefined
-                }
-                onClick={() => setForm(form === "local" ? undefined : "local")}
-              />
-              <StartAction
-                icon="connection"
-                title="Connect to a 3DCityDB"
-                detail="A model in a database managed elsewhere"
-                expanded={form === "connection"}
-                onClick={() => setForm(form === "connection" ? undefined : "connection")}
-              />
-            </div>
-            {loaded.value.local.state !== "unavailable" && (
-              <p className="start-more">
-                <button
-                  type="button"
-                  className="link-button"
-                  aria-expanded={form === "restore"}
-                  onClick={() => setForm(form === "restore" ? undefined : "restore")}
-                >
-                  <Icon name="restore-backup" size={16} /> Restore a backup…
-                </button>
-              </p>
-            )}
-            {(form === "local" || form === "restore") && loaded.value.local.state === "setup" && (
-              <LocalServerSetup
-                bridge={bridge}
-                platform={loaded.value.platform}
-                onReady={load}
-                onCancel={() => setForm(undefined)}
-              />
-            )}
-            {form === "local" && loaded.value.local.state === "ready" && (
-              <NewLocalProject
-                bridge={bridge}
-                accountName={loaded.value.accountName}
-                onCancel={() => setForm(undefined)}
-              />
-            )}
-            {form === "restore" && loaded.value.local.state === "ready" && (
-              <RestoreBackup
-                bridge={bridge}
-                accountName={loaded.value.accountName}
-                onCancel={() => setForm(undefined)}
-              />
-            )}
-            {form === "connection" && (
-              <ConnectDatabase bridge={bridge} onCancel={() => setForm(undefined)} />
-            )}
-          </section>
+          <WaysToStart bridge={bridge} state={loaded.value} onSetUp={load} />
           <Recent bridge={bridge} state={loaded.value} onChanged={load} />
         </>
       )}
@@ -137,9 +75,101 @@ function OpenNow(props: { readonly project: ProjectSummary }) {
   );
 }
 
-/** One of the two ways to start; a disabled one says why beside it. */
+type Way = "local" | "connection" | "example" | "restore";
+
+/** The ways to open a model, one card each; the form of the one chosen opens under them. */
+function WaysToStart(props: {
+  readonly bridge: DesktopBridge;
+  readonly state: StartState;
+  /** The local server has just been set up: read the state again. */
+  readonly onSetUp: () => void;
+}) {
+  const { bridge, state } = props;
+  const [chosen, setChosen] = useState<Way>();
+  const onCancel = () => setChosen(undefined);
+  const choice = (way: Way) => ({
+    expanded: chosen === way,
+    onClick: () => setChosen(chosen === way ? undefined : way),
+  });
+  const unavailable = state.local.state === "unavailable" ? `${state.local.reason}.` : undefined;
+
+  return (
+    <section className="start-section" aria-labelledby="start-new">
+      <h1 id="start-new" className="start-title">
+        Open a model
+      </h1>
+      <div className="start-actions">
+        <StartAction
+          icon="local-project"
+          title="New local project"
+          detail="A new model on this computer"
+          unavailable={unavailable}
+          {...choice("local")}
+        />
+        <StartAction
+          icon="connection"
+          title="Connect to a 3DCityDB"
+          detail="A model in a database managed elsewhere"
+          {...choice("connection")}
+        />
+        {state.example && (
+          <StartAction
+            icon="example"
+            title="Explore Berlin Mitte"
+            detail="A real model and a guide to learn EPSq"
+            unavailable={unavailable}
+            {...choice("example")}
+          />
+        )}
+        <StartAction
+          icon="restore-backup"
+          title="Restore a backup"
+          detail="A new project from a backup file"
+          unavailable={unavailable}
+          {...choice("restore")}
+        />
+      </div>
+      {chosen === "connection" && <ConnectDatabase bridge={bridge} onCancel={onCancel} />}
+      {chosen !== undefined && chosen !== "connection" && (
+        <LocalForm {...props} way={chosen} onCancel={onCancel} />
+      )}
+    </section>
+  );
+}
+
+/** The form that makes a local project, after the local server's setup when it is still to do. */
+function LocalForm(props: {
+  readonly way: Exclude<Way, "connection">;
+  readonly bridge: DesktopBridge;
+  readonly state: StartState;
+  readonly onSetUp: () => void;
+  readonly onCancel: () => void;
+}) {
+  const { bridge, state, onCancel } = props;
+  if (state.local.state === "setup") {
+    return (
+      <LocalServerSetup
+        bridge={bridge}
+        platform={state.platform}
+        onReady={props.onSetUp}
+        onCancel={onCancel}
+      />
+    );
+  }
+  const form = { bridge, accountName: state.accountName, onCancel };
+  switch (props.way) {
+    case "local":
+      return <NewLocalProject {...form} />;
+    case "example":
+      return <ExploreExample {...form} />;
+    case "restore":
+      return <RestoreBackup {...form} />;
+  }
+}
+
+/** One way to start; a disabled one says why under it. */
 function StartAction(props: {
-  readonly icon: "local-project" | "connection";
+  readonly icon: "local-project" | "connection" | "example" | "restore-backup";
   readonly title: string;
   readonly detail: string;
   readonly expanded: boolean;
@@ -203,10 +233,7 @@ function Recent(props: {
         </p>
       )}
       {projects.length === 0 && listProblem === undefined && (
-        <p className="empty">
-          No projects yet. Make a local project or connect to a 3DCityDB, and it will be listed
-          here.
-        </p>
+        <p className="empty">No projects yet. The model you open first will be listed here.</p>
       )}
       <ul className="start-projects">
         {projects.map((p) => (

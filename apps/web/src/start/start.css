@@ -1,4 +1,4 @@
-/* EPSq Desktop's start screen (roadmap R12): one column, the two ways to start, then recent. */
+/* EPSq Desktop's start screen (roadmap R12): one column, the ways to start, then recent. */
 .start {
   max-width: 720px;
   margin: 0 auto;
@@ -202,10 +202,6 @@
 
 .start-details[open] summary {
   margin-bottom: var(--space-2);
-}
-
-.start-more {
-  margin: 0;
 }
 
 .start-project-settings {

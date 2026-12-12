@@ -44,6 +44,8 @@ export interface InstalledCase {
   readonly summary: string;
   /** Where its guided assignment is, in the EPSq repository. */
   readonly tutorial: string;
+  /** The assignment's page under `/case/guide/`, where the case ships one to read. */
+  readonly guide?: string;
   readonly steps: readonly { readonly step: string; readonly done: boolean }[];
 }
 
