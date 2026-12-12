@@ -57,7 +57,7 @@ services:
       # Optional 3D Tiles context, a path inside the container (the repo is mounted at /app).
       EPSQ_TILES_DIR: ${EPSQ_TILES_DIR:-}
       # Completeness profile (ADR-0013), a path inside the container.
-      EPSQ_PROFILE: ${EPSQ_PROFILE:-/app/profiles/example-lod2.json}
+      EPSQ_PROFILE: ${EPSQ_PROFILE:-}
       EPSQ_DEV_PERSON: ${EPSQ_DEV_PERSON}
       # Onboarding case (cases/*), a path inside the container; the case's stack sets it.
       EPSQ_CASE: ${EPSQ_CASE:-}
