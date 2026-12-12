@@ -26,12 +26,12 @@
     },
     {
       "kind": "vector",
-      "name": "Parcels",
-      "file": "map/parcels.geojson",
+      "name": "Building footprints",
+      "file": "map/building-footprints.geojson",
       "srid": 25833,
       "source": {
-        "title": "ALKIS Berlin Flurstücke, Geoportal Berlin",
-        "uri": "https://gdi.berlin.de/services/wfs/alkis_flurstuecke",
+        "title": "ALKIS Berlin Gebäude, Geoportal Berlin",
+        "uri": "https://daten.berlin.de/datensaetze/alkis-berlin-gebaude-wfs-728b368a",
         "license": "Datenlizenz Deutschland – Zero – Version 2.0 (https://www.govdata.de/dl-de/zero-2-0)",
         "crs": "EPSG:25833",
         "capturedAt": "2026-12-12"

@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::25833"}},"features":[
+{"type":"Feature","id":"gebaeude.DEBE01AL1mr0001R","geometry":{"type":"MultiPolygon","coordinates":[[[[392322.477,5819277.568],[392319.928,5819282.823],[392309.248,5819277.642],[392311.797,5819272.387],[392322.477,5819277.568]]]]},"properties":{"ALKIS ID":"DEBE01AL1mr0001R","Street":"Rungestraße","Building use (ALKIS)":"Garage","Storeys above ground":1,"Footprint area (m²)":69.33}},
+{"type":"Feature","id":"gebaeude.DEBE01AL2EJ0000u","geometry":{"type":"MultiPolygon","coordinates":[[[[392773.404,5819552.554],[392768.615,5819555.066],[392765.313,5819548.806],[392769.965,5819546.364],[392773.404,5819552.554]]]]},"properties":{"ALKIS ID":"DEBE01AL2EJ0000u","Street":"Holzmarktstraße","Building use (ALKIS)":"Betriebsgebäude zu Verkehrsanlagen (allgemein)","Storeys above ground":1,"Footprint area (m²)":37.73}}
+]}

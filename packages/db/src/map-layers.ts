@@ -212,6 +212,8 @@ export async function retireMapLayer(db: Queryable, id: string, person: string):
 export interface PlacedMapFeature {
   readonly index: number;
   readonly lines: readonly (readonly Vec3[])[];
+  /** Indices into lines for each polygon: the exterior followed by its holes. */
+  readonly polygonRings: readonly (readonly number[])[];
   readonly points: readonly Vec3[];
   /** The lines' own vertices, without those added to follow the terrain: what snaps. */
   readonly vertices: readonly Vec3[];
@@ -285,29 +287,33 @@ export async function mapFeaturesNear(
     const lines = s.lines.map((line) => take(line.length));
     const points = take(s.points.length);
     const vertices = s.vertices.length === 0 ? lines.flat() : take(s.vertices.length);
-    return { index: s.index, lines, points, vertices };
+    return { index: s.index, lines, polygonRings: s.polygonRings, points, vertices };
   });
   return { features, more: rows.length > options.limit };
 }
 
 type Coordinates = readonly number[];
 
-/** A GeoJSON geometry's lines (polygon rings among them) and points. */
-function shapeOf(geometry: unknown): { lines: Coordinates[][]; points: Coordinates[] } {
+/** A GeoJSON geometry's lines, polygon ring indices and points. */
+function shapeOf(geometry: unknown) {
   const lines: Coordinates[][] = [];
+  const polygonRings: number[][] = [];
   const points: Coordinates[] = [];
+  const polygon = (rings: Coordinates[][]) => {
+    polygonRings.push(rings.map((ring) => lines.push(ring) - 1));
+  };
   const visit = (g: { type: string; coordinates?: unknown; geometries?: unknown[] }) => {
     const c = g.coordinates as never;
     if (g.type === "Point") points.push(c);
     else if (g.type === "MultiPoint") points.push(...(c as Coordinates[]));
     else if (g.type === "LineString") lines.push(c);
-    else if (g.type === "MultiLineString" || g.type === "Polygon")
-      lines.push(...(c as Coordinates[][]));
-    else if (g.type === "MultiPolygon") lines.push(...(c as Coordinates[][][]).flat());
+    else if (g.type === "MultiLineString") lines.push(...(c as Coordinates[][]));
+    else if (g.type === "Polygon") polygon(c);
+    else if (g.type === "MultiPolygon") (c as Coordinates[][][]).forEach(polygon);
     else for (const member of g.geometries ?? []) visit(member as typeof g);
   };
   visit(geometry as { type: string });
-  return { lines, points };
+  return { lines, polygonRings, points };
 }
 
 /** Heights of `points` (EPSG:`srid`) on a terrain, `otherwise` where it has none. */

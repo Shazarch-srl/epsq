@@ -36,7 +36,7 @@ alone. In particular:
   installer is made with NSIS, whose stub is under the zlib/libpng licence. Rolldown and
   electron-builder only build the installers and are not shipped. PostgreSQL and PostGIS are
   installed by the person, not shipped. The Berlin Mitte example (`example/`, ADR-0033) ships
-  the Berlin tile's model, terrain and parcels as rows, with each source and its
+  the Berlin tile's model, terrain and cadastral building footprints as rows, with each source and its
   licence recorded among them, and the tutorial; it ships no AdV code list, which the app
   downloads from its publisher for the person who makes the example. Review the built artifacts
   before any desktop release.
@@ -71,10 +71,11 @@ alone. In particular:
   apply to that application and mention attribution for ATKIS; the case uses the public
   ATOM download service. The source records therefore address different channels; retain the
   service-specific evidence and verify any additional terms if the source channel changes.
-- **Berlin parcels:** `cases/berlin-mitte/map/parcels.geojson` is a cut of the ALKIS
-  Flurstücke service of Geoportal Berlin, whose capabilities state Datenlizenz Deutschland –
-  Zero – Version 2.0. The request, changes and date are recorded in
-  [their README](cases/berlin-mitte/map/README.md).
+- **Berlin building footprints:** `cases/berlin-mitte/map/building-footprints.geojson`
+  contains two features from the [ALKIS Berlin Gebäude WFS](https://daten.berlin.de/datensaetze/alkis-berlin-gebaude-wfs-728b368a),
+  published under [Datenlizenz Deutschland – Zero – Version 2.0](https://www.govdata.de/dl-de/zero-2-0).
+  The snapshot date, request, changes and checksum are recorded in
+  [the layer's README](cases/berlin-mitte/map/README.md).
 - **Berlin orthophotos:** the example links Berlin's `truedop_2024` WMS, whose capabilities
   state the same licence. No image is included.
 - **Gallery:** `docs/images/` includes screenshots of the Berlin model and terrain as described

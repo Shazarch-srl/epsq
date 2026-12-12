@@ -45,9 +45,16 @@ export function ExploreExample(props: {
       }}
     >
       <p>
-        One square kilometre of Berlin: the city's official LoD 2 buildings on its terrain, with
-        orthophotos and parcels. A step-by-step guide takes about an hour and covers the daily work
-        of keeping a model current.
+        One square kilometre of Berlin: the city's{" "}
+        <a
+          href="https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af"
+          target="_blank"
+          rel="noreferrer"
+        >
+          official LoD 2 buildings
+        </a>{" "}
+        on its terrain, with orthophotos and two cadastral footprints for drawing new buildings. A
+        step-by-step guide takes about an hour and covers the daily work of keeping a model current.
       </p>
       <p className="support">
         It becomes a local project of its own: change anything, and make it again to start over. The

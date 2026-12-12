@@ -16,6 +16,27 @@ describe("parseCase", () => {
     expect(parseCase(value)).toEqual({ ok: true, value });
   });
 
+  it("reads the official model source when supplied", () => {
+    const value = {
+      title: "The case",
+      summary: "Do it.",
+      tutorial: "docs/t.md",
+      modelSource: "https://example.org/model",
+    };
+    expect(parseCase(value)).toEqual({ ok: true, value });
+  });
+
+  it("refuses a model source that is not an HTTP URL", () => {
+    expect(
+      parseCase({
+        title: "The case",
+        summary: "Do it.",
+        tutorial: "docs/t.md",
+        modelSource: "javascript:alert(1)",
+      }).ok,
+    ).toBe(false);
+  });
+
   it("refuses a case.json without one of them", () => {
     expect(parseCase({ title: "The case", summary: "", tutorial: "docs/t.md" }).ok).toBe(false);
     expect(parseCase(null).ok).toBe(false);

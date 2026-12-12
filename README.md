@@ -106,7 +106,8 @@ model with its history. The survey is fictional and the guided exercise takes ab
 an hour. [Berlin Mitte tutorial](docs/tutorial/berlin-mitte.md)
 
 In EPSq Desktop, which is not released yet, choose **Explore Berlin Mitte** on the start screen:
-it makes the model a project on your computer, with its terrain, orthophotos and guide.
+it makes the model a project on your computer, with its terrain, orthophotos and a guide that
+includes tracing a new building from a cadastral footprint.
 [Build it from the repository](apps/desktop/README.md#installers)
 
 With Docker Compose, Node.js 22.18 or later and Corepack installed, run from a local checkout:
@@ -126,7 +127,7 @@ Berlin tile and its code lists. To develop EPSq or connect it to an existing dat
 
 ## Who makes EPSq
 
-<a href="https://shazarch.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/shazarch-dark.png" /><img height="28" src="docs/images/shazarch.png" alt="Shazarch" /></picture></a>
+<a href="https://shazarch.com"><img height="35" src="docs/images/shazarch-on-white.png" alt="Shazarch" /></a>
 
 EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch with the
 EPSq contributors. Contributions are welcome; start with the

@@ -46,6 +46,8 @@ export interface InstalledCase {
   readonly tutorial: string;
   /** The assignment's page under `/case/guide/`, where the case ships one to read. */
   readonly guide?: string;
+  /** Official source of the model used by the case. */
+  readonly modelSource?: string;
   readonly steps: readonly { readonly step: string; readonly done: boolean }[];
 }
 

@@ -292,6 +292,8 @@ export interface MapFeatures {
   readonly features: readonly {
     readonly index: number;
     readonly lines: readonly (readonly Vec3[])[];
+    /** Indices into lines for each polygon: the exterior followed by its holes. */
+    readonly polygonRings: readonly (readonly number[])[];
     readonly points: readonly Vec3[];
     /** Corners that snap: the lines' own vertices. */
     readonly vertices: readonly Vec3[];

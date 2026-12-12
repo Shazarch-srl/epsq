@@ -106,7 +106,7 @@ const TOPICS = [
   {
     id: "map-layer",
     term: "Map layer",
-    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Added layers stay in the project's Map layers list. EPSq records the service address or the file and its checksum as the source. This browser remembers which ones you show. Linked imagery is loaded from its service when needed.",
+    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere. Click a line, a point or inside a polygon to read its attributes. If a model feature covers the reference, hide its class to reach the reference. Drawing snaps to vector corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Added layers stay in the project's Map layers list. EPSq records the service address or the file and its checksum as the source. This browser remembers which ones you show. Linked imagery is loaded from its service when needed.",
   },
   {
     id: "heights-here",
@@ -430,12 +430,19 @@ function CaseAssignment() {
   const installed = useResource<InstalledCase | null>("/case", "Loading the tutorial");
   const titleId = useId();
   if (installed?.status !== "ok" || installed.data === null) return null;
-  const { title, summary, tutorial, guide, steps } = installed.data;
+  const { title, summary, tutorial, guide, modelSource, steps } = installed.data;
   const done = steps.filter((s) => s.done).length;
   return (
     <section className="case-assignment" aria-labelledby={titleId}>
       <h4 id={titleId}>{title}</h4>
       <p>{summary}</p>
+      {modelSource !== undefined && (
+        <p className="muted">
+          <a href={modelSource} target="_blank" rel="noreferrer">
+            Official model source
+          </a>
+        </p>
+      )}
       <p className="muted">
         {guide === undefined ? (
           <>

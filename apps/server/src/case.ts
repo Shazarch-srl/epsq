@@ -15,6 +15,8 @@ export interface CaseInfo {
   readonly tutorial: string;
   /** The assignment's page in the case's `guide/`, where the case ships one to read. */
   readonly guide?: string;
+  /** Official source of the model used by the case. */
+  readonly modelSource?: string;
 }
 
 /** One step of the assignment, as the case's check reads it in the database. */
@@ -34,12 +36,25 @@ export function parseCase(
   const summary = text("summary");
   const tutorial = text("tutorial");
   const guide = text("guide");
+  const modelSource = text("modelSource");
   if (title === undefined || summary === undefined || tutorial === undefined) {
     return { ok: false, error: "case.json needs a title, a summary and a tutorial." };
   }
+  if (
+    record.modelSource !== undefined &&
+    (modelSource === undefined || !/^https?:\/\//i.test(modelSource))
+  ) {
+    return { ok: false, error: "case.json modelSource needs an HTTP or HTTPS URL." };
+  }
   return {
     ok: true,
-    value: { title, summary, tutorial, ...(guide === undefined ? {} : { guide }) },
+    value: {
+      title,
+      summary,
+      tutorial,
+      ...(guide === undefined ? {} : { guide }),
+      ...(modelSource === undefined ? {} : { modelSource }),
+    },
   };
 }
 

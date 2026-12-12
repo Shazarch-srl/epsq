@@ -85,6 +85,7 @@ describe.skipIf(!configured)("map layers on 3DCityDB", () => {
     const placed = await mapFeaturesNear(tx, layer.id, await near(), 100, { limit: 10 });
     expect(placed?.features.map((f) => f.index)).toEqual([0, 1]);
     expect(placed?.more).toBe(false);
+    expect(placed?.features.map((f) => f.polygonRings)).toEqual([[[0]], []]);
     const [ring = []] = placed?.features[0]?.lines ?? [];
     const back = await inDatabase(ring);
     expect(back).toHaveLength(5);
@@ -117,6 +118,7 @@ describe.skipIf(!configured)("map layers on 3DCityDB", () => {
     const ring = await inDatabase(placed?.features[0]?.lines[0] ?? []);
     // Each 10 m side cut into 2 m pieces; only the square's own corners snap.
     expect(ring).toHaveLength(21);
+    expect(placed?.features[0]?.polygonRings).toEqual([[0]]);
     expect(placed?.features[0]?.vertices).toHaveLength(5);
     for (const [x = 0, , z = 0] of ring) expect(z).toBeCloseTo(30 + (x - x0) / 10, 2);
   });

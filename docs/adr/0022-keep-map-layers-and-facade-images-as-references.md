@@ -43,7 +43,7 @@ that: photos aligned to facades kept as textures, through edits and exports.
   longer side, as PNG (keeps transparency, for maps) or JPEG (three times faster, for photos),
   as the person chooses when adding the layer; WMTS and XYZ images are at most 64 tiles.
 - Vector layers are kept simple, for drawing: outlines and points in one colour per layer,
-  their attributes one click away, and their vertices and edges snapped to by the drawing
+  their attributes one click away (including inside polygons, outside their holes), and their vertices and edges snapped to by the drawing
   tools, in plan, like building corners and facades. No styling, labels or editing. A
   Shapefile is read from its `.shp`, `.dbf` and `.prj` dropped together; a zipped one is not
   read yet.

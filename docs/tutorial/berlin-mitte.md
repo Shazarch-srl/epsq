@@ -15,13 +15,13 @@ About an hour; no CityGML knowledge is needed beyond knowing what a building is.
 
 <!-- stack -->
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
-official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
+[official LoD 2 model](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af) of one square kilometre of Mitte, and the survey sheet,
 [`survey-2026/README.md`](../../cases/berlin-mitte/survey-2026/README.md). Keep the survey
 sheet open beside the editor: it is what you are bringing into the model. The survey is
 made up for training; the model is real.
 <!-- /stack -->
 <!-- desktop
-What you work on is Berlin's official LoD 2 model of one square kilometre of Mitte and
+What you work on is Berlin's [official LoD 2 model](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af) of one square kilometre of Mitte and
 [the survey sheet](../../cases/berlin-mitte/survey-2026/README.md). Keep the survey sheet open
 beside the editor: it is what you are bringing into the model. The survey is made up for
 training; the model is real.
@@ -61,8 +61,8 @@ word EPSq uses. You work as "Case trainee".
 <!-- /stack -->
 <!-- desktop
 **Explore Berlin Mitte** on the start screen has made everything ready: Berlin's tile in a
-project of its own, its terrain, orthophotos and parcels, and a colleague's draft you
-will meet on the way. The editor's welcome names the case and its steps, marked as you finish
+project of its own, with terrain, orthophotos, cadastral building footprints and a colleague's
+draft you will meet on the way. The editor's welcome names the case and its steps, marked as you finish
 them; **Help**, top right, shows them again under Getting started and explains every word EPSq
 uses. What you approve is recorded under the name you gave for approvals.
 
@@ -204,10 +204,9 @@ cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
 <!-- /stack -->
 <!-- desktop
 The ground is already under the court. In the **Model** panel, **Terrain** lists Berlin's
-official terrain model and **Map layers** its orthophotos and parcels; the eye beside
-each hides it and shows it again. They are references, like the survey: they are not part of
-the model. The orthophotos come from Berlin's map service, so they need internet. Hide the
-parcels if their lines get in the way of drawing.
+official terrain model and **Map layers** lists its orthophotos and **Building footprints**.
+The eye beside each layer hides or shows it. The orthophotos need an internet connection.
+The two footprints are stored in the project for the optional exercise below.
 -->
 
 Then draw the annex:
@@ -215,7 +214,8 @@ Then draw the annex:
 1. Find the courtyard: search `Landgericht` again and pick the other building of that name,
    **DEBE01YYK000017e**, and choose **Top view** in the tool bar. Zoom in on its long
    courtyard, the large one at its southern end.
-2. Choose **New building** in the tool bar (or press B). As you point near a wall, dots and
+2. Choose **New building** in the tool bar (or press B). Start a change set called
+   `Court annex from the 2026 survey` when prompted. As you point near a wall, dots and
    short dashes show where its corners and edges snap on the drawing plane. Put down two
    guides for the annex:
    - Point inside the courtyard near its south facade, type `5.7` and press P. A dashed line
@@ -232,8 +232,7 @@ Then draw the annex:
 6. In the inspector choose **Flat** and set **Height** to `4.2`. Keep the **Ground height**
    EPSq reads from the terrain: the note under it names the DGM1, gives the lowest point along
    the outline (the highest beside it) and says the file becomes a source of the change set.
-   **Add to change set**: EPSq asks for a change set, as for any edit; call it
-   `Court annex from the 2026 survey`.
+   Choose **Add to change set**.
 7. Validation warns that the annex has no function and no roof type. In the inspector, fill in
    **Function** Gericht (`31001_3015`) and **Roof type** Flachdach (`1000`, flat), as the survey
    says.
@@ -246,6 +245,34 @@ The survey also gives the annex's outline as measured with GNSS, in
 within 5 cm. The check asks for the drawing, which is what this step teaches. To draw over the
 survey instead, choose **Add it as a map layer instead** when you drop the file: its outline
 stays in the view as a reference, and the building tool snaps to its corners.
+
+<!-- desktop
+### Try a building from a cadastral footprint
+
+After committing the annex, you can practise tracing a new building in a separate draft.
+**Building footprints** has two outlines from Berlin's cadastre in gaps in the demo's LoD 2
+tile. The cadastre gives the footprint and storeys. The roof and height below are assumptions
+for this exercise. [Official ALKIS building dataset](https://daten.berlin.de/datensaetze/alkis-berlin-gebaude-wfs-728b368a)
+
+If your project still has the old **Parcels** layer, choose **Explore Berlin Mitte** again
+from **File › Open…** to make a fresh copy for this exercise.
+
+1. In **Model**, search for `DEBE01YYK0000CCK`, select the result and frame it (F). Switch to
+   **Top view** (T). The garage outline is immediately west of the selected building,
+   centred near E 392316 m, N 5819278 m. Make sure **Building footprints** is visible under
+   **Map layers**.
+2. Click inside the outline to read its attributes. Look for Rungestraße, Garage, one storey
+   and 69.33 m². Close the attributes card.
+3. Use **New building** (B) and start a change set named `Garage from a cadastral footprint`.
+   Return to **Top view** if the view tilts. Click the four corners in order, waiting for
+   the snap mark at each corner, then click the first again to close the footprint. In the inspector
+   choose **Flat**, enter a practice height of `3` m and keep the ground height from the
+   terrain.
+4. Choose **Add to change set**. In **Change set**, under **Sources**,
+   use **Add existing source…** and choose
+   **ALKIS Berlin Gebäude, Geoportal Berlin**. Inspect the result, then discard
+   this practice draft before continuing with the main assignment.
+-->
 
 ## 6. Put the door and the window in the gable end
 

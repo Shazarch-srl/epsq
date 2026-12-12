@@ -76,7 +76,7 @@ survey.
 ([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)).
 `build-example.sh` builds its rows into `.cache/example.sql`, in a database of its own: the tile,
 the references of [`references.json`](references.json) and the colleague's draft. Besides the
-terrain, the references are Berlin's orthophotos, linked from their service, and the parcels of
+terrain, the references are Berlin's orthophotos, linked from their service, and two cadastral building footprints from
 [`map/`](map/README.md). The AdV code lists are not among them: the app downloads
 the ones [`code-lists.json`](code-lists.json) names when a person makes the example.
 
@@ -114,7 +114,7 @@ docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
 - `draft.json` — the colleague's draft: person, intent, source and operations.
 - `profile.json` — the case's completeness profile: the AdV code lists for functions and
   roof types; `.env.case` sets `EPSQ_PROFILE` to it.
-- `case.json` — the case's title, summary and tutorial, which the editor shows in its
+- `case.json` — the case's title, summary, model source and tutorial, which the editor shows in its
   welcome and Getting started when the server runs with `EPSQ_CASE` naming this folder, as
   the case's stack does.
 - `check.sql` — what each step of the assignment leaves in the database, as done or to do;
