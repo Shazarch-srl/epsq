@@ -123,15 +123,15 @@ Open <http://localhost:4330> once the server starts. The initial load downloads 
 Berlin tile and its code lists. To develop EPSq or connect it to an existing database, see
 [Developing EPSq and connecting databases](docs/architecture/deployment.md).
 
-[Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributor and agent instructions](AGENTS.md)
+[Product principles](docs/product/principles.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 ## Who makes EPSq
 
 <a href="https://shazarch.com"><img height="35" src="docs/images/shazarch-on-white.png" alt="Shazarch" /></a>
 
 EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch with the
-EPSq contributors. Contributions are welcome; start with the
-[contributor instructions](AGENTS.md).
+EPSq contributors. Contributions are welcome; start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

@@ -16,6 +16,7 @@
 
 ## Contribute
 
+- [Contributing](../CONTRIBUTING.md) explains how to propose a change.
 - [Product principles](product/principles.md) describes the people EPSq serves and the
   principles that guide its design. The [roadmap](product/roadmap.md) tracks release work
   and how it will be verified.
