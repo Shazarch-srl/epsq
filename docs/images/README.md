@@ -1,7 +1,9 @@
 # README gallery
 
 The Shazarch logo (`shazarch.png`, and `shazarch-dark.png` for dark themes) comes from
-Shazarch's brand files. It is not covered by EPSq's licence.
+Shazarch's brand files. `shazarch-on-white.png` adds a white background and margin to the
+colour logo so it remains visible in Markdown renderers with dark themes. These images are
+not covered by EPSq's licence.
 
 The three opening illustrations represent modelling, review and history. The screenshots
 show EPSq with the official LoD 2 tile and terrain of Berlin Mitte. The survey and building
