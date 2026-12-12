@@ -30,41 +30,35 @@
   font-size: var(--text-md);
 }
 
-/* The ways to start and the recent projects: one row each, in one frame. */
-.start-list {
+.start-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.start-action-cell {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.start-action-cell p,
+.start-form p {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  overflow: hidden;
-}
-
-.start-list:empty {
-  display: none;
-}
-
-.start-list > li + li {
-  border-top: 1px solid var(--color-border);
 }
 
 .start-action {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-4);
   font: inherit;
   text-align: left;
   color: var(--color-text);
-  background: none;
-  border: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   cursor: pointer;
-}
-
-.start-action > span {
-  flex: 1;
 }
 
 .start-action > span,
@@ -73,7 +67,7 @@
   gap: var(--space-1);
 }
 
-.start-action > svg {
+.start-action svg {
   flex: none;
   color: var(--color-accent);
 }
@@ -83,22 +77,9 @@
   opacity: 0.5;
 }
 
-/* The list clips its corners, so the ring goes inside. */
-.start-action:focus-visible {
-  outline-offset: -2px;
-}
-
-.start-action:hover:not(:disabled) {
-  background: var(--color-bg);
-}
-
-.start-form p,
-.start-unavailable {
-  margin: 0;
-}
-
-.start-unavailable {
-  padding: 0 var(--space-4) var(--space-3);
+.start-action:hover:not(:disabled),
+.start-action[aria-expanded="true"] {
+  border-color: var(--color-accent);
 }
 
 .start-form,
@@ -158,12 +139,29 @@
   margin: 0;
 }
 
+.start-projects {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.start-projects:empty {
+  display: none;
+}
+
 .start-project {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
+}
+
+.start-project + .start-project {
+  border-top: 1px solid var(--color-border);
 }
 
 .start-project > svg {
@@ -208,15 +206,4 @@
 
 .start-project-settings {
   flex-basis: 100%;
-}
-
-/* The chevron: quieter than the icon of what the row does. */
-.start-action > span + svg {
-  color: var(--color-text-muted);
-}
-
-/* Under its row, a form needs no frame of its own. */
-.start-list > li:not(.start-project) > .start-form {
-  border: 0;
-  background: none;
 }
