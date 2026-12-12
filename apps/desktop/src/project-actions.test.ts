@@ -63,7 +63,11 @@ function actions(options: {
       current: () =>
         options.open === undefined
           ? undefined
-          : { project: options.open, server: { origin: "", stop: () => {} }, token: "" },
+          : {
+              project: options.open,
+              server: { origin: "", configure: () => {}, stop: () => {} },
+              token: "",
+            },
     },
     scripts: "/nowhere",
     checkEntry: "/nowhere",

@@ -76,7 +76,7 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
       version: "test",
       store,
       editing,
-      identify: () => "Fritz Footprint",
+      person: "Fritz Footprint",
       newId: () => `fp-test-${++suffix}`,
     });
     const form = (fields: Record<string, string>) => {
@@ -182,7 +182,7 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
       version: "test",
       store,
       editing,
-      identify: () => "Hof Hofmann",
+      person: "Hof Hofmann",
       newId: () => "courtyard",
     });
     const square = (x: number, y: number, size: number) => [
@@ -253,7 +253,7 @@ describe.skipIf(!configured)("footprints from GeoJSON become a sourced draft", (
       version: "test",
       store,
       editing,
-      identify: () => "Greta Geo",
+      person: "Greta Geo",
       newId: () => "mcp-fp",
     });
     // Block B again, with a height at every corner, and a point that is skipped.

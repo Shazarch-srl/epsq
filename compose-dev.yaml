@@ -1,5 +1,6 @@
-# Development stack. Run with: pnpm docker:dev  (uses .env.dev, never .env)
-# Source is bind-mounted: server and web reload on change.
+# Development stack. Run with: pnpm docker:dev  (uses .env.dev)
+# Source is bind-mounted: server and web reload on change. Every request is made by the
+# development person, so ports are published to this computer alone (ADR-0034).
 name: epsq-dev
 
 x-db-env: &db-env
@@ -17,7 +18,7 @@ services:
       POSTGRES_PASSWORD: ${EPSQ_DB_PASSWORD}
       SRID: ${EPSQ_SRID}
     ports:
-      - "${EPSQ_DB_PORT}:5432"
+      - "127.0.0.1:${EPSQ_DB_PORT}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -54,6 +55,8 @@ services:
     environment:
       <<: *db-env
       PORT: "4310"
+      # Reached by the web container, not only from inside this one.
+      EPSQ_HOST: 0.0.0.0
       # Optional 3D Tiles context, a path inside the container (the repo is mounted at /app).
       EPSQ_TILES_DIR: ${EPSQ_TILES_DIR:-}
       # Completeness profile (ADR-0013), a path inside the container.
@@ -67,7 +70,7 @@ services:
       EPSQ_LLM_API_KEY: ${EPSQ_LLM_API_KEY:-}
       EPSQ_LLM_BASE_URL: ${EPSQ_LLM_BASE_URL:-}
     ports:
-      - "${EPSQ_SERVER_PORT}:4310"
+      - "127.0.0.1:${EPSQ_SERVER_PORT}:4310"
     volumes:
       - .:/app
       - node-modules:/app/node_modules
@@ -81,7 +84,7 @@ services:
     environment:
       EPSQ_API_URL: http://server:4310
     ports:
-      - "${EPSQ_WEB_PORT}:4300"
+      - "127.0.0.1:${EPSQ_WEB_PORT}:4300"
     volumes:
       - .:/app
       - node-modules:/app/node_modules

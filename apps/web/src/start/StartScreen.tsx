@@ -5,7 +5,12 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../Brand.tsx";
-import type { DesktopBridge, ProjectSummary, StartState } from "../desktop-types.ts";
+import {
+  type DesktopBridge,
+  type ProjectSummary,
+  SETTINGS_URL,
+  type StartState,
+} from "../desktop-types.ts";
 import { Icon } from "../icons.tsx";
 import { formatDate } from "../inspector-parts.tsx";
 import { ConnectDatabase } from "./ConnectDatabase.tsx";
@@ -40,6 +45,9 @@ export function StartScreen(props: { readonly bridge: DesktopBridge }) {
       <header className="start-header">
         <Brand />
         <span className="muted">CityGML editor</span>
+        <a className="button" href={SETTINGS_URL} target="_blank" rel="noreferrer">
+          Settings…
+        </a>
       </header>
       {loaded.status === "loading" && <p className="support">Reading your projects…</p>}
       {loaded.status === "failed" && (

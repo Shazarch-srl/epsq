@@ -13,11 +13,11 @@ and local models) and through the in-app command bar via provider adapters.
 ## Connecting a client
 
 The server answers MCP at `POST /mcp` (ADR-0014) using JSON-RPC 2.0 over Streamable HTTP.
-Responses are JSON and the server is stateless. In development, connect to
-`http://localhost:4310/mcp`. With the production Compose stack, use `/api/mcp` on the
-editor's host behind the proxy that identifies people. Only `find` and `explain` are
-available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb)
-or without an identified person.
+Responses are JSON and the server is stateless. Connect to the development server at
+`http://localhost:4310/mcp`. EPSq Desktop's server answers only its own app, so other clients
+cannot reach it yet ([roadmap](../product/roadmap.md#work-without-a-release-assignment)). Only
+`find` and `explain` are available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb)
+or when no person is named.
 
 | Tool         | Status                                                                                                               |
 | ------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -41,12 +41,13 @@ or without an identified person.
 
 ⌘K (Ctrl+K) in the editor finds any command by name (every command the UI offers at that
 moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
-entry, "Ask EPSq", asks the model configured on the server (`EPSQ_LLM_*`, see
-deployment.md) through a provider adapter. EPSq uses Anthropic's Messages API, OpenAI's
+entry, "Ask EPSq", asks the [language model the person set up](deployment.md#language-model-optional)
+through a provider adapter (`apps/server/src/model-providers.ts`). EPSq uses Anthropic's Messages API, OpenAI's
 Responses API or the Chat Completions API of compatible servers. The command bar uses
 `find`, `explain` and `propose`. The server records the model ID and the original request
 with the operations. A draft it
-prepares opens with one click for review. Up to 8 tool rounds per instruction. While it works,
+prepares opens with one click for review. Up to 8 tool rounds per instruction. An answer the provider cut off at its length limit,
+or that the model declined to give, is reported as such, and its tool calls are not run. While it works,
 the panel shows the seconds elapsed and a Stop button (the request is abandoned; a draft
 already written stays among the change sets); before a question it offers examples, the first
 being "What can you do?", which the model answers in a few lines with an example each.

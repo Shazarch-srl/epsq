@@ -238,8 +238,8 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       },
     },
     readOnly: false,
-    async call(args, headers) {
-      const person = deps.identify(headers);
+    async call(args) {
+      const { person } = deps;
       if (person === undefined) {
         return fail("No person is identified for this request, so nothing can be proposed.");
       }

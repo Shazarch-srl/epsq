@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-11
+- The Docker stack for a team is removed by [ADR-0034](0034-epsq-is-a-desktop-application-its-server-is-the-engine.md)
 
 ## Context
 
@@ -72,7 +73,7 @@ Options for the local database:
   looks up projected CRSs before any project exists.
 - **Passwords** for saved connections, project roles and the local server are encrypted with
   the operating system's keychain (Electron `safeStorage`). Project files hold no secret.
-- The Docker stacks stay the way to develop, test and serve EPSq to a team.
+- The Docker stacks stay the way to develop and test EPSq.
 
 ## Consequences
 

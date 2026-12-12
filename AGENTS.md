@@ -22,7 +22,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/core`        | Domain: features, operations, change sets, provenance                  | schema, geometry                   |
 | `packages/validation`  | Rules (geometry, semantic, completeness, provenance) and profiles      | schema, geometry, core             |
 | `packages/db`          | 3DCityDB v5 access, its setup scripts + `epsq` ledger migrations       | schema, geometry, core             |
-| `apps/server`          | HTTP API and MCP server (LLM tools)                                    | all packages                       |
+| `apps/server`          | The engine: HTTP API and MCP server (LLM tools)                        | all packages                       |
 | `apps/web`             | The editor UI                                                          | schema, geometry, core, validation |
 | `apps/desktop`         | Electron shell: runs the server and shows the editor (ADR-0030)        | runs apps/server and apps/web      |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
@@ -45,11 +45,14 @@ pnpm format                       # apply formatting
 pnpm docker:dev                   # full dev stack in Docker (db, migrate, server, web) — .env.dev
 pnpm db:migrate                   # apply pending migrations to the dev database
 pnpm dev:web | pnpm dev:server    # run an app on the host instead
+pnpm dev:desktop                  # EPSq Desktop on the editor's sources, reloading as you edit
 pnpm exchange --edits             # every editing function exported and read back (ADR-0023)
 ```
 
-`compose-dev.yaml` + `.env.dev` (copied from `.env.dev.example`) are for development; `compose.yaml` + `.env` are production.
-Never point a dev command at `.env`, and never commit `.env`.
+EPSq is a desktop application and its server is the engine inside it (ADR-0034): a feature is
+done when it works in EPSq Desktop. `compose-dev.yaml` + `.env.dev` (copied from
+`.env.dev.example`) are for development only. Never commit `.env.dev` or any other
+`.env` file: they may hold keys.
 
 The development database is disposable: discard its leftover change sets (the editor's
 Discard, `POST /change-sets/:id/reject`) when they get in a test's way. The Berlin case

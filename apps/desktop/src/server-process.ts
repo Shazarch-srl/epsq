@@ -1,15 +1,17 @@
 /**
- * The EPSq server as a child process of the shell (ADR-0030): the same code as the Docker
- * image, started on a free loopback port with the launch secret and the person (ADR-0031).
+ * The EPSq server as a child process of the shell (ADR-0030): the same code as in
+ * development, started on a free loopback port with the launch secret and the person (ADR-0031).
  */
 import { utilityProcess } from "electron";
-import type { ConnectionReport } from "../../web/src/desktop-types.ts";
+import type { ConnectionReport, Outcome } from "../../web/src/desktop-types.ts";
 
 /** A server the shell started. */
 export interface RunningServer {
   /** Where it listens, e.g. `http://127.0.0.1:52171`. */
   readonly origin: string;
-  /** Stops it; what it was doing is lost, as when the stack stops. */
+  /** Gives it the person's settings, as the variables it would read them from. */
+  configure(settings: Readonly<Record<string, string>>): void;
+  /** Stops it; what it was doing is lost. */
   stop(): void;
 }
 
@@ -17,15 +19,28 @@ export interface RunningServer {
  * Runs the server's connection check (`apps/server/scripts/check-connection.ts` at `entry`) on
  * the database `env` names, and returns its report.
  */
-export function runConnectionCheck(options: {
+export const runConnectionCheck = (options: CheckOptions): Promise<ConnectionReport> =>
+  runCheck<ConnectionReport>("connection check", options);
+
+/**
+ * Runs the server's language model check (`apps/server/scripts/check-model.ts` at `entry`) on
+ * the model `env` names, and returns its report.
+ */
+export const runModelCheck = (options: CheckOptions): Promise<Outcome> =>
+  runCheck<Outcome>("language model check", options);
+
+interface CheckOptions {
   readonly entry: string;
   readonly env: Readonly<Record<string, string>>;
-}): Promise<ConnectionReport> {
+}
+
+/** Runs one of the server's checks, called `name`, and returns the report it prints as JSON. */
+function runCheck<T>(name: string, options: CheckOptions): Promise<T> {
   return new Promise((resolve, reject) => {
     const child = utilityProcess.fork(options.entry, [], {
       env: { ...options.env },
       stdio: "pipe",
-      serviceName: "EPSq connection check",
+      serviceName: `EPSq ${name}`,
     });
     let out = "";
     let errors = "";
@@ -35,12 +50,12 @@ export function runConnectionCheck(options: {
     child.stderr?.on("data", (chunk: Buffer) => {
       errors += chunk.toString("utf8");
     });
-    // Exit code 1 is a report too (unavailable or incompatible); no report is a bug.
+    // Exit code 1 is a report too (it cannot be used, and why); no report is a bug.
     child.once("exit", () => {
       try {
-        resolve(JSON.parse(out) as ConnectionReport);
+        resolve(JSON.parse(out) as T);
       } catch {
-        reject(new Error(`the connection check gave no report: ${errors.trim() || out.trim()}`));
+        reject(new Error(`the ${name} gave no report: ${errors.trim() || out.trim()}`));
       }
     });
   });
@@ -76,7 +91,11 @@ export function startServer(options: {
         const port = listeningPort(line);
         if (port !== undefined && !started) {
           started = true;
-          resolve({ origin: `http://127.0.0.1:${port}`, stop: () => child.kill() });
+          resolve({
+            origin: `http://127.0.0.1:${port}`,
+            configure: (settings) => child.postMessage(settings),
+            stop: () => child.kill(),
+          });
         }
       }
     };

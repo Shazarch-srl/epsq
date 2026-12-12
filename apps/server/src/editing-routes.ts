@@ -14,7 +14,7 @@ import type { Outcome } from "./transaction.ts";
  * database that may be written (`readOnly` says why it may not).
  */
 export function routeEditing(app: Hono, editing: Editing, guard: WriteGuard) {
-  const { identify, readOnly } = guard;
+  const { person, readOnly } = guard;
   /** Runs `write` for the identified person with the parsed JSON body. */
   const write =
     <T>(work: (person: string, body: Record<string, unknown>, c: Context) => Promise<Outcome<T>>) =>
@@ -28,13 +28,12 @@ export function routeEditing(app: Hono, editing: Editing, guard: WriteGuard) {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const idOf = (c: Context) => c.req.param("id") ?? "";
 
-  app.get("/me", (c) => {
-    const person = identify(c.req.raw.headers);
-    return c.json({
+  app.get("/me", (c) =>
+    c.json({
       person: person === undefined ? null : { name: person },
       ...(readOnly === undefined ? {} : { readOnly }),
-    });
-  });
+    }),
+  );
 
   app.get("/sources", async (c) => answer(c, await editing.sources()));
   app.post(
@@ -76,7 +75,7 @@ export function routeEditing(app: Hono, editing: Editing, guard: WriteGuard) {
   );
   app.get("/change-sets/:id", async (c) => answer(c, await editing.changeSet(idOf(c))));
   app.get("/change-sets/:id/comparison", async (c) =>
-    answer(c, await editing.comparison(idOf(c), identify(c.req.raw.headers))),
+    answer(c, await editing.comparison(idOf(c), person)),
   );
   app.post(
     "/change-sets/:id/sources",

@@ -27,6 +27,26 @@ export interface ConnectionDetails {
   readonly user: string;
 }
 
+/** The person's language model, the same for every project; its key is never sent to the page. */
+export interface LanguageModel {
+  /** `anthropic`, `openai`, or the name a compatible server is recorded under. */
+  readonly provider: string;
+  /** The exact model id. */
+  readonly model: string;
+  /** Where a compatible server answers; absent for a provider with its own address. */
+  readonly address?: string;
+  /** Whether a key is kept for it. */
+  readonly keyed: boolean;
+}
+
+/** The person's settings, the same for every project. */
+export interface SettingsState {
+  /** The language model "Ask EPSq" uses; absent until one is set up. */
+  readonly languageModel?: LanguageModel;
+  /** Why the saved language model cannot be used. */
+  readonly languageModelProblem?: string;
+}
+
 /** What the start screen opens on. */
 export interface StartState {
   readonly projects: readonly ProjectSummary[];
@@ -144,7 +164,7 @@ export type Outcome =
       readonly error: string;
     };
 
-/** The shell's side of the start screen. */
+/** The shell's side of its own pages: the start screen and Settings. */
 export interface DesktopBridge {
   start(): Promise<StartState>;
   searchCrs(text: string): Promise<readonly CrsChoice[]>;
@@ -170,6 +190,16 @@ export interface DesktopBridge {
   saveSettings(input: SettingsInput): Promise<Outcome>;
   /** Removes a saved connection and its password, leaving its database as it is. */
   forgetConnection(id: string): Promise<Outcome>;
+  settings(): Promise<SettingsState>;
+  /**
+   * Asks the model for a word, saves it and gives it to the open project. An empty `key` keeps
+   * the saved one while the provider and its address stay the same.
+   */
+  saveLanguageModel(
+    input: Pick<LanguageModel, "provider" | "model" | "address"> & { readonly key: string },
+  ): Promise<Outcome>;
+  /** Removes the language model and its key. */
+  forgetLanguageModel(): Promise<Outcome>;
   /** Writes a local project to a backup file the person chooses. */
   backupProject(id: string): Promise<BackupOutcome>;
   /** Asks the person for a backup to restore; undefined when they cancel. */
@@ -181,6 +211,9 @@ export interface DesktopBridge {
     readonly person: string;
   }): Promise<Outcome>;
 }
+
+/** The Settings page: the shell shows it in a window of its own, beside the editor. */
+export const SETTINGS_URL = "epsq://start/?settings";
 
 declare global {
   interface Window {

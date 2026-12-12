@@ -6,10 +6,11 @@
   city model, through review, commit, export and readback.
 - [Glossary](glossary.md) defines the terms used in the editor and documentation.
 
-## Deploy EPSq
+## Run EPSq
 
-- [Deployment guide](architecture/deployment.md) covers Docker, existing 3DCityDB
-  databases, access roles and optional services.
+- [EPSq Desktop](../apps/desktop/README.md) is the application: how to build, run and package it.
+- [Developing EPSq and connecting databases](architecture/deployment.md) covers the development
+  stack, existing 3DCityDB databases, access roles and the language model.
 - [Compatibility](architecture/compatibility.md) lists the models EPSq has been tested on,
   the edits verified and the limits observed.
 

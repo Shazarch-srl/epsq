@@ -12,11 +12,17 @@ import type {
   LocalServerReport,
   Outcome,
   Platform,
+  SettingsState,
   StartState,
 } from "../../web/src/desktop-types.ts";
 import { START_ORIGIN } from "./app-origin.ts";
 import { connectionInputOf, localServerInputOf, record, text } from "./bridge-input.ts";
 import { createExample, type ExampleDeps } from "./example.ts";
+import {
+  forgetLanguageModel,
+  type LanguageModelDeps,
+  saveLanguageModel,
+} from "./language-model.ts";
 import { localInstance } from "./local-instance.ts";
 import { probeLocalServer } from "./local-setup.ts";
 import { localState } from "./local-state.ts";
@@ -37,7 +43,7 @@ import type { ProjectStore } from "./project-store.ts";
 import { localProject, savedConnection, summaryOf } from "./projects.ts";
 
 /** What the bridge works with. */
-export interface BridgeDeps extends ActionDeps, ExampleDeps {
+export interface BridgeDeps extends ActionDeps, ExampleDeps, LanguageModelDeps {
   readonly store: ProjectStore;
   readonly opener: ProjectOpener;
   readonly accountName: () => Promise<string>;
@@ -53,7 +59,7 @@ export function serveBridge(deps: BridgeDeps): void {
   const handle = <T>(channel: string, answer: (input: unknown) => Promise<T>) =>
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, input: unknown) => {
       if (!event.senderFrame?.url.startsWith(`${START_ORIGIN}/`)) {
-        throw new Error(`${channel} is answered only to the start screen`);
+        throw new Error(`${channel} is answered only to the shell's pages`);
       }
       return answer(input);
     });
@@ -84,6 +90,9 @@ export function serveBridge(deps: BridgeDeps): void {
   handle("restore-backup", (input) => restoreBackup(deps, input));
   handle("save-settings", (input) => saveSettings(deps, input));
   handle("forget-connection", (id) => forgetConnection(deps, id));
+  handle("settings", () => settingsState(deps));
+  handle("save-language-model", (input) => saveLanguageModel(deps, input));
+  handle("forget-language-model", () => forgetLanguageModel(deps));
   handle("open", async (id): Promise<Outcome> => {
     const saved = await deps.store.projects();
     if (!saved.ok) return { ok: false, error: saved.error };
@@ -91,6 +100,13 @@ export function serveBridge(deps: BridgeDeps): void {
     if (project === undefined) return { ok: false, error: "This project is no longer saved." };
     return deps.opener.open(project);
   });
+}
+
+/** The person's settings, as the Settings window shows them: never the key. */
+async function settingsState(deps: BridgeDeps): Promise<SettingsState> {
+  const model = await deps.store.languageModel();
+  if (!model.ok) return { languageModelProblem: model.error };
+  return model.value === undefined ? {} : { languageModel: model.value.model };
 }
 
 async function startState(deps: BridgeDeps): Promise<StartState> {

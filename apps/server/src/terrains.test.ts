@@ -43,7 +43,7 @@ const store: TerrainStore = {
 
 function app(person: string | undefined, readOnly?: string) {
   const hono = new Hono();
-  routeTerrains(hono, store, { identify: () => person, readOnly });
+  routeTerrains(hono, store, { person, readOnly });
   return hono;
 }
 

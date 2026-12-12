@@ -27,21 +27,31 @@ export function projectOpener(deps: {
   readonly instance: () => Promise<InstanceAddress | undefined>;
   /** The folder of the example this build ships, if it does (ADR-0033). */
   readonly example?: string;
-  /** Settings passed to every server, e.g. the command bar's model. */
-  readonly shared: Readonly<Record<string, string>>;
+  /** The person's settings every server gets, as variables: the language model. */
+  readonly settings: () => Promise<Readonly<Record<string, string>>>;
   readonly now: () => Date;
   readonly opened: (open: OpenProject) => void;
 }) {
   let current: OpenProject | undefined;
+
+  /** Gives the open project's server, if any, the person's settings as they are now. */
+  const configure = async (): Promise<void> => {
+    const settings = await deps.settings();
+    current?.server.configure(settings);
+  };
+
   return {
     current: () => current,
+    configure,
     /** Where the open project's server listens and its secret, for its origin's API. */
     server: (): OpenServer | undefined =>
       current && { id: current.project.id, origin: current.server.origin, token: current.token },
+    /** Opens a project in the editor; the one open stays open if this fails. */
     async open(project: SavedProject): Promise<Outcome> {
       const password = await deps.store.password(project.id);
-      if (!password.ok)
+      if (!password.ok) {
         return { ok: false, error: `${project.name} cannot open: ${password.error}.` };
+      }
       const env = projectEnv(project, password.value, await deps.instance());
       if (!env.ok) return { ok: false, error: `${project.name} cannot open: ${env.error}.` };
       // A new secret for each server: one never answers what was meant for another.
@@ -51,7 +61,6 @@ export function projectOpener(deps: {
         server = await startServer({
           entry: deps.entry,
           env: {
-            ...deps.shared,
             ...env.value,
             ...exampleEnv(project, deps.example),
             EPSQ_PERSON: project.person,
@@ -65,6 +74,7 @@ export function projectOpener(deps: {
       const previous = current;
       current = { project, server, token };
       previous?.server.stop();
+      await configure();
       const saved = await deps.store.projects();
       // A list that cannot be read keeps its order: the start screen says why it cannot.
       if (saved.ok) await deps.store.saveProjects(markOpened(saved.value, project.id, deps.now()));

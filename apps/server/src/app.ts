@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { Result } from "@epsq/core";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { type ChatProvider, routeAssistant } from "./assistant.ts";
+import { routeAssistant } from "./assistant.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import { routeEditing } from "./editing-routes.ts";
@@ -9,6 +10,7 @@ import { requireToken } from "./identity.ts";
 import { routeImports } from "./import-routes.ts";
 import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
+import type { ChatProvider } from "./model-providers.ts";
 import { type ReadStore, routeFeatures, routeRegistry } from "./reads.ts";
 import { routeTerrains, type TerrainStore } from "./terrains.ts";
 import { routeTextures, type TextureStore } from "./textures.ts";
@@ -20,14 +22,14 @@ export function createApp(deps: {
   /** Directory of a 3D Tiles tileset shown as context (ADR-0009); served under /tiles. */
   readonly tilesDir?: string;
   readonly editing?: Editing;
-  /** The person making the request (ADR-0011), or undefined when nobody is identified. */
-  readonly identify?: (headers: Headers) => string | undefined;
+  /** The person every request is made by (ADR-0031); without one the API is read-only. */
+  readonly person?: string;
   /** The secret every request must carry, when only the starting shell may call (ADR-0030). */
   readonly accessToken?: string;
   /** Unique suffixes for objectids the MCP tools make; random unless a test fixes them. */
   readonly newId?: () => string;
-  /** The model behind the editor's command bar, when one is configured. */
-  readonly assistant?: ChatProvider;
+  /** The model behind the editor's command bar now, or why its settings name none. */
+  readonly assistant?: () => Result<ChatProvider, string> | undefined;
   /** Why the database may not be written (`probeAccess`); absent when it may. */
   readonly readOnly?: string;
   /** The onboarding case installed with the database (`EPSQ_CASE`), if any. */
@@ -80,7 +82,7 @@ export function createApp(deps: {
     ),
   );
 
-  const guard = { identify: deps.identify ?? (() => undefined), readOnly: deps.readOnly };
+  const guard = { person: deps.person, readOnly: deps.readOnly };
   if (deps.editing !== undefined) routeEditing(app, deps.editing, guard);
   if (deps.terrains !== undefined) routeTerrains(app, deps.terrains, guard);
   if (deps.mapLayers !== undefined) routeMapLayers(app, deps.mapLayers, guard);
@@ -99,13 +101,13 @@ export function createApp(deps: {
     store,
     ...(deps.editing === undefined ? {} : { editing: deps.editing }),
     writable,
-    identify: guard.identify,
+    person: deps.person,
     newId,
   };
   routeMcp(app, mcp);
   // The command bar (ADR-0014): the MCP tools, minus map_import, which needs a file.
   routeAssistant(app, {
-    ...(editing === undefined || deps.assistant === undefined ? {} : { provider: deps.assistant }),
+    model: () => (editing === undefined ? undefined : deps.assistant?.()),
     tools: toolsFor(mcp).filter((t) => t.name !== "map_import"),
     guard,
   });

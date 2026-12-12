@@ -8,10 +8,22 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CITYDB_SCRIPTS } from "@epsq/db";
-import { app, BrowserWindow, dialog, Menu, net, protocol, shell, type WebContents } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  type MenuItemConstructorOptions,
+  net,
+  protocol,
+  shell,
+  type WebContents,
+} from "electron";
+import { SETTINGS_URL } from "../../web/src/desktop-types.ts";
 import { accountName } from "./account.ts";
-import { projectOrigin, routeOf, START_ORIGIN } from "./app-origin.ts";
+import { projectOrigin, routeOf, START_ORIGIN, type Web } from "./app-origin.ts";
 import { serveBridge } from "./bridge.ts";
+import { languageModelEnv, modelCheck } from "./language-model.ts";
 import { localState } from "./local-state.ts";
 import { projectOpener } from "./open-project.ts";
 import type { BackupFiles } from "./project-actions.ts";
@@ -26,14 +38,14 @@ const here = (bundle: string, source: string) =>
   fileURLToPath(new URL(bundled ? bundle : source, import.meta.url));
 const serverEntry = here("./server.mjs", "../../server/src/main.ts");
 const checkEntry = here("./check-connection.mjs", "../../server/scripts/check-connection.ts");
-const webDir = here("../web/", "../../web/dist/");
+const checkModelEntry = here("./check-model.mjs", "../../server/scripts/check-model.ts");
+// `pnpm dev:desktop` names its Vite (scripts/dev.ts); an installed app never reads the variable.
+const dev = bundled ? undefined : process.env.EPSQ_WEB_DEV;
+const web: Web = dev === undefined ? { build: here("../web/", "../../web/dist/") } : { dev };
 // The example is built for the installers; from the repository, the last one built, if any.
 const exampleDir = here("../example/", "../stage/example/");
 const example = existsSync(join(exampleDir, "example.sql")) ? { example: exampleDir } : {};
 const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));
-
-/** Settings every server gets from the shell's environment: the command bar's model. */
-const SHARED = /^EPSQ_LLM_[A-Z_]+$/;
 
 // Before the app is ready: the scheme must be standard and secure for storage and fetch.
 protocol.registerSchemesAsPrivileged([
@@ -41,6 +53,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let window: BrowserWindow | undefined;
+let settingsWindow: BrowserWindow | undefined;
 
 // Read by psql, so the installers keep the app as plain files, not an archive
 // (apps/desktop/electron-builder.yml).
@@ -56,21 +69,24 @@ const opener = projectOpener({
     return local.state === "ready" ? local.instance.address : undefined;
   },
   ...example,
-  shared: Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => SHARED.test(entry[0]) && entry[1] !== undefined,
-    ),
-  ),
+  settings: async () => {
+    const saved = await store.languageModel();
+    // One that cannot be read leaves "Ask EPSq" off; the Settings window says why.
+    return saved.ok && saved.value !== undefined
+      ? languageModelEnv(saved.value.model, saved.value.key)
+      : {};
+  },
   now: () => new Date(),
   opened: (open) => void window?.loadURL(`${projectOrigin(open.project.id)}/`),
 });
 
-/** Answers the shell's origins: the build's files, and the open project's API with its secret. */
+/** Answers the shell's origins: the editor's pages, and the open project's API with its secret. */
 function serveOrigins() {
   protocol.handle("epsq", (request) => {
-    const route = routeOf(new URL(request.url), webDir, opener.server());
+    const route = routeOf(new URL(request.url), web, opener.server());
     if ("refused" in route) return new Response(route.refused, { status: 404 });
     if ("file" in route) return net.fetch(pathToFileURL(route.file).toString());
+    if ("source" in route) return net.fetch(route.source);
     const headers = new Headers(request.headers);
     headers.set("Authorization", `Bearer ${route.token}`);
     return net.fetch(route.api, {
@@ -86,14 +102,18 @@ function serveOrigins() {
 const showStart = () => void window?.loadURL(`${START_ORIGIN}/`);
 
 /**
- * Keeps a page on the shell's origins: links elsewhere open in the person's browser. Only an
- * installed case's guide gets a window of its own, to read beside the editor.
+ * Keeps a page on the shell's origins: links elsewhere open in the person's browser. Only
+ * Settings and an installed case's guide get windows of their own, beside the editor.
  */
 function guardLinks(contents: WebContents) {
   const external = (url: string) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
   };
   contents.setWindowOpenHandler(({ url }) => {
+    if (url === SETTINGS_URL) {
+      openSettings();
+      return { action: "deny" };
+    }
     const open = opener.current()?.project;
     if (open !== undefined && url.startsWith(`${projectOrigin(open.id)}/api/case/guide/`)) {
       const overrideBrowserWindowOptions = {
@@ -134,21 +154,63 @@ function openWindow() {
   });
   window.on("closed", () => {
     window = undefined;
+    settingsWindow?.close();
   });
   showStart();
 }
 
-/** The menu: the system's own, with File › Open… back to the start screen. */
+/** The person's settings, in one window beside the editor: opening them never leaves a project. */
+function openSettings() {
+  if (settingsWindow !== undefined) return settingsWindow.focus();
+  settingsWindow = new BrowserWindow({
+    width: 680,
+    height: 640,
+    title: "Settings",
+    fullscreenable: false,
+    webPreferences: { sandbox: true, contextIsolation: true, preload },
+  });
+  guardLinks(settingsWindow.webContents);
+  settingsWindow.on("closed", () => {
+    settingsWindow = undefined;
+  });
+  void settingsWindow.loadURL(SETTINGS_URL);
+}
+
+/**
+ * The menu: the system's own, with File › Open… back to the start screen, and Settings… where
+ * each system keeps it: in the app's menu on macOS, in File elsewhere.
+ */
 function setMenu() {
+  const mac = process.platform === "darwin";
+  const separator = { type: "separator" } as const;
+  const settings = { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings };
+  const appMenu: MenuItemConstructorOptions = {
+    label: app.name,
+    submenu: [
+      { role: "about" },
+      separator,
+      settings,
+      separator,
+      { role: "services" },
+      separator,
+      { role: "hide" },
+      { role: "hideOthers" },
+      { role: "unhide" },
+      separator,
+      { role: "quit" },
+    ],
+  };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      ...(mac ? [appMenu] : []),
       {
         label: "File",
         submenu: [
           { label: "Open…", accelerator: "CmdOrCtrl+O", click: showStart },
-          { type: "separator" },
-          process.platform === "darwin" ? { role: "close" } : { role: "quit" },
+          separator,
+          ...(mac
+            ? [{ role: "close" as const }]
+            : [settings, separator, { role: "quit" as const }]),
         ],
       },
       { role: "editMenu" },
@@ -202,6 +264,7 @@ app.whenReady().then(() => {
     opener,
     scripts,
     checkEntry,
+    checkModel: modelCheck(checkModelEntry),
     accountName,
     login: userInfo().username,
     platform,

@@ -16,7 +16,7 @@ these all agree:
 
 1. `sh packages/db/scripts/vendor-citydb.sh <version>` replaces the scripts and prints the
    archive's SHA-256: put the version, link and hash in the table above.
-2. Change the image tag `3dcitydb/3dcitydb-pg:<pg>-<postgis>-<version>` in `compose.yaml` and
+2. Change the image tag `3dcitydb/3dcitydb-pg:<pg>-<postgis>-<version>` in
    `compose-dev.yaml`; pick the tag from the [3DCityDB images](https://hub.docker.com/r/3dcitydb/3dcitydb-pg/tags)
    and check its platforms: 5.2.0 is published for linux/amd64 only, which an Apple silicon
    Mac pulls with `docker pull --platform linux/amd64` and runs emulated.
