@@ -5,7 +5,7 @@ import { type Resource, useResource } from "./api.ts";
 import type { DefectLines } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Classer, useClassChange } from "./class-tool.tsx";
-import { usePublishCommands } from "./commands.tsx";
+import { type Command, usePublishCommands } from "./commands.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
 import { FeatureRemoval } from "./feature-removal.tsx";
 import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
@@ -39,17 +39,28 @@ export function Inspector(props: {
   readonly classer: Pick<Classer, "start">;
 }) {
   const { feature } = props;
-  const changeClass = useClassChange(
-    props.classer,
-    feature?.status === "ok" ? feature.data : undefined,
-    props.onNeedChangeSet,
-  );
-  usePublishCommands(
-    "inspector",
-    changeClass === undefined
+  const loaded = feature?.status === "ok" ? feature.data : undefined;
+  const findings = useOpenFindings();
+  /** The section asked for from a command, each request with its own number. */
+  const [reveal, setReveal] = useState<{ readonly id: string; readonly n: number }>();
+  const show = (id: string) => setReveal((last) => ({ id, n: (last?.n ?? 0) + 1 }));
+  const revealed = (id: string) => (reveal?.id === id ? reveal.n : undefined);
+  const changeClass = useClassChange(props.classer, loaded, props.onNeedChangeSet);
+  usePublishCommands("inspector", [
+    ...(changeClass === undefined
       ? []
-      : [{ name: "Change the class of the selection", ...changeClass }],
-  );
+      : [
+          {
+            name: "Change the class of the selection",
+            icon: "class-change",
+            menu: { place: "tools", label: "Change class" },
+            ...changeClass,
+          } satisfies Command,
+        ]),
+    ...(loaded === undefined
+      ? []
+      : inspectCommands(loaded, (findings.get(loaded.objectid)?.length ?? 0) > 0, show)),
+  ]);
 
   if (feature === undefined) {
     return (
@@ -106,7 +117,7 @@ export function Inspector(props: {
       )}
 
       <AboutClass className={detail.className} description={detail.classDescription} />
-      <FeatureFindings objectid={detail.objectid} />
+      <FeatureFindings objectid={detail.objectid} reveal={revealed("findings")} />
       <Properties
         detail={detail}
         onSelect={props.onSelect}
@@ -121,6 +132,7 @@ export function Inspector(props: {
         icon="history"
         title="History"
         open={false}
+        reveal={revealed("history")}
         explain={
           <>
             Committing never overwrites: each change leaves a <Term topic="version">version</Term>{" "}
@@ -361,6 +373,38 @@ function useKinds(className: string): { kinds: readonly string[]; ade?: string |
   return { kinds: chain.slice(0, -3), ade: byName.get(className)?.ade };
 }
 
+/** The selection's findings and versions, and its object ID to copy, from its context menu. */
+function inspectCommands(
+  detail: FeatureDetail,
+  hasFindings: boolean,
+  show: (section: string) => void,
+): Command[] {
+  return [
+    ...(hasFindings
+      ? [
+          {
+            name: "Show the findings of the selection",
+            icon: "warning",
+            menu: { place: "inspect", label: "Findings" },
+            run: () => show("findings"),
+          } satisfies Command,
+        ]
+      : []),
+    {
+      name: "Show the versions of the selection",
+      icon: "history",
+      menu: { place: "inspect", label: "Versions" },
+      run: () => show("history"),
+    },
+    {
+      name: "Copy the object ID of the selection",
+      icon: "link",
+      menu: { place: "inspect", label: "Copy object ID" },
+      run: () => void navigator.clipboard?.writeText(detail.objectid),
+    },
+  ];
+}
+
 function CopyButton(props: { readonly text: string; readonly what: string }) {
   return (
     <IconButton
@@ -372,7 +416,10 @@ function CopyButton(props: { readonly text: string; readonly what: string }) {
 }
 
 /** Open findings of this feature in the open change set, above its properties. */
-export function FeatureFindings(props: { readonly objectid: string }) {
+export function FeatureFindings(props: {
+  readonly objectid: string;
+  readonly reveal?: number | undefined;
+}) {
   const findings = useOpenFindings().get(props.objectid) ?? [];
   const severity = worst(findings);
   if (findings.length === 0) return null;
@@ -383,6 +430,7 @@ export function FeatureFindings(props: { readonly objectid: string }) {
       title="Findings"
       count={findings.length}
       tone={severity === "error" ? "error" : "warning"}
+      reveal={props.reveal}
       explain={
         <>
           What the checks noticed in this change set. <Term topic="finding">Findings</Term> that
