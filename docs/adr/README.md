@@ -16,7 +16,7 @@ Use the [ADR template](0000-template.md) to record a new decision.
 | [0030](0030-run-editor-server-and-postgresql-on-the-workstation.md) | Run the editor and the server on the workstation, beside a PostgreSQL EPSq guides into place | Accepted |
 | [0031](0031-on-the-desktop-the-workstation-names-the-person.md)     | On the desktop, the workstation names the person                                             | Accepted |
 | [0032](0032-package-the-desktop-as-one-bundle-per-process.md)       | Package EPSq Desktop as one bundle per process, built with electron-builder                  | Accepted |
-| [0033](0033-ship-the-berlin-case-as-rows-for-a-local-project.md)    | Ship the Berlin case as rows for a local project                                             | Proposed |
+| [0033](0033-ship-the-berlin-case-as-rows-for-a-local-project.md)    | Ship the Berlin case as rows for a local project                                             | Accepted |
 
 ## Database, schema and provenance
 

@@ -1,6 +1,6 @@
 # ADR-0033: Ship the Berlin case as rows for a local project
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
 
 ## Context
