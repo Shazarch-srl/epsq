@@ -1,7 +1,7 @@
 /**
- * Map layers and facade images (ADR-0022), and heights side by side at a point (roadmap R6
- * step 6). Adding, changing and retiring need an identified person and a database that may be
- * written; none of it changes the city model.
+ * Map layers and facade images (ADR-0022), and heights side by side at a point (ADR-0021).
+ * Adding, changing and retiring references requires an identified person and write access.
+ * These actions leave the city model unchanged.
  */
 
 import type { Source } from "@epsq/core";

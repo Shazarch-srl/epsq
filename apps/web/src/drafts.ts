@@ -3,6 +3,9 @@
  * reshaped in the open change set, and the one being shaped.
  */
 import {
+  buildingPartCreations,
+  type ChangeSet,
+  collectBuildingParts,
   collectCreations,
   collectMerges,
   collectReshapes,
@@ -20,8 +23,42 @@ import {
 } from "@epsq/geometry";
 import { useEffect, useMemo, useState } from "react";
 import { useBeginActivity } from "./activity.tsx";
-import { useEditing } from "./editing.tsx";
+import { type Editing, useEditing } from "./editing.tsx";
 import { transform } from "./new-feature.tsx";
+
+/** Draft features the Inspector can identify by object ID without reading the model. */
+export function useDraftFeatures({ open, canEdit }: Pick<Editing, "open" | "canEdit">) {
+  return useMemo(() => {
+    const editable = canEdit ? (open?.changeSet.operations ?? []) : [];
+    const created = collectCreations(editable);
+    const addedParts = [...collectBuildingParts(editable).values()].flatMap((extension) => {
+      const newIds = new Set(buildingPartCreations(extension).map((p) => p.objectid));
+      return extension.feature.children.flatMap(({ feature }) =>
+        newIds.has(feature.objectid) ? [feature] : [],
+      );
+    });
+    const parts = new Map(
+      [...[...created.values()].flatMap(containedFeatures), ...addedParts].map((part) => [
+        part.objectid,
+        part,
+      ]),
+    );
+    const splitPieces = draftSplitPieces(open?.changeSet);
+    return { created, parts, splitPieces };
+  }, [open, canEdit]);
+}
+
+/** Split results with new object IDs. The piece retaining its ID still has a model version. */
+export function draftSplitPieces(changeSet: Pick<ChangeSet, "status" | "operations"> | undefined) {
+  if (changeSet?.status !== "draft" && changeSet?.status !== "validated") {
+    return new Map<string, NewFeature>();
+  }
+  return new Map(
+    [...collectSplits(changeSet.operations).values()].flatMap(({ pieces }) =>
+      pieces.map((piece) => [piece.objectid, piece] as const),
+    ),
+  );
+}
 
 /**
  * Meshes of shapes that are not in the database yet: features created or reshaped in the open

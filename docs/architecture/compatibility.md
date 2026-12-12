@@ -10,7 +10,7 @@ showed, and what is still open.
 Each model is a case folder with the files to download and their checksums (`files`) and the
 stack it runs in (`stack.env`): the dev stack under its own project name, ports and CRS, with
 the generic profile. `sh cases/compat.sh <case>` downloads, checks and imports the files with
-citydb-tool 1.4.1 and starts the editor. Then:
+citydb-tool 2.0.0 and starts the editor. Then:
 
 1. **Read.** Every current feature through the API: the feature, its surfaces, its shell, its
    parts, its class change, its geometry check and its version's mesh, and the area's mesh.
@@ -56,7 +56,8 @@ Found in the data or in citydb-tool, not in EPSq:
   one CRS. The FZK-Haus and `building_unit_example_1` overlap: their files share coordinates.
 - The FZK-Haus's rooms refer to furniture and installations with `xlink:href` values that lack
   `#`, or are empty. citydb-tool does not export these references, so the history read back
-  lacks 15 furniture and 10 installation references.
+  lacks 15 furniture and 10 installation references (again with citydb-tool 2.0.0 on
+  3DCityDB 5.2.0, 2026-12-11).
 - 3,403 invalid rings on the FZK-Haus's furniture and railings: triangles under a millimetre.
 - PLATEAU's files give latitude first, as EPSG:6697 orders its axes; the case imports them with
   citydb-tool's `--transform=swap-xy`. citydb-tool drops the i-UR ADE (217 properties), and the

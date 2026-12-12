@@ -44,6 +44,8 @@ export interface InstalledCase {
   readonly summary: string;
   /** Where its guided assignment is, in the EPSq repository. */
   readonly tutorial: string;
+  /** The assignment's page under `/case/guide/`, where the case ships one to read. */
+  readonly guide?: string;
   readonly steps: readonly { readonly step: string; readonly done: boolean }[];
 }
 
@@ -172,7 +174,7 @@ export interface TextureTheme {
   readonly features: number;
 }
 
-/** Heights at a point side by side (`POST /heights`, roadmap R6 step 6). */
+/** Heights at a point side by side (`POST /heights`). */
 export interface HeightsHere {
   readonly at: Vec3;
   readonly databaseSrid: number;

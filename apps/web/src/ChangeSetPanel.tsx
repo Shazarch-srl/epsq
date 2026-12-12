@@ -6,6 +6,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -22,51 +23,50 @@ import { classLabel, label } from "@epsq/schema";
 import { type ReactNode, useState } from "react";
 import { useResource } from "./api.ts";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
+import { ChangeSetReview } from "./ChangeSetReview.tsx";
 import { changeSetSectionId, PanelSection } from "./change-set-sections.tsx";
 import { Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
-import { CityGmlName, Term, useHelp } from "./help.tsx";
+import { CityGmlName, useHelp } from "./help.tsx";
 import { InputValue } from "./PropertyValues.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
 /** The rule that asks for a source; its finding is fixed in the Sources section here. */
 const SOURCE_RULE = "provenance.change-set-source";
+const missingSource = (finding: StoredFinding) =>
+  finding.ruleId === SOURCE_RULE && finding.status === "open";
 
 /**
- * The change set's home (docs/ux/revision-plan.md, R11): what it changes, feature by feature
+ * The change set's home (docs/ux/guidelines.md): what it changes, feature by feature
  * and each undoable; what the checks found, with the fix at hand; its sources; and the review
  * that ends in Commit, the one irreversible act, confirmed inline.
  */
 export function ChangeSetPanel(props: {
-  readonly onSelectObject: (objectid: string) => void;
+  readonly onSelectObject: (objectid: string, version?: number) => void;
   readonly onSelectNew: (objectid: string) => void;
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
 }) {
   const editing = useEditing();
   const { open } = editing;
   if (open === undefined) {
-    return (
-      <p className="empty">
-        No <Term topic="change-set">change set</Term> is open. Start one from the bar, or from a
-        tool or an attribute when you edit: what it changes is listed here, ready to review and
-        commit.
-      </p>
-    );
+    return <p className="empty">No change set open. Start or resume one from the top bar.</p>;
   }
   return (
     <div className="change-set-panel">
       <PanelSection title="Changes">
         <Changes onSelectObject={props.onSelectObject} onSelectNew={props.onSelectNew} />
       </PanelSection>
-      <PanelSection title="Findings" section="findings">
-        <Findings onSelectObject={props.onSelectObject} />
-      </PanelSection>
+      {open.changeSet.status !== "rejected" && (
+        <PanelSection title="Findings" section="findings">
+          <Findings findings={open.findings} onSelectObject={props.onSelectObject} />
+        </PanelSection>
+      )}
       <PanelSection title="Sources" section="sources">
         <Sources />
       </PanelSection>
       <PanelSection title="Review and commit" section="review">
-        <Review onCommitted={props.onCommitted} />
+        <ChangeSetReview onCommitted={props.onCommitted} />
       </PanelSection>
     </div>
   );
@@ -74,7 +74,7 @@ export function ChangeSetPanel(props: {
 
 /** Edits by feature, then new features; each edit and each new feature can be undone here. */
 function Changes(props: {
-  readonly onSelectObject: (objectid: string) => void;
+  readonly onSelectObject: (objectid: string, version?: number) => void;
   readonly onSelectNew: (objectid: string) => void;
 }) {
   const editing = useEditing();
@@ -104,6 +104,7 @@ function Changes(props: {
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
   const textures = collectTextures(operations);
+  const removals = [...collectRemovals(operations).values()];
   const classChanges = [...collectClassChanges(operations).values()];
   const partsList = (parts: readonly NewFeature[]) =>
     parts.length === 0 ? null : (
@@ -133,9 +134,10 @@ function Changes(props: {
     splits.length === 0 &&
     merges.length === 0 &&
     textures.length === 0 &&
-    classChanges.length === 0
+    classChanges.length === 0 &&
+    removals.length === 0
   ) {
-    return <p className="empty">Nothing changed yet.</p>;
+    return <p className="empty">No changes yet.</p>;
   }
   const values = (property: string, list: readonly PropertyInput[]) =>
     list.length === 0 ? (
@@ -248,6 +250,15 @@ function Changes(props: {
             onUndo={() => editing.revertClassChange(objectid)}
           />
         ))}
+        {removals.map(({ objectid, baseVersion }) => (
+          <Change
+            key={`removal ${objectid}`}
+            objectid={objectid}
+            what={editing.canEdit ? "will be removed with everything it contains" : "removed"}
+            onSelect={(id) => props.onSelectObject(id, baseVersion)}
+            onUndo={() => editing.revertRemoval(objectid)}
+          />
+        ))}
         {creations.map((feature) => (
           <li key={feature.objectid} className="change">
             <span>
@@ -334,152 +345,14 @@ function ChangedSince(props: { readonly since: FeatureVersionRecord | undefined 
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** What committing writes, and the commit itself, confirmed inline; discarding, likewise. */
-function Review(props: { readonly onCommitted: (versions: readonly FeatureVersion[]) => void }) {
-  const editing = useEditing();
-  const [confirming, setConfirming] = useState<"commit" | "discard">();
-  const { open } = editing;
-  if (open === undefined) return null;
-  const { changeSet, findings } = open;
-  if (!editing.canEdit) {
-    return <p className="empty">This change set is {changeSet.status}; it can no longer change.</p>;
-  }
-  const what = committing(changeSet.operations);
-  const blocking = findings.filter((f) => f.status === "open" && f.blocking).length;
-  const why =
-    what === ""
-      ? "Nothing to commit yet."
-      : blocking > 0
-        ? `${plural(blocking, "finding")} must be fixed or accepted first.`
-        : changeSet.status !== "validated"
-          ? "Checking the change set…"
-          : undefined;
-  return (
-    <div className="review">
-      <p>
-        {what === "" ? "No changes." : `Committing writes ${what}.`}{" "}
-        <span className="muted">
-          {plural(changeSet.sourceIds.length, "source")} · intent “{changeSet.intent}”
-        </span>
-      </p>
-      {confirming === undefined ? (
-        <div className="editor-actions">
-          <button
-            type="button"
-            className="button primary"
-            disabled={editing.busy || why !== undefined}
-            title={why}
-            onClick={() => setConfirming("commit")}
-          >
-            Commit…
-          </button>
-          <button type="button" className="link-button" onClick={() => setConfirming("discard")}>
-            Discard the change set…
-          </button>
-          {why !== undefined && <span className="muted">{why}</span>}
-        </div>
-      ) : (
-        <fieldset className="confirm">
-          <legend>
-            {confirming === "commit"
-              ? "Commit these changes? This cannot be undone."
-              : "Discard this change set? It cannot be resumed; it stays in the ledger."}
-          </legend>
-          <div className="editor-actions">
-            <button
-              type="button"
-              className={confirming === "commit" ? "button primary" : "button danger"}
-              disabled={editing.busy}
-              onClick={async () => {
-                if (confirming === "discard") {
-                  await editing.reject();
-                  setConfirming(undefined);
-                  return;
-                }
-                const versions = await editing.commit();
-                setConfirming(undefined);
-                if (versions !== undefined) props.onCommitted(versions);
-              }}
-            >
-              {confirming === "commit" ? "Commit" : "Discard"}
-            </button>
-            <button type="button" className="button" onClick={() => setConfirming(undefined)}>
-              Cancel
-            </button>
-          </div>
-        </fieldset>
-      )}
-    </div>
-  );
-}
-
-/** What a commit would write, in words: "3 features as new versions and 1 new feature". */
-export function committing(operations: Parameters<typeof collectEdits>[0]): string {
-  const splits = [...collectSplits(operations).values()];
-  const merges = [...collectMerges(operations).values()];
-  const creations = [...collectCreations(operations).values(), ...splits.flatMap((s) => s.pieces)];
-  const createdIds = new Set(creations.flatMap(featureObjectids));
-  // A merge's others end in it, and a class change ends its feature: no new version of them.
-  const classChanges = [...collectClassChanges(operations).values()];
-  const ended = new Set([
-    ...merges.flatMap((m) => m.merged),
-    ...classChanges.map((c) => c.objectid),
-  ]);
-  const edited = new Set(
-    [
-      ...collectEdits(operations).keys(),
-      ...collectReshapes(operations).keys(),
-      ...collectSplits(operations).keys(),
-      ...collectMerges(operations).keys(),
-      ...collectTextures(operations).map((t) => t.objectid),
-    ].filter((id) => !createdIds.has(id) && !ended.has(id)),
-  ).size;
-  return [
-    edited > 0
-      ? `${plural(edited, "feature")} as ${edited === 1 ? "a new version" : "new versions"}`
-      : undefined,
-    creations.length + classChanges.length > 0
-      ? plural(creations.length + classChanges.length, "new feature")
-      : undefined,
-    ended.size > 0 ? `the end of ${plural(ended.size, "feature")}` : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" and ");
-}
-
-export const plural = (n: number, word: string) =>
-  `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
-
-function Findings(props: { readonly onSelectObject: (objectid: string) => void }) {
-  const { open } = useEditing();
-  if (open === undefined) {
-    return (
-      <p className="empty">
-        Open a <Term topic="change-set">change set</Term>: its edits are checked when you validate
-        it, and what the checks notice is listed here as <Term topic="finding">findings</Term>.
-      </p>
-    );
-  }
-  // A rejected change set will never be committed: what blocked it no longer matters.
-  if (open.changeSet.status === "rejected") {
-    return (
-      <p className="empty">
-        Rejected: nothing in it is committed, so its findings no longer apply.
-      </p>
-    );
-  }
-  if (open.findings.length === 0) {
-    return (
-      <p className="empty">
-        {open.changeSet.status === "draft"
-          ? "No findings yet: each change is checked as you make it."
-          : "No findings."}
-      </p>
-    );
-  }
+function Findings(props: {
+  readonly findings: readonly StoredFinding[];
+  readonly onSelectObject: (objectid: string) => void;
+}) {
+  if (props.findings.length === 0) return <p className="empty">No findings.</p>;
   return (
     <ul className="finding-list">
-      {open.findings.map((f) => (
+      {props.findings.map((f) => (
         <Finding key={f.id} finding={f} onSelectObject={props.onSelectObject} />
       ))}
     </ul>
@@ -491,6 +364,7 @@ function Finding(props: {
   readonly onSelectObject: (objectid: string) => void;
 }) {
   const { finding } = props;
+  const needsSource = missingSource(finding);
   const editing = useEditing();
   const help = useHelp();
   const [waiving, setWaiving] = useState(false);
@@ -500,7 +374,9 @@ function Finding(props: {
   return (
     <li className={`finding severity-${finding.severity} finding-${finding.status}`}>
       <span className="finding-severity">{findingLabel(finding)}</span>
-      <span className="finding-message">{finding.message}</span>
+      <span className="finding-message">
+        {needsSource ? "A source is required." : finding.message}
+      </span>
       {finding.objectid !== undefined && (
         <button
           type="button"
@@ -510,14 +386,14 @@ function Finding(props: {
           {finding.objectid}
         </button>
       )}
-      {finding.ruleId === SOURCE_RULE && editing.canEdit && (
+      {needsSource && editing.canEdit && (
         <button
           type="button"
           className="link-button"
           onClick={() => {
             const sources = document.getElementById(changeSetSectionId("sources"));
             sources?.scrollIntoView({ block: "nearest" });
-            sources?.querySelector<HTMLElement>("select, button")?.focus();
+            (sources?.querySelector<HTMLElement>("select, input, button") ?? sources)?.focus();
           }}
         >
           Add a source…
@@ -578,13 +454,7 @@ function Sources() {
   const [draft, setDraft] = useState({ kind: "survey" as SourceKind, title: "", uri: "" });
   const { open } = editing;
 
-  if (open === undefined) {
-    return (
-      <p className="empty">
-        Open a change set to say which <Term topic="source">sources</Term> its edits rely on.
-      </p>
-    );
-  }
+  if (open === undefined) return null;
   if (sources === undefined || sources.status === "loading") return <Skeleton lines={3} />;
   if (sources.status === "error") {
     return <ErrorState what="the sources" message={sources.message} retry={sources.retry} />;
@@ -592,16 +462,14 @@ function Sources() {
   const all = [...sources.data, ...created.filter((c) => !sources.data.some((s) => s.id === c.id))];
   const linked = all.filter((s) => open.changeSet.sourceIds.includes(s.id));
   const others = all.filter((s) => !open.changeSet.sourceIds.includes(s.id));
+  const sourceFinding = open.findings.some(missingSource);
 
   return (
     <div className="sources">
-      {linked.length === 0 ? (
-        <p className="empty">
-          {editing.canEdit
-            ? "No sources yet. A change set needs at least one to be committed."
-            : "No sources."}
-        </p>
-      ) : (
+      {linked.length === 0 && (!sourceFinding || open.changeSet.status === "rejected") && (
+        <p className="empty">No sources.</p>
+      )}
+      {linked.length > 0 && (
         <ul className="source-list">
           {linked.map((s) => (
             <li key={s.id}>
@@ -616,12 +484,12 @@ function Sources() {
           {others.length > 0 && (
             <select
               className="input"
-              aria-label="Add a recorded source"
+              aria-label="Add existing source"
               value=""
               onChange={(e) => void editing.addSource(e.target.value)}
             >
               <option value="" disabled>
-                Add a recorded source…
+                Add existing source…
               </option>
               {others.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -631,7 +499,7 @@ function Sources() {
             </select>
           )}
           <button type="button" className="button" onClick={() => setAdding(true)}>
-            Record a new source…
+            Record new source…
           </button>
         </div>
       )}

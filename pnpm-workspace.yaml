@@ -8,3 +8,6 @@ minimumReleaseAgeExclude:
   - "@cesium/gltf@0.2.1"
   - "@cesium/widgets@16.3.3"
   - cesium@1.148.1
+# Squirrel.Windows' installer, which electron-builder brings along; EPSq builds NSIS instead.
+allowBuilds:
+  electron-winstaller: false

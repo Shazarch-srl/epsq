@@ -41,7 +41,7 @@ node_in() { db=$1; shift; $compose run --rm --no-deps -T -e PGDATABASE="$db" ser
 citydb() {
   db=$1; shift
   docker run --rm --network "${project}_default" -e CITYDB_HOST=db -e CITYDB_NAME="$db" \
-    -e CITYDB_USERNAME="$user" -e CITYDB_PASSWORD -v "$out:/out" 3dcitydb/citydb-tool:1.4.1 \
+    -e CITYDB_USERNAME="$user" -e CITYDB_PASSWORD -v "$out:/out" 3dcitydb/citydb-tool:2.0.0 \
     "$@" --log-level=warn 2>&1 | grep -v '^WARNING: ' || true
 }
 # fresh <name>: a new, empty 3DCityDB with the source's CRS, made as the 3DCityDB image does.
@@ -86,8 +86,8 @@ while IFS="$(printf '\t')" read -r at filter; do
 done <"$out/plan.tsv"
 node_in "$source" packages/db/scripts/versioning.ts join \
   "/app/.cache/exchange/$project/history.gml" $exports
-# citydb-tool 1.4.1 fails on an insert or a delete transaction (it expects both an old and a
-# new feature), and 3DCityDB has no tables for transitions: the read back leaves them out.
+# citydb-tool (2.0.0 still) fails on an insert or a delete transaction (it expects both an old
+# and a new feature), and 3DCityDB has no tables for transitions: the read back leaves them out.
 awk '/<([a-z]+:)?versionTransitionMember>/ { skip = 1 } !skip { print }
   /<\/([a-z]+:)?versionTransitionMember>/ { skip = 0 }' "$out/history.gml" >"$out/readback.gml"
 current="select id from citydb.feature${selection:+ where objectid in ($selection)}"

@@ -1,19 +1,35 @@
 # Keeping a city model current: the Berlin Mitte case
 
+<!-- The parts between `stack` marks are for the Docker stack; the `desktop` comments hold what
+EPSq Desktop's guide says in their place (apps/desktop/scripts/guide-page.ts, ADR-0033). -->
+
 A guided assignment on a real model. You take a survey of the Littenstraße court in Berlin and
 bring the city model up to date with it: corrections to existing buildings, a roof redrawn, a
 new annex drawn from tape measurements, a door and a window put in a wall and a photo laid on
 it. You find features, edit them, draw with precise tools, deal with what validation says,
-commit, decide between your proposal and a colleague's, check the result from outside EPSq and
-export it. About an hour; no CityGML knowledge is needed beyond knowing what a building is.
+commit and decide between your proposal and a colleague's.
+<!-- stack -->
+At the end you check the result from outside EPSq and export it.
+<!-- /stack -->
+About an hour; no CityGML knowledge is needed beyond knowing what a building is.
 
+<!-- stack -->
 What you work on is in [`cases/berlin-mitte`](../../cases/berlin-mitte/README.md): Berlin's
 official LoD 2 model of one square kilometre of Mitte, and the survey sheet,
 [`survey-2026/README.md`](../../cases/berlin-mitte/survey-2026/README.md). Keep the survey
 sheet open beside the editor: it is what you are bringing into the model. The survey is
 made up for training; the model is real.
+<!-- /stack -->
+<!-- desktop
+What you work on is Berlin's official LoD 2 model of one square kilometre of Mitte and
+[the survey sheet](../../cases/berlin-mitte/survey-2026/README.md). Keep the survey sheet open
+beside the editor: it is what you are bringing into the model. The survey is made up for
+training; the model is real.
+-->
 
 ## Before you start
+
+<!-- stack -->
 
 You need Docker and the repository (`corepack enable && pnpm install`). First load the case:
 
@@ -41,6 +57,24 @@ whenever you like. Open the editor
 at <http://localhost:4330>. Its welcome names the case and the same steps, marked as you
 finish them; **Help**, top right, shows them again under Getting started and explains every
 word EPSq uses. You work as "Case trainee".
+
+<!-- /stack -->
+<!-- desktop
+**Explore Berlin Mitte** on the start screen has made everything ready: Berlin's tile in a
+project of its own, its terrain, orthophotos and parcels, and a colleague's draft you
+will meet on the way. The editor's welcome names the case and its steps, marked as you finish
+them; **Help**, top right, shows them again under Getting started and explains every word EPSq
+uses. What you approve is recorded under the name you gave for approvals.
+
+Save the survey's two files where you can find them: you need the photo in step 7, and the
+outline if you want to compare it in step 5.
+
+- [gable-end.jpg](../../cases/berlin-mitte/survey-2026/gable-end.jpg), the photo of the gable end
+- [annex.geojson](../../cases/berlin-mitte/survey-2026/annex.geojson), the annex's outline
+
+If the example was made without internet, the editor shows Berlin's codes without their names:
+`31001_3015` where this guide says Gericht. Make the example again online to have them.
+-->
 
 ## 1. Find the court
 
@@ -149,6 +183,8 @@ courtyard's walls: 12.0 m by 6.0 m, its long side parallel to the courtyard's so
 and 5.7 m from it, its west end 22.7 m from the courtyard's west wall. You draw it with those
 numbers, the way a surveyor's sketch is turned into a model.
 
+<!-- stack -->
+
 First put the ground under the court. The case comes with Berlin's official terrain model,
 cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
 ([where it comes from](../../cases/berlin-mitte/dgm1/README.md)).
@@ -164,6 +200,15 @@ cut to the tile: `cases/berlin-mitte/dgm1/dgm1_392_5819.tif`
    paste `https://gdi.berlin.de/services/wms/truedop_2024`, **Read the service**, pick
    **Digitale farbige TrueOrthophotos 2024 (DOP20RGBI)** and **JPEG**, then **Add layer**.
    A few seconds later the photo lies on the ground: roofs, courtyards and streets from above.
+
+<!-- /stack -->
+<!-- desktop
+The ground is already under the court. In the **Model** panel, **Terrain** lists Berlin's
+official terrain model and **Map layers** its orthophotos and parcels; the eye beside
+each hides it and shows it again. They are references, like the survey: they are not part of
+the model. The orthophotos come from Berlin's map service, so they need internet. Hide the
+parcels if their lines get in the way of drawing.
+-->
 
 Then draw the annex:
 
@@ -260,6 +305,8 @@ window as a texture, CityGML's appearance, which other clients draw too.
    **Commit**. In the Model panel, under **Textures**, choose **Facade photos**: the 3D view
    draws the photo on the wall, its door and window over the ones you placed.
 
+<!-- stack -->
+
 ## 8. Check from outside EPSq
 
 EPSq writes to the 3DCityDB as it is, so any other client sees the result. With `psql` in the
@@ -310,12 +357,23 @@ now, the door, the window and the photo on them, without calling it a failure.
 
 ## Start again
 
-To do the assignment again from the beginning, remove the case's stack and database, then
-start and load again:
+To repeat the assignment from the beginning, remove the case's stack and database, then
+load the case again and start the editor.
 
 ```bash
 docker compose -p epsq-case -f compose-dev.yaml --env-file .env.case down -v
+pnpm case:load
+pnpm case:up
 ```
+
+<!-- /stack -->
+<!-- desktop
+## Start again
+
+Every step in the editor's Help should read done. To repeat the assignment from the beginning,
+choose **File › Open…**, then **Explore Berlin Mitte** again: it makes a new project beside this
+one, which stays as it is.
+-->
 
 ## What you have done
 
@@ -324,5 +382,8 @@ touching it, edited a building part and a building, redrew a roof keeping the pa
 put the official terrain under the model, drew a building from tape measurements, put a door and
 a window where the survey taped them, laid the survey's photo on their wall, recorded where the
 changes came from, answered validation, committed, compared a colleague's draft with what was committed since and decided with the
-survey, and read the result in the history and from another client, and exported it with its
-history and read it back. That is the daily work of keeping a city model current.
+survey, and read the result in the history.
+<!-- stack -->
+You also read it from another client, and exported it with its history and read it back.
+<!-- /stack -->
+That is the daily work of keeping a city model current.

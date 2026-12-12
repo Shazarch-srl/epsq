@@ -6,6 +6,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { probeAccess } from "./access.ts";
 import { databaseCrs } from "./crs.ts";
+import { grantEditing, grantReading } from "./grants.ts";
 import { featureHistory } from "./history.ts";
 import { seedBuilding } from "./test-support.ts";
 
@@ -72,22 +73,17 @@ describe.skipIf(!configured)("probeAccess on 3DCityDB", () => {
   it("lets a role with the editor grants of deployment.md edit", async () => {
     const role = "epsq_test_editor";
     await tx.query(`create role ${role}`);
-    await tx.query(`grant usage on schema citydb, epsq to ${role}`);
-    await tx.query(`grant select on all tables in schema citydb, epsq to ${role}`);
-    await tx.query(
-      `grant insert on citydb.feature, citydb.property, citydb.geometry_data, citydb.appearance,
-         citydb.appear_to_surface_data, citydb.surface_data_mapping, citydb.surface_data,
-         citydb.tex_image to ${role}`,
-    );
-    await tx.query(`grant update (termination_date) on citydb.feature to ${role}`);
-    await tx.query(`grant usage on all sequences in schema citydb to ${role}`);
-    await tx.query(`grant insert on all tables in schema epsq to ${role}`);
-    await tx.query(
-      `grant update on epsq.change_set, epsq.finding, epsq.terrain, epsq.map_layer,
-         epsq.facade_image to ${role}`,
-    );
+    await grantEditing(tx, role);
     await tx.query(`set local role ${role}`);
     expect(await probeAccess(tx)).toEqual({ role, ledger: true, edit: true });
+  });
+
+  it("leaves a role with the reader grants of deployment.md read-only, with the ledger", async () => {
+    const role = "epsq_test_granted_reader";
+    await tx.query(`create role ${role}`);
+    await grantReading(tx, role);
+    await tx.query(`set local role ${role}`);
+    expect(await probeAccess(tx)).toMatchObject({ role, ledger: true, edit: false });
   });
 
   it("is read-only in a read-only transaction", async () => {

@@ -497,7 +497,7 @@ export async function retireFacadeImage(
   return rows.length === 1;
 }
 
-/** Heights at one point side by side (roadmap R6 step 6), in the model's height system. */
+/** Heights at one point side by side in the model's height system. */
 export interface HeightsHere {
   /** The point in the database CRS: its height is the model's there. */
   readonly at: Vec3;

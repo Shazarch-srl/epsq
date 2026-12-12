@@ -31,7 +31,7 @@ export function Versions(props: {
   if (versions.status === "error") {
     return <ErrorState what="the history" message={versions.message} retry={versions.retry} />;
   }
-  const edited = versions.data.some((v) => v.changeSet !== undefined);
+  const edited = versions.data.some((v) => v.changeSet !== undefined || v.endedBy !== undefined);
   return (
     <>
       <ol className="history">
@@ -63,6 +63,12 @@ export function Versions(props: {
                     .join(", ")}
                 </span>
               </span>
+            )}
+            {v.endedBy !== undefined && (
+              <p>
+                Removed on {formatDate(v.terminationDate)} by {v.endedBy.committedBy} ·{" "}
+                {v.endedBy.intent}
+              </p>
             )}
             {(v.changes?.length ?? 0) + contained(v).length > 0 && (
               <ul className="version-changes">

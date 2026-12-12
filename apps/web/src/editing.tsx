@@ -10,6 +10,7 @@ import {
   type NewGroup,
   type PropertyInput,
   parseOperation,
+  type RemoveFeatureParams,
   type Source,
   type SplitFeatureParams,
   type TextureSurfaceParams,
@@ -25,7 +26,7 @@ import {
   useState,
 } from "react";
 import { useBeginActivity, useTrackActivity } from "./activity.tsx";
-import { get, send, useResource } from "./api.ts";
+import { get, type Resource, send, useResource } from "./api.ts";
 import type { ChangeSetView, FeatureVersion, Profile } from "./api-types.ts";
 
 const OPEN_KEY = "epsq.openChangeSet";
@@ -49,10 +50,13 @@ export interface Editing {
   /** Name of the identified person; undefined when nobody is identified. */
   readonly person: string | undefined;
   /**
-   * Why nothing can be edited, in words for the person (nobody is identified, or the database
-   * role may not write); undefined when editing is possible.
+   * Why nothing can be edited, in words for the person (access is still being checked or could
+   * not be, nobody is identified, or the database role may not write); undefined when editing
+   * is possible.
    */
   readonly readOnly: string | undefined;
+  /** True until the server has said who is editing and whether they may. */
+  readonly checkingAccess: boolean;
   /** The change set being worked on, if any. */
   readonly open: ChangeSetView | undefined;
   /** True while the open change set can take edits (draft or validated). */
@@ -101,6 +105,8 @@ export interface Editing {
   changeClass(params: ChangeClassParams): Promise<boolean>;
   /** Drop a class change made in this change set. */
   revertClassChange(objectid: string): Promise<boolean>;
+  removeFeature(params: RemoveFeatureParams): Promise<boolean>;
+  revertRemoval(objectid: string): Promise<boolean>;
   /** Make a group of current features (ADR-0019); one step to undo. */
   makeGroup(group: NewGroup): Promise<boolean>;
   addSource(sourceId: string): Promise<boolean>;
@@ -118,6 +124,25 @@ export interface Editing {
 }
 
 const EditingContext = createContext<Editing | undefined>(undefined);
+
+/** What `/me` answers: the identified person, and why they may not write if they may not. */
+export interface Access {
+  readonly person: { readonly name: string } | null;
+  readonly readOnly?: string;
+}
+
+/**
+ * Why nothing can be edited, read from the `/me` answer: while it loads, when it fails, when
+ * the role may not write or nobody is identified. Undefined when editing is possible.
+ */
+export function accessRefusal(me: Resource<Access> | undefined): string | undefined {
+  if (me === undefined || me.status === "loading") return "checking editing access";
+  // Callers add their own punctuation after the reason.
+  if (me.status === "error")
+    return `editing access could not be checked: ${me.message.replace(/\.$/, "")}`;
+  if (me.data.readOnly !== undefined) return me.data.readOnly;
+  return me.data.person === null ? "no person is identified" : undefined;
+}
 
 /**
  * Why a change to `what` ("a class change") cannot be made now: the model is read-only, or
@@ -144,10 +169,7 @@ export function useEditing(): Editing {
 export function EditingProvider(props: { readonly children: ReactNode }) {
   const begin = useBeginActivity();
   const track = useTrackActivity();
-  const me = useResource<{ person: { name: string } | null; readOnly?: string }>(
-    "/me",
-    "Checking editing access",
-  );
+  const me = useResource<Access>("/me", "Checking editing access");
   const types = useResource<TypeView[]>("/registry/types", "Loading property definitions");
   const codelists = useResource<CodelistView[]>(
     "/registry/codelists",
@@ -251,15 +273,11 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       return true;
     };
     const person = me?.status === "ok" ? (me.data.person?.name ?? undefined) : undefined;
-    const readOnly =
-      me?.status === "ok" && me.data.readOnly !== undefined
-        ? me.data.readOnly
-        : person === undefined
-          ? "no person is identified"
-          : undefined;
+    const readOnly = accessRefusal(me);
     return {
       person,
       readOnly,
+      checkingAccess: me === undefined || me.status === "loading",
       open,
       canEdit: readOnly === undefined && (status === "draft" || status === "validated"),
       busy,
@@ -304,6 +322,8 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       textureSurface: (params) => operation("texture-surface", params),
       revertTexture: (objectid, theme) => operation("revert-texture", { objectid, theme }),
       changeClass: (params) => operation("change-feature-class", params),
+      removeFeature: (params) => operation("remove-feature", params),
+      revertRemoval: (objectid) => operation("revert-removal", { objectid }),
       revertClassChange: (objectid) => operation("revert-class-change", { objectid }),
       async makeGroup(group) {
         const operations = groupOperations(group);
@@ -420,6 +440,10 @@ function stepName(operation: DomainOperation): string {
       return operation.params.image === undefined ? "texture taken off" : "texture laid";
     case "revert-texture":
       return "texture dropped";
+    case "remove-feature":
+      return "feature removal proposed";
+    case "revert-removal":
+      return "feature removal dropped";
     case "change-feature-class":
       return `class changed to ${classLabel(operation.params.className).toLowerCase()}`;
     case "revert-class-change":

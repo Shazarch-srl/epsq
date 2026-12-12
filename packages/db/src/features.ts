@@ -235,6 +235,7 @@ export async function getFeature(
   return {
     ...summary,
     ancestors: ancestors.rows.map(toSummary),
+    isTopLevel: registry.classes.get(summary.className)?.isTopLevel === true,
     ...optional("identifier", feature.identifier),
     ...optional("classDescription", registry.classes.get(summary.className)?.description),
     ...(bbox === null || bbox.some((v) => v === null)

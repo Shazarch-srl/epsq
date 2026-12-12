@@ -42,6 +42,7 @@ import {
   loadChangeSet,
   provChangeSets,
   type Queryable,
+  removalTree,
   type StoredFinding,
   setChangeSetStatus,
   waiveFinding,
@@ -312,6 +313,10 @@ async function appendOperations(
     }
     const conflict = classChangeConflict(changeSet.operations, parsed.value);
     if (conflict !== undefined) return invalid(conflict);
+    if (parsed.value.name === "remove-feature") {
+      const tree = await removalTree(tx, parsed.value.params);
+      if (!tree.ok) return invalid(tree.error);
+    }
     if (parsed.value.name === "change-feature-class") {
       const problem = await classChangeProblem(tx, registry, parsed.value.params);
       if (problem !== undefined) return invalid(problem);

@@ -326,10 +326,5 @@ export function GroundNote(props: { readonly builder: Builder }) {
 export function LowerLodNote(props: { readonly parts: readonly PartShape[] }) {
   const lower = props.parts.find((p) => p.lowerLod !== undefined)?.lowerLod;
   if (lower === undefined) return null;
-  return (
-    <p className="muted">
-      Its LoD {lower} shape ends with this change, as the new LoD 2 would no longer match it; the
-      earlier version keeps it.
-    </p>
-  );
+  return <p className="support">LoD {lower} remains in the earlier version only.</p>;
 }

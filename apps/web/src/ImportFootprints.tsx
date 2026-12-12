@@ -1,5 +1,5 @@
 /**
- * Importing building footprints from a GeoJSON file (docs/architecture/footprint-import.md):
+ * Importing building footprints from a GeoJSON file (docs/architecture/imports.md):
  * see which polygons can become buildings, choose their height (a property of the file or one
  * value) and the ground, and get a draft change set of LoD 1 buildings sourced from the file.
  * Nothing is written before the person says so.
@@ -193,9 +193,8 @@ export function FootprintPanel(props: {
             void importChosen();
           }}
         >
-          <p>
-            Each polygon becomes a building at <Term topic="lod">LoD 1</Term>: a block with a flat
-            roof, as high as you say.
+          <p className="support">
+            Each polygon becomes a flat-roofed <Term topic="lod">LoD 1</Term> building.
           </p>
           {inspection.skipped.length > 0 && (
             <details className="inspector-more">
@@ -312,9 +311,8 @@ export function FootprintPanel(props: {
               required
             />
           </label>
-          <p className="muted">
-            This opens a new <Term topic="change-set">change set</Term> with the file as its source.
-            Nothing is committed until you review it and commit.
+          <p className="support">
+            Creates a <Term topic="change-set">change set</Term> with this file as its source.
           </p>
           <div className="import-actions">
             <button type="submit" className="button primary" disabled={busy || chosen.length === 0}>

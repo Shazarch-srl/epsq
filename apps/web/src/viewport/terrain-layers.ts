@@ -10,10 +10,13 @@ import type { LocalFrame } from "./local-frame.ts";
 import type { createSunPenumbra } from "./sun-penumbra.ts";
 import type { TerrainDetail } from "./viewport.ts";
 
-/** Which triangles of a batch a drape covers, and how far its faces are pulled forward. */
+const SEE_THROUGH_OPACITY = 0.45;
+
+/** The triangles, depth offset and opacity factor for an image on a surface. */
 export interface DrapeShape {
   readonly indices: Uint32Array;
   readonly offset: number;
+  readonly opacityFactor: number;
 }
 
 export interface TerrainLayers {
@@ -50,7 +53,7 @@ export function createTerrainLayers(options: {
           polygonOffsetFactor: detail ? 1 : 2,
           polygonOffsetUnits: detail ? 1 : 2,
           transparent: seeThrough,
-          opacity: seeThrough ? 0.45 : 1,
+          opacity: seeThrough ? SEE_THROUGH_OPACITY : 1,
           depthWrite: !seeThrough,
         }),
     ),
@@ -122,10 +125,16 @@ export function createTerrainLayers(options: {
         return {
           indices: detail === undefined ? layer.indices : outsideDetail(layer, detail),
           offset: 1.5,
+          opacityFactor: seeThroughIds.has(id) ? SEE_THROUGH_OPACITY : 1,
         };
       }
-      for (const detail of details.values()) {
-        if (detail.batch === batch) return { indices: batch.indices, offset: 0.5 };
+      for (const [id, detail] of details) {
+        if (detail.batch !== batch) continue;
+        return {
+          indices: batch.indices,
+          offset: 0.5,
+          opacityFactor: seeThroughIds.has(id) ? SEE_THROUGH_OPACITY : 1,
+        };
       }
       return undefined;
     },

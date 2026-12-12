@@ -154,10 +154,9 @@ export function SurfaceClassPanel(props: { readonly classer: SurfaceClasser }) {
         verb="Change the class of the"
         step={`A surface of ${target.owner.name ?? target.owner.objectid}`}
       />
-      <p className="muted">
-        A feature keeps its class for its whole life, so this surface ends and a new{" "}
-        <Term topic="surface-class">surface of the chosen class</Term>, with a new object ID, takes
-        its polygons. The other surfaces keep theirs.
+      <p className="support">
+        A <Term topic="surface-class">new surface</Term> takes these polygons and gets a new object
+        ID.
       </p>
       {read?.status === "loading" && <p className="muted">Reading its surfaces…</p>}
       {read?.status === "error" && <ToolProblems problems={[read.message]} />}

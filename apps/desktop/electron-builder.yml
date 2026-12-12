@@ -1,0 +1,45 @@
+# EPSq Desktop's installers (ADR-0032): a .dmg for macOS on Apple Silicon and an NSIS installer
+# for Windows x64, from what scripts/bundle.ts gathers in stage/.
+appId: com.gitlab.shazarch.epsq
+productName: EPSq
+copyright: Copyright © 2026 Shazarch s.r.l. and the EPSq contributors
+electronVersion: 45.7.0
+directories:
+  app: stage
+  buildResources: build
+  output: release
+# psql runs 3DCityDB's setup scripts from disk, so the app stays plain files, not an archive.
+asar: false
+# Everything is bundled in lib/: no node_modules to copy or rebuild.
+npmRebuild: false
+files:
+  - "**/*"
+  - "!node_modules{,/**}"
+extraResources:
+  - from: ../../LICENSE
+    to: LICENSE
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  # Ad hoc until a Developer ID signs it (apps/desktop/README.md): never a development
+  # certificate that happens to be in the keychain.
+  identity: "-"
+dmg:
+  artifactName: EPSq-${version}-mac-${arch}.dmg
+win:
+  target:
+    - target: nsis
+      arch: x64
+  # Unsigned until EPSq has a Windows code signing certificate.
+  signExecutable: false
+nsis:
+  artifactName: EPSq-${version}-windows-${arch}-setup.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  license: ../../LICENSE

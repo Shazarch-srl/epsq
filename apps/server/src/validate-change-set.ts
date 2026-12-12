@@ -7,6 +7,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -84,9 +85,11 @@ export async function validateDraft(
   const referenced = [...edits.values()].flatMap((properties) =>
     [...properties.values()].flat().flatMap((v) => referencesIn(registry, v)),
   );
+  const removals = [...collectRemovals(draft.operations).keys()];
   const around = [
     ...new Set([
       ...objectids,
+      ...removals,
       ...partsOf.keys(),
       ...[...partsOf.values()].flat().map((p) => p.objectid),
       ...referenced,
@@ -100,7 +103,7 @@ export async function validateDraft(
     propertiesOf,
     partsOf,
     openDrafts: await openDrafts(tx, changeSet.id),
-    currentSince: await currentSince(tx, objectids),
+    currentSince: await currentSince(tx, [...objectids, ...removals]),
     stored,
     ground: await groundOf(standingIn(draft), groundUnder),
     storedGround: await groundOf(stored, groundUnder),
@@ -150,6 +153,7 @@ async function openDrafts(tx: Queryable, except: string): Promise<OpenDraft[]> {
       objectids: new Set([
         ...collectEdits(other.operations).keys(),
         ...trees.flatMap(featureObjectids),
+        ...collectRemovals(other.operations).keys(),
         ...[...collectMerges(other.operations).values()].flatMap((m) => m.merged),
       ]),
     });

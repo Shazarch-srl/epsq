@@ -1,5 +1,5 @@
 /**
- * A feature against the terrain under it (roadmap R6 step 4, ADR-0021). Its lowest height is
+ * A feature against the terrain under it (ADR-0021). Its lowest height is
  * compared with the terrain's lowest point along the outline it stands on: Berlin's LoD 2
  * buildings and parts stand that way on its DGM1 (median 0.10 m below; 95% between 1.93 m
  * below and 0.13 m above; `cases/berlin-mitte/dgm1/`), so the tolerances leave that spread

@@ -1,5 +1,5 @@
 /**
- * Merge selected parts, or buildings, whose footprints touch (R3 step 5, ADR-0018): the person
+ * Merge selected parts, or buildings, whose footprints touch (ADR-0018): the person
  * picks which one keeps the object ID (the largest by default) and the roof over the whole, and
  * the result goes into the change set as one `merge-features`; the others end in it.
  */
@@ -193,13 +193,11 @@ export function MergePanel(props: { readonly merger: Merger }) {
         className={first.className}
         replacing
         verb="Merge into one"
-        step="The others end in it"
+        step="Combined footprint"
       />
-      <p className="muted">
-        The one that keeps the object ID continues, over all the footprints: its ground and the
-        walls and <Term topic="closure">closures</Term> on its own footprint keep theirs; the walls
-        of the others are new. The others end, with their attributes; the closures where they met
-        go, and the roof is new.
+      <p className="support">
+        The result keeps one object ID and its attributes. The other features end.{" "}
+        <Term topic="merge">Merge details</Term>
       </p>
       {parts?.status === "loading" && <p className="muted">Reading their surfaces…</p>}
       {parts?.status === "error" && <ToolProblems problems={[parts.message]} />}
@@ -232,17 +230,19 @@ export function MergePanel(props: { readonly merger: Merger }) {
             ))}
           </fieldset>
           <fieldset className="value-fields">
-            <legend>Roof</legend>
+            <legend>
+              <Term topic="roof-shapes">Roof shapes</Term>
+            </legend>
             {ROOFS.map((roof) => (
               <label key={roof.type} className="checkbox" title={roof.hint}>
                 <input
                   type="radio"
                   name="merged-roof"
+                  aria-description={roof.hint}
                   checked={shape.roof === roof.type}
                   onChange={() => merger.setShape({ roof: roof.type })}
                 />
                 {roof.label}
-                <span className="muted"> · {roof.hint}</span>
               </label>
             ))}
           </fieldset>

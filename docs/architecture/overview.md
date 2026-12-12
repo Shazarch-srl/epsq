@@ -68,9 +68,9 @@ only `@epsq/db` and the apps perform I/O.
 
 ## Key documents
 
-- Data reliability and provenance: `data-reliability.md`
-- Schema registry and standard evolution: `schema-registry.md`
-- Validation and completeness: `validation.md`
-- LLM tools: `llm-tools.md`
-- Blender interoperability: `blender-interop.md`
-- Decisions: `../adr/`
+- [Data reliability and provenance](data-reliability.md)
+- [Schema registry and standard evolution](schema-registry.md)
+- [Validation and completeness](validation.md)
+- [LLM tools](llm-tools.md)
+- [Blender and GeoJSON imports](imports.md)
+- [Architecture decisions](../adr/README.md)

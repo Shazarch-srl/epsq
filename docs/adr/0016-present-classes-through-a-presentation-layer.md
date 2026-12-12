@@ -11,10 +11,9 @@ help texts are a separate, translatable layer keyed by qualified class/property 
 labels fall back to the CityGML name". Until now that layer was a function that splits
 `bldg:roofType` into "Roof type".
 
-The second revision of the editor (`docs/ux/revision-plan-2.md`) needs more than labels to help
-people who do not know CityGML read a model: each class a recognisable face (an icon and its
-module's colour), the CityGML 3.0 module it belongs to, a plain one-line description, and a
-link to where the standard defines it. The registry has the OGC definitions (descriptions in
+The [editor guidelines](../ux/guidelines.md#a-professional-tool-kept-minimal) call for each
+class to have a recognisable face (an icon and its module's colour), a plain description,
+and a link to the CityGML definition. The registry has the OGC definitions (descriptions in
 3DCityDB's metadata) but no icons, colours, modules in plain words or plainer labels such as
 "Tree or plant" for `veg:SolitaryVegetationObject`.
 

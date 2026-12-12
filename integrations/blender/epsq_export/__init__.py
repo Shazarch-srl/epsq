@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Shazarch s.r.l.
+# SPDX-FileCopyrightText: 2026 Shazarch s.r.l. and the EPSq contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Export selected Blender objects as an EPSq import package (ADR-0008).

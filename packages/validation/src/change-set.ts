@@ -5,6 +5,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -145,7 +146,8 @@ export function validateChangeSet(
     ...groundDefectsOf(tree, context.storedGround?.get(tree.objectid)),
   ]);
   findings.push(...markAlreadyThere(defects, before));
-  const ending = merges.flatMap((m) => m.merged);
+  const removals = collectRemovals(changeSet.operations);
+  const ending = [...merges.flatMap((m) => m.merged), ...removals.keys()];
   for (const objectid of ending) if (!classOf.has(objectid)) findings.push(notCurrent(objectid));
   // A texture is laid on a stored surface, and a new shape keeps the stored ones (ADR-0025).
   const laid = collectTextures(changeSet.operations);
@@ -171,7 +173,7 @@ export function validateChangeSet(
       findings.push(...propertyValue.check(subject, {}));
       const gone = values
         .flatMap((v) => referencesIn(registry, v))
-        .filter((id) => !created.has(id) && !classOf.has(id));
+        .filter((id) => removals.has(id) || (!created.has(id) && !classOf.has(id)));
       for (const id of new Set(gone)) findings.push(refersToGone(objectid, property, id));
       const defaultCodeList = profile.codeLists[property];
       findings.push(

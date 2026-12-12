@@ -1,5 +1,5 @@
 /**
- * Merge building parts, or buildings, whose footprints touch (R3 step 5, ADR-0018): the person
+ * Merge building parts, or buildings, whose footprints touch (ADR-0018): the person
  * picks which one continues; the others end. On the continuing one the roof tool's rule B
  * applies (ADR-0017): its ground and the surfaces standing on its own footprint edges keep
  * their objectid and class; surfaces on the others' edges are new, of the class they had; the

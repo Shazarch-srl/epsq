@@ -17,7 +17,7 @@ The two stacks use different project names, so their containers and volumes neve
 | Service           | Image                       | Role                                                                          |
 | ----------------- | --------------------------- | ----------------------------------------------------------------------------- |
 | `db`              | `3dcitydb/3dcitydb-pg` (v5) | PostgreSQL/PostGIS with the `citydb` schema. Data in volume `db-data`.        |
-| `migrate`         | same image (for `psql`)     | One-shot: applies `packages/db/migrations` via `migrate.sh`, then exits.      |
+| `migrate`         | `dev` / `server` target     | One-shot: applies the migrations (`packages/db/scripts/migrate.ts`), exits.   |
 | `deps` (dev only) | `dev` target                | One-shot: installs workspace dependencies into the `node-modules` volume.     |
 | `server`          | `dev` / `server` target     | HTTP API and MCP (`/mcp`). Starts after migrations succeed.                   |
 | `web`             | `dev` / `web` target        | Editor. In production nginx serves the build and proxies `/api/` to `server`. |
@@ -36,23 +36,11 @@ Load CityGML into the dev database with citydb-tool on the stack's network:
 
 ```bash
 docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \
-  3dcitydb/citydb-tool:1.4.1 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
+  3dcitydb/citydb-tool:2.0.0 import citygml -H db -d epsq -u epsq -p epsq-dev-only /data/file.gml
 ```
 
 citydb-tool stores coordinates in the database SRID (`EPSQ_SRID`) without reprojecting them
 from the file's CRS in our test, so import data that is already in that CRS.
-
-## The onboarding case
-
-`cases/berlin-mitte` (docs/tutorial/berlin-mitte.md) runs the dev compose file under another
-project name, `epsq-case`, with `.env.case`: its own database volume and ports 54330, 4340
-and 4330, so the case and the dev stack run side by side and the case never touches the dev
-database. `pnpm case:load` starts its database, downloads Berlin's tile and AdV's function
-and roof type code lists, checks their SHA-256, imports the tile with citydb-tool on the
-`epsq-case_default` network and registers the lists; `pnpm case:up` starts the rest, with
-the case's profile (`cases/berlin-mitte/profile.json`), which names those lists; and
-`pnpm case:check` runs `cases/berlin-mitte/check.sql`. `docker compose -p epsq-case -f
-compose-dev.yaml --env-file .env.case down -v` removes it with its database.
 
 ## Who is editing
 
@@ -61,6 +49,12 @@ names one. In production put an authenticating proxy (OIDC, e.g. oauth2-proxy or
 front of the `web` service and set `EPSQ_AUTH_HEADER` to the header in which it passes the
 signed-in name. The proxy must overwrite that header on every request; without
 `EPSQ_AUTH_HEADER` the editor is read-only.
+
+The desktop (ADR-0030, ADR-0031) starts its server with `EPSQ_PERSON`, the workstation's
+person, and `EPSQ_ACCESS_TOKEN`, a secret made at each launch. Every request must then carry
+`Authorization: Bearer <secret>`, and the server listens on 127.0.0.1 only. It refuses to start
+with `EPSQ_PERSON` but no secret, or beside `EPSQ_AUTH_HEADER`. With `PORT=0` it takes a free
+port and logs it.
 
 ## Connecting to an existing 3DCityDB
 
@@ -71,9 +65,20 @@ the same in the change-set bar. It edits only when the session is read-write, th
 ledger is there and the role holds every privilege a commit uses; otherwise it is read-only
 and browsing, search, history and MCP `find`/`explain` still work. Without the ledger,
 versions show without change sets. Privileges are read once: restart after changing grants.
+The server does not start on a database without PostGIS, without a 3DCityDB 5 in the `citydb`
+schema, or with a profile that does not fit it, and logs why.
+
+Check a candidate before pointing the server at it. With the same `PG*` variables, this reads
+what the server reads at start, writes nothing, and prints whether the database is
+`unavailable`, `incompatible`, `read-only` or `ready`, with the reason (exit code 0 for the
+last two):
+
+```bash
+node apps/server/scripts/check-connection.ts [profiles/municipal.json]
+```
 
 Create the ledger once with a role that owns or may create schemas
-(`packages/db/migrate.sh packages/db/migrations`), then grant EPSq's roles only what they need:
+(`node packages/db/scripts/migrate.ts`, with its `PG*` variables), then grant EPSq's roles only what they need:
 
 ```sql
 -- Readers: browse, search, history.
@@ -118,12 +123,17 @@ spaces").
 
 ## Onboarding case (development)
 
-`EPSQ_CASE` names a case folder (`cases/*`, roadmap R2) as the server sees it; only the
-case's own stack sets it (`.env.case`). The server reads the folder's `case.json` (title,
-summary, where its tutorial is) and `check.sql` at start, and `GET /case` answers them with
-which steps the database shows done, running the check read-only. The editor's welcome and
-Getting started name the case and its steps; without `EPSQ_CASE` they name none, so people
-of other projects are not sent to it.
+The [Berlin Mitte case](../../cases/berlin-mitte/README.md) runs the development compose
+file as project `epsq-case`, using `.env.case`, a separate database volume and ports
+54330 (database), 4340 (server) and 4330 (editor). The [tutorial](../tutorial/berlin-mitte.md)
+covers loading, running and resetting the case.
+
+`EPSQ_CASE` identifies the case folder inside the server container. The server reads
+`case.json` for the title, summary and tutorial path, and runs `check.sql` read-only to report
+progress through `GET /case`. The editor shows the case and its progress in the welcome
+screen and Getting started only when a case is configured. Where `case.json` also names a
+`guide`, a page in the folder's `guide/`, the server serves that folder under `/case/guide/` and
+the editor links the page, as EPSq Desktop's example does (ADR-0033).
 
 ## Command bar model (optional)
 
@@ -184,7 +194,7 @@ rebuilds are not set up yet.
      docker compose -p groma down
      docker volume create epsq_db-data
      docker run --rm -v groma_db-data:/from -v epsq_db-data:/to --entrypoint sh \
-       3dcitydb/3dcitydb-pg:17-3.4-5.1.4 -c 'cp -a /from/. /to/'
+       3dcitydb/3dcitydb-pg:17-3.4-5.2.0 -c 'cp -a /from/. /to/'
      ```
 
   3. Start the database alone and rename the database and its user. A session cannot rename

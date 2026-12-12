@@ -1,6 +1,6 @@
 /**
  * A building from an imported triangle mesh, such as a photogrammetry model prepared in
- * Blender (ADR-0008, docs/architecture/blender-interop.md). Triangles are always planar, so
+ * Blender (ADR-0008, docs/architecture/imports.md). Triangles are always planar, so
  * each becomes one polygon (ADR-0006); they are classified by their normal into the thematic
  * surfaces of the CityGML 3.0 Construction module (OGC 20-010, Construction: GroundSurface,
  * WallSurface, RoofSurface, OuterCeilingSurface). A closed, consistently oriented mesh also

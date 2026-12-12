@@ -5,7 +5,6 @@
  */
 import { collectReshapes, type NewFeature, ROOF_CORRECTION } from "@epsq/core";
 import { correctRoof, type PartShape, type ReadOptions } from "@epsq/geometry";
-import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
@@ -148,7 +147,6 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
   if (target === undefined) return null;
   const replacing =
     open !== undefined && collectReshapes(open.changeSet.operations).has(target.objectid);
-  const what = classLabel(target.className).toLowerCase();
   return (
     <section className="new-building" aria-labelledby="roof-correction-title">
       <ToolHeader
@@ -157,10 +155,9 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
         replacing
         step="Correct the roof"
       />
-      <p className="muted">
-        The footprint stays. The {what} keeps its object ID, and so do its ground, its walls and the{" "}
-        <Term topic="closure">closures</Term> toward its neighbours; the roof gets new surfaces and
-        ends the old ones, with the walls standing on it.
+      <p className="support">
+        The footprint and object ID stay. The <Term topic="roof-correction">roof surfaces</Term> are
+        replaced.
       </p>
       {part?.status === "loading" && <p className="muted">Reading its surfaces…</p>}
       {part?.status === "error" && <ToolProblems problems={[part.message]} />}
@@ -185,17 +182,19 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
           </p>
           <LowerLodNote parts={[part.part]} />
           <fieldset className="value-fields">
-            <legend>Roof</legend>
+            <legend>
+              <Term topic="roof-shapes">Roof shapes</Term>
+            </legend>
             {ROOFS.map((roof) => (
               <label key={roof.type} className="checkbox" title={roof.hint}>
                 <input
                   type="radio"
                   name="corrected-roof"
+                  aria-description={roof.hint}
                   checked={shape.roof === roof.type}
                   onChange={() => corrector.setShape({ roof: roof.type })}
                 />
                 {roof.label}
-                <span className="muted"> · {roof.hint}</span>
               </label>
             ))}
           </fieldset>

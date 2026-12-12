@@ -435,11 +435,17 @@ body {
   color: var(--color-text-muted);
 }
 
-.empty {
-  margin: 0;
+.empty,
+.support,
+.section-explain {
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.5;
+}
+
+.empty,
+.section-explain {
+  margin: 0;
 }
 
 /* Model tree */
@@ -488,12 +494,23 @@ body {
 /* Classes as layers (guidelines, "Layers and classes at hand") */
 .tree-class {
   display: flex;
-  align-items: center;
 }
 
 .tree-class .tree-row {
   flex: 1;
   min-width: 0;
+}
+
+.tree-class .tree-label {
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.layer-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* Terrain layers (ADR-0021): a row like a class's, its details unfolding under the name. */
@@ -515,6 +532,10 @@ body {
 .terrain-layer summary {
   list-style: none;
   cursor: pointer;
+}
+
+.terrain-summary {
+  min-height: calc(2 * var(--space-6));
 }
 
 .terrain-layer summary::-webkit-details-marker {
@@ -557,8 +578,8 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--space-6);
+  height: var(--space-6);
   padding: 0;
   color: var(--color-text-muted);
   background: none;
@@ -884,6 +905,18 @@ code {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
+}
+
+.help-credits {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.help-credits a {
+  color: inherit;
 }
 
 .help-terms {
@@ -2261,6 +2294,16 @@ code {
   gap: var(--space-2);
 }
 
+.review-summary {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.review .support {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .review .confirm {
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -2316,7 +2359,7 @@ code {
 }
 
 .class-tile-sm {
-  width: 20px;
+  width: var(--space-5);
   height: 20px;
 }
 
@@ -2360,12 +2403,6 @@ code {
   min-width: 2.5rem;
 }
 
-.tree-class .tree-label {
-  flex: none;
-  max-width: 60%;
-  font-weight: 500;
-}
-
 .standard-link {
   display: inline-flex;
   align-items: center;
@@ -2384,6 +2421,24 @@ code {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+}
+
+.feature-removal {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
+.button.feature-removal-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  color: var(--color-text-muted);
+  text-align: left;
+}
+
+.feature-removal-action .icon {
+  flex: none;
 }
 
 .inspector-empty {
@@ -2700,13 +2755,6 @@ code {
   padding: var(--space-1) 0 var(--space-3);
 }
 
-.section-explain {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
 /* The property sheet: term | value | actions; long values go under the term. */
 .sheet {
   display: grid;
@@ -2927,7 +2975,8 @@ code {
 }
 
 /* The model tree, by CityGML module */
-.tree-module + .tree-module {
+.tree-module + .tree-module,
+.tree-module + .section {
   margin-top: var(--space-3);
 }
 
@@ -3125,4 +3174,60 @@ code {
 .opening-text {
   flex: 1;
   min-width: 0;
+}
+
+/* Context menus: the selection's or a class's, at the pointer, over everything */
+/* Denser than the tool bar's menus, like the system's own: short rows, smaller type. */
+.context-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 18ch;
+  max-width: 32ch;
+  font-size: var(--text-sm);
+}
+
+.context-menu-item {
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
+}
+
+.context-menu .shortcut {
+  padding: 0 var(--space-1);
+}
+
+.context-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.context-menu-names {
+  display: grid;
+  min-width: 0;
+}
+
+.context-menu-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-menu-detail {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.context-menu-divider {
+  width: 100%;
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Keeps the names in line when a command has no icon. */
+.context-menu-no-icon {
+  width: var(--space-4);
 }

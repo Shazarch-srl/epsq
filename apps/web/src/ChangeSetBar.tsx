@@ -3,6 +3,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -12,9 +13,9 @@ import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
-import { plural } from "./ChangeSetPanel.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
 import { usePublishCommands } from "./commands.tsx";
+import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
 
@@ -34,7 +35,9 @@ export function ChangeSetBar(props: {
   return (
     <header className="change-set-bar">
       <Brand />
-      {editing.readOnly !== undefined ? (
+      {editing.checkingAccess ? (
+        <span className="muted">Checking editing access…</span>
+      ) : editing.readOnly !== undefined ? (
         <span className="muted">Read-only · {editing.readOnly}</span>
       ) : open === undefined ? (
         <NoChangeSet />
@@ -128,7 +131,7 @@ function NoChangeSet() {
   return (
     <>
       <span className="muted">
-        No <Term topic="change-set">change set</Term> open · edits need one
+        No <Term topic="change-set">change set</Term> open
       </span>
       <button type="button" className="button primary" onClick={() => setStarting(true)}>
         New change set
@@ -257,6 +260,7 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
     collectReshapes(operations).size +
     splits.length +
     collectMerges(operations).size +
+    collectRemovals(operations).size +
     collectTextures(operations).length +
     collectClassChanges(operations).size +
     edits.reduce((n, [, properties]) => n + properties.size, 0)
@@ -264,10 +268,8 @@ function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
 }
 
 /**
- * Asked where a change set is needed (a creation tool, an edit) instead of a disabled control:
- * say what the change is for, or go on with one already started, and the action goes on
- * (docs/ux/revision-plan.md, "No dead ends"). A dialog over the screen, since nothing else can
- * happen until it is answered.
+ * Start or resume a change set and continue the requested edit. The dialog keeps the
+ * prompt visible when the inspector is folded (docs/ux/guidelines.md).
  */
 export function StartChangeSet(props: {
   /** What needs it, as a sentence start: "A new building". */
@@ -295,9 +297,8 @@ export function StartChangeSet(props: {
       <header className="help-header">
         <h2 id="start-change-set-title">Start a change set</h2>
       </header>
-      <p className="muted">
-        {props.purpose} goes into a <Term topic="change-set">change set</Term>: it keeps what you
-        change, why and from which sources, until you commit it.
+      <p className="support">
+        {props.purpose} needs a <Term topic="change-set">change set</Term>.
       </p>
       <form
         className="fields"
@@ -320,7 +321,7 @@ export function StartChangeSet(props: {
         </div>
         {resumable.length > 0 && (
           <div className="field">
-            <label htmlFor="start-resume">Or go on with one already started</label>
+            <label htmlFor="start-resume">Resume a change set</label>
             <select
               id="start-resume"
               className="input"

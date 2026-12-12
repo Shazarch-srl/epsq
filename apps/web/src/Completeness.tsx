@@ -43,7 +43,7 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
     return <Skeleton lines={2} />;
   }
   if (profile.required.length === 0 && Object.keys(profile.codeLists).length === 0) {
-    return <p className="empty">No completeness profile: nothing is required beyond the schema.</p>;
+    return <p className="empty">No completeness profile.</p>;
   }
   if (counts.status === "error") {
     return <ErrorState what="the completeness" message={counts.message} retry={counts.retry} />;
@@ -79,7 +79,7 @@ export function Completeness(props: { readonly onSelect: (members: readonly Memb
   return (
     <div className="completeness">
       {rows.length === 0 ? (
-        <p className="muted">Every feature has what the profile “{profile.title}” requires.</p>
+        <p className="empty">All features meet “{profile.title}”.</p>
       ) : (
         <ul
           className="missing-list"

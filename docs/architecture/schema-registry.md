@@ -12,7 +12,7 @@
 - `ADE` — registered extensions.
 - `CODELIST` / `CODELIST_ENTRY` — codelists, each identified by its `url`, with the CityGML
   data type it serves (`codelist_type`, e.g. `bldg:BuildingFunctionValue`) and its entries
-  (`code`, `definition`). 3DCityDB 5.1.4 installs three SIG3D building codelists (class,
+  (`code`, `definition`). 3DCityDB 5.2.0 installs three SIG3D building codelists (class,
   function, usage).
 
 Codelists are linked to values only by convention: a `core:Code` value keeps its code space
@@ -29,9 +29,10 @@ come from the superclass chain. A DATATYPE says where its value lives: a `val_*`
 (`value.column`), a child property (`value.property`), or a join to another table
 (`join.table`, `join.fromColumn`: feature, geometry, address, …).
 
-Upstream anomaly (3DCityDB 5.1.4): in `core:AbstractObject` the `codeSpace` property points to
-index 1 (`objectId`) instead of 2 (`identifier`). We keep the spec's semantics and pin the
-anomaly in `citydb-metadata.test.ts` so an upstream fix shows up as a test change.
+Since 3DCityDB 5.2.0 a property may also give its multiplicity, `minOccurs` (0 when absent)
+and `maxOccurs` (unbounded when absent); the registry does not read it yet. 3DCityDB 5.1.4
+gave `core:AbstractObject.codeSpace` the parent `objectId`; 5.2.0 corrected it to
+`identifier`, and databases made with 5.1.4 keep the old mapping until upgraded.
 
 ## What `@epsq/schema` provides
 

@@ -1,5 +1,5 @@
 /**
- * Split a building part in two along a cut (R3 step 5, ADR-0018). The person picks which
+ * Split a building part in two along a cut (ADR-0018). The person picks which
  * piece continues the part; the other is a new part of the same building. On each piece the
  * roof tool's rule B applies (ADR-0017): on the continuing piece the ground and the surfaces
  * standing on a kept stretch of footprint edge keep their objectid and class; the new piece's

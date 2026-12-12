@@ -16,7 +16,9 @@ terrain layer used to last only until the editor closed.
 - Remember terrain and map visibility and the terrain's see-through setting in browser
   storage by layer ID. Restore them before drawing references. A layer with no saved
   preference is visible, and terrain is opaque. This is a personal view for this browser
-  and site. Shared map settings such as opacity and order still come from the server.
+  and site. When terrain is see-through, the raster imagery draped on it is also faded.
+  Shared map settings such as opacity and order still come from the server. Turning off
+  see-through restores each image’s configured opacity.
 - Keep the server's catalog as the list of available references. A removed layer cannot
   reappear because of a saved preference. Terrain and vector files need only be imported
   once. A linked map service must still be reachable to draw its images.

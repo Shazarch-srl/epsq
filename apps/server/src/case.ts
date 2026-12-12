@@ -13,6 +13,8 @@ export interface CaseInfo {
   readonly summary: string;
   /** Where its guided assignment is, in the EPSq repository. */
   readonly tutorial: string;
+  /** The assignment's page in the case's `guide/`, where the case ships one to read. */
+  readonly guide?: string;
 }
 
 /** One step of the assignment, as the case's check reads it in the database. */
@@ -31,10 +33,14 @@ export function parseCase(
   const title = text("title");
   const summary = text("summary");
   const tutorial = text("tutorial");
+  const guide = text("guide");
   if (title === undefined || summary === undefined || tutorial === undefined) {
     return { ok: false, error: "case.json needs a title, a summary and a tutorial." };
   }
-  return { ok: true, value: { title, summary, tutorial } };
+  return {
+    ok: true,
+    value: { title, summary, tutorial, ...(guide === undefined ? {} : { guide }) },
+  };
 }
 
 /** The steps from the rows of a case's check: a "Step" and a "Status" of "done" or "to do". */

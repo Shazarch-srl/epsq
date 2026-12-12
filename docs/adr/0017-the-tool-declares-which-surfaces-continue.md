@@ -6,7 +6,8 @@
 
 ## Context
 
-R3 step 4 corrects the roof of an existing building part, keeping its identity (roadmap). The
+The [roof correction tool](../tutorial/berlin-mitte.md#2-correct-the-court-from-the-survey)
+corrects the roof of an existing building part while keeping its identity. The
 Berlin case's part `DEBE3DHRvSUoxIfN` shows what such a part holds: a footprint of 15 corners
 with a rounded corner; 9 walls and 6 closure surfaces, one on each footprint edge (the
 closures are where the part meets its neighbours); a stepped roof of 3 roof surfaces with 3

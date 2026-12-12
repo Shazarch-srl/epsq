@@ -59,6 +59,26 @@ const TOPICS = [
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
+    id: "roof-shapes",
+    term: "Roof shapes",
+    text: "Flat has one level surface. Shed has one slope. Gable has two slopes meeting at a ridge. Hip has four slopes and forms a pyramid over a square footprint.",
+  },
+  {
+    id: "roof-correction",
+    term: "Roof correction",
+    text: "Select a construction and press C. The footprint and object ID stay, as do the ground, the walls along the footprint and the closures toward neighbours. The roof and the walls that stand on it get new surfaces.",
+  },
+  {
+    id: "split",
+    term: "Split",
+    text: "Press S and draw a cut across the footprint. Choose which piece keeps the original object ID, ground and the walls and closures on its stretch of footprint. The other piece gets a new object ID and copies the attributes apart from external references. Both pieces get a new roof and a closure where they meet. Select the new piece in the 3D view to see its draft status. Its details are available after you commit the change set.",
+  },
+  {
+    id: "merge",
+    term: "Merge",
+    text: "Select parts or constructions whose footprints touch and press M. The feature you choose keeps its object ID, attributes, ground and the walls and closures on its original footprint. The others end, along with their attributes. Their exposed walls and the merged roof get new surfaces. Closures where the pieces met are removed.",
+  },
+  {
     id: "surface-class",
     term: "Surface class",
     text: "What a boundary surface of a building or part is (OGC 20-010, Construction): ground, what it stands on; wall; interior wall, a wall seen from inside, such as one shared with an adjoining building, given only on evidence such as a survey, never because two buildings touch; roof; outer floor, a mostly level outer surface facing up that is not a roof, such as a terrace; outer ceiling, one facing down that is not ground, such as the underside of an overhang; closure, a virtual surface that closes a shell where nothing is built. Data sometimes classifies them wrongly, and the part tools need one level ground polygon: when there is none, they say whether a level base classified otherwise could take the ground class, and offer to select it, or whether no class change would give one, as under a sloping bridge deck stored as a building. Click a building twice to select one of its surfaces, or Alt+click to reach one out of sight such as its base, then choose Change its class in the inspector, beside its class; the full list of its surfaces in Structure and shape says how each faces and how high it is. A feature keeps its class for its whole life, so the surface ends and a new one of the chosen class, with a new object ID, takes its polygons; the other surfaces keep theirs, and further surfaces changed join the same change. A surface with windows or doors, attributes, a texture or references keeps its class, as a new surface would not carry them.",
@@ -81,12 +101,12 @@ const TOPICS = [
   {
     id: "terrain",
     term: "Terrain layer",
-    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. Added files stay in the project's Terrain list. This browser remembers which layers you show and which you see through. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button beside a layer's eye makes it see-through, to show what lies under the ground.",
+    text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. Added files stay in the project's Terrain list. EPSq records the file and its checksum as the source. When the vertical datum is unknown, heights from the layer are marked accordingly. This browser remembers which layers you show and which you see through. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button by a layer's eye makes the terrain and any map imagery on it see-through. Switching it off restores each image's opacity.",
   },
   {
     id: "map-layer",
     term: "Map layer",
-    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Added layers stay in the project's Map layers list. This browser remembers which ones you show. Linked imagery is loaded from its service when needed.",
+    text: "A reference over the city model, from outside it: imagery from a map service (WMS, WMTS or XYZ tiles, such as an agency's orthophotos) or vector data from a GeoJSON, GeoPackage or Shapefile. Imagery lies on the terrain where one is shown under it, and at the layer's height elsewhere; vector data is drawn as lines and points, a click on one shows its attributes, and drawing snaps to its corners and edges. Add a service from the Map layers section, or drop a file on the 3D view. Added layers stay in the project's Map layers list. EPSq records the service address or the file and its checksum as the source. This browser remembers which ones you show. Linked imagery is loaded from its service when needed.",
   },
   {
     id: "heights-here",
@@ -96,7 +116,7 @@ const TOPICS = [
   {
     id: "facade-image",
     term: "Facade image",
-    text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference until it is laid as a texture of the model; the points can be matched again later.",
+    text: "A photo or a rectified image of a facade laid on a wall, to model its details from it, such as windows. Select a wall, choose Lay an image on it in the inspector, and click the same point in the image and on the wall, two or more times: two points place a rectified image, four or more also straighten a photo taken at an angle. It is a reference until it is laid as a texture of the model; the points can be matched again later. Press F to face the wall again. EPSq records the image and its checksum as the source.",
   },
   {
     id: "texture",
@@ -125,17 +145,17 @@ const PLACES = [
   {
     id: "model",
     term: "Model",
-    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Missing or wrong counts what the profile requires and features lack, and codes that are not in the list it binds; a count selects them, to put it right from the inspector.",
+    text: "Find a feature by name or identifier (/): any part of a name, or a whole identifier. The filter button beside the box narrows the search by class, by attributes (the data's own too, such as the provider's) and to the area the 3D view shows; Select all turns what is found into the selection, to read or edit together. The classes in the model, each with how many features it has, are also the layers of the 3D view: the eye shows or hides one, the dot shows it alone. Open a class to pick a feature; Shift+click adds one to the selection. Right-click (or Shift+F10) a class to show, hide or find in it, and a feature for the same menu as in the 3D view. Missing or wrong counts what the profile requires and features lack, and codes that are not in the list it binds; a count selects them, to put it right from the inspector.",
   },
   {
     id: "view",
     term: "3D view",
-    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds, ⌘A selects all shown. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. The corner mark of the make-a-feature tool lists all it can make; ? lists every key. Features with open findings are tinted by the most severe; the count in the legend opens their list in the change set. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
+    text: "In Navigate (H) a drag turns the view; in Select (V) it draws a box that selects; Alt switches while held. Right-drag or the arrow keys move, scroll zooms; click selects, Shift+click adds to the selection, ⌘A selects all shown. A right-click (or Shift+F10) opens the selection's menu: the tools that apply to it with their keys, framing and layers, its details in the inspector and Remove from model. View appearance (D) switches between Shaded, with soft daylight and shadows where surfaces meet, and Fast, for smoother navigation on slower devices. The ground grid and surface edges can be switched independently. Open the corner menu of the creation tool to see all feature types. During outline drawing, dots and dashed lines mark nearby snap targets. When placing points such as trees, the tool stays on after each addition. Press Esc to stop and ? for shortcuts. Features with open findings are tinted by the most severe; the count in the legend opens their list in the change set. The Keyboard focus label marks the view as you tab through the editor. When the view is focused, the arrow keys move it.",
   },
   {
     id: "inspector",
     term: "Inspector",
-    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. New features (buildings, areas, trees, furniture) and imports are prepared here too, and so are a roof correction (C): the footprint stays, the ground and walls keep their identity, the roof is new; and a split (S): a cut drawn across the footprint makes two pieces, the one you choose keeps the object ID and the other is new, with the same attributes except references to other systems; and a merge (M) of parts or buildings selected together whose footprints touch: the one you choose keeps the object ID, the others end in it.",
+    text: "What is selected: one feature (its attributes, geometry and parts, where it comes from and its versions), a new one (its attributes and shape, Reshape and Remove), or several (what the profile finds missing in them, a property set on all of them at once, and the list of them). A count of parts or surfaces, such as “3 roofs”, selects them. Click a property's name to see where its value comes from; in an open change set, Edit changes it and “Add a property…” sets one that is missing. At the bottom of the Inspector, “Remove from model…” proposes ending a top-level feature and its parts, with their history kept. New features, imports and changes to geometry are prepared here too. See Roof correction (C), Split (S) and Merge (M) for what each tool changes.",
   },
   {
     id: "changes",
@@ -315,6 +335,15 @@ function HelpDialog(props: { readonly topic: HelpTopic | "top"; readonly onClose
           the rule behind each finding
         </label>
       </section>
+
+      <footer className="help-credits">
+        EPSq was conceived at{" "}
+        <a href="https://shazarch.com" target="_blank" rel="noreferrer">
+          Shazarch
+        </a>{" "}
+        and is developed by Shazarch with the EPSq contributors, as open source under the Apache
+        License 2.0.
+      </footer>
     </dialog>
   );
 }
@@ -354,6 +383,12 @@ function Keys(props: { readonly commands: readonly Command[] }) {
           <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
         </dt>
         <dd>Find any command, or ask EPSq</dd>
+      </div>
+      <div>
+        <dt>
+          <kbd>Shift+F10</kbd> / right-click
+        </dt>
+        <dd>The menu of the selection or of a class, with the commands that apply to it</dd>
       </div>
       {keyed.map((c) => (
         <div key={c.name}>
@@ -395,15 +430,23 @@ function CaseAssignment() {
   const installed = useResource<InstalledCase | null>("/case", "Loading the tutorial");
   const titleId = useId();
   if (installed?.status !== "ok" || installed.data === null) return null;
-  const { title, summary, tutorial, steps } = installed.data;
+  const { title, summary, tutorial, guide, steps } = installed.data;
   const done = steps.filter((s) => s.done).length;
   return (
     <section className="case-assignment" aria-labelledby={titleId}>
       <h4 id={titleId}>{title}</h4>
       <p>{summary}</p>
       <p className="muted">
-        The steps are explained in <code>{tutorial}</code>, in the EPSq repository. {done} of{" "}
-        {steps.length} done:
+        {guide === undefined ? (
+          <>
+            The steps are explained in <code>{tutorial}</code>, in the EPSq repository.
+          </>
+        ) : (
+          <a href={`/api/case/guide/${guide}`} target="_blank" rel="noreferrer">
+            Open the step-by-step guide
+          </a>
+        )}{" "}
+        {done} of {steps.length} done:
       </p>
       <ol className="case-steps">
         {steps.map((s) => (

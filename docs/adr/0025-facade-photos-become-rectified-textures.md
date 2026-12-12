@@ -1,6 +1,6 @@
 # ADR-0025: Make a facade photo a rectified texture of the wall's plane
 
-- Status: Accepted (2026-12-09, with the recommended option of each choice)
+- Status: Accepted (2026-12-09)
 - Date: 2026-12-09
 
 ## Context
@@ -34,9 +34,6 @@ A wall edited later (an opening cut, a roof corrected, a split) has new rings in
 plane, and R8 gives a wall an LoD 3 geometry beside its LoD 2 one.
 
 ## Decision
-
-Options are given where the choice is about CityGML semantics or what other clients read; the
-recommended one is first, and the maintainer confirms or changes it on acceptance.
 
 1. **A texture is model content, written by a change set.** A new domain operation in
    `@epsq/core`, `texture-surface`, names the boundary surface, the facade image it comes from

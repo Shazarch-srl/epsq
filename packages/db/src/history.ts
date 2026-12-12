@@ -38,6 +38,13 @@ const contained = (root: string, kind: "create" | "terminate", column: string) =
 const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
             f.updating_person, c.id::text as change_set_id, c.intent, a.name as committed_by,
             c.committed_at,
+            (select json_build_object('intent', ending.intent, 'committedBy', committer.name)
+               from epsq.feature_change ended
+               join epsq.change_set ending on ending.id = ended.change_set_id
+               join epsq.agent committer on committer.id = ending.committed_by
+              where ended.objectid = f.objectid and ended.previous_feature_id = f.id
+                and ended.kind = 'terminate'
+                and ending.status = 'committed') as ended_by,
             (select json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title,
                                                'captured_at', s.captured_at)
                              order by s.title)
@@ -57,7 +64,7 @@ const WITH_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.re
 
 const WITHOUT_LEDGER = `select f.id::int, f.creation_date, f.termination_date, f.reason_for_update,
             f.updating_person, null as change_set_id, null as intent, null as committed_by,
-            null as committed_at, null as sources, null as operations, null as added,
+            null as committed_at, null as ended_by, null as sources, null as operations, null as added,
             null as removed
        from citydb.feature f
       where f.objectid = $1`;
@@ -79,6 +86,7 @@ export async function featureHistory(
     intent: string | null;
     committed_by: string | null;
     committed_at: Date | null;
+    ended_by: NonNullable<FeatureVersionRecord["endedBy"]> | null;
     sources: { id: string; kind: string; title: string; captured_at: string | null }[] | null;
     operations: OperationRow[] | null;
     added: ContainedRow[] | null;
@@ -90,6 +98,7 @@ export async function featureHistory(
   );
   return rows.map((r) => ({
     id: r.id,
+    ...(r.ended_by === null ? {} : { endedBy: r.ended_by }),
     ...(r.creation_date === null ? {} : { creationDate: r.creation_date.toISOString() }),
     ...(r.termination_date === null ? {} : { terminationDate: r.termination_date.toISOString() }),
     ...(r.reason_for_update === null ? {} : { reasonForUpdate: r.reason_for_update }),

@@ -1,5 +1,5 @@
 /**
- * Split a selected part or building in two (R3 step 5, ADR-0018): a cut is drawn across its
+ * Split a selected part or building in two (ADR-0018): a cut is drawn across its
  * footprint, the person picks which piece keeps the object ID (the larger by default) and a
  * roof for each, and the pieces go into the change set as one `split-feature`.
  */
@@ -14,7 +14,6 @@ import {
   type Vec2,
   type Vec3,
 } from "@epsq/geometry";
-import { classLabel } from "@epsq/schema";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { usePendingActivity, useTrackActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
@@ -258,7 +257,6 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
   if (target === undefined) return null;
   const replacing =
     open !== undefined && collectSplits(open.changeSet.operations).has(target.objectid);
-  const what = classLabel(target.className).toLowerCase();
   // The larger piece first: it is the one that usually continues.
   const sides: Side[] =
     pieces?.ok === true && pieces.pieces.right.area > pieces.pieces.left.area
@@ -273,11 +271,9 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
         verb="Split"
         step="In two, along a cut"
       />
-      <p className="muted">
-        The piece that keeps the object ID continues the {what}: its ground and the walls and{" "}
-        <Term topic="closure">closures</Term> on its stretch of footprint keep theirs. The other
-        piece is a new {what} with the same attributes, except references to other systems. Where
-        they meet, each gets a closure; both get new roofs.
+      <p className="support">
+        One piece keeps the object ID. The other gets a new ID and copies the attributes apart from
+        external references. <Term topic="split">Split details</Term>
       </p>
       {part?.status === "loading" && <p className="muted">Reading its surfaces…</p>}
       {part?.status === "error" && <ToolProblems problems={[part.message]} />}

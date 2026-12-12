@@ -199,9 +199,8 @@ export function TerrainPanel(props: {
             void add();
           }}
         >
-          <p>
-            A <Term topic="terrain">terrain layer</Term> shows the ground under the model in the 3D
-            view. It is a reference: the model does not change.
+          <p className="support">
+            <Term topic="terrain">Terrain layer</Term> for reference.
           </p>
           <Sheet>
             <SheetRow
@@ -242,23 +241,19 @@ export function TerrainPanel(props: {
               onChange={(e) => setVertical(e.target.value)}
             />
           </label>
-          <p className="muted">
-            {grid.srid !== undefined
-              ? "The CRS is the file's."
-              : "The file does not say its CRS: the model's is assumed. Correct it if the outline in the 3D view is in the wrong place."}{" "}
-            {vertical === ""
-              ? "Without a vertical datum, heights read from this terrain are marked as of unknown datum."
-              : grid.verticalSrid !== undefined && "The vertical datum is the file's."}
-          </p>
+          {vertical === "" && (
+            <p className="support">Heights will use an unknown vertical datum.</p>
+          )}
+          {grid.srid === undefined && (
+            <p className="support">
+              File CRS missing. Check the preview and correct the assumed model CRS if needed.
+            </p>
+          )}
           {outline !== undefined && "problem" in outline && (
             <p className="import-problem" role="alert">
               {outline.problem}
             </p>
           )}
-          {placed && (
-            <p className="muted">The outline in the 3D view shows where the terrain will go.</p>
-          )}
-
           <label className="import-intent">
             <span className="muted">Name</span>
             <input
@@ -268,10 +263,6 @@ export function TerrainPanel(props: {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <p className="muted">
-            The file is recorded as the terrain's <Term topic="source">source</Term>, with its
-            checksum.
-          </p>
           {problem !== undefined && (
             <p className="import-problem" role="alert">
               {problem}
@@ -311,7 +302,7 @@ export function TerrainLayers(props: {
   if (props.layers.length === 0) {
     return (
       <div className="section-empty">
-        <p className="muted">Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view.</p>
+        <p className="empty">Drop a GeoTIFF, ASCII Grid or XYZ file on the 3D view.</p>
         <button type="button" className="button" onClick={props.onImport}>
           Choose a file…
         </button>
@@ -346,7 +337,7 @@ export function TerrainLayers(props: {
             <li key={layer.id}>
               <div className={hidden ? "tree-class layer-off" : "tree-class"}>
                 <details className="terrain-layer">
-                  <summary className="tree-row">
+                  <summary className="tree-row terrain-summary">
                     <Icon name="relief" size={16} />
                     <span className="tree-label">{layer.name}</span>
                   </summary>
@@ -388,35 +379,37 @@ export function TerrainLayers(props: {
                     </button>
                   </div>
                 </details>
-                <button
-                  type="button"
-                  className="layer-button see-through"
-                  aria-pressed={seeThrough}
-                  aria-label={`See through ${layer.name}`}
-                  title={
-                    seeThrough
-                      ? `Draw ${layer.name} opaque`
-                      : `See through ${layer.name}, to what lies under the ground`
-                  }
-                  disabled={hidden}
-                  onClick={() => props.onSeeThrough(toggled(props.seeThrough, layer.id))}
-                >
-                  <Icon name="see-through" />
-                </button>
-                <button
-                  type="button"
-                  className="layer-button"
-                  aria-pressed={!hidden}
-                  aria-label={`Show ${layer.name} in the 3D view`}
-                  title={
-                    hidden
-                      ? `Show ${layer.name} in the 3D view`
-                      : `Hide ${layer.name} in the 3D view`
-                  }
-                  onClick={() => props.onHidden(toggled(props.hidden, layer.id))}
-                >
-                  <Icon name={hidden ? "hidden" : "eye"} />
-                </button>
+                <div className="layer-actions">
+                  <button
+                    type="button"
+                    className="layer-button"
+                    aria-pressed={!hidden}
+                    aria-label={`Show ${layer.name} in the 3D view`}
+                    title={
+                      hidden
+                        ? `Show ${layer.name} in the 3D view`
+                        : `Hide ${layer.name} in the 3D view`
+                    }
+                    onClick={() => props.onHidden(toggled(props.hidden, layer.id))}
+                  >
+                    <Icon name={hidden ? "hidden" : "eye"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="layer-button see-through"
+                    aria-pressed={seeThrough}
+                    aria-label={`See through ${layer.name}`}
+                    title={
+                      seeThrough
+                        ? `Draw ${layer.name} opaque`
+                        : `See through ${layer.name} and the imagery on it`
+                    }
+                    disabled={hidden}
+                    onClick={() => props.onSeeThrough(toggled(props.seeThrough, layer.id))}
+                  >
+                    <Icon name="see-through" />
+                  </button>
+                </div>
               </div>
             </li>
           );

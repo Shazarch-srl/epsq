@@ -78,6 +78,7 @@ Editing (an identified person is required, ADR-0011; otherwise 401):
 | `POST /findings/:id/waive`         | accepts an open finding with a `reason`                |
 
 Who is the person: the header named by `EPSQ_AUTH_HEADER` (production, behind an
-authenticating proxy) or `EPSQ_DEV_PERSON` (development only).
+authenticating proxy), `EPSQ_PERSON` (the desktop, only with `EPSQ_ACCESS_TOKEN`) or
+`EPSQ_DEV_PERSON` (development only).
 
 The editor reaches these under `/api/` (see `docs/architecture/deployment.md`).

@@ -39,10 +39,7 @@ export function ShapeCheck(props: {
         >
           {checked === undefined ? "Check the geometry" : "Checking the geometry…"}
         </button>
-        <p className="muted">
-          The checks a change set's shapes get, on the shape as it is stored: what is wrong with it
-          already, and whether it stands on the terrain where a terrain layer lies under it.
-        </p>
+        <p className="support">Checks stored geometry and its fit to available terrain.</p>
       </div>
     );
   }

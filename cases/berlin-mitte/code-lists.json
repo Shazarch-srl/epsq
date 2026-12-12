@@ -1,0 +1,12 @@
+[
+  {
+    "url": "https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/BuildingFunctionTypeAdV.xml",
+    "type": "bldg:BuildingFunctionValue",
+    "sha256": "0acfebac564b31ce212496e07779ae5044bba74f54e548de0e7183bb3d476e58"
+  },
+  {
+    "url": "https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/RoofTypeTypeAdV.xml",
+    "type": "bldg:RoofTypeValue",
+    "sha256": "8b2e2c9eba33f383b9fcd4b6a3f28c8804347c58547b4c2349eeacf394970254"
+  }
+]

@@ -10,6 +10,7 @@ import {
   decodeMeshBatch,
   distance,
   type MeshBatch,
+  SURFACE_CLASSES,
   type Vec3,
 } from "@epsq/geometry";
 import { classLabel, faceOf } from "@epsq/schema";
@@ -18,14 +19,22 @@ import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { get, getBytes, type Sent, send } from "../api.ts";
 import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
+import {
+  featureHeading,
+  groupHeading,
+  isMenuKey,
+  type MenuHeading,
+  type MenuOpening,
+  SelectionMenu,
+} from "../ContextMenu.tsx";
 import { PARTS_HINT, useClassChecks } from "../class-checks.ts";
 import type { Classer } from "../class-tool.tsx";
-import { type Command, shortcutLabel, useLastRefusal, usePublishCommands } from "../commands.tsx";
+import { type Command, type MenuEntry, useLastRefusal, usePublishCommands } from "../commands.tsx";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { editRefusal, useEditing } from "../editing.tsx";
 import { useOpenFindings, worst } from "../findings.tsx";
 import type { Grouper } from "../group.tsx";
-import { Term, useHelp, Welcome } from "../help.tsx";
+import { Welcome } from "../help.tsx";
 import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
@@ -35,12 +44,15 @@ import type { Opener } from "../openings.tsx";
 import { pointFor, useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
 import type { ViewStatus } from "../StatusBar.tsx";
+import { type SelectionTool, toolsFor } from "../selection-menu.ts";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
 import { FindingsLegend } from "./findings-legend.tsx";
+import { HeightsCard } from "./HeightsCard.tsx";
 import { useMapLayerView } from "./map-view.ts";
+import { NavigationHelp } from "./NavigationHelp.tsx";
 import { PartSidePicker } from "./PartSidePicker.tsx";
 import { usePartSideView } from "./part-side-view.ts";
 import { type Tool, ToolBar } from "./ToolBar.tsx";
@@ -71,6 +83,7 @@ import type {
   PointerRay,
   ViewAppearance,
   Viewport,
+  ViewportCallbacks,
   ViewportColors,
 } from "./viewport.ts";
 import { useWallFacing } from "./wall-facing.ts";
@@ -196,6 +209,10 @@ export function ViewportPanel(props: {
   const onSelectMany = useRef(props.onSelectMany);
   onSelectMany.current = props.onSelectMany;
   const [hover, setHover] = useState<{ feature: PickedFeature; x: number; y: number }>();
+  /** The selection's context menu, where it was asked for, and the feature it was on. */
+  const [menu, setMenu] = useState<{ opening: MenuOpening; on?: PickedFeature | undefined }>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const openMenu = useRef<NonNullable<ViewportCallbacks["onContextMenu"]>>(undefined);
   const [drawingPlane, setDrawingPlane] = useState<number | "fixed" | "unavailable">();
   const [guideCoverage, setGuideCoverage] = useState<GuideCoverage>();
   const [partSideChoices, setPartSideChoices] = useState<PartSideChoices>();
@@ -390,6 +407,7 @@ export function ViewportPanel(props: {
         viewportRef.current?.showSketch(sketch.points, sketch.closed);
       },
       onPickMapFeature: (layer, index) => setIdentified({ layer, index }),
+      onContextMenu: (picked, at) => openMenu.current?.(picked, at),
       onDrawPoint: (point, contact) =>
         splitter.current.drawing
           ? splitter.current.addPoint(point)
@@ -893,6 +911,26 @@ export function ViewportPanel(props: {
     selectedId === undefined && selectedNew === undefined && group.size === 0
       ? "Nothing is selected"
       : undefined;
+  // A right click selects what a click would, unless it is part of the selection already.
+  openMenu.current = (picked, at) => {
+    const opener = canvasRef.current;
+    if ("draft" in picked) props.onSelectNew(picked.draft);
+    else if (picked.feature.id !== selectedId && !group.has(picked.feature.objectid)) {
+      pickedInView.current = true;
+      props.onSelect(picked.feature.id);
+    }
+    const on = "feature" in picked ? picked.feature : undefined;
+    if (opener !== null) setMenu({ opening: { ...at, opener, within: opener.parentElement }, on });
+  };
+  /** What the menu names first: the selection as loaded, else what the right click was on. */
+  const menuHeading = (on: PickedFeature | undefined): MenuHeading =>
+    group.size > 0
+      ? groupHeading(group.size)
+      : feature !== undefined && feature.id === selectedId
+        ? featureHeading(feature)
+        : on !== undefined
+          ? featureHeading(on)
+          : { title: "A feature made in this change set" };
   const frameAll = () => viewportRef.current?.frameAll();
   const faceNorth = () => viewportRef.current?.faceNorth();
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new request frames.
@@ -961,7 +999,7 @@ export function ViewportPanel(props: {
       .finally(end);
     return () => controller.abort();
   }, [identified, begin]);
-  // Heights side by side at a clicked point (roadmap R6 step 6).
+  // Heights side by side at a clicked point.
   const [heights, setHeights] = useState<
     { at: Vec3; reading?: HeightsHere; problem?: string } | undefined
   >();
@@ -1042,6 +1080,20 @@ export function ViewportPanel(props: {
     creating("a group") ??
     (members.length < 2 ? "Select two or more features to group (Shift+click)" : undefined);
   const pointerTool = (next: PointerMode) => () => setMode(next);
+  // Which tools the selection's context menu lists: those its classes take, ready or not.
+  const applies = toolsFor(
+    group.size > 0
+      ? members.map((m) => m.className)
+      : feature !== undefined && feature.id === selectedId
+        ? [feature.className]
+        : [],
+    {
+      construction: (c) => classChecks.parts(c) === undefined,
+      surface: (c) => SURFACE_CLASSES.includes(c),
+    },
+  );
+  const menuFor = (tool: SelectionTool, label: string): MenuEntry | undefined =>
+    applies.has(tool) ? { place: "tools", label } : undefined;
   /** How a tool shows on the bar: pressed while under way, with what its guide marks. */
   const state = (kind: ToolKind, also = true) =>
     guide?.kind === kind && also ? { pressed: true, attention: attention(guide) } : {};
@@ -1069,6 +1121,7 @@ export function ViewportPanel(props: {
     className: BUILDING_PARTS.part,
     group: faceOf(BUILDING_PARTS.part).module,
     key: "j",
+    menu: menuFor("part", "Add part"),
     ...state("part"),
     unavailable: onSelected("parts", PARTS_HINT) ?? classChecks.parts(feature?.className),
     run: () => {
@@ -1129,6 +1182,7 @@ export function ViewportPanel(props: {
         name: "Correct the roof of the selection",
         icon: "roof",
         key: "c",
+        menu: menuFor("roof", "Correct roof"),
         ...state("roof"),
         unavailable: onSelected("a roof correction"),
         run: () => startOnSelected("A roof correction", corrector),
@@ -1137,6 +1191,7 @@ export function ViewportPanel(props: {
         name: "Split the selection in two",
         icon: "split",
         key: "s",
+        menu: menuFor("split", "Split"),
         ...state("split"),
         unavailable: onSelected("a split"),
         run: () => startOnSelected("A split", props.splitter),
@@ -1145,6 +1200,7 @@ export function ViewportPanel(props: {
         name: "Windows and doors in the walls of the selection",
         icon: "window",
         key: "o",
+        menu: menuFor("openings", "Windows and doors"),
         ...state("openings"),
         unavailable: onSelected("openings", "Select a building, a building part or a wall first"),
         run: startOpenings,
@@ -1153,6 +1209,7 @@ export function ViewportPanel(props: {
         name: "Merge the selected parts or buildings into one",
         icon: "merge",
         key: "m",
+        menu: menuFor("merge", "Merge"),
         ...state("merge"),
         unavailable: mergeable,
         run: startMerge,
@@ -1161,6 +1218,7 @@ export function ViewportPanel(props: {
         name: "Group the selected features",
         icon: "group",
         key: "k",
+        menu: menuFor("group", "Group"),
         ...state("group"),
         unavailable: groupable,
         run: () => whenEditable("A group", () => props.grouper.start(members)),
@@ -1172,6 +1230,7 @@ export function ViewportPanel(props: {
         name: "Frame the selection",
         icon: "frame",
         key: "f",
+        menu: { place: "view", label: "Frame" },
         unavailable: nothingSelected && "Select a feature first",
         run: frameSelection,
       },
@@ -1194,6 +1253,7 @@ export function ViewportPanel(props: {
         name: "Show the shape before the change",
         icon: "compare",
         key: "y",
+        menu: { place: "view", label: "Shape before" },
         pressed: outliningBefore,
         unavailable:
           replaced.size === 0
@@ -1305,6 +1365,14 @@ export function ViewportPanel(props: {
       <canvas
         ref={canvasRef}
         className="viewport-canvas"
+        aria-keyshortcuts="Shift+F10"
+        onKeyDown={(event) => {
+          if (!isMenuKey(event) || nothingSelected !== undefined) return;
+          event.preventDefault();
+          const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+          const at = { x: left + width / 2, y: top + height / 2 };
+          setMenu({ opening: { ...at, opener: event.currentTarget, within: event.currentTarget } });
+        }}
         tabIndex={0}
         aria-label={
           cutting
@@ -1327,6 +1395,9 @@ export function ViewportPanel(props: {
       <ViewportStatus load={load} />
       <Welcome />
       <ToolBar groups={tools} />
+      {menu !== undefined && (
+        <SelectionMenu heading={menuHeading(menu.on)} opening={menu.opening} onClose={closeMenu} />
+      )}
       {hover !== undefined && (
         <div className="hover-label" style={{ left: hover.x, top: hover.y }} aria-hidden="true">
           {classLabel(hover.feature.className)} · {hover.feature.objectid}
@@ -1543,61 +1614,6 @@ function AppearanceOptions(props: {
   );
 }
 
-/** The keys and gestures of the 3D view and its tools: the shortcut sheet where you are. */
-function NavigationHelp(props: { readonly tools: readonly Tool[]; readonly onClose: () => void }) {
-  const help = useHelp();
-  return (
-    <section id="viewport-help" className="viewport-overlay viewport-help" aria-label="Keys">
-      <dl>
-        <dt>Drag</dt>
-        <dd>Navigate: turn around the point in the middle · Select: draw a box</dd>
-        <dt>Alt+drag</dt>
-        <dd>The other of the two, while Alt is held</dd>
-        <dt>Right-drag, arrows</dt>
-        <dd>Move across the ground</dd>
-        <dt>Scroll or pinch</dt>
-        <dd>Zoom towards the pointer</dd>
-        <dt>Keyboard focus</dt>
-        <dd>The arrow keys move the view when this label is shown</dd>
-        <dt>Click · double-click</dt>
-        <dd>Select a feature · and fly to it</dd>
-        <dt>Alt+click</dt>
-        <dd>Select what lies behind, such as a building's base; again goes further</dd>
-        <dt>Shift+click, Shift+box</dt>
-        <dd>Add to the selection, or take out</dd>
-        <dt>
-          <kbd>⌘A</kbd> / <kbd>Ctrl+A</kbd>
-        </dt>
-        <dd>Select every feature shown</dd>
-        {props.tools.map((tool) => (
-          <Fragment key={tool.name}>
-            <dt>
-              <kbd>{shortcutLabel(tool)}</kbd>
-            </dt>
-            <dd>{tool.name}</dd>
-          </Fragment>
-        ))}
-        <dt>
-          <kbd>N</kbd>
-        </dt>
-        <dd>Face north</dd>
-        <dt>
-          <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>
-        </dt>
-        <dd>Ask EPSq</dd>
-      </dl>
-      <div className="viewport-help-actions">
-        <button type="button" className="link-button" onClick={() => help.open("view")}>
-          More about the 3D view
-        </button>
-        <button type="button" className="button" onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-    </section>
-  );
-}
-
 /** A failed area load, with its cause and a retry. */
 function ViewportStatus(props: { readonly load: Load }) {
   const { load } = props;
@@ -1695,86 +1711,4 @@ function savedAppearance(): ViewAppearance {
   } catch {
     return DEFAULT_APPEARANCE;
   }
-}
-
-const metres = (n: number) => `${n.toFixed(2)} m`;
-
-/** Heights at a clicked point side by side, with their datums: which one is off (R6 step 6). */
-function HeightsCard(props: {
-  readonly heights: { readonly reading?: HeightsHere; readonly problem?: string };
-  readonly layers: readonly MapLayer[];
-  readonly onClose: () => void;
-}) {
-  const { reading, problem } = props.heights;
-  const offset = (n: number) => {
-    // Rounded first, so that a few millimetres below read +0.00, not −0.00.
-    const cm = Math.round(n * 100);
-    return `${cm >= 0 ? "+" : "−"}${(Math.abs(cm) / 100).toFixed(2)} m`;
-  };
-  return (
-    <section
-      className="viewport-overlay viewport-status-action viewport-card"
-      aria-label="Heights here"
-    >
-      <header className="viewport-card-header">
-        <strong>Heights here</strong>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Close the heights"
-          onClick={props.onClose}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
-      {problem !== undefined ? (
-        <p role="alert">{problem}</p>
-      ) : reading === undefined ? (
-        <p className="muted">Reading the heights…</p>
-      ) : (
-        <>
-          <dl className="sheet">
-            <dt>Model</dt>
-            <dd>
-              {metres(reading.at[2])}
-              <span className="muted">
-                {" "}
-                · datum not stated (EPSG:{reading.databaseSrid} is horizontal)
-              </span>
-            </dd>
-            {reading.terrains.map((t) => (
-              <Fragment key={t.id}>
-                <dt>{t.name}</dt>
-                <dd>
-                  {metres(t.height)} · {offset(reading.at[2] - t.height)} to the model
-                  <span className="muted">
-                    {" "}
-                    · {t.verticalSrid === undefined ? "datum unknown" : `EPSG:${t.verticalSrid}`}
-                  </span>
-                </dd>
-              </Fragment>
-            ))}
-            {reading.references.map((r) => (
-              <Fragment key={r.layerId}>
-                <dt>{r.name}</dt>
-                <dd>
-                  {metres(r.height)} · {offset(reading.at[2] - r.height)} to the model
-                  <span className="muted"> · {r.distance.toFixed(1)} m away in plan</span>
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-          {reading.terrains.length === 0 && reading.references.length === 0 && (
-            <p className="muted">No terrain or map layer with heights lies here.</p>
-          )}
-          <p className="muted">
-            {props.layers.some((l) => l.kind === "vector")
-              ? "References are vector layers' features with heights within 3 m."
-              : "Vector layers with heights would be compared here too."}{" "}
-            <Term topic="heights-here">More</Term>
-          </p>
-        </>
-      )}
-    </section>
-  );
 }

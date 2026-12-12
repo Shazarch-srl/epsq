@@ -83,9 +83,8 @@ export function FindFilters(props: {
           />
         ))}
         {sample !== undefined && filters.conditions.length > 0 && (
-          <p className="muted">
-            Attributes and values offered are those of the first {sample.toLocaleString()} features;
-            any value can be typed.
+          <p className="support">
+            Suggestions use the first {sample.toLocaleString()} features. You can type any value.
           </p>
         )}
         {attributes?.status === "error" && (

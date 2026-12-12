@@ -77,6 +77,7 @@ export interface FeatureDetail extends FeatureSummary {
    * of the part; empty for a top-level feature.
    */
   readonly ancestors: readonly FeatureSummary[];
+  readonly isTopLevel?: boolean;
   readonly identifier?: string;
   readonly classDescription?: string;
   readonly envelope?: Envelope;
@@ -100,6 +101,11 @@ export interface FeatureVersionRecord {
   readonly creationDate?: string;
   /** Unset for the current version. */
   readonly terminationDate?: string;
+  /** The EPSq change set that ended this version without a successor. */
+  readonly endedBy?: {
+    readonly intent: string;
+    readonly committedBy: string;
+  };
   readonly reasonForUpdate?: string;
   readonly updatingPerson?: string;
   readonly changeSet?: {

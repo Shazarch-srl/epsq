@@ -613,7 +613,6 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
   const { opener } = props;
   const { target, read, openings, draft } = opener;
   if (target === undefined) return null;
-  const what = classLabel(target.className).toLowerCase();
   const walls =
     read?.status === "ok"
       ? read.shell.surfaces.flatMap((s) => {
@@ -639,19 +638,18 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
         verb="Windows and doors of the"
         step="Openings in its walls"
       />
-      <p className="muted">
-        Openings are modelled in <Term topic="openings">LoD 3</Term>: the first one gives the {what}{" "}
-        an LoD 3 copy of its shell, with a hole in the wall that the window or door fills. Its LoD 2
-        shell stays as it is.
-      </p>
+      {openings?.ok === true && listed.length === 0 && (
+        <p className="support">
+          The first opening creates an <Term topic="openings">LoD 3 shell</Term>. LoD 2 stays as it
+          is.
+        </p>
+      )}
       {read?.status === "loading" && <p className="muted">Reading its walls…</p>}
       {read?.status === "error" && <ToolProblems problems={[read.message]} />}
       {openings?.ok === false && <ToolProblems problems={[openings.message]} />}
       {openings?.ok === true && (
         <>
-          {listed.length === 0 ? (
-            <p className="muted">No openings yet.</p>
-          ) : (
+          {listed.length > 0 && (
             <ul className="opening-list" aria-label="Openings">
               {listed.flatMap(([wall, list]) =>
                 list.map((o) => (
@@ -730,15 +728,11 @@ function OpeningForm(props: {
         void opener.add();
       }}
     >
-      <p className="muted" role="status">
-        {!opener.placing
-          ? `${props.wallName(draft.wall)}, seen from outside. Type to adjust.`
-          : opener.sized
-            ? `Click where the ${kindLabel(draft.kind).toLowerCase()} goes on ${draft.wall === "" ? "a wall" : props.wallName(draft.wall).toLowerCase()}: its sides, sill and head line up with the wall's ends and base and with other openings.`
-            : opener.corners === 0
-              ? `Click a corner of the opening on ${draft.wall === "" ? "a wall" : props.wallName(draft.wall).toLowerCase()}.`
-              : "Click the opposite corner. Corners snap to the wall's ends and base and to other openings."}
-      </p>
+      {draft.wall !== "" && (
+        <p className="support" role="status">
+          {props.wallName(draft.wall)}
+        </p>
+      )}
       <div className="editor-actions">
         <button type="button" className="link-button" onClick={opener.face}>
           Look at the wall from outside <kbd className="shortcut">F</kbd>

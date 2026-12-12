@@ -1,5 +1,5 @@
 /**
- * Import packages from Blender (ADR-0008, docs/architecture/blender-interop.md): read and check
+ * Import packages from Blender (ADR-0008, docs/architecture/imports.md): read and check
  * one, propose how its objects map to CityGML, and turn a mapping into a draft change set
  * whose source is the package. Only buildings are mapped so far.
  */

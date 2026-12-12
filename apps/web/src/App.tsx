@@ -1,23 +1,16 @@
-import {
-  buildingPartCreations,
-  collectBuildingParts,
-  collectCreations,
-  type FeatureDetail,
-  type FeatureVersionRecord,
-  type NewFeature,
-} from "@epsq/core";
-import { containedFeatures } from "@epsq/geometry";
+import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider, useTrackActivity } from "./activity.tsx";
 import { get, type Resource, useResource } from "./api.ts";
-import type { DefectLines, MapLayer, TerrainLayer } from "./api-types.ts";
+import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { type ChangeSetSection, showChangeSetSection } from "./change-set-sections.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
+import { useDraftFeatures } from "./drafts.ts";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
 import { HelpProvider, PanelHelp, Term } from "./help.tsx";
@@ -29,7 +22,7 @@ import { ManyInspector } from "./ManyInspector.tsx";
 import { MapLayerList, ServicePanel } from "./MapLayers.tsx";
 import { ModelTree } from "./ModelTree.tsx";
 import { MergePanel, useMerger } from "./merge.tsx";
-import { NewFeatureInspector } from "./NewFeatureInspector.tsx";
+import { NewFeatureInspector, SplitPieceInspector } from "./NewFeatureInspector.tsx";
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
@@ -135,38 +128,13 @@ function Editor() {
     [],
   );
   const importer = useImportPicker(showNew, referenceImport);
-  const { open: openChangeSet, canEdit } = editing;
-  const created = useMemo(
-    () =>
-      openChangeSet === undefined || !canEdit
-        ? new Map<string, NewFeature>()
-        : collectCreations(openChangeSet.changeSet.operations),
-    [openChangeSet, canEdit],
-  );
-  const draftParts = useMemo(
-    () =>
-      !canEdit
-        ? new Map<string, NewFeature>()
-        : new Map(
-            [
-              ...[...created.values()].flatMap(containedFeatures),
-              ...[
-                ...collectBuildingParts(openChangeSet?.changeSet.operations ?? []).values(),
-              ].flatMap((extension) => {
-                const newIds = new Set(buildingPartCreations(extension).map((p) => p.objectid));
-                return extension.feature.children.flatMap(({ feature }) =>
-                  newIds.has(feature.objectid) ? [feature] : [],
-                );
-              }),
-            ].map((part) => [part.objectid, part]),
-          ),
-    [canEdit, created, openChangeSet],
-  );
+  const { created, parts: draftParts, splitPieces } = useDraftFeatures(editing);
   // Removed, or committed and so in the model: then it is selected no more.
+  const splitPiece = selectedNew === undefined ? undefined : splitPieces.get(selectedNew);
   const newFeature =
     selectedNew === undefined
       ? undefined
-      : (created.get(selectedNew) ?? draftParts.get(selectedNew));
+      : (created.get(selectedNew) ?? draftParts.get(selectedNew) ?? splitPiece);
   const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
   const [viewStatus, setViewStatus] = useState<ViewStatus>({});
   /** An action waiting for a change set to be started in the inspector column. */
@@ -291,7 +259,6 @@ function Editor() {
     showChangeSetSection(section);
   };
 
-  // The address names the selected feature, so a selection can be shared or bookmarked.
   useEffect(() => {
     const follow = () => {
       const linked = new URLSearchParams(window.location.hash.slice(1)).get("feature");
@@ -306,7 +273,6 @@ function Editor() {
     if (objectid === undefined) return;
     window.history.replaceState(null, "", `#feature=${encodeURIComponent(objectid)}`);
   }, [objectid]);
-  // A cleared selection leaves the address too, so a reload does not select it again.
   const hadSelection = useRef(false);
   useEffect(() => {
     if (selectedId !== undefined) hadSelection.current = true;
@@ -318,10 +284,10 @@ function Editor() {
     document.title = title === undefined ? "EPSq · CityGML editor" : `${title} · EPSq`;
   }, [title]);
 
-  const onCommitted = () => {
-    // A new feature selected is in the model now: select what was committed.
-    const committed = objectid ?? selectedNew;
-    if (committed !== undefined) void selectCurrent(committed);
+  const onCommitted = (versions: readonly FeatureVersion[]) => {
+    const replacement = versions.find((v) => v.objectid === objectid);
+    if (replacement !== undefined) select(replacement.newId);
+    else if (selectedNew !== undefined) void selectCurrent(selectedNew);
   };
   const selectedName =
     group.length > 0
@@ -399,8 +365,7 @@ function Editor() {
                   count={terrains?.status === "ok" ? terrains.data.length : undefined}
                   explain={
                     <>
-                      Terrain models added from files, shown under the model. They are a reference:
-                      the model does not change. <Term topic="terrain">More</Term>
+                      Ground heights from survey files. <Term topic="terrain">Terrain help</Term>
                     </>
                   }
                 >
@@ -432,8 +397,8 @@ function Editor() {
                   count={mapLayers?.status === "ok" ? mapLayers.data.length : undefined}
                   explain={
                     <>
-                      Imagery from map services and vector data from files, over the model. They are
-                      a reference: the model does not change. <Term topic="map-layer">More</Term>
+                      Reference imagery and vector data.{" "}
+                      <Term topic="map-layer">Map layer help</Term>
                     </>
                   }
                 >
@@ -480,7 +445,9 @@ function Editor() {
               </>
             ) : (
               <ChangeSetPanel
-                onSelectObject={(id) => void selectCurrent(id)}
+                onSelectObject={(id, version) =>
+                  version === undefined ? void selectCurrent(id) : select(version)
+                }
                 onSelectNew={(id) => {
                   const made = created.get(id) ?? draftParts.get(id);
                   if (made !== undefined) showNew(made);
@@ -507,7 +474,7 @@ function Editor() {
           onSelect={select}
           selectedNew={newFeature?.objectid}
           onSelectNew={(id) => {
-            if (created.has(id) || draftParts.has(id)) selectNew(id);
+            if (created.has(id) || draftParts.has(id) || splitPieces.has(id)) selectNew(id);
             else void selectCurrent(id);
           }}
           group={groupIds}
@@ -593,6 +560,12 @@ function Editor() {
                 onShow={requestFrame}
                 onClear={() => select(undefined)}
                 onNeedChangeSet={onNeedChangeSet}
+              />
+            ) : splitPiece !== undefined ? (
+              <SplitPieceInspector
+                feature={splitPiece}
+                onFrame={requestFrame}
+                onReview={() => showInChangeSet("review")}
               />
             ) : newFeature !== undefined ? (
               <NewFeatureInspector

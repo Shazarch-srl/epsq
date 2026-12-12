@@ -5,6 +5,7 @@ import { type ChatProvider, routeAssistant } from "./assistant.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import { routeEditing } from "./editing-routes.ts";
+import { requireToken } from "./identity.ts";
 import { routeImports } from "./import-routes.ts";
 import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
 import { routeMcp, toolsFor } from "./mcp.ts";
@@ -21,6 +22,8 @@ export function createApp(deps: {
   readonly editing?: Editing;
   /** The person making the request (ADR-0011), or undefined when nobody is identified. */
   readonly identify?: (headers: Headers) => string | undefined;
+  /** The secret every request must carry, when only the starting shell may call (ADR-0030). */
+  readonly accessToken?: string;
   /** Unique suffixes for objectids the MCP tools make; random unless a test fixes them. */
   readonly newId?: () => string;
   /** The model behind the editor's command bar, when one is configured. */
@@ -28,7 +31,11 @@ export function createApp(deps: {
   /** Why the database may not be written (`probeAccess`); absent when it may. */
   readonly readOnly?: string;
   /** The onboarding case installed with the database (`EPSQ_CASE`), if any. */
-  readonly installedCase?: CaseInfo & { readonly steps: () => Promise<CaseStep[]> };
+  readonly installedCase?: CaseInfo & {
+    readonly steps: () => Promise<CaseStep[]>;
+    /** The folder of the case's `guide` page and the files it links; served under /case/guide. */
+    readonly guideDir?: string;
+  };
   /** Terrain reference layers (ADR-0021). */
   readonly terrains?: TerrainStore;
   /** Map layers, facade images and heights side by side (ADR-0022). */
@@ -37,6 +44,7 @@ export function createApp(deps: {
   readonly textures?: TextureStore;
 }) {
   const app = new Hono();
+  if (deps.accessToken !== undefined) app.use("*", requireToken(deps.accessToken));
   app.get("/health", (c) =>
     c.json({ status: "ok", version: deps.version, database: deps.store !== undefined }),
   );
@@ -44,9 +52,14 @@ export function createApp(deps: {
   app.get("/case", async (c) => {
     const installed = deps.installedCase;
     if (installed === undefined) return c.json(null);
-    const { steps, ...info } = installed;
+    const { steps, guideDir: _, ...info } = installed;
     return c.json({ ...info, steps: await steps() });
   });
+  const guideDir = deps.installedCase?.guideDir;
+  if (guideDir !== undefined) {
+    const rewriteRequestPath = (path: string) => path.replace(/^\/case\/guide/, "");
+    app.use("/case/guide/*", serveStatic({ root: guideDir, rewriteRequestPath }));
+  }
 
   const tilesDir = deps.tilesDir;
   if (tilesDir !== undefined) {

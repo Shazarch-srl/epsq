@@ -1,7 +1,7 @@
 /**
- * Panels of the tools that place a feature at a point (docs/ux/revision-plan-2.md, "Tools for
- * more classes"): a tree or plant, a piece of city furniture, another object. Step 1 is a
- * click on the ground; step 2 its sizes, from a preset; after Add the tool places the next.
+ * Panels for placing trees, city furniture and other features at a point. Pick a point
+ * on the ground and set the size from a preset. After Add, the tool stays ready for the
+ * next feature.
  */
 import { presetsOf } from "./makers.ts";
 import type { Builder } from "./new-feature.tsx";
@@ -32,18 +32,11 @@ export function PointPanel(props: { readonly builder: Builder }) {
         step={stage === "drawing" ? "Step 1 of 2 · Where it stands" : "Step 2 of 2 · Size"}
       />
       {stage === "drawing" ? (
-        <>
-          <p className="muted">
-            Click the ground where {tree ? "the trunk stands" : "it stands"}. After you add it, the
-            tool stays on, so you can place the next one; Esc stops.
-            {builder.placed > 0 && ` ${builder.placed} placed so far.`}
-          </p>
-          <div className="editor-actions">
-            <button type="button" className="link-button" onClick={builder.cancel}>
-              {builder.placed > 0 ? "Done" : "Cancel"}
-            </button>
-          </div>
-        </>
+        <div className="editor-actions">
+          <button type="button" className="link-button" onClick={builder.cancel}>
+            {builder.placed > 0 ? "Done" : "Cancel"}
+          </button>
+        </div>
       ) : (
         <form
           className="fields"

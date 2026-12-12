@@ -5,8 +5,8 @@ never surprise them and never hide problems.
 
 It must also feel like a finished product that people want to use and recommend: a curated,
 minimal and modern look that still communicates, an interface understood at first sight, and
-a 3D view that is a pleasure to look at, navigate and edit. Many users will not know CityGML;
-they should not need to. `docs/ux/review.md` records how the current UI measures up.
+a 3D view that is a pleasure to look at, navigate and edit. Use plain language so people
+can work before they learn CityGML.
 
 ## Layout (one screen, no modes to get lost in)
 
@@ -82,6 +82,21 @@ every addition passes the checklist at the end of this file.
   twice. In the tool bar, the arrow keys, Home and End move between tools.
 - **Unavailable menu items.** Dim the label and icon and keep the reason available on hover.
   Clicking an unavailable item leaves the menu open.
+- **Context menus.** A right-click, Shift+F10 or the Menu key on a feature, in the 3D view or
+  the model panel, opens the selection's menu; on a class row, the class's menu. A menu is a
+  shortcut: everything in it also lives in the tool bar, the panels or the command bar. It is
+  derived, never a list per class: a heading naming the target (its face, name and class),
+  then the published commands that place themselves in it, each with its key, in four groups:
+  the tools that apply to the selection, the view (frame, layers, the shape before), what the
+  inspector shows (findings, versions, the identifier), and Remove from model last. Since the
+  heading names the target, each command shows a short label there ("Split", "Frame",
+  "Versions"), its full name on hover; rows are denser than the tool bar's menus, like the
+  system's own. A tool that applies but cannot run now is dimmed with why. A right-click first selects what a click
+  would, but keeps the selection when it is on it; a right-drag still pans, so the menu opens
+  only on a short, still click. While a tool is under way, the right-click is the tool's. The
+  menu is a WAI-ARIA menu: arrows, Home and End move, Enter runs, a command's key runs it, Esc
+  closes it on the ladder and gives the focus back. Elsewhere, such as in text fields, the
+  browser keeps its own menu.
 - **Esc, one ladder.** Esc closes the innermost thing: a field's edit or a popup first, then
   the keys sheet, then the tool under way; a part or a surface selected goes up to what
   contains it; then the selection clears. A field with no edit of its own to cancel lets go
@@ -196,15 +211,18 @@ keep every tool understandable at first sight.
    a feature: selected in the view or the list like any other, its attributes edited the same
    way, and reshaped with the tool that made it until commit.
 2. **Reversible until commit.** Every operation can be undone inside a draft change set, by
-   ⌘Z or from its line in the change set's list; undoing appends the compensating operation.
+   ⌘Z or from its line in the change set's list. The [operation journal](../architecture/data-reliability.md#operation-journal-and-undo)
+   records the undo.
    Committing is the only irreversible act and is always explicit.
 3. **Provenance one click away.** Every value in the inspector can reveal its source,
    operation and author.
 4. **Problems are shown where they are.** Findings appear on the feature in the viewport, in
    the tree and in the inspector, not only in a list. The viewport's legend of finding tints
    counts them and leads to that list.
-5. **No modal dialogs in the main flow.** Use inline panels; modals only for destructive or
-   irreversible confirmations.
+5. **Keep the next step visible.** Use inline panels for routine work. If an edit needs a
+   change set, open a dialog to start or resume one, then continue the edit. The prompt
+   must be visible even when the inspector is folded. Reserve other dialogs for decisions
+   that block the task, such as confirming an irreversible action.
 6. **Keyboard first, mouse friendly.** Every action has a command; frequent ones have shortcuts
    shown in the UI.
 7. **Bulk is normal.** Any property edit works on a selection; any selection can come from a
@@ -217,6 +235,10 @@ keep every tool understandable at first sight.
 - Numbers always show units and meaningful precision (0.01 m, not 0.0100000001).
 - Messages say what happened, where, and what to do next. No blame, no jargon without help.
 - The UI is in English only.
+- Put the next step, blockers and material consequences in the workflow. State each once
+  where it matters. Use the secondary text style for brief hints and empty states. Put
+  examples and detailed explanations behind the section’s help or a labelled disclosure.
+  The viewport guide owns drawing instructions.
 
 ## States (design all of them)
 
@@ -248,8 +270,8 @@ keep every tool understandable at first sight.
   A new colour pair joins `tokens.test.ts`, which holds every pair to WCAG AA contrast.
 - The mark is a groma seen from above, the Roman surveyor's instrument for laying out cities
   (`apps/web/src/Brand.tsx`, `public/favicon.svg`): the accent tile, never recoloured or
-  redrawn. Name and subtitles: EPSq, "CityGML editor", and the motto _Effigies parvae
-  simulacraque_ (docs/product/vision.md). System fonts; Inter when installed.
+  redrawn. The wordmark pairs EPSq with "CityGML editor" and _Effigies parvae simulacraque_.
+  Use the system font, with Inter when installed.
 
 ## The 3D view
 
@@ -307,5 +329,5 @@ every control, viewport actions also available from the tree and inspector.
   help one click away, advanced parts nested?
 - Can a newcomer finish the task from the tool's first view, without opening the help?
 - Does every disabled control, empty state and problem say what to do next?
-- Has it been tried in the running editor: with the keyboard only, in light and dark, and
-  with a slow and a failing response?
+- Has it been tried in the running editor with the keyboard only, in light and dark at
+  800 × 600 and 1440 × 900, and with a slow and a failing response?

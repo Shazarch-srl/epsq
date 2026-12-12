@@ -5,8 +5,9 @@ import { type Resource, useResource } from "./api.ts";
 import type { DefectLines } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
 import { type Classer, useClassChange } from "./class-tool.tsx";
-import { usePublishCommands } from "./commands.tsx";
+import { type Command, usePublishCommands } from "./commands.tsx";
 import { ClassTile, StandardLink } from "./face.tsx";
+import { FeatureRemoval } from "./feature-removal.tsx";
 import { findingLabel, propertyOf, useOpenFindings, worst } from "./findings.tsx";
 import { CityGmlName, Term } from "./help.tsx";
 import { Chip, formatDate, IconButton, Section, Sheet, SheetRow } from "./inspector-parts.tsx";
@@ -15,7 +16,7 @@ import { ErrorState, Skeleton } from "./states.tsx";
 import { Versions } from "./Versions.tsx";
 
 /**
- * One feature (docs/ux/revision-plan-2.md, R16): a header card that says what it is and what it
+ * One feature (docs/ux/guidelines.md): a header card that says what it is and what it
  * belongs to, then sections that fold — about its class, its findings, its attributes, the data
  * provider's attributes, its structure and shape, its history. Properties come from the
  * registry (ADR-0002); which are attributes, parts or shapes is told by the stored data.
@@ -26,7 +27,7 @@ export function Inspector(props: {
   readonly onSelect: (id: number) => void;
   /** Select several features at once, e.g. the roofs of a part. */
   readonly onSelectMany: (members: readonly Member[]) => void;
-  /** Show the current version of a feature, by objectid. */
+  /** Find the current version of a feature, by objectid. */
   readonly onShowCurrent: (objectid: string) => void;
   /** Show where a defect in a stored shape is in the 3D view; empty clears it. */
   readonly onShowDefect: (at: DefectLines) => void;
@@ -38,26 +39,33 @@ export function Inspector(props: {
   readonly classer: Pick<Classer, "start">;
 }) {
   const { feature } = props;
-  const changeClass = useClassChange(
-    props.classer,
-    feature?.status === "ok" ? feature.data : undefined,
-    props.onNeedChangeSet,
-  );
-  usePublishCommands(
-    "inspector",
-    changeClass === undefined
+  const loaded = feature?.status === "ok" ? feature.data : undefined;
+  const findings = useOpenFindings();
+  /** The section asked for from a command, each request with its own number. */
+  const [reveal, setReveal] = useState<{ readonly id: string; readonly n: number }>();
+  const show = (id: string) => setReveal((last) => ({ id, n: (last?.n ?? 0) + 1 }));
+  const revealed = (id: string) => (reveal?.id === id ? reveal.n : undefined);
+  const changeClass = useClassChange(props.classer, loaded, props.onNeedChangeSet);
+  usePublishCommands("inspector", [
+    ...(changeClass === undefined
       ? []
-      : [{ name: "Change the class of the selection", ...changeClass }],
-  );
+      : [
+          {
+            name: "Change the class of the selection",
+            icon: "class-change",
+            menu: { place: "tools", label: "Change class" },
+            ...changeClass,
+          } satisfies Command,
+        ]),
+    ...(loaded === undefined
+      ? []
+      : inspectCommands(loaded, (findings.get(loaded.objectid)?.length ?? 0) > 0, show)),
+  ]);
 
   if (feature === undefined) {
     return (
       <div className="inspector-empty">
-        <p className="empty">
-          Select a feature in the 3D view or in the model to see what it is, what it is made of and
-          where its values come from.
-        </p>
-        <p className="empty">Shift+click adds to the selection, to edit several at once.</p>
+        <p className="empty">Select a feature in the 3D view or Model panel.</p>
       </div>
     );
   }
@@ -96,20 +104,20 @@ export function Inspector(props: {
 
       {detail.provenance.terminationDate !== undefined && (
         <p className="notice" role="note">
-          This is an earlier <Term topic="version">version</Term>, replaced on{" "}
+          This is an earlier <Term topic="version">version</Term>, ended on{" "}
           {formatDate(detail.provenance.terminationDate)}.{" "}
           <button
             type="button"
             className="link-button"
             onClick={() => props.onShowCurrent(detail.objectid)}
           >
-            Show the current version
+            Find the current version
           </button>
         </p>
       )}
 
       <AboutClass className={detail.className} description={detail.classDescription} />
-      <FeatureFindings objectid={detail.objectid} />
+      <FeatureFindings objectid={detail.objectid} reveal={revealed("findings")} />
       <Properties
         detail={detail}
         onSelect={props.onSelect}
@@ -124,6 +132,7 @@ export function Inspector(props: {
         icon="history"
         title="History"
         open={false}
+        reveal={revealed("history")}
         explain={
           <>
             Committing never overwrites: each change leaves a <Term topic="version">version</Term>{" "}
@@ -149,6 +158,7 @@ export function Inspector(props: {
           )}
         </Sheet>
       </Section>
+      <FeatureRemoval key={detail.id} detail={detail} onNeedChangeSet={props.onNeedChangeSet} />
     </div>
   );
 }
@@ -363,6 +373,38 @@ function useKinds(className: string): { kinds: readonly string[]; ade?: string |
   return { kinds: chain.slice(0, -3), ade: byName.get(className)?.ade };
 }
 
+/** The selection's findings and versions, and its object ID to copy, from its context menu. */
+function inspectCommands(
+  detail: FeatureDetail,
+  hasFindings: boolean,
+  show: (section: string) => void,
+): Command[] {
+  return [
+    ...(hasFindings
+      ? [
+          {
+            name: "Show the findings of the selection",
+            icon: "warning",
+            menu: { place: "inspect", label: "Findings" },
+            run: () => show("findings"),
+          } satisfies Command,
+        ]
+      : []),
+    {
+      name: "Show the versions of the selection",
+      icon: "history",
+      menu: { place: "inspect", label: "Versions" },
+      run: () => show("history"),
+    },
+    {
+      name: "Copy the object ID of the selection",
+      icon: "link",
+      menu: { place: "inspect", label: "Copy object ID" },
+      run: () => void navigator.clipboard?.writeText(detail.objectid),
+    },
+  ];
+}
+
 function CopyButton(props: { readonly text: string; readonly what: string }) {
   return (
     <IconButton
@@ -374,7 +416,10 @@ function CopyButton(props: { readonly text: string; readonly what: string }) {
 }
 
 /** Open findings of this feature in the open change set, above its properties. */
-export function FeatureFindings(props: { readonly objectid: string }) {
+export function FeatureFindings(props: {
+  readonly objectid: string;
+  readonly reveal?: number | undefined;
+}) {
   const findings = useOpenFindings().get(props.objectid) ?? [];
   const severity = worst(findings);
   if (findings.length === 0) return null;
@@ -385,6 +430,7 @@ export function FeatureFindings(props: { readonly objectid: string }) {
       title="Findings"
       count={findings.length}
       tone={severity === "error" ? "error" : "warning"}
+      reveal={props.reveal}
       explain={
         <>
           What the checks noticed in this change set. <Term topic="finding">Findings</Term> that

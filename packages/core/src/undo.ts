@@ -1,5 +1,5 @@
 /**
- * Undo in an append-only journal (docs/ux/revision-plan.md, decision 2): undoing an operation
+ * Undo in an append-only journal (docs/architecture/data-reliability.md): undoing an operation
  * appends the operations that bring the change set back to how it was before it; redoing
  * appends the original again. Nothing is ever taken out of the journal.
  */
@@ -17,6 +17,7 @@ import {
   piecesOf,
   treeTarget,
 } from "./operations.ts";
+import { collectRemovals } from "./removal.ts";
 import { collectTextures } from "./texture.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
@@ -115,6 +116,15 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
           ? { name: "revert-texture", params: { objectid, theme } }
           : { name: "texture-surface", params: earlier },
       ];
+    }
+    case "remove-feature":
+    case "revert-removal": {
+      const { objectid } = operation.params;
+      const earlier = collectRemovals(before).get(objectid);
+      if (earlier !== undefined) return [{ name: "remove-feature", params: earlier }];
+      return operation.name === "remove-feature"
+        ? [{ name: "revert-removal", params: { objectid } }]
+        : [];
     }
     case "change-feature-class":
     case "revert-class-change": {

@@ -2,10 +2,10 @@
 
 Validation is continuous: after every operation and every source added, the editor asks the
 server to validate the change set (`POST /change-sets/:id/validate`), so findings and the
-commit's readiness are always current; nobody has to press Validate. The server validates the
-whole change set each time and again before commit. When a change set grows past the budget
-(300 ms for 500 features, docs/ux/revision-plan.md decision 3), validating the affected
-features only is the next step.
+commit's readiness are kept current. The server validates the whole change set after each
+edit and again before commit. The interactive validation target is 300 ms for 500 features.
+If measurements exceed that target, limit interactive checks to the affected features and
+keep full validation at commit.
 
 ## Rule categories
 
@@ -19,8 +19,8 @@ features only is the next step.
 
 Geometry rules align with **val3dity** error codes
 (<https://val3dity.readthedocs.io/develop/errors/>) and store them in `details.val3dityCode`,
-so results compare with external tools. CityDoctor2 can be run server-side as an additional
-check in M2+.
+so results can be compared with external tools. The [roadmap](../product/roadmap.md#r11--external-validation-and-an-ade)
+tracks the comparison with val3dity.
 
 ## Geometry rules
 

@@ -2,7 +2,8 @@
  * The editing flow against the dev 3DCityDB, from draft to history. Everything runs inside
  * one transaction per test that is rolled back. Run with `pnpm test:db`.
  */
-import { loadRegistry } from "@epsq/db";
+import { membersOperation } from "@epsq/core";
+import { loadRegistry, versioningHistory } from "@epsq/db";
 import { seedBuilding } from "@epsq/db/test-support";
 import { NO_PROFILE, type Profile } from "@epsq/validation";
 import pg from "pg";
@@ -119,6 +120,82 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       updatingPerson: "Ada Surveyor",
       changeSet: { id, committedBy: "Ada Surveyor", sources: [{ title: "Site visit" }] },
     });
+  });
+
+  async function removalDraft() {
+    const created = await call("POST", "/change-sets", { intent: "Remove a duplicate" });
+    const id = created.body.changeSet.id;
+    const source = await call("POST", "/sources", { kind: "survey", title: "Site visit" });
+    await call("POST", `/change-sets/${id}/sources`, { sourceId: source.body.id });
+    const propose = async (objectid: string) => {
+      const { rows } = await tx.query<{ id: number }>(
+        "select id::int from citydb.feature where objectid = $1 and termination_date is null",
+        [objectid],
+      );
+      return call("POST", `/change-sets/${id}/operations`, {
+        name: "remove-feature",
+        params: { objectid, baseVersion: rows[0]?.id },
+      });
+    };
+    return { id, propose };
+  }
+
+  it("removes a whole top-level feature from the current model and keeps its history", async () => {
+    const { id, propose } = await removalDraft();
+    expect((await propose("epsq-test-roof")).status).toBe(400);
+    expect((await propose("epsq-test-building")).status).toBe(200);
+    expect((await call("POST", `/change-sets/${id}/validate`)).status).toBe(200);
+    expect(await call("POST", `/change-sets/${id}/commit`)).toMatchObject({
+      status: 200,
+      body: { terminated: expect.arrayContaining(["epsq-test-building", "epsq-test-roof"]) },
+    });
+    const { rows } = await tx.query(
+      "select id from citydb.feature where objectid like 'epsq-test-%' and termination_date is null",
+    );
+    expect(rows).toEqual([]);
+    const history = await call("GET", "/history?objectid=epsq-test-building");
+    expect(history.body).toMatchObject([
+      {
+        reasonForUpdate: "seeded",
+        terminationDate: expect.any(String),
+        endedBy: { intent: "Remove a duplicate", committedBy: "Ada Surveyor" },
+      },
+    ]);
+    const exportHistory = await versioningHistory(tx);
+    const ended = exportHistory.rows.find((row) => row.objectid === "epsq-test-building");
+    expect(ended?.terminationDate).toBeDefined();
+    expect(exportHistory.commits.find((commit) => commit.id === id)?.changes).toContainEqual({
+      previous: ended?.id,
+    });
+  });
+
+  it("refuses a commit when an active feature references a contained feature", async () => {
+    const { id, propose } = await removalDraft();
+    expect((await propose("epsq-test-building")).status).toBe(200);
+    await call("POST", `/change-sets/${id}/validate`);
+    // This reference appeared after validation. The commit must check again.
+    await tx.query(`
+      insert into citydb.feature (id, objectclass_id, objectid)
+      values (nextval('citydb.feature_seq'), pg_temp.oc('grp', 'CityObjectGroup'), 'active-referrer'),
+             (nextval('citydb.feature_seq'), pg_temp.oc('bldg', 'Building'), 'retained-member');
+      insert into citydb.property (id, feature_id, namespace_id, datatype_id, name, val_feature_id, val_relation_type)
+        select nextval('citydb.property_seq'), id, pg_temp.ns('grp'), pg_temp.dt('core', 'FeatureProperty'),
+               'groupMember', roof, 0
+          from citydb.feature cross join seed_ids where objectid = 'active-referrer';
+    `);
+    expect(await call("POST", `/change-sets/${id}/commit`)).toMatchObject({
+      status: 409,
+      body: { error: expect.stringContaining("active-referrer still refers to epsq-test-roof") },
+    });
+    const { rows } = await tx.query(
+      "select id from citydb.feature where objectid like 'epsq-test-%' and termination_date is null",
+    );
+    expect(rows).toHaveLength(2);
+
+    const operation = membersOperation("active-referrer", [{ objectid: "retained-member" }]);
+    expect((await call("POST", `/change-sets/${id}/operations`, operation)).status).toBe(200);
+    await call("POST", `/change-sets/${id}/validate`);
+    expect((await call("POST", `/change-sets/${id}/commit`)).status).toBe(200);
   });
 
   it("compares a draft with the feature as it was when opened and as a later commit left it", async () => {

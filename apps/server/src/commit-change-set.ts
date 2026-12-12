@@ -9,6 +9,7 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
@@ -45,6 +46,7 @@ export async function commitDraft(
   const splits = [...collectSplits(changeSet.operations).values()];
   const merges = [...collectMerges(changeSet.operations).values()];
   const textures = collectTextures(changeSet.operations);
+  const removals = [...collectRemovals(changeSet.operations).values()];
   const classChanges = [...collectClassChanges(changeSet.operations).values()];
   if (
     edits.size === 0 &&
@@ -54,7 +56,8 @@ export async function commitDraft(
     splits.length === 0 &&
     merges.length === 0 &&
     textures.length === 0 &&
-    classChanges.length === 0
+    classChanges.length === 0 &&
+    removals.length === 0
   ) {
     return commitRefused("no-operations");
   }
@@ -70,6 +73,7 @@ export async function commitDraft(
     merges,
     textures,
     classChanges,
+    removals,
     now: now(),
   });
   if (!written.ok) {
@@ -85,6 +89,9 @@ export async function commitDraft(
         error: e.code === "invalid-edit" ? "An edit no longer fits the schema." : e.message,
         details: e,
       };
+    }
+    if (e.code === "removal-blocked") {
+      return { ok: false, status: 409, error: e.message, details: e };
     }
     if (e.code === "objectid-taken") {
       return {
