@@ -50,8 +50,9 @@ stack's 54320.
   one, settings, forgetting a connection, backup and restore (`restoreProject` in
   `@epsq/db`).
 - `src/example.ts` makes the Berlin Mitte example ([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)):
-  a local project filled with the rows the build ships, with its code lists downloaded. Run from
-  the repository, the start screen offers it once `stage/example/` exists.
+  a local project filled with the rows the build ships, with its code lists downloaded.
+  `start` and `pnpm dev:desktop` gather it first (`scripts/stage-example.ts`). Until its rows
+  are built (see Installers), they say so and the start screen leaves it out.
 - `src/open-project.ts` starts a project's server (`src/server-process.ts`) with a new
   secret and the project's person (`EPSQ_PERSON`, [ADR-0031](../../docs/adr/0031-on-the-desktop-the-workstation-names-the-person.md)),
   and stops the previous one only once it listens.

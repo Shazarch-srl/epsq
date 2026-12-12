@@ -36,7 +36,8 @@ await cp(at("../src/preload.cjs"), `${stage}lib/preload.cjs`);
 await cp(at("../../../packages/db/citydb/"), `${stage}citydb`, { recursive: true });
 await cp(at("../../../packages/db/migrations/"), `${stage}migrations`, { recursive: true });
 await cp(at("../../web/dist/"), `${stage}web`, { recursive: true });
-await stageExample(`${stage}example/`);
+const example = await stageExample(`${stage}example/`);
+if (!example.ok) throw new Error(example.error);
 
 const shell = JSON.parse(await readFile(at("../package.json"), "utf8")) as {
   readonly productName: string;
