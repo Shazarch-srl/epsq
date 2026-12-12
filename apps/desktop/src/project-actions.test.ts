@@ -1,5 +1,5 @@
 import { err, ok } from "@epsq/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Outcome } from "../../web/src/desktop-types.ts";
 import {
   type ActionDeps,
@@ -10,6 +10,9 @@ import {
   saveSettings,
 } from "./project-actions.ts";
 import { localProject, type SavedProject, savedConnection } from "./projects.ts";
+
+// Reached only when the app runs; loading it in a fresh checkout would install Electron.
+vi.mock("electron", () => ({ utilityProcess: {} }));
 
 const local = localProject("0f8e2c1a-7b6d-4c3e-9a10-5e4f3d2c1b0a", {
   name: "Mitte survey",
