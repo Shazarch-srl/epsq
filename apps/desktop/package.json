@@ -7,8 +7,8 @@
   "type": "module",
   "main": "src/main.ts",
   "scripts": {
-    "dev": "node scripts/dev.ts",
-    "start": "pnpm --filter @epsq/web build && electron .",
+    "dev": "node scripts/stage-example.ts && node scripts/dev.ts",
+    "start": "pnpm --filter @epsq/web build && node scripts/stage-example.ts && electron .",
     "dist": "pnpm --filter @epsq/web build && node scripts/bundle.ts && electron-builder --mac --win"
   },
   "dependencies": {

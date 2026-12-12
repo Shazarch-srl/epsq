@@ -42,7 +42,7 @@ const checkModelEntry = here("./check-model.mjs", "../../server/scripts/check-mo
 // `pnpm dev:desktop` names its Vite (scripts/dev.ts); an installed app never reads the variable.
 const dev = bundled ? undefined : process.env.EPSQ_WEB_DEV;
 const web: Web = dev === undefined ? { build: here("../web/", "../../web/dist/") } : { dev };
-// The example is built for the installers; from the repository, the last one built, if any.
+// The installers carry the example; a run from the repository has it once its rows are built.
 const exampleDir = here("../example/", "../stage/example/");
 const example = existsSync(join(exampleDir, "example.sql")) ? { example: exampleDir } : {};
 const preload = fileURLToPath(new URL("./preload.cjs", import.meta.url));

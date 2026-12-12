@@ -5,6 +5,7 @@
  */
 import { access, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { err, ok, type Result } from "@epsq/core";
 import { desktopText, guidePage } from "./guide-page.ts";
 
 const root = new URL("../../../", import.meta.url);
@@ -22,12 +23,12 @@ const LINKS = {
   "annex.geojson": "annex.geojson",
 };
 
-/** Writes the example into `folder`, or throws when its rows have not been built. */
-export async function stageExample(folder: string): Promise<void> {
+/** Writes the example into `folder`; refuses, with the command to run, when its rows have not been built. */
+export async function stageExample(folder: string): Promise<Result<undefined, string>> {
   try {
     await access(fromRoot(DATA));
   } catch {
-    throw new Error(`${DATA} is missing: build it with sh ${CASE}build-example.sh`);
+    return err(`${DATA} is missing. Build it with: sh ${CASE}build-example.sh`);
   }
   await mkdir(`${folder}guide`, { recursive: true });
   await copyFile(fromRoot(DATA), `${folder}example.sql`);
@@ -49,4 +50,5 @@ export async function stageExample(folder: string): Promise<void> {
     );
   await page("docs/tutorial/berlin-mitte.md", "index.html");
   await page(`${SURVEY}README.md`, "survey.html");
+  return ok(undefined);
 }
