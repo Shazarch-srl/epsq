@@ -112,12 +112,13 @@ run the server on the host with the `server-read-only` entry of `.claude/launch.
 ## Completeness profile
 
 What the project requires of its model beyond the schema (ADR-0013) lives in a JSON file in
-`profiles/`. `EPSQ_PROFILE` names it as the server sees it: in development
-`/app/profiles/example-lod2.json` by default, in production a file mounted at `/profiles`
-(e.g. `EPSQ_PROFILE=/profiles/municipal.json`). The server checks the profile against the
-database's registry at start and refuses to start with one that names unknown classes,
-properties or code lists. Restart the server after changing the file. A code list the
-profile names that 3DCityDB does not ship is registered first with
+`profiles/`. `EPSQ_PROFILE` names it as the server sees it: in development a file of the
+repository (e.g. `/app/profiles/example-lod2.json`), in production one mounted at `/profiles`
+(e.g. `/profiles/municipal.json`). Without it, the project requires nothing beyond the schema
+and binds no code lists. The server checks the profile against the database's registry at start
+and refuses to start with one that names unknown classes, properties or code lists. Restart the
+server after changing the file. A code list the profile names that 3DCityDB does not ship is
+registered first with
 `pnpm --filter @epsq/db register-codelist` (docs/architecture/schema-registry.md, "Code
 spaces").
 

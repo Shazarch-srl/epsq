@@ -101,6 +101,8 @@ export interface RequirementCount {
   readonly property: string;
   readonly features: number;
   readonly missing: number;
+  /** The features that lack it; only when a selection was counted. */
+  readonly objectids?: readonly string[];
 }
 
 /**
@@ -128,9 +130,15 @@ export async function countMissing(
         property,
         (v) => `$${params.push(v)}`,
       );
-      const { rows } = await db.query<{ class_name: string; features: number; missing: number }>(
+      const { rows } = await db.query<{
+        class_name: string;
+        features: number;
+        missing: number;
+        objectids: string[] | null;
+      }>(
         `select ${CLASS_NAME} as class_name, count(*)::int as features,
-                count(*) filter (where ${lacking})::int as missing
+                count(*) filter (where ${lacking})::int as missing,
+                array_agg(f.objectid) filter (where $2::text[] is not null and (${lacking})) as objectids
            from ${FROM}
           where ${CURRENT} and ${CLASS_NAME} = any($1)
             and ($2::text[] is null or f.objectid = any($2))
@@ -143,6 +151,7 @@ export async function countMissing(
           property,
           features: r.features,
           missing: r.missing,
+          ...(objectids === undefined ? {} : { objectids: r.objectids ?? [] }),
         })),
       );
       if (objectids === undefined) continue;
@@ -151,9 +160,15 @@ export async function countMissing(
       const asked = await askedOfParts(db, registry, classes, property, param);
       if (asked === "") continue;
       // Parts of a class the requirement names are counted above, as features of their own.
-      const parts = await db.query<{ class_name: string; features: number; missing: number }>(
+      const parts = await db.query<{
+        class_name: string;
+        features: number;
+        missing: number;
+        objectids: string[] | null;
+      }>(
         `select ${CLASS_NAME} as class_name, count(*)::int as features,
-                count(*) filter (where f.id not in ${havingProperty(property, param)})::int as missing
+                count(*) filter (where f.id not in ${havingProperty(property, param)})::int as missing,
+                array_agg(f.objectid) filter (where f.id not in ${havingProperty(property, param)}) as objectids
            from ${FROM}
           where ${CURRENT} and not ${CLASS_NAME} = any($1) and f.objectid = any($2) and (${asked})
           group by 1 order by 1`,
@@ -165,6 +180,7 @@ export async function countMissing(
           property,
           features: r.features,
           missing: r.missing,
+          objectids: r.objectids ?? [],
         })),
       );
     }

@@ -57,7 +57,8 @@ completeness counts it: on the feature, and on its parts when it has any; with `
 `outside`, those with a code outside the list the profile binds to it (400 when it binds none). `GET /features/:id`
 of a current version adds `missing`, what the profile still asks of it, with the parts that
 lack a property on a feature with parts. `POST /completeness` with `objectids` counts a
-selection, and also the parts in it that a property is asked of because their container lacks it.
+selection, and also the parts in it that a property is asked of because their container lacks it;
+each count names the features that lack the property (`objectids`).
 
 `GET /features/:id/building-parts` reads the LoD 2 shells of a current building for the
 parts tool. The `add-building-parts` operation records the observed row ID, new parts
