@@ -52,7 +52,6 @@ import {
 import type { Vec3 } from "@epsq/geometry";
 import { checkGeometry, footingOf, joinGround, outlinesOf } from "@epsq/validation";
 import { serve } from "@hono/node-server";
-import pg from "pg";
 import { createApp } from "./app.ts";
 import { parseCase, toSteps } from "./case.ts";
 import { openDatabase } from "./connection.ts";
@@ -61,6 +60,7 @@ import { identityFrom } from "./identity.ts";
 import type { MapLayerStore } from "./map-layers.ts";
 import { missingOf } from "./missing.ts";
 import { modelFrom, modelSettingsOf } from "./model-settings.ts";
+import { createPool } from "./pool.ts";
 import type { ReadStore } from "./reads.ts";
 import type { TerrainStore } from "./terrains.ts";
 import type { TextureStore } from "./textures.ts";
@@ -71,10 +71,7 @@ import { poolTransact } from "./transaction.ts";
 // no route (Docker Desktop), one slow IPv4 connect then fails the whole request (ETIMEDOUT).
 setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
-// No JIT: compiling a plan costs the editor's requests more than it saves (an area's meshes,
-// 1.5 s with it, 0.9 s without); it pays only for long analytical queries, which EPSq leaves
-// to other clients.
-const pool = new pg.Pool({ options: "-c jit=off" });
+const pool = createPool();
 
 /** A setting as a property, absent when its variable is unset or empty, as compose leaves it. */
 const setting = <K extends string>(

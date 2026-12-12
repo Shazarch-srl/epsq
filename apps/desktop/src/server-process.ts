@@ -2,6 +2,7 @@
  * The EPSq server as a child process of the shell (ADR-0030): the same code as in
  * development, started on a free loopback port with the launch secret and the person (ADR-0031).
  */
+import { createInterface } from "node:readline";
 import { utilityProcess } from "electron";
 import type { ConnectionReport, Outcome } from "../../web/src/desktop-types.ts";
 
@@ -83,9 +84,11 @@ export function startServer(options: {
     });
     let last = "";
     let started = false;
-    const read = (chunk: Buffer, echo: (line: string) => void) => {
-      for (const line of chunk.toString("utf8").split("\n")) {
-        if (line.trim() === "") continue;
+    // Whole lines: a chunk may end in the middle of one.
+    const read = (input: NodeJS.ReadableStream | null, echo: (line: string) => void) => {
+      if (input === null) return;
+      createInterface({ input }).on("line", (line) => {
+        if (line.trim() === "") return;
         echo(`server: ${line}`);
         last = line;
         const port = listeningPort(line);
@@ -97,10 +100,10 @@ export function startServer(options: {
             stop: () => child.kill(),
           });
         }
-      }
+      });
     };
-    child.stdout?.on("data", (chunk: Buffer) => read(chunk, console.log));
-    child.stderr?.on("data", (chunk: Buffer) => read(chunk, console.error));
+    read(child.stdout, console.log);
+    read(child.stderr, console.error);
     child.once("exit", (code) => {
       if (!started) reject(new Error(last || `the server stopped with code ${code}`));
     });
