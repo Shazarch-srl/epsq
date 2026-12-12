@@ -33,6 +33,7 @@ export {
   PART_SURFACE_PROPERTY,
   partProblem,
 } from "./building-parts.ts";
+export { epsgOf } from "./crs-name.ts";
 export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
 export {
   type Footprint,
@@ -217,7 +218,6 @@ export {
   readShapefile,
   readWkb,
   type ShapefileParts,
-  sridIn,
   type VectorFeature,
   type VectorGeometry,
   type VectorResult,

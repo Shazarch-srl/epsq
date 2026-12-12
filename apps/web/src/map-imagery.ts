@@ -205,13 +205,6 @@ export function chooseSrid(offered: readonly number[], databaseSrid: number): nu
   return [databaseSrid, 3857, 4326].find((srid) => offered.includes(srid));
 }
 
-/** The EPSG code in a CRS name as capabilities give it; undefined for others. */
-export function epsgOf(name: string): number | undefined {
-  if (/CRS:?84$/i.test(name)) return 4326;
-  const match = /EPSG(?::+|\/\d*\/?)(\d+)$/i.exec(name.trim());
-  return match === null ? undefined : Number(match[1]);
-}
-
 /**
  * Directions on the ground at an Earth-centred point: east, north and the ellipsoid's normal
  * (WGS 84), so heights along the normal do not move a point in plan.

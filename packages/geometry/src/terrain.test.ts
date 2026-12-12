@@ -35,6 +35,13 @@ function expectFixture(grid: TerrainGrid | undefined, scale = 1) {
 }
 
 describe("readAsciiGrid", () => {
+  it("takes -9999 for no height when the header names no nodata_value", () => {
+    const read = readAsciiGrid(
+      "ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n1 2\n-9999 4\n",
+    );
+    expect(read.ok && [...read.grid.heights]).toEqual([1, 2, Number.NaN, 4]);
+  });
+
   it("reads the header and the heights row by row from the north", () => {
     const read = readAsciiGrid(fixture("grid.asc").toString());
     expect(read.ok).toBe(true);
@@ -103,6 +110,35 @@ describe("readGeoTiff", () => {
     expect(Number.isNaN(heights[16])).toBe(true);
     const cog = await readGeoTiff(fixture("cog-vertical.tif"));
     expect(cog.ok && cog.grid.verticalSrid).toBe(7837);
+  });
+
+  it("reads the first of two bands written with the floating-point predictor", async () => {
+    const read = await readGeoTiff(fixture("two-bands-float.tif"));
+    expectFixture(read.ok ? read.grid : undefined);
+  });
+
+  it("gives no height to the tiles a sparse file leaves out", async () => {
+    // The fixture grid in the north-west tile of four.
+    const read = await readGeoTiff(fixture("sparse.tif"));
+    if (!read.ok) throw new Error(read.problem);
+    expect(read.grid).toMatchObject({ columns: 32, rows: 32 });
+    expect(read.grid.heights[0]).toBeCloseTo(34.5, 4);
+    expect(read.grid.heights.filter((h) => !Number.isNaN(h))).toHaveLength(34);
+  });
+
+  it("refuses LZW data cut short, rather than read the rest as zeros", async () => {
+    const bytes = new Uint8Array(fixture("lzw-int16.tif"));
+    const view = new DataView(bytes.buffer);
+    const first = view.getUint32(4, true);
+    for (let i = 0; i < view.getUint16(first, true); i++) {
+      const at = first + 2 + i * 12;
+      // StripByteCounts (279), its values kept elsewhere: the first strip ends 8 bytes in.
+      if (view.getUint16(at, true) === 279) view.setUint16(view.getUint32(at + 8, true), 8, true);
+    }
+    expect(await readGeoTiff(bytes)).toEqual({
+      ok: false,
+      problem: "The TIFF's image is cut short.",
+    });
   });
 
   it("refuses what is not a GeoTIFF", async () => {

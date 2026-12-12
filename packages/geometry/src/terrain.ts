@@ -116,7 +116,8 @@ export function readAsciiGrid(text: string): GridResult {
       heights: new Float32Array(0),
     });
   }
-  const nodata = header.get("nodata_value");
+  // ESRI's default when the header names none.
+  const nodata = header.get("nodata_value") ?? -9999;
   const heights = new Float32Array(columns * rows);
   let count = 0;
   for (const token of numbers(text, at)) {
