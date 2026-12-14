@@ -93,6 +93,7 @@ export {
   MAX_EVIDENCE,
   MAX_OBJECTIDS,
   type NamedPropertyInput,
+  namedFeatures,
   type OperationError,
   type PropertyEdit,
   type PropertyInput,
@@ -135,7 +136,7 @@ export {
   type StoredTexture,
   type TextureSurfaceParams,
 } from "./texture.ts";
-export { compensation, lastCreation, lastReshape } from "./undo.ts";
+export { compensation, lastCreation, lastReshape, undoSteps } from "./undo.ts";
 export {
   type FeatureVersionRow,
   OBJECTID_CODE_SPACE,

@@ -18,6 +18,7 @@ import {
   treeTarget,
 } from "./operations.ts";
 import { collectRemovals } from "./removal.ts";
+import { err, ok, type Result } from "./result.ts";
 import { collectTextures } from "./texture.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
@@ -171,4 +172,27 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
       ];
     }
   }
+}
+
+/**
+ * The operations that take a change set back to how it was before step `from` (an
+ * operation's `seq`), to append after its last: each later step's compensation, the last
+ * step's first. Each compensation restores what was there before its step, so they add up.
+ * An error says why there is nothing to undo.
+ */
+export function undoSteps(
+  journal: readonly Pick<Operation, "seq" | "name" | "params">[],
+  from: number,
+): Result<DomainOperation[], string> {
+  const first = journal.findIndex((o) => o.seq >= from);
+  if (first === -1) {
+    return err(`There is no step ${from}: the change set has ${journal.length} steps.`);
+  }
+  const undo: DomainOperation[] = [];
+  for (const [k, step] of [...journal.slice(first).entries()].reverse()) {
+    const parsed = parseOperation(step.name, step.params);
+    if (!parsed.ok) return err(`Step ${step.seq} (${step.name}) cannot be undone.`);
+    undo.push(...compensation(journal.slice(0, first + k), parsed.value));
+  }
+  return undo.length === 0 ? err(`Steps from ${from} on changed nothing to undo.`) : ok(undo);
 }

@@ -34,8 +34,8 @@ const SYSTEM =
   "those. Asked what you can do, say it in a few lines with an example each: find, count " +
   "and sum up features by class, name, attributes, volume or area; explain a feature or a " +
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
-  "adds buildings from a footprint, corrects a roof, splits a part, merges parts, groups " +
-  "features or changes a group's members.";
+  "adds buildings, areas, trees or objects, corrects a roof, splits or merges parts, changes " +
+  "a construction's class, removes features or groups them, and undo its steps.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
 const MAX_ROUNDS = 8;
 /** Arguments the server fills in for the command bar; the model need not give them. */

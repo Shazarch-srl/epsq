@@ -37,9 +37,9 @@ works for and their words (ADR-0014). Every proposed value states where its sour
   - `propose` takes a catalogue of operations, one module each, covering every editing tool
     of the editor. A new capability becomes a new entry in the catalogue, not a new tool,
     as ADR-0007 intended.
-  - An agent may continue a draft of the person it works for, the one open in the editor or
-    one named by id, so that it can work across several questions. It may undo its own steps
-    the way the editor does, by appending compensating operations.
+  - An agent may add to a draft that is still open, named by id, so that one draft can grow
+    over several questions. It may take back a draft's steps the way the editor's Undo does,
+    by appending compensating operations; the journal keeps every step.
 - **No tool commits, waives a finding or discards a change set.** These stay with the person,
   in the editor.
 - Draft tools are offered only when a person is identified and the database may be written

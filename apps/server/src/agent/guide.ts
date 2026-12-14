@@ -12,5 +12,7 @@ export const GUIDE =
   "with its shape and history, check says what the profile and the geometry rules find. sql " +
   "runs a read-only SELECT for what these cannot answer. Coordinates are in the database CRS, " +
   "in metres. propose writes your changes into a draft change set, made of the same " +
-  "operations a person's editing makes; set a value only where your source states it, and " +
-  "say where. You cannot commit: a person reviews and commits each draft in the EPSq editor.";
+  "operations a person's editing makes: a new draft, or one still open that drafts lists, so " +
+  "a draft can grow over several requests; undo takes back its steps from a number on. Set " +
+  "a value only where your source states it, and say where. You cannot commit: a person " +
+  "reviews and commits each draft in the EPSq editor.";

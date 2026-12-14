@@ -64,8 +64,8 @@ export function resolveClass(registry: Registry, name: unknown): string | undefi
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** A draft's state as tools report it. */
-export function summary(view: ChangeSetView, person: string) {
+/** A draft's state as tools report it, and who reviews it: the person, when known. */
+export function summary(view: ChangeSetView, person: string | undefined) {
   const { changeSet, findings } = view;
   return {
     changeSet: { id: changeSet.id, status: changeSet.status, intent: changeSet.intent },
@@ -76,6 +76,6 @@ export function summary(view: ChangeSetView, person: string) {
       ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
       blocking: f.blocking,
     })),
-    next: `${person} reviews and commits change set ${changeSet.id} in the EPSq editor.`,
+    next: `${person ?? "A person"} reviews and commits change set ${changeSet.id} in the EPSq editor.`,
   };
 }

@@ -492,3 +492,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export type { NamedPropertyInput, PropertyInput };
+
+/**
+ * The features an operation names, as its parameters do: the features it edits, creates,
+ * reshapes, splits into, merges, ends or replaces, by objectid, each once.
+ */
+export function namedFeatures(operation: Pick<Operation, "params">): string[] {
+  const { params } = operation;
+  const objectidOf = (value: unknown) =>
+    typeof value === "object" && value !== null && "objectid" in value
+      ? [String(value.objectid)]
+      : [];
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  const named = [
+    ...(typeof params.objectid === "string" ? [params.objectid] : []),
+    ...strings(params.objectids),
+    ...objectidOf(params.feature),
+    ...(Array.isArray(params.pieces) ? params.pieces.flatMap(objectidOf) : []),
+    ...strings(params.merged),
+    ...(typeof params.newObjectid === "string" ? [params.newObjectid] : []),
+  ];
+  return [...new Set(named)];
+}

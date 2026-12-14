@@ -122,11 +122,13 @@ describe("MCP endpoint", () => {
     const editing = {} as Editing;
     expect(await names(createApp({ version: "test", store, editing }))).toEqual([
       ...read,
+      "drafts",
       "propose",
+      "undo",
       "map_import",
     ]);
     const onReadOnlyDatabase = createApp({ version: "test", store, editing, readOnly: "replica" });
-    expect(await names(onReadOnlyDatabase)).toEqual(read);
+    expect(await names(onReadOnlyDatabase)).toEqual([...read, "drafts"]);
   });
 
   it("finds features of a class named by its local name", async () => {

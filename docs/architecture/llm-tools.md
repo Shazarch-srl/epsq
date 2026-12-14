@@ -14,7 +14,9 @@ is a module under `agent/tools/` and declares its access: `read` tools may read 
 | `aggregate`  | The features a query finds, counted by class or attribute value, with sums of a numeric property   | Read   |
 | `check`      | What the completeness profile and the geometry rules find, in the model or in named features       | Read   |
 | `sql`        | One SELECT on the database, read-only, for what the others cannot answer                           | Read   |
-| `propose`    | Domain operations in a **draft** change set, validated; the draft's findings                       | Draft  |
+| `drafts`     | The change sets still open, or one draft's steps, sources and findings                             | Read   |
+| `propose`    | Domain operations in a new or open **draft** change set, validated; the draft's findings           | Draft  |
+| `undo`       | An open draft taken back to how it was before a step, by appending compensating operations         | Draft  |
 | `map_import` | A Blender import package or GeoJSON building footprints mapped into a draft change set             | Draft  |
 
 The guide a model reads first, as MCP server instructions and in the command bar's system
@@ -48,7 +50,13 @@ or when no person is named.
 |              | With up to 20 objectids, what each lacks and what the geometry rules find in its stored geometry.                    |
 | `sql`        | Done: one SELECT in a read-only transaction, 10 s at most, 200 rows, values cut past 500 characters.                 |
 |              | Sent as one statement only, on a connection closed afterwards (`packages/db/src/read-only.ts`).                      |
-| `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel.                                   |
+| `drafts`     | Done: open change sets, newest first; or one draft's steps (number, operation, features named) and findings.         |
+| `propose`    | Done: a catalogue of kinds, one module each (`apps/server/src/agent/proposals/`), as list arguments.                 |
+|              | Without `changeSet` it opens a draft with `intent`; with it, it adds to that open draft.                             |
+|              | The answer gives the `steps` it added and the objectids it `created`.                                                |
+|              | `set-property` / `revert-property` operations and buildings from the kernel.                                         |
+|              | `areas` (land use, plant cover, water, square, road), `trees` with their sizes as attributes, and `objects`.         |
+|              | `classChanges`: a construction given another construction class (ADR-0028); `removals`.                              |
 |              | Each `set-property` says in `evidence` where the source states its values (ADR-0035).                                |
 |              | Current features reshaped keeping their objectid, by the editor's own tools:                                         |
 |              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                                                    |
@@ -56,6 +64,8 @@ or when no person is named.
 |              | Corners under 1 cm apart join only with `joinCloseCorners`, the person's yes.                                        |
 |              | `groups`: a named CityObjectGroup of current features, by objectid (ADR-0019).                                       |
 |              | `groupMembers`: add features to a current group or take members out (ADR-0019).                                      |
+|              | Not yet: building parts, openings and textures, which the editor makes from drawings and photos.                     |
+| `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
 

@@ -7,7 +7,7 @@ import {
   collectReshapes,
   collectSplits,
 } from "./operations.ts";
-import { compensation, lastCreation } from "./undo.ts";
+import { compensation, lastCreation, undoSteps } from "./undo.ts";
 
 const tree = (objectid: string, className = "con:Thing") => ({
   objectid,
@@ -199,5 +199,34 @@ describe("lastCreation", () => {
     ];
     expect(lastCreation(journal, "a")?.generator).toEqual(generator);
     expect(lastCreation(journal, "b")).toBeUndefined();
+  });
+});
+
+describe("undoSteps", () => {
+  const set = (value: string): DomainOperation => ({
+    name: "set-property",
+    params: { objectids: ["B1"], property: "bldg:function", values: code(value) },
+  });
+  const journal = (operations: DomainOperation[]) =>
+    operations.map((o, i) => ({ seq: i + 1, ...op(o) }));
+
+  it("takes the change set back to how it was before the step, undoing later ones too", () => {
+    const steps = journal([
+      set("a"),
+      set("b"),
+      { name: "create-feature", params: { feature: tree("N1") } },
+    ]);
+    const undo = undoSteps(steps, 2);
+    expect(undo.ok).toBe(true);
+    const after = [...steps, ...(undo.ok ? undo.value.map(op) : [])];
+    expect(collectEdits(after).get("B1")?.get("bldg:function")).toEqual(code("a"));
+    expect(collectCreations(after).has("N1")).toBe(false);
+  });
+
+  it("refuses a step the change set does not have", () => {
+    expect(undoSteps(journal([set("a")]), 2)).toEqual({
+      ok: false,
+      error: "There is no step 2: the change set has 1 steps.",
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   collectSurfaceClasses,
   MAX_EVIDENCE,
   MAX_OBJECTIDS,
+  namedFeatures,
   parseOperation,
 } from "./operations.ts";
 
@@ -302,5 +303,18 @@ describe("collectEdits", () => {
 
   it("refuses a journal entry that is not a valid operation", () => {
     expect(() => collectEdits([{ name: "set-property", params: {} }])).toThrow(/invalid operation/);
+  });
+});
+
+describe("namedFeatures", () => {
+  it("names the features an operation edits, makes, merges and replaces, each once", () => {
+    const params = (p: object) => ({ params: p as Readonly<Record<string, unknown>> });
+    expect(namedFeatures(params({ objectids: ["A", "B"], property: "x:y" }))).toEqual(["A", "B"]);
+    expect(
+      namedFeatures(
+        params({ feature: { objectid: "M" }, merged: ["M", "N"], pieces: [{ objectid: "P" }] }),
+      ),
+    ).toEqual(["M", "P", "N"]);
+    expect(namedFeatures(params({ objectid: "C", newObjectid: "D" }))).toEqual(["C", "D"]);
   });
 });
