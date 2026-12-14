@@ -6,16 +6,14 @@
  */
 
 import type { Context, Hono } from "hono";
-import { mapImportTool } from "./mcp-import.ts";
-import { proposeTool } from "./mcp-propose.ts";
-import { explainTool, findTool } from "./mcp-read.ts";
-import { isRecord, type McpDeps, type Tool } from "./mcp-tool.ts";
+import { toolsFor } from "./registry.ts";
+import { isRecord, type Tool, type ToolDeps } from "./tool.ts";
 
 /** Protocol revisions this endpoint speaks, newest first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
 
 /** Mount POST /mcp on `app`. */
-export function routeMcp(app: Hono, deps: McpDeps) {
+export function routeMcp(app: Hono, deps: ToolDeps) {
   const tools = toolsFor(deps);
   app.get("/mcp", (c) => c.json({ error: "This endpoint answers POST requests only." }, 405));
   app.post("/mcp", async (c) => {
@@ -31,7 +29,7 @@ export function routeMcp(app: Hono, deps: McpDeps) {
 export async function handle(
   message: unknown,
   tools: readonly Tool[],
-  deps: Pick<McpDeps, "version">,
+  deps: Pick<ToolDeps, "version">,
 ): Promise<object | undefined> {
   if (!isRecord(message) || message.jsonrpc !== "2.0") {
     return rpcError(null, -32600, "Send one JSON-RPC 2.0 message.");
@@ -64,7 +62,7 @@ export async function handle(
           title: t.title,
           description: t.description,
           inputSchema: t.inputSchema,
-          annotations: { readOnlyHint: t.readOnly, destructiveHint: false },
+          annotations: { readOnlyHint: t.access === "read", destructiveHint: false },
         })),
       });
     case "tools/call": {
@@ -92,14 +90,6 @@ const INSTRUCTIONS =
   "explain to read a feature, its history or a class. propose writes a draft change set with " +
   "your operations; it never commits: a person reviews and commits it in the EPSq editor. " +
   "Coordinates are in the database CRS (metres).";
-
-/** The tools, in the order clients show them. Writing tools need the editing service. */
-export function toolsFor(deps: McpDeps): Tool[] {
-  const { editing } = deps;
-  const read = [findTool(deps), explainTool(deps)];
-  if (editing === undefined || deps.writable === false) return read;
-  return [...read, proposeTool(deps, editing), mapImportTool(deps, editing)];
-}
 
 /** Browsers send Origin; a page on another site must not drive the tools (DNS rebinding). */
 function sameOrigin(c: Context): boolean {

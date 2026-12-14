@@ -15,10 +15,10 @@ import {
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "./app.ts";
-import { createEditing } from "./editing.ts";
-import type { ReadStore } from "./reads.ts";
-import { savepointTransact } from "./transaction.ts";
+import { createApp } from "../app.ts";
+import { createEditing } from "../editing.ts";
+import type { ReadStore } from "../reads.ts";
+import { savepointTransact } from "../transaction.ts";
 
 const configured = process.env.PGHOST !== undefined;
 

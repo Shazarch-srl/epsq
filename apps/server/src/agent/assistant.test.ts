@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ChatProvider } from "../model-providers.ts";
 import { converse, SELECTION_NAMED, withSelection } from "./assistant.ts";
-import type { Tool } from "./mcp-tool.ts";
-import type { ChatProvider } from "./model-providers.ts";
+import type { Tool } from "./tool.ts";
 
 describe("converse", () => {
   /** A provider that plays back `turns`, recording what it was sent. */
@@ -19,10 +19,10 @@ describe("converse", () => {
   }
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const tool = (name: string, readOnly: boolean): Tool => ({
+    access: readOnly ? "read" : "draft",
     name,
     title: name,
     description: name,
-    readOnly,
     inputSchema: {
       type: "object",
       required: ["model", "instruction", "intent"],

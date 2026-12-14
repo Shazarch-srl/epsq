@@ -1,7 +1,9 @@
 # LLM tools
 
-Few, simple, powerful (ADR-0007). Exposed through MCP (works with Anthropic and OpenAI clients
-and local models) and through the in-app command bar via provider adapters.
+One registry of tools (`apps/server/src/agent/`, ADR-0036) serves MCP clients (Anthropic and
+OpenAI clients, local models) and the in-app command bar through provider adapters. Each tool
+is a module under `agent/tools/` and declares its access: `read` tools may read anything,
+`draft` tools write only draft change sets, and no tool commits (ADR-0007).
 
 | Tool         | Does                                                                                                               | Writes?    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ | ---------- |

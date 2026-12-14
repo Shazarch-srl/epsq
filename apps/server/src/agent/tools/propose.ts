@@ -21,8 +21,7 @@ import {
   toFootprint,
   type Vec2,
 } from "@epsq/geometry";
-import type { Editing, ModelActor } from "./editing.ts";
-import { fail, isRecord, list, type McpDeps, ok, summary, type Tool, text } from "./mcp-tool.ts";
+import type { Editing, ModelActor } from "../../editing.ts";
 import {
   type Proposed,
   parseRoof,
@@ -31,10 +30,11 @@ import {
   proposedSplit,
   proposedSurfaceClasses,
   type ReshapeDeps,
-} from "./reshaping.ts";
+} from "../reshaping.ts";
+import { fail, isRecord, list, ok, summary, type Tool, type ToolDeps, text } from "../tool.ts";
 
 /** `propose`: a draft change set of operations, for a person to review and commit (ADR-0007). */
-export function proposeTool(deps: McpDeps, editing: Editing): Tool {
+export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
   return {
     name: "propose",
     title: "Propose a change set",
@@ -241,7 +241,7 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
         },
       },
     },
-    readOnly: false,
+    access: "draft",
     async call(args) {
       const { person } = deps;
       if (person === undefined) {
@@ -310,7 +310,7 @@ interface Proposal {
 /** Every operation the call's arguments ask for, in the order the tool documents them. */
 async function proposedOperations(
   args: Record<string, unknown>,
-  deps: McpDeps,
+  deps: ToolDeps,
   editing: Editing,
 ): Promise<Collected> {
   const reshapeDeps: ReshapeDeps = {
@@ -409,7 +409,7 @@ function newGroups(value: unknown, newId: () => string): Collected {
 /** `groupMembers`: members added to or removed from current groups. */
 async function memberChanges(
   value: unknown,
-  store: McpDeps["store"],
+  store: ToolDeps["store"],
   reshapeDeps: ReshapeDeps,
 ): Promise<Collected> {
   const operations: Proposal[] = [];

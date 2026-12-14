@@ -6,9 +6,9 @@
  */
 import type { FeatureQuery, Result } from "@epsq/core";
 import type { Hono } from "hono";
-import { type WriteGuard, writer } from "./http.ts";
-import { isRecord, type Tool } from "./mcp-tool.ts";
-import type { ChatProvider, Message, ToolResult } from "./model-providers.ts";
+import { type WriteGuard, writer } from "../http.ts";
+import type { ChatProvider, Message, ToolResult } from "../model-providers.ts";
+import { isRecord, type Tool } from "./tool.ts";
 
 /** What happened while answering, for the person to see. */
 export interface Step {
@@ -77,7 +77,7 @@ export async function converse(input: {
     for (const call of turn.calls) {
       const tool = tools.find((t) => t.name === call.name);
       const args =
-        tool?.readOnly === false
+        tool?.access === "draft"
           ? {
               ...call.args,
               model: { provider: provider.provider, id: provider.model },

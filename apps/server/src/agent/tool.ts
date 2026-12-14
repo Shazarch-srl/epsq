@@ -1,19 +1,19 @@
 /**
- * What every MCP tool shares (ADR-0014): its shape, its outcome, and the readers of the
- * arguments a model sends.
+ * What every agent tool shares (ADR-0014, ADR-0036): its shape, its outcome, and the readers of
+ * the arguments a model sends. The same tools answer MCP clients and the editor's assistant.
  */
 import type { Registry } from "@epsq/schema";
-import type { ChangeSetView, Editing } from "./editing.ts";
-import type { ReadStore } from "./reads.ts";
+import type { ChangeSetView, Editing } from "../editing.ts";
+import type { ReadStore } from "../reads.ts";
 
 /** What the tools read and write through, and who calls them. */
-export interface McpDeps {
+export interface ToolDeps {
   readonly version: string;
   readonly store: ReadStore;
   readonly editing?: Editing;
-  /** Whether `editing` may write; on a read-only database only `find` and `explain` are offered. */
+  /** Whether `editing` may write; on a read-only database only the read tools are offered. */
   readonly writable?: boolean;
-  /** The person the models work for; without one, only read-only tools work. */
+  /** The person the models work for; without one, only the read tools are offered. */
   readonly person: string | undefined;
   /** A fresh unique suffix for objectids of proposed buildings. */
   readonly newId: () => string;
@@ -24,13 +24,19 @@ export type ToolOutcome =
   | { readonly ok: true; readonly value: object }
   | { readonly ok: false; readonly error: string };
 
-/** An MCP tool: what a client lists, and the call that answers it. */
+/**
+ * What a tool may do (ADR-0036): read anything, or write draft change sets, which only a
+ * person commits. No tool commits, waives a finding or discards a change set.
+ */
+export type ToolAccess = "read" | "draft";
+
+/** An agent tool: what a client lists, and the call that answers it. */
 export interface Tool {
   readonly name: string;
   readonly title: string;
   readonly description: string;
   readonly inputSchema: object;
-  readonly readOnly: boolean;
+  readonly access: ToolAccess;
   call(args: Record<string, unknown>): Promise<ToolOutcome>;
 }
 

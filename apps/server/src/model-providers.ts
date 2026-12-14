@@ -3,7 +3,7 @@
  * API, OpenAI's Responses API, and the Chat Completions API of compatible servers (ADR-0007).
  * A provider's failure, refusal or unfinished answer is a value that says so in words.
  */
-import { isRecord } from "./mcp-tool.ts";
+import { isRecord } from "./agent/tool.ts";
 
 /** A conversation turn in a provider-neutral shape. */
 export type Message =

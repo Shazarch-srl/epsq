@@ -1,9 +1,9 @@
 import { createRegistry } from "@epsq/schema";
 import { NO_PROFILE } from "@epsq/validation";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./app.ts";
-import type { Editing } from "./editing.ts";
-import type { ReadStore } from "./reads.ts";
+import { createApp } from "../app.ts";
+import type { Editing } from "../editing.ts";
+import type { ReadStore } from "../reads.ts";
 
 const build = createRegistry({
   classes: [
