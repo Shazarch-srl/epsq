@@ -1,5 +1,11 @@
 export { type Access, decideAccess, probeAccess } from "./access.ts";
 export {
+  aggregateFeatures,
+  type FeatureGroup,
+  type FeatureGroups,
+  type Figures,
+} from "./aggregate.ts";
+export {
   readTexturedPolygons,
   readTextureImage,
   readThemes,
@@ -129,6 +135,7 @@ export {
 } from "./project.ts";
 export { provChangeSets } from "./prov.ts";
 export type { Queryable } from "./queryable.ts";
+export { type ReadLimits, type ReadRows, readOnlyQuery } from "./read-only.ts";
 export { removalTree } from "./removal.ts";
 export {
   type CodeListCount,

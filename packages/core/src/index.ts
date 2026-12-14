@@ -118,11 +118,13 @@ export {
   type AttributeCondition,
   CONDITION_OPS,
   type ConditionOp,
+  type FeatureGrouping,
   type FeatureQuery,
   MEASURES,
   type Measure,
   type MeasureCondition,
   type PlanArea,
+  parseFeatureGrouping,
   parseFeatureQuery,
 } from "./query.ts";
 export { collectRemovals, type RemoveFeatureParams } from "./removal.ts";

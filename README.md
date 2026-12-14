@@ -82,9 +82,9 @@ and on Windows with WSL, you can [run EPSq from its source](#develop).
   edit introduces, and missing attributes or values outside your code lists.
 - **Review, commit, trace.** Every change goes through a draft with a reason and a source. Compare
   old and new, commit, and later see who changed what and why. Nothing is overwritten.
-- **Work with AI, on your terms.** Ask a language model you choose, a local one included, to search
-  the model and propose edits, each value with where its source states it. Only a person can
-  commit them.
+- **Work with AI, on your terms.** Ask a language model you choose, a local one included, to search,
+  count and check the model and propose edits, each value with where its source states it.
+  Only a person can commit them.
 
 ## CityGML and interoperability
 

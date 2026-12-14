@@ -112,21 +112,21 @@ describe("MCP endpoint", () => {
     expect(answer.status).toBe(403);
   });
 
-  it("lists read-only tools, and propose only where editing is possible", async () => {
+  it("lists the read tools, and the draft tools only where editing is possible", async () => {
     const names = async (app: ReturnType<typeof createApp>) =>
       (await rpc(app, { jsonrpc: "2.0", id: 7, method: "tools/list" })).body.result.tools.map(
         (t) => t.name,
       );
-    expect(await names(readOnly)).toEqual(["find", "explain"]);
+    const read = ["overview", "schema", "find", "explain", "aggregate", "check", "sql"];
+    expect(await names(readOnly)).toEqual(read);
     const editing = {} as Editing;
     expect(await names(createApp({ version: "test", store, editing }))).toEqual([
-      "find",
-      "explain",
+      ...read,
       "propose",
       "map_import",
     ]);
     const onReadOnlyDatabase = createApp({ version: "test", store, editing, readOnly: "replica" });
-    expect(await names(onReadOnlyDatabase)).toEqual(["find", "explain"]);
+    expect(await names(onReadOnlyDatabase)).toEqual(read);
   });
 
   it("finds features of a class named by its local name", async () => {
@@ -136,6 +136,7 @@ describe("MCP endpoint", () => {
       label: "Thing",
       query: { className: "x:Thing" },
       total: 3,
+      offset: 0,
       features: [
         { objectid: "T1", class: "x:Thing" },
         { objectid: "T2", class: "x:Thing" },
@@ -154,7 +155,8 @@ describe("MCP endpoint", () => {
   it("reads empty optional arguments as not given", async () => {
     const answer = await rpc(readOnly, call("find", { class: "", text: null }));
     expect(answer.body.result.isError).toBeUndefined();
-    expect(answer.body.result.structuredContent).toMatchObject({ classes: [{ count: 3 }] });
+    expect(found.at(-1)).toEqual({});
+    expect(answer.body.result.structuredContent).toMatchObject({ query: {}, total: 3 });
   });
 
   it("returns tool errors the model can act on", async () => {
@@ -163,7 +165,7 @@ describe("MCP endpoint", () => {
     expect(answer.body.result.content[0]?.text).toMatch(/not a registered class/);
   });
 
-  it("explains a feature with what it contains, by objectid and class", async () => {
+  it("explains a feature with what it contains, by objectid", async () => {
     const surface = (id: number, objectid: string, className: string) => ({
       id,
       name: "x:boundary",

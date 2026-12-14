@@ -9,16 +9,21 @@ import {
   classChoices,
   constructionParts,
   type FeatureDetail,
+  type FeatureGrouping,
   type FeatureQuery,
   type FeatureSummary,
   MAX_OBJECTIDS,
   parseFeatureQuery,
+  type Result,
 } from "@epsq/core";
 import type {
   AttributeInUse,
   CodeListCount,
   ContainedSurface,
   FeatureExtent,
+  FeatureGroups,
+  ReadLimits,
+  ReadRows,
   RequirementCount,
   SelectionQuery,
 } from "@epsq/db";
@@ -30,8 +35,8 @@ import {
   type Vec2,
   type Vec3,
 } from "@epsq/geometry";
-import { codelistViews, isSubclass, propertyViews, type Registry, typeViews } from "@epsq/schema";
-import type { GeometryCheck, Profile } from "@epsq/validation";
+import { codelistViews, propertyViews, type Registry, typeViews } from "@epsq/schema";
+import { type GeometryCheck, type Profile, requiredOf } from "@epsq/validation";
 import type { Context, Hono } from "hono";
 
 type BBox = readonly [number, number, number, number];
@@ -81,6 +86,13 @@ export interface ReadStore {
     page: { limit: number; offset: number; names?: boolean },
   ): Promise<{ total: number; more?: true; features: FeatureSummary[] }>;
   selectFeatures(query: SelectionQuery): Promise<{ total: number; objectids: string[] }>;
+  /** The features a query finds, in groups, the largest `limit` of them. */
+  aggregate(
+    query: FeatureQuery,
+    grouping: FeatureGrouping & { readonly limit: number },
+  ): Promise<FeatureGroups>;
+  /** One SELECT run so that it can only read (ADR-0036); PostgreSQL's refusal as the error. */
+  readOnlySql(text: string, limits: ReadLimits): Promise<Result<ReadRows, string>>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */
   meshes(bbox: BBox, limit: number): Promise<MeshBatch>;
   /** One feature version's mesh, terminated ones included; undefined without geometry. */
@@ -131,11 +143,7 @@ export function routeRegistry(app: Hono, store: ReadStore) {
     const name = c.req.param("name");
     const views = propertyViews(store.registry, name);
     if (views === undefined) return c.json({ error: "Unknown class." }, 404);
-    const required = new Set(
-      store.profile.required
-        .filter((r) => isSubclass(store.registry, name, r.class))
-        .flatMap((r) => r.properties),
-    );
+    const required = requiredOf(store.profile, store.registry, name);
     return c.json(views.map((v) => (required.has(v.name) ? { ...v, required: true } : v)));
   });
   app.get("/registry/types", (c) => c.json(typeViews(store.registry)));

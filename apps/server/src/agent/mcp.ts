@@ -6,6 +6,7 @@
  */
 
 import type { Context, Hono } from "hono";
+import { GUIDE } from "./guide.ts";
 import { toolsFor } from "./registry.ts";
 import { isRecord, type Tool, type ToolDeps } from "./tool.ts";
 
@@ -50,7 +51,7 @@ export async function handle(
         protocolVersion: known ?? PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "epsq", title: "EPSq", version: deps.version },
-        instructions: INSTRUCTIONS,
+        instructions: GUIDE,
       });
     }
     case "ping":
@@ -84,12 +85,6 @@ export async function handle(
       return rpcError(id, -32601, `Method ${method} is not supported.`);
   }
 }
-
-const INSTRUCTIONS =
-  "EPSq edits a CityGML 3.0 city model in 3DCityDB. Use find to locate features and " +
-  "explain to read a feature, its history or a class. propose writes a draft change set with " +
-  "your operations; it never commits: a person reviews and commits it in the EPSq editor. " +
-  "Coordinates are in the database CRS (metres).";
 
 /** Browsers send Origin; a page on another site must not drive the tools (DNS rebinding). */
 function sameOrigin(c: Context): boolean {

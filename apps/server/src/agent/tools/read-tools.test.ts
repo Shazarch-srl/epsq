@@ -1,0 +1,291 @@
+/**
+ * The read tools (ADR-0036) on a store that answers like the database would: what each sends
+ * the store, what it answers a model, and the arguments it refuses.
+ */
+import { createRegistry } from "@epsq/schema";
+import { NO_PROFILE } from "@epsq/validation";
+import { describe, expect, it } from "vitest";
+import type { ReadStore } from "../../reads.ts";
+import type { Tool, ToolDeps } from "../tool.ts";
+import { aggregateTool } from "./aggregate.ts";
+import { checkTool } from "./check.ts";
+import { findTool } from "./find.ts";
+import { overviewTool } from "./overview.ts";
+import { schemaTool } from "./schema.ts";
+import { sqlTool } from "./sql.ts";
+
+const LIST = "https://example.org/colours";
+const build = createRegistry({
+  classes: [
+    {
+      name: "x:Thing",
+      description: "Something that stands in the city.",
+      isAbstract: false,
+      isTopLevel: true,
+      properties: [
+        { name: "size", namespace: "x", type: "x:Size" },
+        { name: "colour", namespace: "x", type: "x:Colour" },
+      ],
+    },
+    { name: "x:Part", isAbstract: false, isTopLevel: false, properties: [] },
+  ],
+  types: [{ name: "x:Colour", isAbstract: false, valueType: "string", properties: [] }],
+  codelists: [{ url: LIST, types: ["x:Colour"], entries: new Map([["red", "Red"]]) }],
+});
+if (!build.ok) throw new Error("fixture registry");
+const { registry } = build;
+
+const profile = {
+  ...NO_PROFILE,
+  id: "test",
+  version: 2,
+  title: "Test profile",
+  required: [{ class: "x:Thing", properties: ["x:size"] }],
+  codeLists: { "x:colour": LIST },
+};
+
+/** A store whose calls are recorded, over the fixture registry and profile. */
+function storeWith(overrides: Partial<ReadStore>) {
+  const calls: unknown[] = [];
+  const store = {
+    registry,
+    srid: 25833,
+    profile,
+    ...overrides,
+  } as ReadStore;
+  return { store, calls };
+}
+
+const run = (tool: (deps: ToolDeps) => Tool, store: ReadStore, args: object) =>
+  tool({ version: "test", store, person: undefined, newId: () => "1" }).call(
+    args as Record<string, unknown>,
+  );
+
+describe("overview", () => {
+  it("answers the CRS, the profile and the features of each top-level class", async () => {
+    const { store } = storeWith({
+      countByClass: async () => [
+        { className: "x:Thing", count: 3 },
+        { className: "x:Other", count: 2, ade: "Noise" },
+      ],
+    });
+    expect(await run(overviewTool, store, {})).toMatchObject({
+      ok: true,
+      value: {
+        crs: { srid: 25833 },
+        profile: { title: "Test profile", id: "test@2" },
+        features: 5,
+        classes: [
+          { class: "x:Thing", label: "Thing", count: 3 },
+          { class: "x:Other", count: 2, ade: "Noise" },
+        ],
+      },
+    });
+  });
+});
+
+describe("schema", () => {
+  const { store } = storeWith({});
+
+  it("answers a class's properties with what the profile asks of them", async () => {
+    const answer = await run(schemaTool, store, { class: "thing" });
+    expect(answer).toMatchObject({
+      ok: true,
+      value: {
+        class: "x:Thing",
+        description: "Something that stands in the city.",
+        properties: [
+          { name: "x:size", type: "x:Size", required: true },
+          { name: "x:colour", type: "x:Colour", codeList: LIST },
+        ],
+      },
+    });
+  });
+
+  it("answers a data type with the codes of its code lists", async () => {
+    expect(await run(schemaTool, store, { type: "x:Colour" })).toMatchObject({
+      ok: true,
+      value: {
+        name: "x:Colour",
+        codeLists: [{ url: LIST, codes: 1, entries: [{ code: "red", definition: "Red" }] }],
+      },
+    });
+  });
+
+  it("finds classes by words of their description, and lists top-level ones without", async () => {
+    expect(await run(schemaTool, store, { search: "stands CITY" })).toMatchObject({
+      ok: true,
+      value: { classes: [{ class: "x:Thing" }], types: [] },
+    });
+    expect(await run(schemaTool, store, {})).toEqual({
+      ok: true,
+      value: { classes: [{ class: "x:Thing", label: "Thing" }] },
+    });
+  });
+
+  it("refuses a class or type the registry does not have", async () => {
+    expect(await run(schemaTool, store, { class: "x:Nothing" })).toEqual({
+      ok: false,
+      error: "x:Nothing is not a registered class.",
+    });
+    expect(await run(schemaTool, store, { type: "x:Nothing" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("find", () => {
+  it("reads the page asked, and refuses one past its size", async () => {
+    const { store, calls } = storeWith({
+      findFeatures: async (_query, page) => {
+        calls.push(page);
+        return { total: 0, features: [] };
+      },
+    });
+    await run(findTool, store, { class: "x:Thing", limit: 10, offset: 20 });
+    expect(calls).toEqual([{ limit: 10, offset: 20 }]);
+    expect(await run(findTool, store, { limit: 101 })).toEqual({
+      ok: false,
+      error: "limit is a whole number from 1 to 100.",
+    });
+  });
+});
+
+describe("aggregate", () => {
+  it("groups what the query finds as asked, class groups labelled", async () => {
+    const { store, calls } = storeWith({
+      aggregate: async (query, grouping) => {
+        calls.push({ query, grouping });
+        return { features: 3, groups: [{ key: "x:Thing", features: 3 }] };
+      },
+    });
+    const answer = await run(aggregateTool, store, { class: "Thing", by: "class" });
+    expect(calls).toEqual([
+      { query: { className: "x:Thing" }, grouping: { by: "class", limit: 100 } },
+    ]);
+    expect(answer).toMatchObject({
+      ok: true,
+      value: { features: 3, groups: [{ key: "x:Thing", label: "Thing", features: 3 }] },
+    });
+  });
+
+  it("refuses to group by a property that is not qualified", async () => {
+    const { store } = storeWith({});
+    expect(await run(aggregateTool, store, { by: "size" })).toMatchObject({
+      ok: false,
+      error: /^by is "class"/,
+    });
+  });
+});
+
+describe("check", () => {
+  it("counts what the profile finds missing in the whole model", async () => {
+    const { store } = storeWith({
+      completeness: async () => [
+        { className: "x:Thing", property: "x:size", features: 3, missing: 1 },
+      ],
+      outsideLists: async () => [],
+    });
+    expect(await run(checkTool, store, {})).toEqual({
+      ok: true,
+      value: {
+        profile: "Test profile",
+        required: [
+          { class: "x:Thing", label: "Thing", property: "x:size", features: 3, missing: 1 },
+        ],
+        codeLists: [],
+      },
+    });
+  });
+
+  it("answers what each feature lacks and what its geometry has wrong", async () => {
+    const { store } = storeWith({
+      completeness: async () => [
+        { className: "x:Thing", property: "x:size", features: 1, missing: 1, objectids: ["T1"] },
+      ],
+      checkGeometry: async (objectid) =>
+        objectid === "T1"
+          ? {
+              polygons: 6,
+              findings: [
+                {
+                  ruleId: "geometry.planar",
+                  ruleVersion: 1,
+                  severity: "error",
+                  objectid: "T1-roof",
+                  message: "The roof is not flat enough.",
+                  details: {},
+                  at: [],
+                },
+              ],
+            }
+          : undefined,
+    });
+    expect(await run(checkTool, store, { objectids: ["T1", "T9"] })).toEqual({
+      ok: true,
+      value: {
+        profile: "Test profile",
+        features: [
+          {
+            objectid: "T1",
+            missing: ["x:size"],
+            geometry: {
+              polygons: 6,
+              findings: [
+                {
+                  rule: "geometry.planar",
+                  severity: "error",
+                  message: "The roof is not flat enough.",
+                  objectid: "T1-roof",
+                },
+              ],
+            },
+          },
+          { objectid: "T9", error: "There is no current feature with this objectid." },
+        ],
+      },
+    });
+  });
+
+  it("refuses more features than it checks at once", async () => {
+    const { store } = storeWith({});
+    const objectids = Array.from({ length: 21 }, (_, i) => `T${i}`);
+    expect(await run(checkTool, store, { objectids })).toEqual({
+      ok: false,
+      error: "objectids lists at most 20 objectids.",
+    });
+  });
+});
+
+describe("sql", () => {
+  it("runs the statement with its limits and answers its rows", async () => {
+    const { store, calls } = storeWith({
+      readOnlySql: async (text, limits) => {
+        calls.push({ text, limits });
+        return { ok: true, value: { columns: ["n"], rows: [{ n: 1 }] } };
+      },
+    });
+    expect(await run(sqlTool, store, { sql: " select 1 as n " })).toEqual({
+      ok: true,
+      value: { columns: ["n"], rows: [{ n: 1 }] },
+    });
+    expect(calls).toEqual([
+      { text: "select 1 as n", limits: { rows: 200, milliseconds: 10_000, characters: 500 } },
+    ]);
+  });
+
+  it("answers PostgreSQL's refusal for the model to correct its query", async () => {
+    const { store } = storeWith({
+      readOnlySql: async () => ({
+        ok: false,
+        error: "cannot execute INSERT in a read-only transaction",
+      }),
+    });
+    expect(await run(sqlTool, store, { sql: "insert" })).toEqual({
+      ok: false,
+      error: "PostgreSQL refused it: cannot execute INSERT in a read-only transaction",
+    });
+    expect(await run(sqlTool, store, { sql: "" })).toEqual({
+      ok: false,
+      error: "Give one SELECT statement as sql.",
+    });
+  });
+});

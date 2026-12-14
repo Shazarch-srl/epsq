@@ -90,6 +90,8 @@ const store: ReadStore = {
     calls.push(query);
     return { total: 1, objectids: ["T7"] };
   },
+  aggregate: async () => ({ features: 0, groups: [] }),
+  readOnlySql: async () => ({ ok: true, value: { columns: [], rows: [] } }),
   attributes: async (className) => ({
     attributes: [
       { property: "x:size", features: 3, numeric: true, ...(className ? {} : { values: ["1"] }) },

@@ -5,12 +5,20 @@ OpenAI clients, local models) and the in-app command bar through provider adapte
 is a module under `agent/tools/` and declares its access: `read` tools may read anything,
 `draft` tools write only draft change sets, and no tool commits (ADR-0007).
 
-| Tool         | Does                                                                                                               | Writes?    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------ | ---------- |
-| `find`       | Turn a request into a structured selection (class, attributes, area, findings, history) and return summaries       | No         |
-| `propose`    | Turn an instruction into domain operations in a **draft** change set, run validation, return the diff and findings | Draft only |
-| `map_import` | Map a Blender import package or GeoJSON building footprints into a draft change set                                | Draft only |
-| `explain`    | Explain a feature's history, a finding, or a schema concept, citing ledger records and spec sections               | No         |
+| Tool         | Does                                                                                               | Access |
+| ------------ | -------------------------------------------------------------------------------------------------- | ------ |
+| `overview`   | The model at a glance: CRS, completeness profile, registry size, features per top-level class      | Read   |
+| `schema`     | A class, a data type with its code lists, or the classes and types some words find                 | Read   |
+| `find`       | A page of the current features a query finds (class, text, attributes, measures, box), and a total | Read   |
+| `explain`    | One feature: its properties, shape and history, citing change sets and sources                     | Read   |
+| `aggregate`  | The features a query finds, counted by class or attribute value, with sums of a numeric property   | Read   |
+| `check`      | What the completeness profile and the geometry rules find, in the model or in named features       | Read   |
+| `sql`        | One SELECT on the database, read-only, for what the others cannot answer                           | Read   |
+| `propose`    | Domain operations in a **draft** change set, validated; the draft's findings                       | Draft  |
+| `map_import` | A Blender import package or GeoJSON building footprints mapped into a draft change set             | Draft  |
+
+The guide a model reads first, as MCP server instructions and in the command bar's system
+prompt, is one text (`apps/server/src/agent/guide.ts`).
 
 ## Connecting a client
 
@@ -18,18 +26,28 @@ The server answers MCP at `POST /mcp` (ADR-0014) using JSON-RPC 2.0 over Streama
 Responses are JSON and the server is stateless. Connect to the development server at
 `http://localhost:4310/mcp`. EPSq Desktop's server answers only its own app, so other clients
 cannot reach it yet ([roadmap](../product/roadmap.md#work-without-a-release-assignment)). Only
-`find` and `explain` are available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb)
+the read tools are available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb)
 or when no person is named.
 
 | Tool         | Status                                                                                                               |
 | ------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `find`       | Done: counts per class, or features by class, text, attribute conditions and box.                                    |
+| `overview`   | Done: features per top-level class (with its ADE), CRS, profile and its requirements.                                |
+| `schema`     | Done: a class's properties with type, declaring class, `required` and the profile's `codeList`.                      |
+|              | Also the class of its parts (ADR-0027) and the classes it can change to (ADR-0028).                                  |
+|              | A data type with its code lists and up to 200 codes each; `search` by words; top-level classes.                      |
+| `find`       | Done: features by class, text, attribute conditions and box; `limit` (up to 100) from `offset`.                      |
 |              | `measures` compares a computed quantity: `volume` (m³) of the highest-LoD solids.                                    |
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.                                      |
 |              | The answer gives the `query` as read, which the command bar selects with.                                            |
-| `explain`    | Done: a feature's properties and history, or a class and its properties.                                             |
+| `explain`    | Done: a feature's properties and history.                                                                            |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
+| `aggregate`  | Done: `find`'s query, grouped `by` class or by each value of a property or part (`con:height/con:value`).            |
+|              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
+| `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
+|              | With up to 20 objectids, what each lacks and what the geometry rules find in its stored geometry.                    |
+| `sql`        | Done: one SELECT in a read-only transaction, 10 s at most, 200 rows, values cut past 500 characters.                 |
+|              | Sent as one statement only, on a connection closed afterwards (`packages/db/src/read-only.ts`).                      |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel.                                   |
 |              | Each `set-property` says in `evidence` where the source states its values (ADR-0035).                                |
 |              | Current features reshaped keeping their objectid, by the editor's own tools:                                         |
@@ -47,8 +65,8 @@ or when no person is named.
 moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
 entry, "Ask EPSq", asks the [language model the person set up](deployment.md#language-model-optional)
 through a provider adapter (`apps/server/src/model-providers.ts`). EPSq uses Anthropic's Messages API, OpenAI's
-Responses API or the Chat Completions API of compatible servers. The command bar uses
-`find`, `explain` and `propose`. The server records the model ID and the original request
+Responses API or the Chat Completions API of compatible servers. The command bar offers the
+model the same tools as MCP. The server records the model ID and the original request
 with the operations. The model is also told what is selected in the editor (up to 100
 objectids by name, the rest counted), so "the selection" means it; the recorded request
 stays the person's words. The answer lists what the model did in plain words: what `find`
@@ -63,8 +81,11 @@ being "What can you do?", which the model answers in a few lines with an example
 
 ## Rules
 
-- Tools speak in **registry terms** (classes, properties, codelists) and **domain operations**,
-  never SQL. The registry is the tool's schema documentation, generated, not handwritten.
+- Tools speak in **registry terms** (classes, properties, codelists) and **domain operations**.
+  The registry is the tool's schema documentation, generated, not handwritten. `sql` is for
+  questions the others cannot answer, and only reads (ADR-0036).
+- Read tools may read anything; draft tools write only draft change sets, through domain
+  operations (ADR-0036).
 - Every operation from an LLM records an `agent` of kind `llm` (provider, model id) and the
   user's instruction and name in the operation parameters (`instruction`, `requestedBy`).
 - A value from an LLM comes with its evidence: where the source states it. The review shows
@@ -77,6 +98,8 @@ being "What can you do?", which the model answers in a few lines with an example
 ## Examples
 
 - "Select residential buildings in block 12 without roof type" → `find`.
+- "How many buildings of each function, and their mean height?" → `aggregate`.
+- "Which buildings lack what the profile requires?" → `check`.
 - "Set storeys above ground to 4 for the selection, source: survey 2026-11" → `propose`.
 - "Create a draft from this Blender package of courtyard buildings" → `map_import`.
 - "Import these cadastre footprints, heights from `hoehe`" → `map_import` with `geojson`.

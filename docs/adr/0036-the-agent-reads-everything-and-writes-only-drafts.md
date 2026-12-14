@@ -29,9 +29,10 @@ works for and their words (ADR-0014). Every proposed value states where its sour
   assistant. Each tool is one module and declares its access: `read` or `draft`.
 - **Read tools may read everything** the database role can: the model, the registry, the
   profile's findings, history and the ledger. This includes a `sql` tool for questions the
-  other tools cannot answer. It runs in a read-only transaction, with a statement timeout and
-  a cap on rows, under the reader role where one is configured. Tools in registry terms remain
-  the first choice and say so in their descriptions.
+  other tools cannot answer. It runs as one statement in a read-only transaction, with a
+  statement timeout and a cap on rows, on a connection closed afterwards so that nothing it
+  sets stays. Tools in registry terms remain the first choice and say so in their
+  descriptions.
 - **Draft tools write only drafts**, through domain operations:
   - `propose` takes a catalogue of operations, one module each, covering every editing tool
     of the editor. A new capability becomes a new entry in the catalogue, not a new tool,

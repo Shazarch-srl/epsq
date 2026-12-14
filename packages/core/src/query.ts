@@ -125,10 +125,15 @@ export function parseFeatureQuery(
   return ok(query);
 }
 
+/** A qualified property name, or a property and one of its parts joined by `/`. */
+function isPropertyPath(value: unknown): value is string {
+  const parts = typeof value === "string" ? value.split("/") : [];
+  return parts.length >= 1 && parts.length <= 2 && parts.every((p) => QUALIFIED.test(p));
+}
+
 function parseCondition(input: unknown): Result<AttributeCondition, string> {
   const c = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  const parts = typeof c.property === "string" ? c.property.split("/") : [];
-  if (parts.length < 1 || parts.length > 2 || !parts.every((p) => QUALIFIED.test(p))) {
+  if (!isPropertyPath(c.property)) {
     return err(
       "A condition's property is a qualified name, or two joined by / (con:height/con:value).",
     );
@@ -177,4 +182,34 @@ function parseArea(input: unknown): Result<PlanArea, string> {
   return err(
     `area is { bbox: [minX, minY, maxX, maxY] } or { ring: [[x, y], …] } with 3 to ${MAX_RING} points, in the database CRS.`,
   );
+}
+
+/**
+ * How the features a query finds are summed up: in groups by class or by each value of a
+ * property (a feature with two values counts in both), and the figures of a property read as
+ * a number (its first value on each feature). Property paths are those of conditions.
+ */
+export interface FeatureGrouping {
+  /** All features in one group when absent. */
+  readonly by?: "class" | { readonly property: string };
+  /** The numeric property whose sum, mean, least and greatest value each group gives. */
+  readonly of?: string;
+}
+
+/** Checks a grouping from outside; `by` is "class" or a property path. */
+export function parseFeatureGrouping(input: {
+  readonly by?: unknown;
+  readonly of?: unknown;
+}): Result<FeatureGrouping, string> {
+  const { by, of } = input;
+  if (by !== undefined && by !== "class" && !isPropertyPath(by)) {
+    return err('by is "class" or a qualified property name, or two joined by /.');
+  }
+  if (of !== undefined && !isPropertyPath(of)) {
+    return err("of is a qualified property name, or two joined by / (con:height/con:value).");
+  }
+  return ok({
+    ...(by === undefined ? {} : { by: by === "class" ? "class" : { property: by } }),
+    ...(of === undefined ? {} : { of }),
+  });
 }

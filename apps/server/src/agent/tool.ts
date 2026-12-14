@@ -47,6 +47,11 @@ export const text = (value: unknown) => (typeof value === "string" ? value.trim(
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+/** A whole number from `min` to `max`, or undefined for anything else. */
+export const wholeNumber = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : undefined;
 
 /** A registered class from its qualified name or, when unambiguous, its local name. */
 export function resolveClass(registry: Registry, name: unknown): string | undefined {

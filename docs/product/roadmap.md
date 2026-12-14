@@ -22,6 +22,13 @@ evidence under the value ([ADR-0035](../adr/0035-a-model-says-where-its-source-s
 Still to do: the exit check on a reproducible case, and the evidence in a committed version's
 history.
 
+The tools grow toward a conversational agent that reads everything and writes only drafts
+([ADR-0036](../adr/0036-the-agent-reads-everything-and-writes-only-drafts.md)). A model can
+now take an overview, read the schema, count and sum up features by class or attribute
+value, check completeness and geometry, and query the database read-only. Still to do: every
+editing tool as a draft operation, continuing a draft across questions, export, a
+conversation in the editor, and MCP for the person's own clients.
+
 ### R11 — External validation and an ADE
 
 Compare EPSq's geometry findings with val3dity on the same Berlin tile. Explain differences
