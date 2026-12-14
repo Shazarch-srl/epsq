@@ -8,6 +8,7 @@ import { aggregateTool } from "./tools/aggregate.ts";
 import { checkTool } from "./tools/check.ts";
 import { draftsTool } from "./tools/drafts.ts";
 import { explainTool } from "./tools/explain.ts";
+import { exportTool } from "./tools/export.ts";
 import { findTool } from "./tools/find.ts";
 import { mapImportTool } from "./tools/import.ts";
 import { overviewTool } from "./tools/overview.ts";
@@ -26,6 +27,7 @@ export function toolsFor(deps: ToolDeps): Tool[] {
     explainTool(deps),
     aggregateTool(deps),
     checkTool(deps),
+    exportTool(deps),
     sqlTool(deps),
   ];
   if (editing === undefined) return read;

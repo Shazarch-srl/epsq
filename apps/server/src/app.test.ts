@@ -91,6 +91,7 @@ const store: ReadStore = {
     return { total: 1, objectids: ["T7"] };
   },
   aggregate: async () => ({ features: 0, groups: [] }),
+  featureTable: async () => ({ rows: [] }),
   readOnlySql: async () => ({ ok: true, value: { columns: [], rows: [] } }),
   attributes: async (className) => ({
     attributes: [

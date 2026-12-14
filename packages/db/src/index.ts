@@ -42,6 +42,7 @@ export {
   searchProjectedCrs,
 } from "./crs.ts";
 export { type DatabaseFacts, openableCityDb, readDatabaseFacts } from "./database-facts.ts";
+export { type FeatureRow, featureTable } from "./feature-table.ts";
 export {
   type ContainedRow,
   CURRENT,

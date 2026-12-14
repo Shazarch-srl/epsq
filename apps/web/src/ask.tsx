@@ -6,7 +6,7 @@
  */
 import { type FeatureQuery, MAX_OBJECTIDS } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import { send } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
@@ -23,6 +23,7 @@ interface Step {
   readonly changeSet?: string;
   readonly found?: { readonly total: number; readonly more?: true; readonly query: FeatureQuery };
   readonly features?: readonly string[];
+  readonly file?: { readonly name: string; readonly type: string; readonly content: string };
 }
 
 interface Answer {
@@ -285,6 +286,7 @@ function AnswerView(props: {
                         : `Select all ${found.total.toLocaleString()}`}
                   </button>
                 )}
+                {step.file !== undefined && <SaveFile file={step.file} />}
               </li>
             );
           })}
@@ -306,6 +308,21 @@ function AnswerView(props: {
         </button>
       ))}
     </section>
+  );
+}
+
+/** A link that saves a file a tool made, from the answer's own data. */
+function SaveFile(props: { readonly file: NonNullable<Step["file"]> }) {
+  const { file } = props;
+  const href = useMemo(
+    () => URL.createObjectURL(new Blob([file.content], { type: file.type })),
+    [file],
+  );
+  useEffect(() => () => URL.revokeObjectURL(href), [href]);
+  return (
+    <a className="link-button" href={href} download={file.name}>
+      Save {file.name}
+    </a>
   );
 }
 
@@ -340,10 +357,32 @@ function Spans(props: { readonly spans: readonly Span[]; readonly onGoTo: (id: s
 
 /** What went wrong, by tool, before the tool's own reason. */
 const FAILED: Readonly<Record<string, string>> = {
+  overview: "Reading the model failed",
+  schema: "Reading the schema failed",
   find: "The search failed",
   explain: "Reading failed",
+  aggregate: "Counting failed",
+  check: "The check failed",
+  export: "The export failed",
+  sql: "The query failed",
+  drafts: "Reading the drafts failed",
   propose: "The draft was not prepared",
+  undo: "Undo failed",
   map_import: "The import was not prepared",
+};
+
+/** What a tool did, in plain words, when its answer needs no more. */
+const DONE: Readonly<Record<string, string>> = {
+  overview: "Read the model's overview",
+  schema: "Read the schema",
+  find: "Searched the model",
+  aggregate: "Counted and summed up features",
+  check: "Checked the model",
+  sql: "Queried the database",
+  drafts: "Read the drafts",
+  propose: "Prepared a draft change set",
+  undo: "Took back steps of the draft",
+  map_import: "Prepared an import",
 };
 
 /** One step in plain words, as the person would say what was done. */
@@ -355,9 +394,7 @@ function stepText(step: Step): string {
     return `Found ${more === undefined ? "" : "more than "}${total.toLocaleString()} ${total === 1 ? "feature" : "features"}`;
   }
   const [feature] = step.features ?? [];
-  if (step.tool === "explain") return feature === undefined ? "Read a class" : `Read ${feature}`;
-  if (step.tool === "find") return "Counted the features of each class";
-  if (step.tool === "propose") return "Prepared a draft change set";
-  if (step.tool === "map_import") return "Prepared an import";
-  return `Used ${step.tool}`;
+  if (step.tool === "explain" && feature !== undefined) return `Read ${feature}`;
+  if (step.file !== undefined) return `Exported ${step.file.name}`;
+  return DONE[step.tool] ?? `Used ${step.tool}`;
 }

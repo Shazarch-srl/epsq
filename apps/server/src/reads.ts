@@ -22,6 +22,7 @@ import type {
   ContainedSurface,
   FeatureExtent,
   FeatureGroups,
+  FeatureRow,
   ReadLimits,
   ReadRows,
   RequirementCount,
@@ -91,6 +92,11 @@ export interface ReadStore {
     query: FeatureQuery,
     grouping: FeatureGrouping & { readonly limit: number },
   ): Promise<FeatureGroups>;
+  /** The first `limit` features a query finds, with the values of `properties`. */
+  featureTable(
+    query: FeatureQuery,
+    options: { properties: readonly string[]; extent: boolean; limit: number },
+  ): Promise<{ rows: readonly FeatureRow[]; more?: true }>;
   /** One SELECT run so that it can only read (ADR-0036); PostgreSQL's refusal as the error. */
   readOnlySql(text: string, limits: ReadLimits): Promise<Result<ReadRows, string>>;
   /** Meshes of top-level features meeting `bbox` (database CRS). */

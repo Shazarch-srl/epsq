@@ -36,6 +36,38 @@ describe("converse", () => {
     },
   });
 
+  it("offers a file a tool made to the person, and tells the model only its name", async () => {
+    const file = { name: "roofs.csv", type: "text/csv", content: "objectid\r\nB1\r\n" };
+    const exporter: Tool = {
+      ...tool("export", true),
+      call: async () => ({ ok: true, value: { features: 1, file } }),
+    };
+    const { provider, seen } = scripted([
+      { ok: true, calls: [{ id: "1", name: "export", args: { format: "csv" } }] },
+      { ok: true, text: "Here it is.", calls: [] },
+    ]);
+    const answer = await converse({
+      provider,
+      tools: [exporter],
+      instruction: "Export the roofs",
+      selection: [],
+    });
+    expect(answer).toMatchObject({ ok: true, steps: [{ tool: "export", ok: true, file }] });
+    expect(seen[1]?.messages.at(-1)).toEqual({
+      role: "tool",
+      results: [
+        {
+          id: "1",
+          content: JSON.stringify({
+            features: 1,
+            file: { name: "roofs.csv", offered: "The person can save it from your answer." },
+          }),
+          isError: false,
+        },
+      ],
+    });
+  });
+
   it("runs tool calls, fills in the model and the person's words, and returns the reply", async () => {
     const { provider, seen } = scripted([
       {

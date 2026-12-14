@@ -10,6 +10,7 @@ import { type WriteGuard, writer } from "../http.ts";
 import type { ChatProvider, Message, ToolResult } from "../model-providers.ts";
 import { GUIDE } from "./guide.ts";
 import { isRecord, type Tool } from "./tool.ts";
+import type { ToolFile } from "./tools/export.ts";
 
 /** What happened while answering, for the person to see. */
 export interface Step {
@@ -22,6 +23,8 @@ export interface Step {
   readonly found?: { readonly total: number; readonly more?: true; readonly query: FeatureQuery };
   /** The features the tool's answer names, by objectid, for the editor to link to them. */
   readonly features?: readonly string[];
+  /** A file the tool made, for the person to save; the model is told only its name. */
+  readonly file?: ToolFile;
 }
 
 /** Most selected features named to the model; it can find or explain the rest. */
@@ -91,6 +94,7 @@ export async function converse(input: {
       const changeSet = isRecord(opened) && typeof opened.id === "string" ? opened.id : undefined;
       const found = outcome.ok ? foundIn(outcome.value) : undefined;
       const features = outcome.ok ? featuresNamedIn(outcome.value) : [];
+      const file = outcome.ok ? fileIn(outcome.value) : undefined;
       steps.push({
         tool: call.name,
         ok: outcome.ok,
@@ -98,10 +102,11 @@ export async function converse(input: {
         ...(changeSet === undefined ? {} : { changeSet }),
         ...(found === undefined ? {} : { found }),
         ...(features.length === 0 ? {} : { features }),
+        ...(file === undefined ? {} : { file }),
       });
       results.push({
         id: call.id,
-        content: outcome.ok ? JSON.stringify(outcome.value) : outcome.error,
+        content: outcome.ok ? JSON.stringify(forModel(outcome.value, file)) : outcome.error,
         isError: !outcome.ok,
       });
     }
@@ -139,6 +144,24 @@ function featuresNamedIn(value: unknown): string[] {
       ),
     ),
   ];
+}
+
+/** The file a tool's answer holds, as `export` makes it. */
+function fileIn(value: object): ToolFile | undefined {
+  const file = (value as { file?: unknown }).file;
+  return isRecord(file) &&
+    typeof file.name === "string" &&
+    typeof file.content === "string" &&
+    (file.type === "text/csv" || file.type === "application/geo+json")
+    ? { name: file.name, type: file.type, content: file.content }
+    : undefined;
+}
+
+/** A tool's answer as the model reads it: a file by its name, as the person gets it. */
+function forModel(value: object, file: ToolFile | undefined): object {
+  return file === undefined
+    ? value
+    : { ...value, file: { name: file.name, offered: "The person can save it from your answer." } };
 }
 
 /** A tool's JSON Schema without the arguments the server supplies. */

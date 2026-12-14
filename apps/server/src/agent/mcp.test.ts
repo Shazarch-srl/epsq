@@ -117,7 +117,7 @@ describe("MCP endpoint", () => {
       (await rpc(app, { jsonrpc: "2.0", id: 7, method: "tools/list" })).body.result.tools.map(
         (t) => t.name,
       );
-    const read = ["overview", "schema", "find", "explain", "aggregate", "check", "sql"];
+    const read = ["overview", "schema", "find", "explain", "aggregate", "check", "export", "sql"];
     expect(await names(readOnly)).toEqual(read);
     const editing = {} as Editing;
     expect(await names(createApp({ version: "test", store, editing }))).toEqual([

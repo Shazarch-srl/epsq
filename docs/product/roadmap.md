@@ -27,8 +27,9 @@ The tools grow toward a conversational agent that reads everything and writes on
 now take an overview, read the schema, count and sum up features by class or attribute
 value, check completeness and geometry, and query the database read-only. It drafts with the
 editor's creation, reshaping, class change and removal tools, grows one draft over several
-requests and undoes its steps. Still to do: building parts, openings and textures as draft
-operations, export, a conversation in the editor, and MCP for the person's own clients.
+requests and undoes its steps, and exports what a query finds as CSV or GeoJSON. Still to
+do: building parts, openings and textures as draft operations, a conversation in the editor,
+and MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 

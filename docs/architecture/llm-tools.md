@@ -13,6 +13,7 @@ is a module under `agent/tools/` and declares its access: `read` tools may read 
 | `explain`    | One feature: its properties, shape and history, citing change sets and sources                     | Read   |
 | `aggregate`  | The features a query finds, counted by class or attribute value, with sums of a numeric property   | Read   |
 | `check`      | What the completeness profile and the geometry rules find, in the model or in named features       | Read   |
+| `export`     | The features a query finds as a CSV or GeoJSON file, with the attributes asked for                 | Read   |
 | `sql`        | One SELECT on the database, read-only, for what the others cannot answer                           | Read   |
 | `drafts`     | The change sets still open, or one draft's steps, sources and findings                             | Read   |
 | `propose`    | Domain operations in a new or open **draft** change set, validated; the draft's findings           | Draft  |
@@ -48,6 +49,10 @@ or when no person is named.
 |              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
 | `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
 |              | With up to 20 objectids, what each lacks and what the geometry rules find in its stored geometry.                    |
+| `export`     | Done: up to 1,000 features in objectid order, each with up to 20 properties or parts (values joined by `;`).         |
+|              | `csv` (RFC 4180) or `geojson` (RFC 7946), with the envelope's plan in WGS 84 as geometry.                            |
+|              | The answer holds the `file`; the command bar offers it to save and tells the model only its name.                    |
+|              | CityGML, with history, is exported by citydb-tool (`pnpm exchange`, ADR-0023).                                       |
 | `sql`        | Done: one SELECT in a read-only transaction, 10 s at most, 200 rows, values cut past 500 characters.                 |
 |              | Sent as one statement only, on a connection closed afterwards (`packages/db/src/read-only.ts`).                      |
 | `drafts`     | Done: open change sets, newest first; or one draft's steps (number, operation, features named) and findings.         |
@@ -80,7 +85,8 @@ model the same tools as MCP. The server records the model ID and the original re
 with the operations. The model is also told what is selected in the editor (up to 100
 objectids by name, the rest counted), so "the selection" means it; the recorded request
 stays the person's words. The answer lists what the model did in plain words: what `find`
-found is selected with one click through the same query (`query` in its answer), the
+found is selected with one click through the same query (`query` in its answer), a file
+`export` makes is saved with one click, the
 features its tools named are links in the reply, which reads as paragraphs, lists, bold and
 code (`apps/web/src/reply-text.ts`), and a draft it prepares opens with one click for review
 (`apps/web/src/ask.tsx`). Up to 8 tool rounds per instruction. An answer the provider cut off at its length limit,

@@ -9,7 +9,8 @@ export const GUIDE =
   "and how many features each has, the CRS and the completeness profile. schema says what a " +
   "class, a data type or a code list is and may hold. find lists the features a query finds, " +
   "aggregate counts and sums them up by class or attribute value, explain reads one feature " +
-  "with its shape and history, check says what the profile and the geometry rules find. sql " +
+  "with its shape and history, check says what the profile and the geometry rules find, " +
+  "export makes a CSV or GeoJSON file of what a query finds for the person to save. sql " +
   "runs a read-only SELECT for what these cannot answer. Coordinates are in the database CRS, " +
   "in metres. propose writes your changes into a draft change set, made of the same " +
   "operations a person's editing makes: a new draft, or one still open that drafts lists, so " +

@@ -9,6 +9,7 @@ import type { ReadStore } from "../../reads.ts";
 import type { Tool, ToolDeps } from "../tool.ts";
 import { aggregateTool } from "./aggregate.ts";
 import { checkTool } from "./check.ts";
+import { exportTool, toCsv } from "./export.ts";
 import { findTool } from "./find.ts";
 import { overviewTool } from "./overview.ts";
 import { schemaTool } from "./schema.ts";
@@ -287,5 +288,78 @@ describe("sql", () => {
       ok: false,
       error: "Give one SELECT statement as sql.",
     });
+  });
+});
+
+describe("export", () => {
+  const rows = [
+    {
+      objectid: "T1",
+      className: "x:Thing",
+      name: 'The "big" one, north',
+      values: { "x:size": "3" },
+      extent: { type: "Polygon", coordinates: [] },
+    },
+    { objectid: "T2", className: "x:Thing", values: {} },
+  ];
+
+  it("tables what the query finds as CSV, quoting what needs it", async () => {
+    const { store, calls } = storeWith({
+      featureTable: async (query, options) => {
+        calls.push({ query, options });
+        return { rows, more: true };
+      },
+    });
+    const answer = await run(exportTool, store, {
+      class: "Thing",
+      format: "csv",
+      properties: ["x:size"],
+      name: "things of mine",
+    });
+    expect(calls).toEqual([
+      {
+        query: { className: "x:Thing" },
+        options: { properties: ["x:size"], extent: false, limit: 1000 },
+      },
+    ]);
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        query: { className: "x:Thing" },
+        features: 2,
+        more: true,
+        file: {
+          name: "things-of-mine.csv",
+          type: "text/csv",
+          content:
+            'objectid,class,name,x:size\r\nT1,x:Thing,"The ""big"" one, north",3\r\nT2,x:Thing,,\r\n',
+        },
+      },
+    });
+  });
+
+  it("gives each feature its extent as geometry in GeoJSON, none without one", async () => {
+    const { store } = storeWith({ featureTable: async () => ({ rows }) });
+    const answer = await run(exportTool, store, { format: "geojson" });
+    if (!answer.ok) throw new Error(answer.error);
+    const { file } = answer.value as { file: { content: string } };
+    expect(JSON.parse(file.content).features.map((f: { geometry: unknown }) => f.geometry)).toEqual(
+      [{ type: "Polygon", coordinates: [] }, null],
+    );
+  });
+
+  it("refuses a property that is not qualified, and a format it does not write", async () => {
+    const { store } = storeWith({});
+    expect(await run(exportTool, store, { format: "csv", properties: ["size"] })).toMatchObject({
+      ok: false,
+    });
+    expect(await run(exportTool, store, { format: "xlsx" })).toEqual({
+      ok: false,
+      error: "format is csv or geojson.",
+    });
+  });
+
+  it("writes only a header when nothing is found", () => {
+    expect(toCsv([], ["x:size"])).toBe("objectid,class,name,x:size\r\n");
   });
 });

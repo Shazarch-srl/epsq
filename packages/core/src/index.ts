@@ -121,6 +121,7 @@ export {
   type ConditionOp,
   type FeatureGrouping,
   type FeatureQuery,
+  isPropertyPath,
   MEASURES,
   type Measure,
   type MeasureCondition,

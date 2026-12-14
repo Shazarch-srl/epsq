@@ -126,7 +126,7 @@ export function parseFeatureQuery(
 }
 
 /** A qualified property name, or a property and one of its parts joined by `/`. */
-function isPropertyPath(value: unknown): value is string {
+export function isPropertyPath(value: unknown): value is string {
   const parts = typeof value === "string" ? value.split("/") : [];
   return parts.length >= 1 && parts.length <= 2 && parts.every((p) => QUALIFIED.test(p));
 }

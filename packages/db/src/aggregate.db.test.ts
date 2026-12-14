@@ -1,11 +1,13 @@
 /**
- * Summing up found features against the dev 3DCityDB, inside a rolled-back transaction.
+ * Summing up and tabling found features against the dev 3DCityDB, inside a rolled-back
+ * transaction.
  * Run with `pnpm test:db`.
  */
 import type { Registry } from "@epsq/schema";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { aggregateFeatures } from "./aggregate.ts";
+import { featureTable } from "./feature-table.ts";
 import { loadRegistry } from "./metadata.ts";
 import { seedBuilding } from "./test-support.ts";
 
@@ -68,5 +70,30 @@ describe.skipIf(!configured)("aggregateFeatures on 3DCityDB", () => {
       features: 0,
       groups: [],
     });
+  });
+
+  it("tables found features with the values of each property asked for, and their extent", async () => {
+    const table = await featureTable(tx, registry, SEEDED, {
+      properties: ["bldg:function", "con:height/con:value", "bldg:roofType"],
+      extent: true,
+      limit: 10,
+    });
+    expect(table.rows).toMatchObject([
+      {
+        objectid: "epsq-test-building",
+        className: "bldg:Building",
+        values: { "bldg:function": "9998", "con:height/con:value": "8.55" },
+      },
+    ]);
+    // The seeded building has no envelope, so no extent; a building with one has its plan.
+    expect(table.rows[0]).not.toHaveProperty("extent");
+    expect(table.more).toBeUndefined();
+    const enveloped = await featureTable(
+      tx,
+      registry,
+      { className: "bldg:Building" },
+      { properties: [], extent: true, limit: 1 },
+    );
+    expect(enveloped).toMatchObject({ rows: [{ extent: { type: "Polygon" } }], more: true });
   });
 });
