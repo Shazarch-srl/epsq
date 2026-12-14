@@ -2041,6 +2041,63 @@ code {
   margin-top: var(--space-3);
 }
 
+/* The Assistant tab: the conversation scrolls, the question stays at the bottom. */
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.assistant-header {
+  display: flex;
+  justify-content: end;
+}
+
+.assistant-thread {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The latest answer scrolls into view above the question box, which stays at the bottom. */
+.assistant-thread > :last-child {
+  scroll-margin-bottom: calc(var(--space-8) * 5);
+}
+
+.assistant-exchange .ask-answer {
+  margin-top: var(--space-2);
+}
+
+.assistant-question {
+  justify-self: end;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  white-space: pre-wrap;
+}
+
+.assistant-ask {
+  display: grid;
+  gap: var(--space-2);
+  position: sticky;
+  bottom: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.assistant-ask textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.assistant-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 /* The tool under way, over the 3D view (guidelines, "Tools speak where the pointer is") */
 .tool-guide-stack,
 .tool-guide.only-notice {
@@ -2307,6 +2364,10 @@ code {
 .panel-heading .panel-tabs {
   position: static;
   flex: 1;
+  /* A narrow panel wraps its tabs rather than push its help and fold buttons out of view. */
+  flex-wrap: wrap;
+  min-width: 0;
+  row-gap: var(--space-1);
   margin: 0;
   padding: 0;
   border-bottom: 0;

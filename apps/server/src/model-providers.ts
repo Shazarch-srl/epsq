@@ -37,6 +37,8 @@ export interface ChatProvider {
     readonly system: string;
     readonly messages: readonly Message[];
     readonly tools: readonly ToolSpec[];
+    /** Aborts the request when the person stops waiting. */
+    readonly signal?: AbortSignal;
   }): Promise<{ ok: true; text?: string; calls: Call[] } | { ok: false; error: string }>;
 }
 
@@ -63,11 +65,14 @@ export function anthropicProvider(config: {
   return {
     provider: "anthropic",
     model: config.model,
-    async turn({ system, messages, tools }) {
+    async turn({ system, messages, tools, signal }) {
       const body = {
         model: config.model,
         // Thinking counts too: too low a limit leaves no room for the answer.
         max_tokens: 16_000,
+        // The tools and the guide come first and change little: cached, as is the conversation
+        // so far, so each tool round pays only for what it adds.
+        cache_control: { type: "ephemeral" },
         system,
         tools: tools.map((t) => ({
           name: t.name,
@@ -101,15 +106,12 @@ export function anthropicProvider(config: {
                 },
         ),
       };
-      const answer = await post(
-        request,
-        `${config.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
+      const answer = await post(request, {
+        url: `${config.baseUrl ?? "https://api.anthropic.com"}/v1/messages`,
         body,
-        {
-          "x-api-key": config.apiKey,
-          "anthropic-version": "2023-06-01",
-        },
-      );
+        headers: { "x-api-key": config.apiKey, "anthropic-version": "2023-06-01" },
+        signal,
+      });
       if (!answer.ok) return answer;
       const stopped = isRecord(answer.value) ? answer.value.stop_reason : undefined;
       if (stopped === "max_tokens" || stopped === "model_context_window_exceeded") return CUT_SHORT;
@@ -149,7 +151,7 @@ export function compatibleProvider(config: {
   return {
     provider: config.provider,
     model: config.model,
-    async turn({ system, messages, tools }) {
+    async turn({ system, messages, tools, signal }) {
       const body = {
         model: config.model,
         tools: tools.map((t) => ({
@@ -181,12 +183,12 @@ export function compatibleProvider(config: {
           ),
         ],
       };
-      const answer = await post(
-        request,
-        `${config.baseUrl}/chat/completions`,
+      const answer = await post(request, {
+        url: `${config.baseUrl}/chat/completions`,
         body,
-        config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` },
-      );
+        headers: config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` },
+        signal,
+      });
       if (!answer.ok) return answer;
       const choices =
         isRecord(answer.value) && Array.isArray(answer.value.choices) ? answer.value.choices : [];
@@ -229,7 +231,7 @@ export function openAiResponsesProvider(config: {
   return {
     provider: "openai",
     model: config.model,
-    async turn({ system, messages, tools }) {
+    async turn({ system, messages, tools, signal }) {
       const body = {
         model: config.model,
         instructions: system,
@@ -260,12 +262,12 @@ export function openAiResponsesProvider(config: {
                 })),
         ),
       };
-      const answer = await post(
-        request,
-        `${config.baseUrl ?? "https://api.openai.com/v1"}/responses`,
+      const answer = await post(request, {
+        url: `${config.baseUrl ?? "https://api.openai.com/v1"}/responses`,
         body,
-        { authorization: `Bearer ${config.apiKey}` },
-      );
+        headers: { authorization: `Bearer ${config.apiKey}` },
+        signal,
+      });
       if (!answer.ok) return answer;
       const response = isRecord(answer.value) ? answer.value : {};
       if (response.status === "incomplete") {
@@ -302,10 +304,14 @@ export function openAiResponsesProvider(config: {
 /** POST JSON and read JSON; provider failures come back as values, in words. */
 async function post(
   request: Fetch,
-  url: string,
-  body: unknown,
-  headers: Record<string, string>,
+  to: {
+    readonly url: string;
+    readonly body: unknown;
+    readonly headers: Record<string, string>;
+    readonly signal: AbortSignal | undefined;
+  },
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+  const { url, body, headers, signal } = to;
   // A second try once the network failed: a dropped idle connection or a slow connect.
   for (let attempt = 1; ; attempt++) {
     let response: Response;
@@ -314,8 +320,10 @@ async function post(
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify(body),
+        ...(signal === undefined ? {} : { signal }),
       });
     } catch (error) {
+      if (signal?.aborted === true) return { ok: false, error: "Stopped." };
       // The cause names what failed (ETIMEDOUT, ECONNRESET…); it never holds the key.
       const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
       console.error(`model provider unreachable (try ${attempt}): ${String(cause)}`);

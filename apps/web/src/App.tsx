@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider } from "./activity.tsx";
 import { useResource } from "./api.ts";
 import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-types.ts";
+import { type AskContext, AssistantPanel, useConversation } from "./assistant.tsx";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
@@ -64,7 +65,8 @@ export function App() {
 function Editor() {
   const editing = useEditing();
   const { dataVersion } = editing;
-  const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
+  const [leftTab, setLeftTab] = useState<"model" | "change-set" | "assistant">("model");
+  const conversation = useConversation();
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
@@ -190,6 +192,15 @@ function Editor() {
   };
   const selectFeatures = (members: readonly Member[], add: boolean) =>
     selectMany(add ? [...current(), ...members] : members);
+  const askContext = (): AskContext => ({
+    selection: current(),
+    changeSet: editing.open?.changeSet.id,
+  });
+  const askAssistant = (question: string) => {
+    setLeftTab("assistant");
+    if (!sizes.leftOpen) layout.toggle("left");
+    if (question !== "") conversation.ask(question, askContext());
+  };
   const showInChangeSet = (section: ChangeSetSection) => {
     setLeftTab("change-set");
     if (!sizes.leftOpen) layout.toggle("left");
@@ -237,11 +248,7 @@ function Editor() {
 
   return (
     <div className="frame" style={layout.style}>
-      <ChangeSetBar
-        onReview={() => showInChangeSet("review")}
-        selection={current()}
-        onSelect={selectAndFrame}
-      />
+      <ChangeSetBar onReview={() => showInChangeSet("review")} onAsk={askAssistant} />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
@@ -254,6 +261,7 @@ function Editor() {
                 [
                   ["model", "Model"],
                   ["change-set", "Change set"],
+                  ["assistant", "Assistant"],
                 ] as const
               ).map(([id, name]) => (
                 <button
@@ -273,8 +281,14 @@ function Editor() {
           )}
           {sizes.leftOpen && (
             <PanelHelp
-              topic={leftTab === "model" ? "model" : "changes"}
-              name={leftTab === "model" ? "the Model panel" : "the change set"}
+              topic={leftTab === "model" ? "model" : leftTab === "assistant" ? "ask" : "changes"}
+              name={
+                leftTab === "model"
+                  ? "the Model panel"
+                  : leftTab === "assistant"
+                    ? "the Assistant"
+                    : "the change set"
+              }
             />
           )}
           <FoldButton
@@ -384,6 +398,17 @@ function Editor() {
                   <Completeness onSelect={selectAndFrame} />
                 </Section>
               </>
+            ) : leftTab === "assistant" ? (
+              <AssistantPanel
+                conversation={conversation}
+                context={askContext()}
+                onSelect={selectAndFrame}
+                onGoTo={(objectid) => void selectCurrent(objectid)}
+                onOpenDraft={(id) => {
+                  editing.openChangeSet(id);
+                  setLeftTab("change-set");
+                }}
+              />
             ) : (
               <ChangeSetPanel
                 onSelectObject={(id, version) =>

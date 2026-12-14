@@ -26,15 +26,17 @@ can work before they learn CityGML.
 
 - The **change-set bar** is always visible: what you are working on, why, its state, how
   many changes and problems, and one primary action, **Review and commit**.
-- The **left panel** has two tabs: **Model** (what exists: search, layers, features, what
-  the profile finds missing) and **Change set** (what you are doing: the changes, each with
-  Undo, the findings with their fixes, the sources, and the review that ends in Commit).
+- The **left panel** has three tabs: **Model** (what exists: search, layers, features, what
+  the profile finds missing), **Change set** (what you are doing: the changes, each with
+  Undo, the findings with their fixes, the sources, and the review that ends in Commit) and
+  **Assistant** (a conversation with the language model, whose changes come back as drafts).
+  A narrow panel wraps its tabs.
 - The **inspector** shows the selection: one feature (with its versions), a feature made in
   the change set, or several at once, where setting a property sets it on all of them.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
   icons with names. There is no bottom panel.
-- **Command bar** (⌘K / Ctrl+K) reaches every action and hosts the LLM tools. Typing a
-  request and typing a command use the same box.
+- **Command bar** (⌘K / Ctrl+K) reaches every action. Typing a request and typing a command
+  use the same box: Ask EPSq takes the request to the Assistant tab.
 - **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
   away to a rail (<kbd>[</kbd> model, <kbd>]</kbd> inspector), so the 3D view can take the
   room; the editor remembers both. The **status bar** says what the view shows, what is

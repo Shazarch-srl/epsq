@@ -1,15 +1,13 @@
 /**
  * The command bar (⌘K / Ctrl+K, docs/ux/guidelines.md and docs/architecture/llm-tools.md):
  * find any command by name and run it, go to a feature by name or identifier, or ask EPSq
- * in words (`ask.tsx`).
+ * in words, which opens the Assistant tab (`assistant.tsx`) with the question.
  */
 import type { FeatureSummary } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useEffect, useRef, useState } from "react";
 import { useBeginActivity } from "./activity.tsx";
 import { get, useResource } from "./api.ts";
-import { Ask } from "./ask.tsx";
-import type { Member } from "./Completeness.tsx";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
 import { SETTINGS_URL } from "./desktop-types.ts";
 import { useEditing } from "./editing.tsx";
@@ -43,9 +41,8 @@ export function useCommandBar(): { readonly open: boolean; setOpen(open: boolean
 }
 
 export function CommandBar(props: {
-  /** What is selected, which a question to EPSq may be about. */
-  readonly selection: readonly Member[];
-  readonly onSelect: (members: readonly Member[]) => void;
+  /** Ask EPSq in the Assistant tab; an empty question only opens it. */
+  readonly onAsk: (question: string) => void;
   readonly onClose: () => void;
 }) {
   const begin = useBeginActivity();
@@ -55,7 +52,6 @@ export function CommandBar(props: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     if (dialog.current?.open === false) dialog.current.showModal();
@@ -101,7 +97,7 @@ export function CommandBar(props: {
   const ready = availability?.status === "ok" && availability.data.available;
   const ask: Command = {
     name: query.trim() === "" ? "Ask EPSq…" : `Ask EPSq: “${query.trim()}”`,
-    run: () => setAsking(true),
+    run: () => props.onAsk(query.trim()),
     unavailable:
       editing.readOnly !== undefined
         ? `Read-only: ${editing.readOnly}`
@@ -136,7 +132,6 @@ export function CommandBar(props: {
 
   function run(command: Command | undefined) {
     if (command === undefined || command.unavailable !== undefined) return;
-    if (command === ask) return command.run();
     close();
     command.run();
   }
@@ -147,99 +142,72 @@ export function CommandBar(props: {
     <dialog
       ref={dialog}
       className="help-dialog command-bar"
-      aria-label={asking ? "Ask EPSq" : "Commands"}
+      aria-label="Commands"
       onClose={props.onClose}
     >
-      {!asking ? (
-        <form
-          className="command-find"
-          onSubmit={(e) => {
+      <form
+        className="command-find"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(matches[current]);
+        }}
+      >
+        <input
+          className="input"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="command-list"
+          aria-activedescendant={`command-${current}`}
+          aria-label="Find a command or a feature, or ask EPSq"
+          placeholder="Find a command or a feature, or type a question…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (step === undefined) return;
             e.preventDefault();
-            run(matches[current]);
+            setActive((current + step + matches.length) % matches.length);
           }}
-        >
-          <input
-            className="input"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="command-list"
-            aria-activedescendant={`command-${current}`}
-            aria-label="Find a command or a feature, or ask EPSq"
-            placeholder="Find a command or a feature, or type a question…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={(e) => {
-              const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-              if (step === undefined) return;
-              e.preventDefault();
-              setActive((current + step + matches.length) % matches.length);
-            }}
-            autoFocus
-          />
-          <div id="command-list" className="command-list" role="listbox" aria-label="Commands">
-            {matches.map((c, i) => (
-              // Keys reach the options through the input (aria-activedescendant).
-              // biome-ignore lint/a11y/useKeyWithClickEvents: Enter in the input runs the option.
-              <div
-                key={c.name}
-                tabIndex={-1}
-                id={`command-${i}`}
-                role="option"
-                aria-selected={i === current}
-                aria-disabled={c.unavailable !== undefined || undefined}
-                className="command-option"
-                onPointerMove={() => i !== current && setActive(i)}
-                onClick={() => run(c)}
-              >
-                <span className={c === ask ? "command-ask" : undefined}>
-                  {c === ask && <Icon name="ask" size={16} />}
-                  {c.name}
-                  {c.unavailable !== undefined && (
-                    <span className="muted command-why"> · {c.unavailable}</span>
-                  )}
-                </span>
-                {shortcutLabel(c) !== undefined && (
-                  <kbd className="shortcut">{shortcutLabel(c)}</kbd>
-                )}
-              </div>
-            ))}
-          </div>
-          {unsearched !== undefined && (
-            <p className="import-problem" role="alert">
-              {unsearched}
-            </p>
-          )}
-          <p className="muted command-hint">
-            <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to run, <kbd>Esc</kbd> to close
-          </p>
-        </form>
-      ) : (
-        <Ask
-          question={query.trim()}
-          model={
-            availability?.status === "ok"
-              ? `${availability.data.provider ?? ""} ${availability.data.model ?? ""}`
-              : ""
-          }
-          selection={props.selection}
-          onSelect={(members) => {
-            close();
-            props.onSelect(members);
-          }}
-          onGoTo={(objectid) => {
-            close();
-            goToFeature(objectid);
-          }}
-          onOpenDraft={(id) => {
-            editing.openChangeSet(id);
-            close();
-          }}
-          onBack={() => setAsking(false)}
+          autoFocus
         />
-      )}
+        <div id="command-list" className="command-list" role="listbox" aria-label="Commands">
+          {matches.map((c, i) => (
+            // Keys reach the options through the input (aria-activedescendant).
+            // biome-ignore lint/a11y/useKeyWithClickEvents: Enter in the input runs the option.
+            <div
+              key={c.name}
+              tabIndex={-1}
+              id={`command-${i}`}
+              role="option"
+              aria-selected={i === current}
+              aria-disabled={c.unavailable !== undefined || undefined}
+              className="command-option"
+              onPointerMove={() => i !== current && setActive(i)}
+              onClick={() => run(c)}
+            >
+              <span className={c === ask ? "command-ask" : undefined}>
+                {c === ask && <Icon name="ask" size={16} />}
+                {c.name}
+                {c.unavailable !== undefined && (
+                  <span className="muted command-why"> · {c.unavailable}</span>
+                )}
+              </span>
+              {shortcutLabel(c) !== undefined && <kbd className="shortcut">{shortcutLabel(c)}</kbd>}
+            </div>
+          ))}
+        </div>
+        {unsearched !== undefined && (
+          <p className="import-problem" role="alert">
+            {unsearched}
+          </p>
+        )}
+        <p className="muted command-hint">
+          <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to run, <kbd>Esc</kbd> to close
+        </p>
+      </form>
     </dialog>
   );
 }

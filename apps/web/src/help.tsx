@@ -169,8 +169,8 @@ const PLACES = [
   },
   {
     id: "ask",
-    term: "Ask EPSq",
-    text: "Ask about the model in words, or say what to prepare: ⌘K (Ctrl+K), then Ask EPSq, the entry with the sparkles. A language model answers: the one EPSq Desktop's Settings (⌘, or Ctrl+,) sets up, on your computer or at the provider you chose. It sees what you have selected, so “the selection” means it; it looks features up and reads them, and lists what it did. What it found can be selected with one click, and the features it names go to them. A change it prepares comes back as a draft change set: each value says where its source states it, and only you commit. Stop leaves an answer you no longer want to wait for.",
+    term: "Assistant",
+    text: "Talk with EPSq about the model in the Assistant tab, beside Model and Change set, or from ⌘K (Ctrl+K), then Ask EPSq. A language model answers: the one EPSq Desktop's Settings (⌘, or Ctrl+,) sets up, on your computer or at the provider you chose. It sees what you have selected, so “the selection” means it, and the draft you have open, which it can add to; it remembers the conversation, so “and their heights?” follows on. It looks features up, counts and sums them up, checks them and exports them as CSV or GeoJSON, and lists each step as it goes. What it found can be selected with one click, the features it names go to them, a file it made can be saved. A change it prepares comes back as a draft change set: each value says where its source states it, and only you commit. Stop ends an answer you no longer want to wait for; New conversation starts afresh. The conversation stays in this browser for your next visit.",
   },
 ] as const;
 

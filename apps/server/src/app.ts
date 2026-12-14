@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Result } from "@epsq/core";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { routeAssistant } from "./agent/assistant.ts";
+import { routeAssistant } from "./agent/assistant-route.ts";
 import { routeMcp } from "./agent/mcp.ts";
 import { toolsFor } from "./agent/registry.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";

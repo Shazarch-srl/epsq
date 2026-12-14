@@ -1,12 +1,10 @@
 /**
- * The editor's command bar (docs/architecture/llm-tools.md, ADR-0007, ADR-0014): one
- * instruction from the identified person, answered by a configured language model that may
- * use the same tools MCP clients get. The server knows the model and the person's words, so
- * it records them itself instead of trusting the model to state them.
+ * The editor's assistant (docs/architecture/llm-tools.md, ADR-0007, ADR-0014, ADR-0036): a
+ * conversation with the identified person, answered by a configured language model that uses
+ * the same tools MCP clients get. The server knows the model and the person's words, so it
+ * records them itself instead of trusting the model to state them.
  */
-import type { FeatureQuery, Result } from "@epsq/core";
-import type { Hono } from "hono";
-import { type WriteGuard, writer } from "../http.ts";
+import type { FeatureQuery } from "@epsq/core";
 import type { ChatProvider, Message, ToolResult } from "../model-providers.ts";
 import { GUIDE } from "./guide.ts";
 import { isRecord, type Tool } from "./tool.ts";
@@ -40,30 +38,61 @@ const SYSTEM =
   "adds buildings, areas, trees or objects, corrects a roof, splits or merges parts, changes " +
   "a construction's class, removes features or groups them, and undo its steps.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
-const MAX_ROUNDS = 8;
+const MAX_ROUNDS = 25;
+/** Most characters of one tool answer the model reads, so one answer cannot fill its context. */
+export const ANSWER_CHARACTERS = 40_000;
+/** Most earlier exchanges a question goes with. */
+export const EXCHANGES = 20;
+
+/** An earlier question and its reply, which the next question may refer to. */
+export interface Exchange {
+  readonly question: string;
+  readonly reply: string;
+}
 /** Arguments the server fills in for the command bar; the model need not give them. */
 const SERVER_ARGS = ["model", "instruction"];
 
-/** Answer one instruction with `provider`, letting it use `tools`. */
+/**
+ * Answer one instruction with `provider`, letting it use `tools`, after the earlier exchanges
+ * of the conversation; each step is told to `onStep` as it is done.
+ */
 export async function converse(input: {
   readonly provider: ChatProvider;
   readonly tools: readonly Tool[];
   readonly instruction: string;
   /** The objectids selected in the editor, which the instruction may call the selection. */
   readonly selection: readonly string[];
+  /** The draft change set open in the editor, which the instruction may continue. */
+  readonly changeSet?: string;
+  readonly history?: readonly Exchange[];
+  readonly onStep?: (step: Step) => void;
+  /** Stops the conversation when the person stops waiting. */
+  readonly signal?: AbortSignal;
 }): Promise<
   { ok: true; reply: string; steps: Step[] } | { ok: false; error: string; steps: Step[] }
 > {
-  const { provider, tools, instruction, selection } = input;
+  const { provider, tools, instruction, selection, signal } = input;
   const specs = tools.map((t) => ({
     name: t.name,
     description: t.description,
     inputSchema: withoutServerArgs(t.inputSchema),
   }));
-  const messages: Message[] = [{ role: "user", text: withSelection(instruction, selection) }];
+  const messages: Message[] = [
+    ...(input.history ?? []).flatMap((e): Message[] => [
+      { role: "user", text: e.question },
+      { role: "assistant", text: e.reply, calls: [] },
+    ]),
+    { role: "user", text: withContext(instruction, selection, input.changeSet) },
+  ];
   const steps: Step[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const turn = await provider.turn({ system: SYSTEM, messages, tools: specs });
+    if (signal?.aborted === true) return { ok: false, error: "Stopped.", steps };
+    const turn = await provider.turn({
+      system: SYSTEM,
+      messages,
+      tools: specs,
+      ...(signal === undefined ? {} : { signal }),
+    });
     if (!turn.ok) return { ok: false, error: turn.error, steps };
     messages.push({
       role: "assistant",
@@ -95,7 +124,7 @@ export async function converse(input: {
       const found = outcome.ok ? foundIn(outcome.value) : undefined;
       const features = outcome.ok ? featuresNamedIn(outcome.value) : [];
       const file = outcome.ok ? fileIn(outcome.value) : undefined;
-      steps.push({
+      const step: Step = {
         tool: call.name,
         ok: outcome.ok,
         ...(outcome.ok ? {} : { error: outcome.error }),
@@ -103,10 +132,14 @@ export async function converse(input: {
         ...(found === undefined ? {} : { found }),
         ...(features.length === 0 ? {} : { features }),
         ...(file === undefined ? {} : { file }),
-      });
+      };
+      steps.push(step);
+      input.onStep?.(step);
       results.push({
         id: call.id,
-        content: outcome.ok ? JSON.stringify(forModel(outcome.value, file)) : outcome.error,
+        content: outcome.ok
+          ? withinBudget(JSON.stringify(forModel(outcome.value, file)))
+          : outcome.error,
         isError: !outcome.ok,
       });
     }
@@ -115,13 +148,35 @@ export async function converse(input: {
   return { ok: false, error: `The model did not finish within ${MAX_ROUNDS} tool rounds.`, steps };
 }
 
-/** The person's words, then what they have selected, as the model is asked them. */
-export function withSelection(instruction: string, selection: readonly string[]): string {
-  if (selection.length === 0) return `${instruction}\n\nNothing is selected in the editor.`;
+/** The person's words, then what they have selected and the draft they have open. */
+export function withContext(
+  instruction: string,
+  selection: readonly string[],
+  changeSet: string | undefined,
+): string {
   const named = selection.slice(0, SELECTION_NAMED).join(", ");
   const rest = selection.length - SELECTION_NAMED;
   const count = selection.length === 1 ? "1 feature" : `${selection.length} features`;
-  return `${instruction}\n\nSelected in the editor: ${count}, ${named}${rest > 0 ? ` and ${rest} more` : ""}.`;
+  const selected =
+    selection.length === 0
+      ? "Nothing is selected in the editor."
+      : `Selected in the editor: ${count}, ${named}${rest > 0 ? ` and ${rest} more` : ""}.`;
+  const open =
+    changeSet === undefined
+      ? ""
+      : ` The draft change set ${changeSet} is open in the editor: changes that continue its ` +
+        "work go into it, with changeSet.";
+  return `${instruction}\n\n${selected}${open}`;
+}
+
+/** A tool's answer cut to what the model reads, saying so when it was cut. */
+function withinBudget(content: string): string {
+  if (content.length <= ANSWER_CHARACTERS) return content;
+  return (
+    `${content.slice(0, ANSWER_CHARACTERS)}…\n[The answer was cut at ` +
+    `${ANSWER_CHARACTERS.toLocaleString("en")} of ${content.length.toLocaleString("en")} ` +
+    "characters: ask for less at a time, with a smaller limit or fewer properties.]"
+  );
 }
 
 /** A search's total and query as read, when `value` is what the find tool answers. */
@@ -174,43 +229,4 @@ function withoutServerArgs(schema: object): object {
     ? schema.required.filter((r) => !SERVER_ARGS.includes(String(r)))
     : undefined;
   return { ...schema, properties, ...(required === undefined ? {} : { required }) };
-}
-
-/**
- * Mount the command bar: GET /assistant says whether a model answers and, when its settings
- * cannot be used, why not; POST /assistant runs one instruction with `tools`. The model is read
- * at each request, as the person may change it while the server runs.
- */
-export function routeAssistant(
-  app: Hono,
-  deps: {
-    /** The model now, or why the settings name none that can be asked; undefined without one. */
-    readonly model: () => Result<ChatProvider, string> | undefined;
-    readonly tools: readonly Tool[];
-    readonly guard: WriteGuard;
-  },
-) {
-  const { model, tools, guard } = deps;
-  app.get("/assistant", (c) => {
-    const now = model();
-    if (now === undefined) return c.json({ available: false });
-    if (!now.ok) return c.json({ available: false, reason: now.error });
-    return c.json({ available: true, provider: now.value.provider, model: now.value.model });
-  });
-  app.post("/assistant", async (c) => {
-    const { refused } = writer(c, guard);
-    if (refused !== undefined) return refused;
-    const body: unknown = await c.req.json().catch(() => undefined);
-    const instruction =
-      isRecord(body) && typeof body.instruction === "string" ? body.instruction.trim() : "";
-    if (instruction === "") return c.json({ error: "Say what you want done." }, 400);
-    const selection = isRecord(body) && Array.isArray(body.selection) ? body.selection : [];
-    if (!selection.every((id) => typeof id === "string" && id !== "")) {
-      return c.json({ error: "The selection lists features by objectid." }, 400);
-    }
-    const now = model();
-    if (!now?.ok) return c.json({ error: now?.error ?? "No language model is set up." }, 409);
-    const answer = await converse({ provider: now.value, tools, instruction, selection });
-    return answer.ok ? c.json(answer) : c.json({ error: answer.error, steps: answer.steps }, 502);
-  });
 }

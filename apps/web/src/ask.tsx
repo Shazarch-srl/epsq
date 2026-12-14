@@ -1,219 +1,46 @@
 /**
- * Ask EPSq (docs/architecture/llm-tools.md): a question or an instruction in words, answered by
- * the language model the person set up, which sees the selection and uses the same tools as MCP
- * clients. What it found can be selected, the features it names are links, and a change it
- * prepares is a draft change set the person opens, reviews and commits (ADR-0007).
+ * One answer of EPSq's assistant (docs/architecture/llm-tools.md): the reply, with the features
+ * it names as links, and the steps the model took, each with what the person can do with it:
+ * select what a search found, save a file it made, open a draft it prepared (ADR-0007).
  */
-import { type FeatureQuery, MAX_OBJECTIDS } from "@epsq/core";
-import { classLabel } from "@epsq/schema";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { FeatureQuery } from "@epsq/core";
+import { MAX_OBJECTIDS } from "@epsq/core";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
-import { send } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
 import { findAll } from "./FindResults.tsx";
-import { PanelHelp, Term } from "./help.tsx";
-import { Icon } from "./icons.tsx";
 import { readReply, type Span } from "./reply-text.ts";
 
+/** A file a tool made; its content is not kept once the conversation is stored. */
+export interface SavedFile {
+  readonly name: string;
+  readonly type: string;
+  readonly content?: string;
+}
+
 /** What the model did on the way to its answer, as the server reports it. */
-interface Step {
+export interface Step {
   readonly tool: string;
   readonly ok: boolean;
   readonly error?: string;
   readonly changeSet?: string;
   readonly found?: { readonly total: number; readonly more?: true; readonly query: FeatureQuery };
   readonly features?: readonly string[];
-  readonly file?: { readonly name: string; readonly type: string; readonly content: string };
+  readonly file?: SavedFile;
 }
 
-interface Answer {
+/** The reply or why there is none, and the steps taken so far. */
+export interface Answer {
   readonly reply?: string;
   readonly error?: string;
   readonly steps: readonly Step[];
 }
 
-/** What one can ask, offered before the first question; the first asks EPSq itself. */
-const EXAMPLES = [
-  "What can you do?",
-  "Which buildings have no roof type?",
-  "Which building parts enclose more than 10,000 m³?",
-];
-
-/** Asks whose answer is about the selection, offered when there is one. */
-const ABOUT_SELECTION = {
-  one: "Explain the history of the selected feature",
-  many: "Which of the selected features have no roof type?",
-};
-
-/** The Ask EPSq side of the command bar, asking `question` at once when there is one. */
-export function Ask(props: {
-  readonly question: string;
-  /** The provider and model that answer, as the server names them. */
-  readonly model: string;
-  readonly selection: readonly Member[];
-  readonly onSelect: (members: readonly Member[]) => void;
-  readonly onGoTo: (objectid: string) => void;
-  readonly onOpenDraft: (changeSet: string) => void;
-  readonly onBack: () => void;
-}) {
-  const [query, setQuery] = useState(props.question);
-  const [busy, setBusy] = useState(false);
-  const [answer, setAnswer] = useState<Answer>();
-  usePendingActivity("Waiting for the assistant", busy);
-  const asked = useRef<AbortController>(undefined);
-  useEffect(() => () => asked.current?.abort(), []);
-
-  async function ask(question: string) {
-    asked.current?.abort();
-    const controller = new AbortController();
-    asked.current = controller;
-    setQuery(question);
-    setBusy(true);
-    setAnswer(undefined);
-    const sent = await send<{ reply: string; steps: Step[] }>(
-      "POST",
-      "/assistant",
-      { instruction: question, selection: props.selection.map((m) => m.objectid) },
-      controller.signal,
-    );
-    if (controller.signal.aborted) return;
-    setBusy(false);
-    setAnswer(sent.ok ? sent.data : { error: sent.message, steps: [] });
-  }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the first question, asked once.
-  useEffect(() => {
-    if (props.question.trim() !== "") void ask(props.question);
-  }, []);
-
-  const { selection } = props;
-  const examples =
-    selection.length === 0
-      ? EXAMPLES
-      : [...EXAMPLES, selection.length === 1 ? ABOUT_SELECTION.one : ABOUT_SELECTION.many];
-  return (
-    <div className="ask">
-      <header className="ask-header">
-        <h2>
-          <Icon name="ask" />
-          Ask EPSq
-        </h2>
-        <PanelHelp topic="ask" name="Ask EPSq" />
-      </header>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(query);
-        }}
-      >
-        <label htmlFor="ask-input" className="muted">
-          Ask about the model, or say what to prepare. Changes come back as a draft{" "}
-          <Term topic="change-set">change set</Term> for you to review.
-        </label>
-        <div className="command-row">
-          <input
-            id="ask-input"
-            className="input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. Which buildings have no roof type?"
-            required
-            // biome-ignore lint/a11y/noAutofocus: the person chose to ask; the question goes here.
-            autoFocus
-          />
-          {busy ? (
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                asked.current?.abort();
-                setBusy(false);
-                setAnswer({
-                  error:
-                    "Stopped waiting. A draft it was preparing may still appear among the change sets.",
-                  steps: [],
-                });
-              }}
-            >
-              Stop
-            </button>
-          ) : (
-            <button type="submit" className="button primary">
-              Ask
-            </button>
-          )}
-          <button type="button" className="button" onClick={props.onBack}>
-            Commands
-          </button>
-        </div>
-        {selection.length > 0 && (
-          <p className="ask-context muted">
-            <Icon name="select" size={16} />
-            With the selection: {selectionText(selection)}
-          </p>
-        )}
-      </form>
-      {busy && <Progress />}
-      {!busy && answer === undefined && (
-        <div className="ask-examples">
-          <span className="muted">For example</span>
-          {examples.map((example) => (
-            <button
-              key={example}
-              type="button"
-              className="link-button"
-              onClick={() => void ask(example)}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      )}
-      {answer !== undefined && (
-        <AnswerView
-          answer={answer}
-          selection={selection}
-          onSelect={props.onSelect}
-          onGoTo={props.onGoTo}
-          onOpenDraft={props.onOpenDraft}
-        />
-      )}
-      <p className="ask-footer muted">
-        Answered by {props.model}. It prepares drafts; only you commit.
-      </p>
-    </div>
-  );
-}
-
-/** "Building DEBE…" for one feature, "3 features" for more. */
-function selectionText(selection: readonly Member[]): string {
-  const [only] = selection;
-  return selection.length === 1 && only !== undefined
-    ? `${classLabel(only.className)} ${only.objectid}`
-    : `${selection.length.toLocaleString()} features`;
-}
-
-/** Seconds since the question went, so a long answer is seen to be under way. */
-function Progress() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <div className="ask-progress" role="status">
-      <div className="progress-bar" aria-hidden="true" />
-      <span className="muted">
-        Working for {seconds} s: it looks features up and reads them, and may prepare a draft.
-        Answers take up to a minute.
-      </span>
-    </div>
-  );
-}
-
 /** The reply, what the model did, and what the person can do with it. */
-function AnswerView(props: {
+export function AnswerView(props: {
   readonly answer: Answer;
-  readonly selection: readonly Member[];
+  /** The objectids selected when it was asked, which the reply may name. */
+  readonly selected: readonly string[];
   readonly onSelect: (members: readonly Member[]) => void;
   readonly onGoTo: (objectid: string) => void;
   readonly onOpenDraft: (changeSet: string) => void;
@@ -223,10 +50,7 @@ function AnswerView(props: {
   const [selecting, setSelecting] = useState(false);
   usePendingActivity("Selecting what was found", selecting);
   // Features known to exist: those the tools named, and the selection the question went with.
-  const named = new Set([
-    ...answer.steps.flatMap((s) => s.features ?? []),
-    ...props.selection.map((m) => m.objectid),
-  ]);
+  const named = new Set([...answer.steps.flatMap((s) => s.features ?? []), ...props.selected]);
   const drafts = [...new Set(answer.steps.flatMap((s) => s.changeSet ?? []))];
   const select = async (query: FeatureQuery) => {
     setSelecting(true);
@@ -286,7 +110,13 @@ function AnswerView(props: {
                         : `Select all ${found.total.toLocaleString()}`}
                   </button>
                 )}
-                {step.file !== undefined && <SaveFile file={step.file} />}
+                {step.file?.content !== undefined && (
+                  <SaveFile
+                    name={step.file.name}
+                    type={step.file.type}
+                    content={step.file.content}
+                  />
+                )}
               </li>
             );
           })}
@@ -312,16 +142,17 @@ function AnswerView(props: {
 }
 
 /** A link that saves a file a tool made, from the answer's own data. */
-function SaveFile(props: { readonly file: NonNullable<Step["file"]> }) {
-  const { file } = props;
-  const href = useMemo(
-    () => URL.createObjectURL(new Blob([file.content], { type: file.type })),
-    [file],
-  );
+function SaveFile(props: {
+  readonly name: string;
+  readonly type: string;
+  readonly content: string;
+}) {
+  const { name, type, content } = props;
+  const href = useMemo(() => URL.createObjectURL(new Blob([content], { type })), [content, type]);
   useEffect(() => () => URL.revokeObjectURL(href), [href]);
   return (
-    <a className="link-button" href={href} download={file.name}>
-      Save {file.name}
+    <a className="link-button" href={href} download={name}>
+      Save {name}
     </a>
   );
 }
@@ -395,6 +226,11 @@ function stepText(step: Step): string {
   }
   const [feature] = step.features ?? [];
   if (step.tool === "explain" && feature !== undefined) return `Read ${feature}`;
-  if (step.file !== undefined) return `Exported ${step.file.name}`;
+  if (step.file !== undefined) {
+    // A stored conversation keeps a file's name, not the file: it can be made again.
+    return step.file.content === undefined
+      ? `Exported ${step.file.name}; ask again to save it`
+      : `Exported ${step.file.name}`;
+  }
   return DONE[step.tool] ?? `Used ${step.tool}`;
 }

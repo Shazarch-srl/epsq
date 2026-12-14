@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ChatProvider } from "../model-providers.ts";
-import { converse, SELECTION_NAMED, withSelection } from "./assistant.ts";
+import {
+  ANSWER_CHARACTERS,
+  converse,
+  EXCHANGES,
+  SELECTION_NAMED,
+  withContext,
+} from "./assistant.ts";
+import { readAsked } from "./assistant-route.ts";
 import type { Tool } from "./tool.ts";
 
 describe("converse", () => {
@@ -34,6 +41,57 @@ describe("converse", () => {
         ? { ok: true, value: { total: 3 } }
         : { ok: true, value: { changeSet: { id: "cs-1" } } };
     },
+  });
+
+  it("continues the conversation from the earlier exchanges, telling each step as it is done", async () => {
+    const { provider, seen } = scripted([
+      { ok: true, calls: [{ id: "1", name: "find", args: {} }] },
+      { ok: true, text: "Three.", calls: [] },
+    ]);
+    const told: unknown[] = [];
+    await converse({
+      provider,
+      tools: [tool("find", true)],
+      instruction: "And how many?",
+      selection: [],
+      history: [{ question: "Which have no roof?", reply: "B1, B2 and B3." }],
+      onStep: (step) => told.push(step),
+    });
+    expect(seen[0]?.messages.slice(0, 2)).toEqual([
+      { role: "user", text: "Which have no roof?" },
+      { role: "assistant", text: "B1, B2 and B3.", calls: [] },
+    ]);
+    expect(told).toEqual([{ tool: "find", ok: true }]);
+  });
+
+  it("cuts a long tool answer to what the model reads, and says so", async () => {
+    const long: Tool = {
+      ...tool("sql", true),
+      call: async () => ({ ok: true, value: { text: "x".repeat(ANSWER_CHARACTERS * 2) } }),
+    };
+    const { provider, seen } = scripted([
+      { ok: true, calls: [{ id: "1", name: "sql", args: {} }] },
+    ]);
+    await converse({ provider, tools: [long], instruction: "All", selection: [] });
+    const sent = seen[1]?.messages.at(-1);
+    if (sent?.role !== "tool") throw new Error("the tool's answer was not sent back");
+    const [result] = sent.results;
+    expect(result?.content.length).toBeLessThan(ANSWER_CHARACTERS + 200);
+    expect(result?.content).toMatch(/The answer was cut at 40,000 of [\d,]+ characters/);
+  });
+
+  it("stops between rounds once the person stops waiting", async () => {
+    const stopped = new AbortController();
+    const { provider } = scripted([{ ok: true, calls: [{ id: "1", name: "find", args: {} }] }]);
+    const answer = await converse({
+      provider,
+      tools: [tool("find", true)],
+      instruction: "Count",
+      selection: [],
+      onStep: () => stopped.abort(),
+      signal: stopped.signal,
+    });
+    expect(answer).toEqual({ ok: false, error: "Stopped.", steps: [{ tool: "find", ok: true }] });
   });
 
   it("offers a file a tool made to the person, and tells the model only its name", async () => {
@@ -123,14 +181,17 @@ describe("converse", () => {
 
   it("tells the model about unknown tools and stops a model that never finishes", async () => {
     const loop = { ok: true as const, calls: [{ id: "x", name: "nothing", args: {} }] };
-    const { provider } = scripted(Array.from({ length: 20 }, () => loop));
+    const { provider } = scripted(Array.from({ length: 30 }, () => loop));
     const answer = await converse({
       provider,
       tools: [],
       instruction: "?",
       selection: [],
     });
-    expect(answer.ok).toBe(false);
+    expect(answer).toMatchObject({
+      ok: false,
+      error: "The model did not finish within 25 tool rounds.",
+    });
     expect(answer.steps[0]).toEqual({
       tool: "nothing",
       ok: false,
@@ -195,14 +256,60 @@ describe("converse", () => {
   });
 });
 
-describe("withSelection", () => {
+describe("withContext", () => {
   it("says when nothing is selected", () => {
-    expect(withSelection("Which?", [])).toBe("Which?\n\nNothing is selected in the editor.");
+    expect(withContext("Which?", [], undefined)).toBe(
+      "Which?\n\nNothing is selected in the editor.",
+    );
   });
 
   it("names one feature, and counts those past the ones it names", () => {
-    expect(withSelection("This?", ["B1"])).toBe("This?\n\nSelected in the editor: 1 feature, B1.");
+    expect(withContext("This?", ["B1"], undefined)).toBe(
+      "This?\n\nSelected in the editor: 1 feature, B1.",
+    );
     const many = Array.from({ length: SELECTION_NAMED + 2 }, (_, i) => `B${i}`);
-    expect(withSelection("These?", many)).toMatch(/: 102 features, B0, .*, B99 and 2 more\.$/);
+    expect(withContext("These?", many, undefined)).toMatch(
+      /: 102 features, B0, .*, B99 and 2 more\.$/,
+    );
+  });
+
+  it("names the draft open in the editor, for the model to continue", () => {
+    expect(withContext("And the tree", [], "cs-7")).toMatch(
+      /The draft change set cs-7 is open in the editor: .* with changeSet\.$/,
+    );
+  });
+});
+
+describe("readAsked", () => {
+  it("reads the instruction, the selection, the open draft and the earlier exchanges", () => {
+    expect(
+      readAsked({
+        instruction: " And their heights? ",
+        selection: ["B1"],
+        changeSet: "cs-1",
+        history: [{ question: "Which have no roof?", reply: "B1.", extra: 1 }],
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        instruction: "And their heights?",
+        selection: ["B1"],
+        changeSet: "cs-1",
+        history: [{ question: "Which have no roof?", reply: "B1." }],
+      },
+    });
+  });
+
+  it("refuses an empty instruction, a history too long and an exchange without its reply", () => {
+    expect(readAsked({ instruction: " " })).toEqual({
+      ok: false,
+      error: "Say what you want done.",
+    });
+    const long = Array.from({ length: EXCHANGES + 1 }, () => ({ question: "q", reply: "r" }));
+    expect(readAsked({ instruction: "Hi", history: long })).toMatchObject({ ok: false });
+    expect(readAsked({ instruction: "Hi", history: [{ question: "q" }] })).toEqual({
+      ok: false,
+      error: `history lists at most ${EXCHANGES} earlier questions with their replies.`,
+    });
   });
 });

@@ -254,7 +254,7 @@ describe("MCP endpoint", () => {
   });
 });
 
-describe("command bar routes", () => {
+describe("assistant routes", () => {
   const assistant = () => ({
     ok: true as const,
     value: {
@@ -321,11 +321,9 @@ describe("command bar routes", () => {
         },
       );
     expect((await ask({})).status).toBe(401);
-    expect(await (await ask({ person: "Ada" })).json()).toEqual({
-      ok: true,
-      reply: "Hello.",
-      steps: [],
-    });
+    const answered = await ask({ person: "Ada" });
+    expect(answered.headers.get("content-type")).toBe("application/x-ndjson");
+    expect(await answered.text()).toBe('{"reply":"Hello."}\n');
   });
 
   it("refuse a selection that is not a list of objectids", async () => {

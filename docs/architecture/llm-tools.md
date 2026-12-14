@@ -20,7 +20,7 @@ is a module under `agent/tools/` and declares its access: `read` tools may read 
 | `undo`       | An open draft taken back to how it was before a step, by appending compensating operations         | Draft  |
 | `map_import` | A Blender import package or GeoJSON building footprints mapped into a draft change set             | Draft  |
 
-The guide a model reads first, as MCP server instructions and in the command bar's system
+The guide a model reads first, as MCP server instructions and in the Assistant's system
 prompt, is one text (`apps/server/src/agent/guide.ts`).
 
 ## Connecting a client
@@ -74,26 +74,39 @@ or when no person is named.
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
 
-## Command bar
+## Assistant
 
-⌘K (Ctrl+K) in the editor finds any command by name (every command the UI offers at that
-moment, with its shortcut; `apps/web/src/commands.tsx`) and works without a model. Its last
-entry, "Ask EPSq", asks the [language model the person set up](deployment.md#language-model-optional)
-through a provider adapter (`apps/server/src/model-providers.ts`). EPSq uses Anthropic's Messages API, OpenAI's
-Responses API or the Chat Completions API of compatible servers. The command bar offers the
-model the same tools as MCP. The server records the model ID and the original request
-with the operations. The model is also told what is selected in the editor (up to 100
-objectids by name, the rest counted), so "the selection" means it; the recorded request
-stays the person's words. The answer lists what the model did in plain words: what `find`
-found is selected with one click through the same query (`query` in its answer), a file
-`export` makes is saved with one click, the
-features its tools named are links in the reply, which reads as paragraphs, lists, bold and
-code (`apps/web/src/reply-text.ts`), and a draft it prepares opens with one click for review
-(`apps/web/src/ask.tsx`). Up to 8 tool rounds per instruction. An answer the provider cut off at its length limit,
-or that the model declined to give, is reported as such, and its tool calls are not run. While it works,
-the panel shows the seconds elapsed and a Stop button (the request is abandoned; a draft
-already written stays among the change sets); before a question it offers examples, the first
-being "What can you do?", which the model answers in a few lines with an example each.
+The Assistant tab, beside Model and Change set in the editor's left panel
+(`apps/web/src/assistant.tsx`), is a conversation with the
+[language model the person set up](deployment.md#language-model-optional). ⌘K (Ctrl+K)
+finds any command by name and works without a model (`apps/web/src/commands.tsx`); its "Ask
+EPSq" entry opens the tab with the question. The model is reached through a provider adapter
+(`apps/server/src/model-providers.ts`): Anthropic's Messages API, OpenAI's Responses API or
+the Chat Completions API of compatible servers. It gets the same tools as MCP clients.
+
+- **Conversation.** Each question goes with up to 20 earlier questions and their replies, so
+  "and their heights?" follows on. The editor keeps the conversation in the browser for the
+  next visit, without the files tools made (an export is made again by asking again); New
+  conversation starts afresh.
+- **Context.** The model is told what is selected (up to 100 objectids by name, the rest
+  counted), so "the selection" means it, and the draft change set open in the editor, which
+  `propose` and `undo` may continue with `changeSet`. The recorded request stays the
+  person's words; the server fills in the model and the instruction of every draft tool.
+- **Steps as they happen.** `POST /assistant` streams NDJSON (`assistant-route.ts`): a
+  `{"step": …}` line for each tool the model used, then `{"reply": …}` or `{"error": …}`.
+  Each step reads in plain words: what `find` found is selected with one click through the
+  same query (`query` in its answer), a file `export` made is saved with one click, a draft
+  opens for review; the features the tools named are links in the reply, which reads as
+  paragraphs, lists, bold and code (`apps/web/src/reply-text.ts`, `apps/web/src/ask.tsx`).
+- **Limits.** Up to 25 tool rounds per question. A tool answer past 40,000 characters is cut,
+  and the model is told so and how to ask for less. An answer the provider cut off at its
+  length limit, or that the model declined to give, is reported as such, and its tool calls
+  are not run.
+- **Stop.** While it works the tab shows the seconds elapsed and a Stop button; the server
+  ends the conversation at the next step, and a step already under way still finishes. Before
+  the first question the tab offers examples, the first being "What can you do?".
+- **Cost.** With Anthropic, the request asks for prompt caching, so each tool round reads the
+  guide, the tools and the conversation so far from the cache; OpenAI caches by itself.
 
 ## Rules
 
