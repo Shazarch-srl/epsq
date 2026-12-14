@@ -120,12 +120,15 @@ Then open <http://localhost:4330>: the editor, on the Berlin Mitte model, reload
 code. [Other ways to run it](docs/architecture/deployment.md) · [Contributing](CONTRIBUTING.md) ·
 [Documentation](docs/README.md) · [Report a problem](https://github.com/Shazarch-srl/epsq/issues)
 
-## Who makes EPSq
+## Credits and acknowledgements
 
-<a href="https://shazarch.com"><img height="35" src="docs/images/shazarch-on-white.png" alt="Shazarch" /></a>
+<a href="https://shazarch.com"><img height="47" src="docs/images/shazarch-on-white.png" alt="Shazarch" /></a>&emsp;
+<a href="https://www.uniroma3.it/"><img height="47" src="docs/images/roma-tre-on-white.svg" alt="Roma Tre University" /></a>
 
-EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch with the
-EPSq contributors. [Contributions are welcome](CONTRIBUTING.md).
+EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch and the
+[Department of Architecture at Roma Tre University](https://architettura.uniroma3.it/) with the
+EPSq contributors.
+[Contributions are welcome](CONTRIBUTING.md).
 
 It builds on [3DCityDB and citydb-tool](https://www.3dcitydb.org/), PostgreSQL, PostGIS,
 [three.js](https://threejs.org/), [Electron](https://www.electronjs.org/) and the CityGML standard of

@@ -64,6 +64,14 @@ downloads from its publisher for the person who makes the example.
   The icons in the screenshots and web bundle use Material Design Icons via `@mdi/js`; the
   [upstream licence](https://github.com/Templarian/MaterialDesign-JS/blob/master/LICENSE) is
   Apache-2.0 (see [Icons](#icons)).
+- **Roma Tre University logo:** `docs/images/roma-tre-on-white.svg` adds a white background
+  and margin to the original artwork. The [12 December 2024 Wikimedia Commons file](https://commons.wikimedia.org/wiki/File:Roma_Tre_University_logo.svg#filehistory)
+  (SHA-1 `4c5191140dd718dbf6da6e42e59f17a2c896876c`) credits Roma Tre University for the
+  original and Pantarch for the vector. Commons marks the artwork as public domain for
+  copyright purposes. The logo is a registered trademark of Roma Tre University, whose
+  [visual identity guidelines](https://www.uniroma3.it/ateneo/comunicazione/identita-visiva/)
+  describe the terms for its use. The university has authorised the use of its logo in
+  the EPSq README.
 - **AdV code lists:** the Berlin case's `BuildingFunctionTypeAdV.xml` and `RoofTypeTypeAdV.xml`
   are published by AdV in the [GDI-DE repository](https://repository.gdi-de.org/schemas/adv/citygml/Codelisten/).
   Neither the files nor the pages that publish them state terms of reuse, so EPSq does not
