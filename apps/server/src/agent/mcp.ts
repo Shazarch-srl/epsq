@@ -7,7 +7,9 @@
 
 import type { Context, Hono } from "hono";
 import { GUIDE } from "./guide.ts";
+import { getPrompt, listPrompts } from "./prompts.ts";
 import { toolsFor } from "./registry.ts";
+import { listResources, listResourceTemplates, readResource } from "./resources.ts";
 import { isRecord, type Tool, type ToolDeps } from "./tool.ts";
 
 /** Protocol revisions this endpoint speaks, newest first. */
@@ -49,7 +51,11 @@ export async function handle(
       const known = PROTOCOL_VERSIONS.find((v) => v === asked);
       return result({
         protocolVersion: known ?? PROTOCOL_VERSIONS[0],
-        capabilities: { tools: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { listChanged: false },
+          prompts: { listChanged: false },
+        },
         serverInfo: { name: "epsq", title: "EPSq", version: deps.version },
         instructions: GUIDE,
       });
@@ -80,6 +86,21 @@ export async function handle(
             }
           : { content: [{ type: "text", text: outcome.error }], isError: true },
       );
+    }
+    case "resources/list":
+      return result({ resources: listResources(tools) });
+    case "resources/templates/list":
+      return result({ resourceTemplates: listResourceTemplates(tools) });
+    case "resources/read": {
+      const read = await readResource(String(params.uri), tools);
+      // -32002 is MCP's "resource not found"; a tool's refusal says why in the same way.
+      return read.ok ? result(read.value) : rpcError(id, -32002, read.error);
+    }
+    case "prompts/list":
+      return result({ prompts: listPrompts() });
+    case "prompts/get": {
+      const prompt = getPrompt(params.name, params.arguments);
+      return prompt.ok ? result(prompt.value) : rpcError(id, -32602, prompt.error);
     }
     default:
       return rpcError(id, -32601, `Method ${method} is not supported.`);

@@ -93,7 +93,8 @@ describe("MCP endpoint", () => {
 
   it("answers JSON-RPC errors for unknown methods and malformed messages", async () => {
     expect(
-      (await rpc(readOnly, { jsonrpc: "2.0", id: 3, method: "resources/list" })).body.error.code,
+      (await rpc(readOnly, { jsonrpc: "2.0", id: 3, method: "completion/complete" })).body.error
+        .code,
     ).toBe(-32601);
     expect((await rpc(readOnly, [{ jsonrpc: "2.0", id: 4, method: "ping" }])).body.error.code).toBe(
       -32600,
@@ -251,6 +252,68 @@ describe("MCP endpoint", () => {
     );
     expect(answer.body.result.isError).toBe(true);
     expect(answer.body.result.content[0]?.text).toMatch(/operations\[0\]: give evidence/);
+  });
+});
+
+describe("MCP resources and prompts", () => {
+  /** The result or the error of one request, untyped: each test reads its own parts. */
+  const ask = async (method: string, params: object = {}) =>
+    (await rpc(readOnly, { jsonrpc: "2.0", id: 1, method, params })).body as unknown as {
+      result: unknown;
+      error?: { code: number; message: string };
+    };
+
+  it("lists the resources whose tools are offered here", async () => {
+    // A read-only server has no drafts to list.
+    expect((await ask("resources/list")).result).toEqual({
+      resources: [expect.objectContaining({ uri: "epsq://overview" })],
+    });
+    expect((await ask("resources/templates/list")).result).toEqual({
+      resourceTemplates: [
+        expect.objectContaining({ uriTemplate: "epsq://classes/{class}" }),
+        expect.objectContaining({ uriTemplate: "epsq://features/{objectid}" }),
+      ],
+    });
+  });
+
+  it("reads a resource through the tool that answers the same question", async () => {
+    const overview = await ask("resources/read", { uri: "epsq://overview" });
+    const [content] = (overview.result as { contents: { uri: string; text: string }[] }).contents;
+    expect(content?.uri).toBe("epsq://overview");
+    expect(JSON.parse(content?.text ?? "")).toMatchObject({
+      classes: [{ class: "x:Thing", count: 3 }],
+    });
+    const thing = await ask("resources/read", { uri: "epsq://classes/Thing" });
+    expect(JSON.stringify(thing.result)).toContain("x:Thing");
+  });
+
+  it("says when there is no such resource, or its tool refuses", async () => {
+    expect((await ask("resources/read", { uri: "epsq://elsewhere" })).error).toEqual({
+      code: -32002,
+      message: "There is no resource epsq://elsewhere.",
+    });
+    expect((await ask("resources/read", { uri: "epsq://classes/Nothing" })).error?.code).toBe(
+      -32002,
+    );
+  });
+
+  it("fills in a prompt with what the person names, and refuses one without what it needs", async () => {
+    expect(
+      ((await ask("prompts/list")).result as { prompts: { name: string }[] }).prompts.map(
+        (p) => p.name,
+      ),
+    ).toEqual(["report", "fill-from-source", "review-draft"]);
+    const filled = await ask("prompts/get", {
+      name: "fill-from-source",
+      arguments: { source: "the 2019 building register", property: "bldg:function" },
+    });
+    expect(JSON.stringify(filled.result)).toMatch(
+      /Using the 2019 building register, fill in bldg:function of the features that lack it/,
+    );
+    expect((await ask("prompts/get", { name: "review-draft", arguments: {} })).error).toEqual({
+      code: -32602,
+      message: "The prompt review-draft needs changeSet.",
+    });
   });
 });
 

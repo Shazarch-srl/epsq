@@ -1,7 +1,7 @@
 # LLM tools
 
 One registry of tools (`apps/server/src/agent/`, ADR-0036) serves MCP clients (Anthropic and
-OpenAI clients, local models) and the in-app command bar through provider adapters. Each tool
+OpenAI clients, local models) and the editor's Assistant through provider adapters. Each tool
 is a module under `agent/tools/` and declares its access: `read` tools may read anything,
 `draft` tools write only draft change sets, and no tool commits (ADR-0007).
 
@@ -27,10 +27,33 @@ prompt, is one text (`apps/server/src/agent/guide.ts`).
 
 The server answers MCP at `POST /mcp` (ADR-0014) using JSON-RPC 2.0 over Streamable HTTP.
 Responses are JSON and the server is stateless. Connect to the development server at
-`http://localhost:4310/mcp`. EPSq Desktop's server answers only its own app, so other clients
-cannot reach it yet ([roadmap](../product/roadmap.md#work-without-a-release-assignment)). Only
-the read tools are available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb)
-or when no person is named.
+`http://localhost:4310/mcp`; the person it names (`EPSQ_DEV_PERSON`) is the one a model's
+drafts are made for. With Claude Code, for example:
+
+```bash
+claude mcp add --transport http epsq http://localhost:4310/mcp
+```
+
+Clients configured by a file take the same address, e.g.
+`{"mcpServers": {"epsq": {"type": "http", "url": "http://localhost:4310/mcp"}}}`. A server
+started with `EPSQ_ACCESS_TOKEN` also wants `Authorization: Bearer <token>`. EPSq Desktop's
+server answers only its own app, so other clients cannot reach it yet
+([roadmap](../product/roadmap.md#work-without-a-release-assignment)). Only the read tools are
+available on a [read-only connection](deployment.md#connecting-to-an-existing-3dcitydb) or
+when no person is named.
+
+Tools list their `title` and `annotations` (`readOnlyHint` for read tools), so a client can
+let reads run without asking. Their answers come as `structuredContent` and as its JSON text.
+The endpoint also offers:
+
+- **Resources** (`apps/server/src/agent/resources.ts`), read through the tool that answers
+  the same question: `epsq://overview`, `epsq://drafts` (where drafts can be made), and the
+  templates `epsq://classes/{class}` and `epsq://features/{objectid}`.
+- **Prompts** (`apps/server/src/agent/prompts.ts`), the jobs most often given a model:
+  `report` (the model at a glance, its completeness and geometry findings),
+  `fill-from-source` (`source`, and optionally `class` and `property`: values only where the
+  source states them, each with its evidence) and `review-draft` (`changeSet`: what each step
+  does and what to look at before committing).
 
 | Tool         | Status                                                                                                               |
 | ------------ | -------------------------------------------------------------------------------------------------------------------- |
