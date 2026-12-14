@@ -1,8 +1,8 @@
-import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@epsq/core";
+import type { FeatureDetail, NewFeature } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityProvider, useTrackActivity } from "./activity.tsx";
-import { get, type Resource, useResource } from "./api.ts";
+import { ActivityProvider } from "./activity.tsx";
+import { useResource } from "./api.ts";
 import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-types.ts";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
@@ -30,6 +30,7 @@ import { useReferenceLayerPreference } from "./reference-layer-preferences.ts";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
+import { useSelection } from "./selection.ts";
 import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
@@ -61,34 +62,16 @@ export function App() {
 }
 
 function Editor() {
-  const track = useTrackActivity();
   const editing = useEditing();
   const { dataVersion } = editing;
-  // One selection: a feature of the model by row id, one created in the change set, or a
-  // group of two or more features of the model.
-  const [selectedId, setSelectedId] = useState<number>();
-  const [selectedNew, setSelectedNew] = useState<string>();
-  const [group, setGroup] = useState<readonly Member[]>([]);
-  /** Why the feature asked for by its identifier is not selected; any selection clears it. */
-  const [unfound, setUnfound] = useState<Resource<never>>();
-  const select = useCallback((id: number | undefined) => {
-    setSelectedId(id);
-    setSelectedNew(undefined);
-    setGroup([]);
-    setUnfound(undefined);
-  }, []);
-  const selectNew = useCallback((objectid: string) => {
-    setSelectedNew(objectid);
-    setSelectedId(undefined);
-    setGroup([]);
-    setUnfound(undefined);
-  }, []);
   const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
   const [defect, setDefect] = useState<DefectLines>(NO_DEFECT);
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
+  const { selectedId, selectedNew, group, unfound, select, selectNew, selectCurrent, selectMany } =
+    useSelection(requestFrame);
   const builder = useBuilder(selectNew, select, selectedId);
   const corrector = useRoofCorrector();
   const classer = useClasser();
@@ -183,52 +166,6 @@ function Editor() {
   const objectid = feature?.status === "ok" ? feature.data.objectid : undefined;
   const groupIds = useMemo(() => new Set(group.map((m) => m.objectid)), [group]);
 
-  /** Select the current version of a feature: commits give features new row ids. */
-  const selectCurrent = useCallback(
-    (target: string, frame = false): Promise<void> =>
-      track("Finding the current version", async () => {
-        const read = await get<FeatureVersionRecord[]>(
-          `/history?objectid=${encodeURIComponent(target)}`,
-        );
-        const current = read.ok
-          ? read.data.find((v) => v.terminationDate === undefined)
-          : undefined;
-        if (current === undefined) {
-          select(undefined);
-          setUnfound({
-            status: "error",
-            message: read.ok
-              ? `“${target}” has no current version: it was retired, or it is not in this model.`
-              : read.message,
-            retry: () => void selectCurrent(target, frame),
-          });
-          return;
-        }
-        select(current.id);
-        if (frame) requestFrame();
-      }),
-    [requestFrame, select, track],
-  );
-
-  /** Select these features; one alone is selected as itself, none clears the selection. */
-  const selectMany = useCallback(
-    (members: readonly Member[], frame = false) => {
-      const unique = [...new Map(members.map((m) => [m.objectid, m])).values()];
-      const [only] = unique;
-      if (unique.length > 1) {
-        setGroup(unique);
-        setSelectedId(undefined);
-        setSelectedNew(undefined);
-        setUnfound(undefined);
-      } else if (only?.id !== undefined) select(only.id);
-      else if (only !== undefined) {
-        void selectCurrent(only.objectid, frame);
-        return;
-      } else select(undefined);
-      if (frame && unique.length > 0) requestFrame();
-    },
-    [requestFrame, select, selectCurrent],
-  );
   const selectAndFrame = (members: readonly Member[]) => selectMany(members, true);
   /** What is selected now, as members, so Shift can add to it. */
   const current = (): Member[] =>
@@ -300,7 +237,11 @@ function Editor() {
 
   return (
     <div className="frame" style={layout.style}>
-      <ChangeSetBar onReview={() => showInChangeSet("review")} />
+      <ChangeSetBar
+        onReview={() => showInChangeSet("review")}
+        selection={current()}
+        onSelect={selectAndFrame}
+      />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}

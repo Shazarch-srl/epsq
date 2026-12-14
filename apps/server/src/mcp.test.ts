@@ -134,6 +134,7 @@ describe("MCP endpoint", () => {
     expect(answer.body.result.structuredContent).toEqual({
       class: "x:Thing",
       label: "Thing",
+      query: { className: "x:Thing" },
       total: 3,
       features: [
         { objectid: "T1", class: "x:Thing" },
@@ -321,5 +322,22 @@ describe("command bar routes", () => {
       reply: "Hello.",
       steps: [],
     });
+  });
+
+  it("refuse a selection that is not a list of objectids", async () => {
+    const app = createApp({
+      version: "test",
+      store,
+      editing: {} as Editing,
+      assistant,
+      person: "Ada",
+    });
+    const answer = await app.request("/assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instruction: "Hi", selection: ["B1", 2] }),
+    });
+    expect(answer.status).toBe(400);
+    expect(await answer.json()).toEqual({ error: "The selection lists features by objectid." });
   });
 });

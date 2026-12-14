@@ -14,10 +14,12 @@ import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
+import type { Member } from "./Completeness.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
+import { Icon } from "./icons.tsx";
 
 /**
  * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
@@ -26,6 +28,9 @@ import { Term, useHelp } from "./help.tsx";
 export function ChangeSetBar(props: {
   /** Show the change set's list of changes and its commit. */
   readonly onReview: () => void;
+  /** What is selected, for the command bar's questions, and how to select. */
+  readonly selection: readonly Member[];
+  readonly onSelect: (members: readonly Member[]) => void;
 }) {
   const editing = useEditing();
   const help = useHelp();
@@ -59,9 +64,16 @@ export function ChangeSetBar(props: {
         title="Find a command or ask EPSq (⌘K / Ctrl+K)"
         onClick={() => command.setOpen(true)}
       >
+        <Icon name="ask" size={16} />
         Ask or find <kbd className="shortcut">⌘K</kbd>
       </button>
-      {command.open && <CommandBar onClose={() => command.setOpen(false)} />}
+      {command.open && (
+        <CommandBar
+          selection={props.selection}
+          onSelect={props.onSelect}
+          onClose={() => command.setOpen(false)}
+        />
+      )}
     </header>
   );
 }

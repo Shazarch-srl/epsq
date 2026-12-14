@@ -743,6 +743,17 @@ code {
   margin-left: auto;
 }
 
+/* "Ask or find": the command bar, marked with Ask EPSq's sparkles. */
+.shortcut-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.shortcut-button .icon {
+  color: var(--color-accent);
+}
+
 .bar-help + .shortcut-button {
   margin-left: 0;
 }
@@ -1932,16 +1943,88 @@ code {
   flex: 1;
 }
 
-.command-answer {
-  display: grid;
+/* Ask EPSq (help "ask"): a language model's answer, what it did, and what to do with it. */
+.command-ask {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.command-ask .icon,
+.ask-header .icon {
+  color: var(--color-accent);
+}
+
+.ask-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.ask-header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ask-context {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+
+.ask-answer {
+  display: grid;
+  gap: var(--space-3);
   margin-top: var(--space-4);
   justify-items: start;
 }
 
-.command-reply {
+.ask-reply {
+  display: grid;
+  gap: var(--space-2);
+  line-height: 1.5;
+}
+
+.ask-reply p,
+.ask-reply ul,
+.ask-reply ol {
   margin: 0;
-  white-space: pre-wrap;
+}
+
+.ask-reply ul,
+.ask-reply ol {
+  padding-left: var(--space-5);
+}
+
+.ask-reply code,
+.ask-feature {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.ask-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.ask-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ask-footer {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-xs);
 }
 
 .ask-progress {
@@ -1956,11 +2039,6 @@ code {
   align-items: start;
   gap: var(--space-1);
   margin-top: var(--space-3);
-}
-
-.command-steps {
-  margin: 0;
-  padding-left: var(--space-4);
 }
 
 /* The tool under way, over the 3D view (guidelines, "Tools speak where the pointer is") */

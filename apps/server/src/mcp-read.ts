@@ -32,7 +32,7 @@ export function findTool(deps: McpDeps): Tool {
       "property, or op missing for features without it), measures taken from the geometry " +
       '(e.g. {"measure": "volume", "op": ">", "value": 1000} in cubic metres, which features ' +
       "without a solid never meet), and a box in the database CRS. " +
-      `Answers the total (with more: true past ${MAX_OBJECTIDS.toLocaleString("en")}) and up to ${LISTED} features. Read-only.`,
+      `Answers the query as read, the total (with more: true past ${MAX_OBJECTIDS.toLocaleString("en")}) and up to ${LISTED} features. Read-only.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -107,6 +107,8 @@ export function findTool(deps: McpDeps): Tool {
       const found = await store.findFeatures(parsed.value, { limit: LISTED, offset: 0 });
       return ok({
         ...(className === undefined ? {} : { class: className, label: label(className) }),
+        // The query as read: the editor selects what it finds with the same query.
+        query: parsed.value,
         total: found.total,
         ...(found.more === undefined ? {} : { more: true }),
         features: found.features.map((f) => ({

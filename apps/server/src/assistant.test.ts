@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { converse } from "./assistant.ts";
+import { converse, SELECTION_NAMED, withSelection } from "./assistant.ts";
 import type { Tool } from "./mcp-tool.ts";
 import type { ChatProvider } from "./model-providers.ts";
 
@@ -51,6 +51,7 @@ describe("converse", () => {
       provider,
       tools: [tool("find", true), tool("propose", false)],
       instruction: "Set roof types",
+      selection: [],
     });
     expect(answer).toEqual({
       ok: true,
@@ -81,7 +82,7 @@ describe("converse", () => {
 
   it("says so when the model gives no answer", async () => {
     const { provider } = scripted([{ ok: true, calls: [] }]);
-    expect(await converse({ provider, tools: [], instruction: "?" })).toEqual({
+    expect(await converse({ provider, tools: [], instruction: "?", selection: [] })).toEqual({
       ok: false,
       error: "The model gave no answer.",
       steps: [],
@@ -95,6 +96,7 @@ describe("converse", () => {
       provider,
       tools: [],
       instruction: "?",
+      selection: [],
     });
     expect(answer.ok).toBe(false);
     expect(answer.steps[0]).toEqual({
@@ -102,5 +104,73 @@ describe("converse", () => {
       ok: false,
       error: "There is no tool nothing.",
     });
+  });
+
+  it("gives the editor what a search found, and links to the features answers name", async () => {
+    const query = { className: "bldg:Building" };
+    const finder: Tool = {
+      ...tool("find", true),
+      call: async () => ({
+        ok: true,
+        value: {
+          query,
+          total: 120,
+          more: true,
+          features: [{ objectid: "B1" }, { objectid: "B2" }],
+        },
+      }),
+    };
+    const explainer: Tool = {
+      ...tool("explain", true),
+      call: async () => ({ ok: true, value: { objectid: "B1", class: "bldg:Building" } }),
+    };
+    const { provider } = scripted([
+      {
+        ok: true,
+        calls: [
+          { id: "1", name: "find", args: {} },
+          { id: "2", name: "explain", args: {} },
+        ],
+      },
+    ]);
+    const answer = await converse({
+      provider,
+      tools: [finder, explainer],
+      instruction: "?",
+      selection: [],
+    });
+    expect(answer.steps).toEqual([
+      { tool: "find", ok: true, found: { total: 120, more: true, query }, features: ["B1", "B2"] },
+      { tool: "explain", ok: true, features: ["B1"] },
+    ]);
+  });
+
+  it("asks the model with the selection, and records the person's words alone", async () => {
+    const { provider, seen } = scripted([
+      { ok: true, calls: [{ id: "1", name: "propose", args: { intent: "x" } }] },
+    ]);
+    await converse({
+      provider,
+      tools: [tool("propose", false)],
+      instruction: "Flat roofs for the selection",
+      selection: ["B1", "B2"],
+    });
+    expect(seen[0]?.messages[0]).toEqual({
+      role: "user",
+      text: "Flat roofs for the selection\n\nSelected in the editor: 2 features, B1, B2.",
+    });
+    expect(calls.at(-1)?.args.instruction).toBe("Flat roofs for the selection");
+  });
+});
+
+describe("withSelection", () => {
+  it("says when nothing is selected", () => {
+    expect(withSelection("Which?", [])).toBe("Which?\n\nNothing is selected in the editor.");
+  });
+
+  it("names one feature, and counts those past the ones it names", () => {
+    expect(withSelection("This?", ["B1"])).toBe("This?\n\nSelected in the editor: 1 feature, B1.");
+    const many = Array.from({ length: SELECTION_NAMED + 2 }, (_, i) => `B${i}`);
+    expect(withSelection("These?", many)).toMatch(/: 102 features, B0, .*, B99 and 2 more\.$/);
   });
 });

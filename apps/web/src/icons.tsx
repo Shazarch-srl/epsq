@@ -30,6 +30,7 @@ import {
   mdiCodeTags,
   mdiCogOutline,
   mdiCompare,
+  mdiCreationOutline,
   mdiCrosshairsGps,
   mdiCubeOutline,
   mdiCursorDefaultOutline,
@@ -167,6 +168,8 @@ const PATHS = {
   collapse: mdiChevronRight,
   /** The official documentation: the standard. */
   standard: mdiBookOpenPageVariantOutline,
+  /** Ask EPSq: a language model answers, and prepares drafts. */
+  ask: mdiCreationOutline,
   /** CityGML names beside plain labels. */
   names: mdiCodeTags,
   layers: mdiLayersOutline,

@@ -24,6 +24,7 @@ or when no person is named.
 | `find`       | Done: counts per class, or features by class, text, attribute conditions and box.                                    |
 |              | `measures` compares a computed quantity: `volume` (m³) of the highest-LoD solids.                                    |
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.                                      |
+|              | The answer gives the `query` as read, which the command bar selects with.                                            |
 | `explain`    | Done: a feature's properties and history, or a class and its properties.                                             |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
@@ -46,8 +47,13 @@ entry, "Ask EPSq", asks the [language model the person set up](deployment.md#lan
 through a provider adapter (`apps/server/src/model-providers.ts`). EPSq uses Anthropic's Messages API, OpenAI's
 Responses API or the Chat Completions API of compatible servers. The command bar uses
 `find`, `explain` and `propose`. The server records the model ID and the original request
-with the operations. A draft it
-prepares opens with one click for review. Up to 8 tool rounds per instruction. An answer the provider cut off at its length limit,
+with the operations. The model is also told what is selected in the editor (up to 100
+objectids by name, the rest counted), so "the selection" means it; the recorded request
+stays the person's words. The answer lists what the model did in plain words: what `find`
+found is selected with one click through the same query (`query` in its answer), the
+features its tools named are links in the reply, which reads as paragraphs, lists, bold and
+code (`apps/web/src/reply-text.ts`), and a draft it prepares opens with one click for review
+(`apps/web/src/ask.tsx`). Up to 8 tool rounds per instruction. An answer the provider cut off at its length limit,
 or that the model declined to give, is reported as such, and its tool calls are not run. While it works,
 the panel shows the seconds elapsed and a Stop button (the request is abandoned; a draft
 already written stays among the change sets); before a question it offers examples, the first

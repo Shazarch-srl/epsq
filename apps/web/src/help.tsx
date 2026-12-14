@@ -165,7 +165,12 @@ const PLACES = [
   {
     id: "commands",
     term: "Commands",
-    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it. Ask EPSq puts a question or an instruction in words to a language model, which EPSq Desktop's Settings (⌘, or Ctrl+,) sets up; any change it prepares comes back as a draft change set for you to review.",
+    text: "⌘K or Ctrl+K finds any command by name and runs it, with its key next to it, and goes to a feature by its name or identifier. Its first entry, Ask EPSq, puts a question or an instruction in words to a language model: see Ask EPSq.",
+  },
+  {
+    id: "ask",
+    term: "Ask EPSq",
+    text: "Ask about the model in words, or say what to prepare: ⌘K (Ctrl+K), then Ask EPSq, the entry with the sparkles. A language model answers: the one EPSq Desktop's Settings (⌘, or Ctrl+,) sets up, on your computer or at the provider you chose. It sees what you have selected, so “the selection” means it; it looks features up and reads them, and lists what it did. What it found can be selected with one click, and the features it names go to them. A change it prepares comes back as a draft change set: each value says where its source states it, and only you commit. Stop leaves an answer you no longer want to wait for.",
   },
 ] as const;
 

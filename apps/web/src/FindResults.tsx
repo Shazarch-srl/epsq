@@ -1,7 +1,7 @@
 import { type FeatureQuery, type FeatureSummary, MAX_OBJECTIDS } from "@epsq/core";
 import { useEffect, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
-import { send } from "./api.ts";
+import { type Sent, send } from "./api.ts";
 import type { Member } from "./Completeness.tsx";
 import { FeatureRow, type OpenFeatureMenu } from "./FeatureRow.tsx";
 import { useOpenFindings } from "./findings.tsx";
@@ -15,6 +15,15 @@ interface Page {
   readonly total: number;
   readonly more?: true;
   readonly features: readonly FeatureSummary[];
+}
+
+/**
+ * Every feature `query` finds, up to as many as one change may edit, to select them: what
+ * Select all selects, here or for a search Ask EPSq made.
+ */
+export async function findAll(query: FeatureQuery): Promise<Sent<readonly FeatureSummary[]>> {
+  const sent = await send<Page>("POST", "/features/find", { ...query, all: true });
+  return sent.ok ? { ok: true, data: sent.data.features } : sent;
 }
 
 type Found =
@@ -100,10 +109,10 @@ export function FindResults(props: {
   const selectAll = async () => {
     if (found.features.length >= found.total) return props.onSelectMany(found.features);
     setBusy(true);
-    const sent = await send<Page>("POST", "/features/find", { ...query, all: true });
+    const sent = await findAll(query);
     setBusy(false);
     if (!sent.ok) setProblem(sent.message);
-    else props.onSelectMany(sent.data.features);
+    else props.onSelectMany(sent.data);
   };
   const left = found.total - found.features.length;
   return (
