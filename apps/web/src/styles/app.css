@@ -2260,6 +2260,13 @@ code {
   font-size: var(--text-sm);
 }
 
+/* Where a source states a proposed value, to check it there before committing (ADR-0035). */
+.change-evidence {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .version-changes,
 .proposers {
   margin: var(--space-1) 0 0;

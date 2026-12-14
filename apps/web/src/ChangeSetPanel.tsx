@@ -4,8 +4,8 @@ import {
   collectBuildingParts,
   collectClassChanges,
   collectCreations,
-  collectEdits,
   collectMerges,
+  collectPropertyEdits,
   collectRemovals,
   collectReshapes,
   collectSplits,
@@ -97,10 +97,10 @@ function Changes(props: {
       ...[...extensions.values()].flatMap(buildingPartCreations),
     ].flatMap(featureObjectids),
   );
-  const allEdits = collectEdits(operations);
+  const allEdits = collectPropertyEdits(operations);
   const edits = [...allEdits].filter(([objectid]) => !createdIds.has(objectid));
   // A new feature reads by the name it was given, when it has one.
-  const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.[0]?.value;
+  const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.values[0]?.value;
   const reshapes = [...collectReshapes(operations).values()];
   const merges = [...collectMerges(operations).values()];
   const textures = collectTextures(operations);
@@ -162,7 +162,7 @@ function Changes(props: {
             </button>
             <ChangedSince since={featureOf(objectid)?.since} />
             <ul>
-              {[...properties].map(([property, list]) => {
+              {[...properties].map(([property, edit]) => {
                 const was = featureOf(objectid)?.properties.find((p) => p.property === property);
                 return (
                   <li key={property} className="change">
@@ -175,8 +175,11 @@ function Changes(props: {
                           : <StoredValues values={was.opened} /> →{" "}
                         </>
                       )}
-                      {values(property, list)}
+                      {values(property, edit.values)}
                     </span>
+                    {edit.evidence !== undefined && (
+                      <span className="change-evidence">Evidence: {edit.evidence}</span>
+                    )}
                     {was?.now !== undefined && (
                       <span className="change-since">
                         Now <StoredValues values={was.now} />, from a later commit: yours replaces

@@ -17,6 +17,11 @@ features and their sources. A person reviews and commits each change set.
 the selection with a reference query. The proposal supplies a value only where a source
 supports it, and each proposed value and source can be checked in review before commit.
 
+Each value a model proposes now says where its source states it, and the review shows that
+evidence under the value ([ADR-0035](../adr/0035-a-model-says-where-its-source-states-each-value.md)).
+Still to do: the exit check on a reproducible case, and the evidence in a committed version's
+history.
+
 ### R11 — External validation and an ADE
 
 Compare EPSq's geometry findings with val3dity on the same Berlin tile. Explain differences

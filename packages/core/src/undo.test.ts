@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DomainOperation } from "./operations.ts";
-import { collectCreations, collectEdits, collectReshapes, collectSplits } from "./operations.ts";
+import {
+  collectCreations,
+  collectEdits,
+  collectPropertyEdits,
+  collectReshapes,
+  collectSplits,
+} from "./operations.ts";
 import { compensation, lastCreation } from "./undo.ts";
 
 const tree = (objectid: string, className = "con:Thing") => ({
@@ -47,6 +53,24 @@ describe("compensation", () => {
       params: { objectids: ["a"], property: "bldg:function" },
     });
     expect(edits.get("a")?.get("bldg:function")).toEqual(code("1000"));
+  });
+
+  it("restores an earlier value with the evidence it was given", () => {
+    const sourced: DomainOperation = {
+      name: "set-property",
+      params: {
+        objectids: ["a"],
+        property: "bldg:function",
+        values: code("1000"),
+        evidence: "p. 4",
+      },
+    };
+    const after = [sourced, set(["a"], "2000")];
+    const journal = [...after, ...compensation([op(sourced)], set(["a"], "2000"))].map(op);
+    expect(collectPropertyEdits(journal).get("a")?.get("bldg:function")).toEqual({
+      values: code("1000"),
+      evidence: "p. 4",
+    });
   });
 
   it("removes a new feature, or puts back the shape a reshape replaced", () => {

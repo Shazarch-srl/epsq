@@ -28,6 +28,7 @@ or when no person is named.
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
 | `propose`    | Done: `set-property` / `revert-property` operations and buildings from the kernel.                                   |
+|              | Each `set-property` says in `evidence` where the source states its values (ADR-0035).                                |
 |              | Current features reshaped keeping their objectid, by the editor's own tools:                                         |
 |              | `roofs` (ADR-0017), `splits` along a cut and `merges` (ADR-0018).                                                    |
 |              | `surfaceClasses`: boundary surfaces given another class, each a new surface.                                         |
@@ -58,6 +59,8 @@ being "What can you do?", which the model answers in a few lines with an example
   never SQL. The registry is the tool's schema documentation, generated, not handwritten.
 - Every operation from an LLM records an `agent` of kind `llm` (provider, model id) and the
   user's instruction and name in the operation parameters (`instruction`, `requestedBy`).
+- A value from an LLM comes with its evidence: where the source states it. The review shows
+  it under the value, and features the source says nothing about get no value (ADR-0035).
 - Geometry from an LLM is limited to parametric operations (e.g. "footprint + height + roof
   type", "a cut across this part"), whose output the kernel guarantees valid. No raw
   coordinates beyond footprints and cut lines.

@@ -9,10 +9,10 @@ import { collectClassChanges } from "./class-change.ts";
 import { type CreateFeatureParams, featureObjectids } from "./creation.ts";
 import {
   collectCreations,
-  collectEdits,
+  collectPropertyEdits,
   collectTrees,
   type DomainOperation,
-  type PropertyInput,
+  type PropertyEdit,
   parseOperation,
   piecesOf,
   treeTarget,
@@ -50,31 +50,28 @@ function lastTree(
  * before `operation` was appended. Empty when `operation` changed nothing.
  */
 export function compensation(before: Journal, operation: DomainOperation): DomainOperation[] {
-  const edits = collectEdits(before);
+  const edits = collectPropertyEdits(before);
   const creations = collectCreations(before);
   switch (operation.name) {
     case "set-property":
     case "revert-property": {
       const { objectids, property } = operation.params;
-      // Features that had the same draft value go back together: one operation per value.
-      const groups = new Map<string, { values?: readonly PropertyInput[]; objectids: string[] }>();
+      // Features that had the same draft value, on the same evidence, go back together.
+      const groups = new Map<string, { edit?: PropertyEdit; objectids: string[] }>();
       for (const objectid of objectids) {
-        const values = edits.get(objectid)?.get(property);
-        const key = values === undefined ? "" : JSON.stringify(values);
-        const group = groups.get(key) ?? {
-          ...(values === undefined ? {} : { values }),
-          objectids: [],
-        };
+        const edit = edits.get(objectid)?.get(property);
+        const key = edit === undefined ? "" : JSON.stringify([edit.values, edit.evidence]);
+        const group = groups.get(key) ?? { ...(edit === undefined ? {} : { edit }), objectids: [] };
         group.objectids.push(objectid);
         groups.set(key, group);
       }
       return [...groups.values()].map(
         (group): DomainOperation =>
-          group.values === undefined
+          group.edit === undefined
             ? { name: "revert-property", params: { objectids: group.objectids, property } }
             : {
                 name: "set-property",
-                params: { objectids: group.objectids, property, values: group.values },
+                params: { objectids: group.objectids, property, ...group.edit },
               },
       );
     }
@@ -91,16 +88,18 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
       if (earlier === undefined) return [];
       // Removing a creation dropped its edits too: they come back with it.
       const restored = featureObjectids(earlier.feature).flatMap((id) =>
-        [...(edits.get(id) ?? new Map<string, readonly PropertyInput[]>())].map(
-          ([property, values]) => ({ id, property, values }),
-        ),
+        [...(edits.get(id) ?? new Map<string, PropertyEdit>())].map(([property, edit]) => ({
+          id,
+          property,
+          edit,
+        })),
       );
       return [
         { name: "create-feature", params: earlier },
         ...restored.map(
-          ({ id, property, values }): DomainOperation => ({
+          ({ id, property, edit }): DomainOperation => ({
             name: "set-property",
-            params: { objectids: [id], property, values },
+            params: { objectids: [id], property, ...edit },
           }),
         ),
       ];
@@ -163,9 +162,9 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
         earlier,
         ...piecesOf(earlier).flatMap((piece) =>
           [...(edits.get(piece) ?? [])].map(
-            ([property, values]): DomainOperation => ({
+            ([property, edit]): DomainOperation => ({
               name: "set-property",
-              params: { objectids: [piece], property, values },
+              params: { objectids: [piece], property, ...edit },
             }),
           ),
         ),

@@ -352,4 +352,68 @@ describe.skipIf(!configured)("MCP propose", () => {
     );
     expect(drafts.rows).toEqual([]);
   });
+
+  it("records where the source states each value the model proposes", async () => {
+    const registry = await loadRegistry(tx);
+    let ids = 0;
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-4000-8005-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 14, 9, ids)),
+    });
+    const app = createApp({
+      version: "test",
+      store: { registry, profile: NO_PROFILE } as Partial<ReadStore> as ReadStore,
+      editing,
+      person: "Cleo Planner",
+    });
+    const buildings = await tx.query<{ objectid: string }>(
+      `select f.objectid from citydb.feature f join citydb.objectclass c on c.id = f.objectclass_id
+        where c.classname = 'Building' and f.termination_date is null order by f.objectid limit 2`,
+    );
+    const [a, b] = buildings.rows.map((r) => r.objectid);
+    const set = (objectid: string | undefined, evidence: string) => ({
+      name: "set-property",
+      params: {
+        objectids: [objectid],
+        property: "bldg:function",
+        values: [{ type: "core:Code", value: "31001_1000" }],
+        evidence,
+      },
+    });
+    const response = await app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "propose",
+          arguments: {
+            model: { provider: "test", id: "test-model-1" },
+            instruction: "Give the buildings without a function the one the register states.",
+            intent: "Functions from the register",
+            source: { kind: "dataset", title: "Building register 2019" },
+            operations: [set(a, "Entry 12: residential"), set(b, "Entry 14: residential")],
+          },
+        },
+      }),
+    });
+    const { result } = (await response.json()) as {
+      result: { isError?: boolean; structuredContent: { changeSet: { id: string } } };
+    };
+    expect(result.isError).toBeUndefined();
+    const recorded = await tx.query<{ evidence: string }>(
+      `select params->>'evidence' as evidence from epsq.operation
+        where change_set_id = $1 order by seq`,
+      [result.structuredContent.changeSet.id],
+    );
+    expect(recorded.rows).toEqual([
+      { evidence: "Entry 12: residential" },
+      { evidence: "Entry 14: residential" },
+    ]);
+  });
 });

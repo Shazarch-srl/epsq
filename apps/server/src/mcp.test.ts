@@ -217,6 +217,36 @@ describe("MCP endpoint", () => {
     expect(answer.body.result.isError).toBe(true);
     expect(answer.body.result.content[0]?.text).toMatch(/No person/);
   });
+
+  it("proposes no value without evidence of where its source states it", async () => {
+    const app = createApp({
+      version: "test",
+      store,
+      editing: {} as Editing,
+      person: "Cleo Planner",
+    });
+    const answer = await rpc(
+      app,
+      call("propose", {
+        model: { provider: "test", id: "m" },
+        instruction: "Give T1 its size from the register",
+        intent: "Sizes from the register",
+        source: { kind: "dataset", title: "Register" },
+        operations: [
+          {
+            name: "set-property",
+            params: {
+              objectids: ["T1"],
+              property: "x:size",
+              values: [{ type: "core:Code", value: "1" }],
+            },
+          },
+        ],
+      }),
+    );
+    expect(answer.body.result.isError).toBe(true);
+    expect(answer.body.result.content[0]?.text).toMatch(/operations\[0\]: give evidence/);
+  });
 });
 
 describe("command bar routes", () => {

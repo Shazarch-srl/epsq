@@ -54,6 +54,7 @@ Use the [ADR template](0000-template.md) to record a new decision.
 | [0014](0014-mcp-endpoint-models-work-for-a-person.md)           | Serve MCP from the API server; a model works for the identified person  | Proposed                                                                                              |
 | [0015](0015-versioning-export-renames-past-versions.md)         | Export history as CityGML 3.0 Versioning, renaming past versions        | Proposed. Part export revised by [ADR-0023](0023-export-each-version-on-its-own-and-read-it-back.md). |
 | [0023](0023-export-each-version-on-its-own-and-read-it-back.md) | Export each Version on its own, and prove the export by reading it back | Proposed                                                                                              |
+| [0035](0035-a-model-says-where-its-source-states-each-value.md) | A model says where its source states each value it proposes             | Proposed                                                                                              |
 
 ## Editor presentation and references
 

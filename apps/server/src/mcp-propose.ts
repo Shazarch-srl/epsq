@@ -47,7 +47,9 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
       "a feature's footprint with explain first. It is validated and its findings returned. " +
       "It is never committed: the " +
       "person reviews and commits it in the EPSq editor. Give the exact model id you are, " +
-      "the person's request word for word, and the source of the information.",
+      "the person's request word for word, and the source of the information. Set a value " +
+      "only where the source states it, and say where in each set-property's evidence; " +
+      "leave out the features it says nothing about.",
     inputSchema: {
       type: "object",
       required: ["model", "instruction", "intent", "source"],
@@ -87,7 +89,9 @@ export function proposeTool(deps: McpDeps, editing: Editing): Tool {
               params: {
                 type: "object",
                 description:
-                  "set-property: {objectids, property, values: [{type, value, qualifiers?}]}; " +
+                  "set-property: {objectids, property, values: [{type, value, qualifiers?}], " +
+                  "evidence}, where evidence says where the source states these values for " +
+                  "these features (a record, a page, a passage), one operation per place; " +
                   "revert-property: {objectids, property}.",
               },
             },
@@ -353,6 +357,14 @@ function propertyEdits(value: unknown): Collected {
       const problem =
         parsed.error.code === "invalid-params" ? parsed.error.message : "unknown operation";
       return { ok: false, error: `operations[${i}]: ${problem}` };
+    }
+    if (parsed.value.name === "set-property" && parsed.value.params.evidence === undefined) {
+      return {
+        ok: false,
+        error:
+          `operations[${i}]: give evidence, where the source states these values. ` +
+          "Leave out the features it says nothing about.",
+      };
     }
     operations.push({ name, params: parsed.value.params });
   }
