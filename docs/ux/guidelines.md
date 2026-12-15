@@ -36,17 +36,17 @@ can work before they learn CityGML.
 - The **Assistant** is a panel at the right edge, beside the Inspector, as assistants are in
   most tools: a conversation with the language model, whose changes come back as drafts.
   What it selects shows in the Inspector next to it, so the two are never in the same
-  place. It starts folded on its rail, showing its icon, and opens from there, with
-  <kbd>\\</kbd>, or from Ask EPSq; in a window too narrow for three panels, opening it folds
-  the model panel.
+  place. It starts hidden and leaves no rail when folded: **Ask or find** in the top bar
+  (Ask EPSq) or <kbd>\\</kbd> brings it back. In a window too narrow for three panels,
+  opening it folds the model panel. Panels that can be moved between sides may come later.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
   icons with names. There is no bottom panel.
 - **Command bar** (⌘K / Ctrl+K) reaches every action. Typing a request and typing a command
   use the same box: Ask EPSq takes the request to the Assistant.
 - **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
-  away to a rail (<kbd>[</kbd> model, <kbd>]</kbd> inspector, <kbd>\\</kbd> assistant), so the
-  3D view can take the room; the editor remembers them. The **status bar** says what the view shows, what is
-  selected and where the pointer is, in the database CRS.
+  away (<kbd>[</kbd> model and <kbd>]</kbd> inspector to a rail, <kbd>\\</kbd> assistant
+  entirely), so the 3D view can take the room; the editor remembers them. The **status bar**
+  says what the view shows, what is selected and where the pointer is, in the database CRS.
 - The editor **opens on the city**: where the camera last stopped, or around the model's
   first feature. Nothing important waits for a pick in a list.
 

@@ -17,7 +17,7 @@ body {
 .frame {
   --left-width: var(--panel-width);
   --right-width: var(--panel-width);
-  --assistant-width: var(--rail-width);
+  --assistant-width: 0px;
   display: grid;
   /*
    * Side panels give way in small windows so the 3D view keeps most of the width; the model

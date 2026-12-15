@@ -520,29 +520,25 @@ function Editor() {
             )))}
       </aside>
 
-      <aside
-        className={sizes.assistantOpen ? "panel assistant-panel" : "panel assistant-panel folded"}
-        aria-label="Assistant"
-      >
-        {sizes.assistantOpen && (
+      {/* Hidden, the Assistant leaves no rail: Ask or find in the top bar brings it back. */}
+      {sizes.assistantOpen && (
+        <aside className="panel assistant-panel" aria-label="Assistant">
           <Splitter
             side="assistant"
             name="the assistant"
             width={sizes.assistant}
             onResize={(width) => layout.resize("assistant", width)}
           />
-        )}
-        <div className="panel-heading">
-          {sizes.assistantOpen && <h2 className="panel-title">Assistant</h2>}
-          {sizes.assistantOpen && <PanelHelp topic="ask" name="the Assistant" />}
-          <FoldButton
-            panel="assistant"
-            name="the assistant"
-            open={sizes.assistantOpen}
-            onToggle={() => layout.toggle("assistant")}
-          />
-        </div>
-        {sizes.assistantOpen && (
+          <div className="panel-heading">
+            <h2 className="panel-title">Assistant</h2>
+            <PanelHelp topic="ask" name="the Assistant" />
+            <FoldButton
+              panel="assistant"
+              name="the assistant"
+              open
+              onToggle={() => layout.toggle("assistant")}
+            />
+          </div>
           <AssistantPanel
             conversation={conversation}
             context={askContext()}
@@ -553,8 +549,8 @@ function Editor() {
               openLeft("change-set");
             }}
           />
-        )}
-      </aside>
+        </aside>
+      )}
 
       <StatusBar status={viewStatus} selected={selectedName} />
     </div>

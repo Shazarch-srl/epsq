@@ -95,17 +95,21 @@ export function CommandBar(props: {
   );
 
   const ready = availability?.status === "ok" && availability.data.available;
+  const question = query.trim();
   const ask: Command = {
-    name: query.trim() === "" ? "Ask EPSq…" : `Ask EPSq: “${query.trim()}”`,
-    run: () => props.onAsk(query.trim()),
+    name: question === "" ? "Ask EPSq…" : `Ask EPSq: “${question}”`,
+    run: () => props.onAsk(question),
+    // Without a question it only opens the Assistant, which says why it cannot answer.
     unavailable:
-      editing.readOnly !== undefined
-        ? `Read-only: ${editing.readOnly}`
-        : availability?.status !== "ok"
-          ? "Checking for a language model…"
-          : !ready
-            ? (availability.data.reason ?? "No language model is set up")
-            : undefined,
+      question === ""
+        ? undefined
+        : editing.readOnly !== undefined
+          ? `Read-only: ${editing.readOnly}`
+          : availability?.status !== "ok"
+            ? "Checking for a language model…"
+            : !ready
+              ? (availability.data.reason ?? "No language model is set up")
+              : undefined,
   };
   // In EPSq Desktop the model is a setting away; a browser on the development server has none.
   const setUp: Command[] =

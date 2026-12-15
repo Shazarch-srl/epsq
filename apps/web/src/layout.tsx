@@ -2,11 +2,12 @@
  * Panel sizes (docs/ux/guidelines.md, "A professional tool, kept minimal"): the side panels (the
  * model panel on the left, the Inspector and the Assistant on the right) can be resized by
  * dragging their edge or with the arrow keys, and every panel can be folded away to give the
- * 3D view the room. Sizes and folds are kept between visits.
+ * 3D view the room: the model panel and the Inspector to a rail, the Assistant entirely, as
+ * Ask or find brings it back. Sizes and folds are kept between visits.
  */
 import { type CSSProperties, useCallback, useState } from "react";
 import { usePublishCommands } from "./commands.tsx";
-import { Icon, type IconName } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 
 const KEY = "epsq.layout";
 const MIN = 220;
@@ -32,7 +33,7 @@ interface Sizes {
   readonly assistantOpen: boolean;
 }
 
-// The Assistant starts folded on its rail: the 3D view keeps the room until it is asked for.
+// The Assistant starts hidden: the 3D view keeps the room until it is asked for.
 const START: Sizes = {
   left: DEFAULT,
   right: DEFAULT,
@@ -106,7 +107,7 @@ export function useLayout(): Layout {
     style: {
       "--left-width": sizes.leftOpen ? `${sizes.left}px` : "var(--rail-width)",
       "--right-width": sizes.rightOpen ? `${sizes.right}px` : "var(--rail-width)",
-      "--assistant-width": sizes.assistantOpen ? `${sizes.assistant}px` : "var(--rail-width)",
+      "--assistant-width": sizes.assistantOpen ? `${sizes.assistant}px` : "0px",
     } as CSSProperties,
     resize: (panel, width) => update({ [panel]: clampWidth(width) }),
     toggle,
@@ -189,10 +190,7 @@ export function Splitter(props: {
   );
 }
 
-/**
- * The button that folds a panel away or brings it back, with its key; the folded Assistant's
- * shows the Assistant's icon, so its rail says what it brings back.
- */
+/** The button that folds a panel away or brings it back, with its key. */
 export function FoldButton(props: {
   readonly panel: Panel;
   readonly name: string;
@@ -200,12 +198,6 @@ export function FoldButton(props: {
   readonly onToggle: () => void;
 }) {
   const key = KEYS[props.panel];
-  const icon: IconName =
-    props.panel === "left"
-      ? "fold-left"
-      : props.panel === "assistant" && !props.open
-        ? "ask"
-        : "fold-right";
   const action = `${props.open ? "Fold" : "Unfold"} ${props.name}`;
   return (
     <button
@@ -217,7 +209,7 @@ export function FoldButton(props: {
       title={`${action} (${key})`}
       onClick={props.onToggle}
     >
-      <Icon name={icon} />
+      <Icon name={props.panel === "left" ? "fold-left" : "fold-right"} />
     </button>
   );
 }
