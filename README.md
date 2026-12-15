@@ -128,7 +128,8 @@ code. [Other ways to run it](docs/architecture/deployment.md) · [Contributing](
 EPSq was conceived at [Shazarch](https://shazarch.com) and is developed by Shazarch and the
 [Department of Architecture at Roma Tre University](https://architettura.uniroma3.it/) with the
 EPSq contributors.
-[Contributions are welcome](CONTRIBUTING.md).
+
+[Contributions are welcome!](CONTRIBUTING.md)
 
 It builds on [3DCityDB and citydb-tool](https://www.3dcitydb.org/), PostgreSQL, PostGIS,
 [three.js](https://threejs.org/), [Electron](https://www.electronjs.org/) and the CityGML standard of
