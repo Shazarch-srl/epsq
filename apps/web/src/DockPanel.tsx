@@ -1,106 +1,220 @@
 /**
- * One dock beside the 3D view (docs/ux/guidelines.md, "Panels"): its tabs in the heading with
- * the help of the tab in front and the fold button, or their icons on its rail when folded;
- * its edge resizes it. Every tab it holds stays mounted, the ones behind hidden, so a tab
- * brought back finds its scroll and its open sections where they were. A tab dragged from
- * either dock drops on a tab, before it, or anywhere else in the dock, last.
+ * One dock beside the 3D view (docs/ux/guidelines.md, "Panels"): its columns side by side,
+ * each with its tabs in the heading, the help of the tab in front and an edge that resizes it;
+ * the column at the window's edge holds the button that folds the whole dock to a rail of all
+ * its tabs' icons. Every tab a column holds stays mounted, the ones behind hidden, so a tab
+ * brought back finds its scroll and its open sections where they were.
+ *
+ * A dragged tab goes where the column under the pointer says: onto its tabs, into it before
+ * the tab it is on; near its left or right edge, into a new column on that side; elsewhere,
+ * into it last. The column shows where before the tab is let go.
  */
-import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ContextMenu, type MenuOpening } from "./ContextMenu.tsx";
-import { isTab, type Side, type Tab } from "./docks.ts";
+import { type Column, isTab, type Placement, type Side, type Tab } from "./docks.ts";
 import { PanelHelp } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { DOCK_NAMES, FoldButton, type Layout, Splitter } from "./layout.tsx";
-import { PanelTabs, RailTabs, TAB_SPECS } from "./panel-tabs.tsx";
+import { PanelTabs, RailTabs, TAB_SPECS, type TabsProps } from "./panel-tabs.tsx";
 
-/** The dock on `side` with the tabs it holds; nothing without tabs, but a drop zone in a drag. */
-export function DockPanel(props: {
+/** How near a column's edge, as a share of its width, a drop opens a new column there. */
+const EDGE = 0.3;
+
+/** What a dock and its columns share. */
+interface DockProps {
   readonly side: Side;
   readonly layout: Layout;
-  /** Every tab's content; the dock shows those it holds. */
+  /** Every tab's content; a column shows those it holds. */
   readonly panes: Readonly<Record<Tab, ReactNode>>;
   /** Why a tab carries a dot, such as "New answer". */
   readonly marks: Readonly<Partial<Record<Tab, string>>>;
-}) {
+}
+
+/** The dock on `side` as drawn; nothing without columns, but a drop zone in a drag. */
+export function DockPanel(props: DockProps) {
   const { side, layout } = props;
-  const dock = layout.docks[side];
+  const dock = layout.shown[side];
   const [menu, setMenu] = useState<{ readonly tab: Tab; readonly opening: MenuOpening }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const label = side === "left" ? "Left panel" : "Right panel";
-  const dropping = {
-    onDragOver: (e: DragEvent<HTMLElement>) => {
-      if (layout.dragging === undefined) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-    },
-    onDrop: (e: DragEvent<HTMLElement>) => {
-      const tab = layout.dragging;
-      if (tab === undefined) return;
-      e.preventDefault();
-      const on = (e.target as Element).closest<HTMLElement>("[data-tab]")?.dataset.tab;
-      layout.move({ tab, to: side, before: isTab(on) ? on : undefined });
-      layout.drag(undefined);
-    },
-  };
+  const tabs = (column: Column): TabsProps => ({
+    label: `${label}: the ${TAB_SPECS[column.front].name} column`,
+    tabs: column.tabs,
+    front: column.front,
+    marks: props.marks,
+    onMenu: (tab, opening) => setMenu({ tab, opening }),
+  });
+  /** Dropping anywhere here puts the tab in the column next to the 3D view, or a new one. */
+  const toSide = dropTarget(layout, () => ({ side }));
+  const aimed = (place: Placement | undefined) =>
+    place !== undefined && "side" in place && place.side === side ? " drop-into" : "";
 
-  if (dock.tabs.length === 0) {
+  const menuView = menu !== undefined && (
+    <ContextMenu
+      heading={{ title: TAB_SPECS[menu.tab].name, detail: "Tab" }}
+      groups={[layout.tabCommands(menu.tab)]}
+      opening={menu.opening}
+      onClose={closeMenu}
+    />
+  );
+  if (dock.columns.length === 0) {
     return layout.dragging === undefined ? null : (
       <div
-        className={`panel dock dock-${side} dock-empty`}
+        className={`dock dock-${side} dock-empty${aimed(layout.hint)}`}
         title={`Drop to move ${TAB_SPECS[layout.dragging].name} to ${DOCK_NAMES[side]}`}
-        {...dropping}
+        {...toSide}
       >
         <Icon name={side === "left" ? "fold-left" : "fold-right"} />
       </div>
     );
   }
-  const tabs = {
-    label,
-    tabs: dock.tabs,
-    front: dock.front,
-    marks: props.marks,
-    onMenu: (tab: Tab, opening: MenuOpening) => setMenu({ tab, opening }),
-  };
-  const help = dock.front === undefined ? undefined : TAB_SPECS[dock.front].help;
-  return (
-    <aside
-      className={`panel dock dock-${side}${dock.open ? "" : " folded"}`}
-      aria-label={label}
-      {...dropping}
-    >
-      {dock.open && (
-        <Splitter side={side} width={dock.width} onResize={(w) => layout.resize(side, w)} />
-      )}
-      <div className="panel-heading">
-        {dock.open && <PanelTabs {...tabs} onSelect={layout.show} onDrag={layout.drag} />}
-        {dock.open && help !== undefined && <PanelHelp {...help} />}
-        <FoldButton side={side} open={dock.open} onToggle={() => layout.toggle(side)} />
-      </div>
-      {!dock.open && <RailTabs {...tabs} onOpen={layout.show} />}
-      {dock.open &&
-        dock.tabs.map((tab) => (
-          <div
-            key={tab}
-            role="tabpanel"
-            id={`tabpanel-${tab}`}
-            aria-labelledby={`tab-${tab}`}
-            className={`dock-body tab-${tab}${TAB_SPECS[tab].fills ? " fills" : ""}`}
-            hidden={tab !== dock.front}
-          >
-            {props.panes[tab]}
-          </div>
+  if (!dock.open) {
+    return (
+      <aside
+        className={`dock dock-${side} panel folded dock-rail${aimed(layout.hint)}`}
+        aria-label={label}
+        {...toSide}
+      >
+        <div className="panel-heading">
+          <FoldButton side={side} open={false} onToggle={() => layout.toggle(side)} />
+        </div>
+        {dock.columns.map((column) => (
+          <RailTabs key={keyOf(column)} {...tabs(column)} onOpen={layout.show} />
         ))}
-      {menu !== undefined && (
-        <ContextMenu
-          heading={{ title: TAB_SPECS[menu.tab].name, detail: "Tab" }}
-          groups={[layout.tabCommands(menu.tab)]}
-          opening={menu.opening}
-          onClose={closeMenu}
+        {menuView}
+      </aside>
+    );
+  }
+  const outer = side === "left" ? 0 : dock.columns.length - 1;
+  return (
+    <aside className={`dock dock-${side}`} aria-label={label}>
+      {dock.columns.map((column, index) => (
+        <DockColumn
+          key={keyOf(column)}
+          {...props}
+          column={column}
+          tabs={tabs(column)}
+          folds={index === outer}
         />
-      )}
+      ))}
+      {menuView}
     </aside>
   );
 }
+
+/** One column: its tabs, the help of the one in front, its edge, and the tabs' content. */
+function DockColumn(
+  props: DockProps & {
+    readonly column: Column;
+    readonly tabs: TabsProps;
+    /** True for the column at the window's edge, which holds the dock's fold button. */
+    readonly folds: boolean;
+  },
+) {
+  const { side, layout, column } = props;
+  const name = TAB_SPECS[column.front].name;
+  const hint = layout.hint;
+  const where =
+    hint === undefined
+      ? undefined
+      : "into" in hint && column.tabs.includes(hint.into)
+        ? "into"
+        : "beside" in hint && column.tabs.includes(hint.beside)
+          ? hint.edge
+          : undefined;
+  const target = dropTarget(layout, (e, tab) => placementIn(column, tab, e));
+  return (
+    <section
+      className={`panel dock-column${where === undefined ? "" : ` drop-${where}`}`}
+      style={{ "--column-width": `${column.width}px` } as CSSProperties}
+      aria-label={`${name} column`}
+      {...target}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) layout.aim(undefined);
+      }}
+    >
+      <Splitter
+        side={side}
+        name={`the ${name} column`}
+        width={column.width}
+        onResize={(width) => layout.resize(column.front, width)}
+      />
+      <div className="panel-heading">
+        <PanelTabs {...props.tabs} onSelect={layout.show} onDrag={layout.drag} />
+        <PanelHelp {...TAB_SPECS[column.front].help} />
+        {props.folds && <FoldButton side={side} open onToggle={() => layout.toggle(side)} />}
+      </div>
+      {column.tabs.map((tab) => (
+        <div
+          key={tab}
+          role="tabpanel"
+          id={`tabpanel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+          className={`dock-body tab-${tab}${TAB_SPECS[tab].fills ? " fills" : ""}`}
+          hidden={tab !== column.front}
+        >
+          {props.panes[tab]}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * The drag handlers of a place tabs can be dropped on: while a tab is dragged over it, `aimAt`
+ * says where the tab would go, which the docks show; letting go there moves it.
+ */
+function dropTarget(
+  layout: Layout,
+  aimAt: (e: DragEvent<HTMLElement>, tab: Tab) => Placement | undefined,
+) {
+  return {
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      const tab = layout.dragging;
+      if (tab === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      const place = aimAt(e, tab);
+      if (JSON.stringify(place) !== JSON.stringify(layout.hint)) layout.aim(place);
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      const tab = layout.dragging;
+      if (tab === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const place = aimAt(e, tab);
+      if (place !== undefined) layout.move({ tab, to: place });
+      layout.drag(undefined);
+    },
+  };
+}
+
+/** Where `tab`, dragged over `column` at the pointer, would go; nowhere over its own lone column. */
+function placementIn(column: Column, tab: Tab, e: DragEvent<HTMLElement>): Placement | undefined {
+  if (column.tabs.length === 1 && column.front === tab) return undefined;
+  const target = e.target as Element;
+  if (target.closest(".panel-heading") !== null) {
+    const on = target.closest<HTMLElement>("[data-tab]")?.dataset.tab;
+    return { into: column.front, before: isTab(on) ? on : undefined };
+  }
+  const box = e.currentTarget.getBoundingClientRect();
+  const at = (e.clientX - box.left) / box.width;
+  if (at < EDGE) return { beside: column.front, edge: "before" };
+  if (at > 1 - EDGE) return { beside: column.front, edge: "after" };
+  return { into: column.front };
+}
+
+/** A column's key, kept while its tabs are reordered, so their content stays mounted. */
+const keyOf = (column: Column) => [...column.tabs].sort().join();
 
 /**
  * Whether `signal` changed while out of sight: true from such a change until the tab is seen,

@@ -18,13 +18,8 @@ body {
   --left-width: var(--panel-width);
   --right-width: var(--panel-width);
   display: grid;
-  /*
-   * The docks give way in small windows so the 3D view keeps most of the width; not below
-   * 260 px, which their tabs, help and fold need.
-   */
-  grid-template-columns:
-    min(var(--left-width), max(28vw, 260px)) minmax(0, 1fr)
-    min(var(--right-width), max(28vw, 260px));
+  /* The docks' widths come fitted to the window (`fit` in docks.ts). */
+  grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
   grid-template-rows: var(--bar-height) minmax(0, 1fr) var(--status-height);
   grid-template-areas:
     "bar bar bar"
@@ -183,26 +178,48 @@ body {
 }
 
 /*
- * A dock (guidelines, "Panels"): its heading stays in place and the tab in front scrolls under
- * it; a tab that fills it, as the Assistant does, scrolls inside itself.
+ * A dock (guidelines, "Panels"): its columns side by side. A column's heading stays in place
+ * and the tab in front scrolls under it; a tab that fills it, as the Assistant does, scrolls
+ * inside itself.
  */
 .dock {
-  position: relative;
   display: flex;
-  flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  padding: 0;
   overflow: hidden;
 }
 
 .dock-left {
   grid-area: left;
-  border-right: 1px solid var(--color-border);
 }
 
 .dock-right {
   grid-area: right;
+}
+
+.dock-column {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--column-width);
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dock-left > .dock-column,
+.dock-left.folded {
+  border-right: 1px solid var(--color-border);
+}
+
+.dock-right > .dock-column,
+.dock-right.folded {
   border-left: 1px solid var(--color-border);
+}
+
+.dock-rail {
+  flex-direction: column;
 }
 
 .dock-body {
@@ -222,18 +239,28 @@ body {
   display: none;
 }
 
-/* While a tab is dragged, both docks show they take it; an empty one is a rail to drop on. */
-.frame.dragging-tab .dock {
-  outline: 2px dashed var(--color-selection);
-  outline-offset: -4px;
-}
-
+/* A dock without columns, while a tab is dragged: a rail to drop it on. */
 .dock-empty {
   display: grid;
   justify-items: center;
   align-content: start;
   padding-top: var(--space-4);
   color: var(--color-text-muted);
+  outline: 2px dashed var(--color-selection);
+  outline-offset: -4px;
+}
+
+/* Where a dragged tab would go: into the column, or a new column on one of its edges. */
+.drop-into {
+  box-shadow: inset 0 0 0 2px var(--color-selection);
+}
+
+.drop-before {
+  box-shadow: inset 4px 0 0 var(--color-selection);
+}
+
+.drop-after {
+  box-shadow: inset -4px 0 0 var(--color-selection);
 }
 
 .viewport {
@@ -1431,6 +1458,11 @@ code {
   }
 
   .dock {
+    flex-direction: column;
+  }
+
+  .dock-column {
+    width: auto;
     border: 0;
     border-bottom: 1px solid var(--color-border);
   }

@@ -2,111 +2,219 @@ import { describe, expect, it } from "vitest";
 import {
   asFirstLaidOut,
   bringToFront,
+  DEFAULT_WIDTH,
+  type Docks,
   FIRST_DOCKS,
+  fit,
   inSight,
   MAX_WIDTH,
+  MIN_VIEW_WIDTH,
+  MIN_WIDTH,
   moveTab,
-  putBack,
-  resizeDock,
+  RAIL_WIDTH,
+  resizeColumn,
   restoreDocks,
   sideOf,
   toggleDock,
 } from "./docks.ts";
 
+/** Each dock's columns as their tabs, the one in front starred. */
+const shape = (docks: Docks) => ({
+  left: docks.left.columns.map((c) => c.tabs.map((t) => (t === c.front ? `${t}*` : t))),
+  right: docks.right.columns.map((c) => c.tabs.map((t) => (t === c.front ? `${t}*` : t))),
+});
+
+/** The Inspector and the Assistant side by side on the right. */
+const sideBySide = moveTab(FIRST_DOCKS, {
+  tab: "assistant",
+  to: { beside: "inspector", edge: "after" },
+});
+
 describe("docks", () => {
   it("first lays out Model and Changes on the left, the Inspector and the Assistant on the right", () => {
-    expect(FIRST_DOCKS.left.tabs).toEqual(["model", "change-set"]);
-    expect(FIRST_DOCKS.right.tabs).toEqual(["inspector", "assistant"]);
+    expect(shape(FIRST_DOCKS)).toEqual({
+      left: [["model*", "change-set"]],
+      right: [["inspector*", "assistant"]],
+    });
     expect(inSight(FIRST_DOCKS, "inspector")).toBe(true);
     expect(inSight(FIRST_DOCKS, "assistant")).toBe(false);
   });
 
-  it("brings a tab in front and unfolds its dock", () => {
-    const folded = toggleDock(FIRST_DOCKS, "right");
-    const docks = bringToFront(folded, "assistant");
-    expect(docks.right).toMatchObject({ front: "assistant", open: true });
-    expect(docks.left).toBe(FIRST_DOCKS.left);
+  it("brings a tab in front of its column and unfolds its dock", () => {
+    const docks = bringToFront(toggleDock(FIRST_DOCKS, "right"), "assistant");
+    expect(shape(docks).right).toEqual([["inspector", "assistant*"]]);
+    expect(docks.right.open).toBe(true);
   });
 
-  it("does not show a tab whose dock is folded", () => {
-    expect(inSight(toggleDock(FIRST_DOCKS, "left"), "model")).toBe(false);
+  it("folds a dock with all its columns", () => {
+    const folded = toggleDock(sideBySide, "right");
+    expect(inSight(folded, "inspector")).toBe(false);
+    expect(inSight(folded, "assistant")).toBe(false);
   });
 
-  it("moves a tab to the other dock, last and in front, and unfolds it", () => {
-    const docks = moveTab(toggleDock(FIRST_DOCKS, "left"), { tab: "assistant", to: "left" });
-    expect(docks.left).toMatchObject({
-      tabs: ["model", "change-set", "assistant"],
-      front: "assistant",
-      open: true,
+  it("puts a tab in a column of its own beside another, so both are in sight", () => {
+    expect(shape(sideBySide).right).toEqual([["inspector*"], ["assistant*"]]);
+    expect(inSight(sideBySide, "inspector")).toBe(true);
+    expect(inSight(sideBySide, "assistant")).toBe(true);
+  });
+
+  it("opens a new column on the edge it is dropped on", () => {
+    const docks = moveTab(FIRST_DOCKS, {
+      tab: "change-set",
+      to: { beside: "model", edge: "before" },
     });
-    expect(docks.right.tabs).toEqual(["inspector"]);
-    expect(sideOf(docks, "assistant")).toBe("left");
+    expect(shape(docks).left).toEqual([["change-set*"], ["model*"]]);
   });
 
-  it("puts a moved tab before the one it is dropped on", () => {
-    const docks = moveTab(FIRST_DOCKS, { tab: "inspector", to: "left", before: "change-set" });
-    expect(docks.left.tabs).toEqual(["model", "inspector", "change-set"]);
+  it("puts a tab into another column, before the tab it is dropped on", () => {
+    const docks = moveTab(FIRST_DOCKS, {
+      tab: "inspector",
+      to: { into: "model", before: "change-set" },
+    });
+    expect(shape(docks)).toEqual({
+      left: [["model", "inspector*", "change-set"]],
+      right: [["assistant*"]],
+    });
   });
 
-  it("reorders a tab within its dock", () => {
-    const docks = moveTab(FIRST_DOCKS, { tab: "assistant", to: "right", before: "inspector" });
-    expect(docks.right.tabs).toEqual(["assistant", "inspector"]);
-    expect(docks.right.front).toBe("assistant");
+  it("removes the column a tab leaves empty", () => {
+    const docks = moveTab(sideBySide, { tab: "assistant", to: { into: "inspector" } });
+    expect(shape(docks).right).toEqual([["inspector", "assistant*"]]);
   });
 
-  it("leaves a tab dropped on itself where it is", () => {
-    const docks = moveTab(FIRST_DOCKS, { tab: "change-set", to: "left", before: "change-set" });
-    expect(docks.left).toMatchObject({ tabs: ["model", "change-set"], front: "change-set" });
+  it("reorders a tab within its column", () => {
+    const docks = moveTab(FIRST_DOCKS, {
+      tab: "assistant",
+      to: { into: "inspector", before: "inspector" },
+    });
+    expect(shape(docks).right).toEqual([["assistant*", "inspector"]]);
+  });
+
+  it("moves a tab last in its own column when dropped on the column", () => {
+    const docks = moveTab(FIRST_DOCKS, { tab: "model", to: { into: "model" } });
+    expect(shape(docks).left).toEqual([["change-set", "model*"]]);
+  });
+
+  it("leaves a tab where it is when placed before itself or beside the column it holds alone", () => {
+    expect(
+      shape(moveTab(FIRST_DOCKS, { tab: "model", to: { into: "change-set", before: "model" } })),
+    ).toEqual(shape(FIRST_DOCKS));
+    expect(
+      shape(moveTab(sideBySide, { tab: "assistant", to: { beside: "assistant", edge: "after" } })),
+    ).toEqual(shape(sideBySide));
+  });
+
+  it("takes a tab out of its column into a column of its own", () => {
+    const docks = moveTab(FIRST_DOCKS, {
+      tab: "change-set",
+      to: { beside: "change-set", edge: "after" },
+    });
+    expect(shape(docks).left).toEqual([["model*"], ["change-set*"]]);
+  });
+
+  it("moves a tab to the other dock's column next to the 3D view", () => {
+    const docks = moveTab(sideBySide, { tab: "model", to: { side: "right" } });
+    expect(shape(docks)).toEqual({
+      left: [["change-set*"]],
+      right: [["inspector", "model*"], ["assistant*"]],
+    });
+    expect(sideOf(docks, "model")).toBe("right");
+  });
+
+  it("opens a column in a dock without any", () => {
+    const empty = moveTab(moveTab(FIRST_DOCKS, { tab: "model", to: { side: "right" } }), {
+      tab: "change-set",
+      to: { side: "right" },
+    });
+    expect(empty.left.columns).toEqual([]);
+    const docks = moveTab(toggleDock(empty, "left"), { tab: "assistant", to: { side: "left" } });
+    expect(shape(docks).left).toEqual([["assistant*"]]);
+    expect(docks.left.open).toBe(true);
   });
 
   it("brings the next tab in front where the tab in front leaves", () => {
-    const docks = moveTab(FIRST_DOCKS, { tab: "model", to: "right" });
-    expect(docks.left).toMatchObject({ tabs: ["change-set"], front: "change-set" });
+    const docks = moveTab(FIRST_DOCKS, { tab: "model", to: { side: "right" } });
+    expect(shape(docks).left).toEqual([["change-set*"]]);
   });
 
-  it("keeps the tab in front where another tab leaves", () => {
-    const docks = moveTab(FIRST_DOCKS, { tab: "change-set", to: "right" });
-    expect(docks.left.front).toBe("model");
-  });
-
-  it("leaves a dock without tabs with none in front", () => {
-    const once = moveTab(FIRST_DOCKS, { tab: "model", to: "right" });
-    const docks = moveTab(once, { tab: "change-set", to: "right" });
-    expect(docks.left).toMatchObject({ tabs: [], front: undefined });
-    expect(docks.right.tabs).toHaveLength(4);
-  });
-
-  it("keeps widths within what docks accept", () => {
-    expect(resizeDock(FIRST_DOCKS, "left", 2000).left.width).toBe(MAX_WIDTH);
+  it("keeps column widths within what columns accept", () => {
+    expect(resizeColumn(FIRST_DOCKS, "model", 2000).left.columns[0]?.width).toBe(MAX_WIDTH);
   });
 
   it("tells a moved layout from the first one, whatever the widths and folds", () => {
-    expect(asFirstLaidOut(resizeDock(toggleDock(FIRST_DOCKS, "left"), "right", 400))).toBe(true);
-    expect(asFirstLaidOut(moveTab(FIRST_DOCKS, { tab: "assistant", to: "left" }))).toBe(false);
-  });
-
-  it("puts the tabs back where they were first, keeping the widths and unfolding the docks", () => {
-    const moved = toggleDock(
-      moveTab(resizeDock(FIRST_DOCKS, "right", 420), { tab: "model", to: "right" }),
-      "left",
+    expect(asFirstLaidOut(resizeColumn(toggleDock(FIRST_DOCKS, "left"), "inspector", 400))).toBe(
+      true,
     );
-    const back = putBack(moved);
-    expect(asFirstLaidOut(back)).toBe(true);
-    expect(back.right.width).toBe(420);
-    expect(back.left.open).toBe(true);
+    expect(asFirstLaidOut(sideBySide)).toBe(false);
   });
 
-  it("restores the docks kept from an earlier visit", () => {
-    const moved = moveTab(FIRST_DOCKS, { tab: "assistant", to: "left" });
-    expect(restoreDocks(JSON.parse(JSON.stringify(moved)))).toEqual(moved);
+  describe("fitting the window", () => {
+    it("draws the docks as kept when the window holds them", () => {
+      expect(fit(sideBySide, 1920, [])).toBe(sideBySide);
+    });
+
+    it("narrows every column alike, not below their least width, to keep the 3D view's room", () => {
+      const docks = fit(sideBySide, 1300, []);
+      const widths = [...docks.left.columns, ...docks.right.columns].map((c) => c.width);
+      expect(widths.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1300 - MIN_VIEW_WIDTH);
+      expect(new Set(widths).size).toBe(1);
+      expect(Math.min(...widths)).toBeGreaterThanOrEqual(MIN_WIDTH);
+    });
+
+    it("shows a dock's columns as one when even their least width is too wide", () => {
+      const docks = fit(sideBySide, 3 * MIN_WIDTH + MIN_VIEW_WIDTH - 1, ["assistant"]);
+      expect(shape(docks).right).toEqual([["inspector", "assistant*"]]);
+      expect(shape(docks).left).toEqual(shape(sideBySide).left);
+    });
+
+    it("puts in front of columns shown as one the tab brought in front last", () => {
+      const narrow = 3 * MIN_WIDTH + MIN_VIEW_WIDTH - 1;
+      expect(fit(sideBySide, narrow, ["inspector", "assistant"]).right.columns[0]?.front).toBe(
+        "inspector",
+      );
+      expect(fit(sideBySide, narrow, []).right.columns[0]?.front).toBe("inspector");
+    });
+
+    it("counts a folded dock as its rail", () => {
+      const folded = toggleDock(sideBySide, "right");
+      expect(fit(folded, DEFAULT_WIDTH + RAIL_WIDTH + MIN_VIEW_WIDTH, [])).toBe(folded);
+    });
   });
 
-  it("restores the first layout when what was kept misses or repeats a tab", () => {
-    const missing = { ...FIRST_DOCKS, right: { ...FIRST_DOCKS.right, tabs: ["inspector"] } };
-    const repeated = { ...FIRST_DOCKS, right: { ...FIRST_DOCKS.right, tabs: ["model"] } };
-    expect(restoreDocks(missing)).toBe(FIRST_DOCKS);
-    expect(restoreDocks(repeated)).toBe(FIRST_DOCKS);
-    expect(restoreDocks(null)).toBe(FIRST_DOCKS);
-    expect(restoreDocks({ left: { tabs: ["shelf"] }, right: FIRST_DOCKS.right })).toBe(FIRST_DOCKS);
+  describe("restoring", () => {
+    it("restores the docks kept from an earlier visit", () => {
+      expect(restoreDocks(JSON.parse(JSON.stringify(sideBySide)))).toEqual(sideBySide);
+    });
+
+    it("makes each dock kept before columns one column", () => {
+      const kept = {
+        left: {
+          tabs: ["model", "change-set", "assistant"],
+          front: "assistant",
+          width: 400,
+          open: true,
+        },
+        right: { tabs: ["inspector"], front: "inspector", width: 300, open: false },
+      };
+      const docks = restoreDocks(kept);
+      expect(shape(docks)).toEqual({
+        left: [["model", "change-set", "assistant*"]],
+        right: [["inspector*"]],
+      });
+      expect(docks.left.columns[0]?.width).toBe(400);
+      expect(docks.right.open).toBe(false);
+    });
+
+    it("restores the first layout when what was kept misses, repeats or misnames a tab", () => {
+      const right = (tabs: string[]) => ({
+        ...FIRST_DOCKS,
+        right: { open: true, columns: [{ tabs, front: tabs[0], width: 300 }] },
+      });
+      expect(restoreDocks(right(["inspector"]))).toBe(FIRST_DOCKS);
+      expect(restoreDocks(right(["inspector", "assistant", "model"]))).toBe(FIRST_DOCKS);
+      expect(restoreDocks(right(["inspector", "shelf"]))).toBe(FIRST_DOCKS);
+      expect(restoreDocks(right([]))).toBe(FIRST_DOCKS);
+      expect(restoreDocks(null)).toBe(FIRST_DOCKS);
+    });
   });
 });

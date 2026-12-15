@@ -33,26 +33,34 @@ can work before they learn CityGML.
   selection (one feature with its versions, a feature made in the change set, or several at
   once, where setting a property sets it on all of them) and the tool at work, and the
   **Assistant**, a conversation with the language model whose changes come back as drafts.
-- Each tab has an icon and a name; a narrow panel, or one holding three tabs or more, names
-  only the tab in front, and a folded panel keeps the icons on its rail. A tab is dragged
-  along its panel or to the other one, or moved from its menu (right-click, Shift+F10) or
-  the command bar; a panel left without tabs takes no room, and **Put the panels back as
-  first laid out** restores them. Every tab can live on either side.
+- A panel is a row of **columns**, each holding some of the tabs, one in front; it starts
+  with one. Each tab has an icon and a name; a narrow column, or one holding three tabs or
+  more, names only the tab in front. A dragged tab goes where the column under the pointer
+  shows: onto its tabs, into it before the tab it is on; near its left or right edge, into a
+  new column on that side; elsewhere, into it last. Its menu (right-click, Shift+F10) offers
+  the same: to the other panel, into a column of its own, beside or into another column; the
+  command bar has the first two. A column left without tabs goes, a panel without columns
+  takes no room, and **Put the panels back as first laid out** restores them. Every tab can
+  live on either side, so the Inspector and the Assistant can sit side by side.
+- The 3D view keeps at least 360 px: columns narrow alike to fit the window, and when even
+  their least width is too much, the panel with the most columns shows them as one, without
+  changing what is kept; a wider window puts them back side by side.
 - **Nothing takes a tab's place behind the person's back.** What the Assistant selects, or
-  what the person clicks, does not bring the Inspector in front of the conversation: the tab
-  out of sight carries a dot instead (a new selection, a new answer, an answer under way),
-  and the question box says what the Assistant sees. Only a tool or an import that needs its
-  fields brings the Inspector in front, as it starts. **Ask or find** in the top bar (Ask
-  EPSq) or <kbd>\\</kbd> brings the Assistant in front.
+  what the person clicks, does not bring the Inspector in front of the conversation when the
+  two share a column: the tab out of sight carries a dot instead (a new selection, a new
+  answer, an answer under way), and the question box says what the Assistant sees. Only a
+  tool or an import that needs its fields brings the Inspector in front, as it starts. **Ask
+  or find** in the top bar (Ask EPSq) or <kbd>\\</kbd> brings the Assistant in front.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
   icons with names. There is no bottom panel.
 - **Command bar** (⌘K / Ctrl+K) reaches every action. Typing a request and typing a command
   use the same box: Ask EPSq takes the request to the Assistant.
-- **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded to
-  a rail (<kbd>[</kbd> left, <kbd>]</kbd> right; <kbd>\\</kbd> shows or hides the Assistant
-  wherever it is), so the 3D view can take the room; the editor remembers them and where
-  each tab is. The **status bar**
-  says what the view shows, what is selected and where the pointer is, in the database CRS.
+- **Columns** are resized by dragging their edge toward the 3D view (or with the arrow keys
+  on it). Each panel has one fold button, at the window's edge, which folds all its columns
+  to a rail of their tabs' icons (<kbd>[</kbd> left, <kbd>]</kbd> right; <kbd>\\</kbd> shows
+  or hides the Assistant wherever it is), so the 3D view can take the room; the editor
+  remembers widths, folds and where each tab is. The **status bar** says what the view
+  shows, what is selected and where the pointer is, in the database CRS.
 - The editor **opens on the city**: where the camera last stopped, or around the model's
   first feature. Nothing important waits for a pick in a list.
 

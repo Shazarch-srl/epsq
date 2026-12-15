@@ -250,8 +250,8 @@ function Editor() {
   // A tab out of sight carries a dot when what it shows changed: the Inspector for a new
   // selection (the Assistant's included), the Assistant while it answers and for its answer.
   const selection = `${selectedId ?? ""}|${selectedNew ?? ""}|${group.length}:${group[0]?.objectid ?? ""}`;
-  const inspectorUnseen = useUnseen(selection, inSight(layout.docks, "inspector"));
-  const assistantShown = inSight(layout.docks, "assistant");
+  const inspectorUnseen = useUnseen(selection, inSight(layout.shown, "inspector"));
+  const assistantShown = inSight(layout.shown, "assistant");
   const answerUnseen = useUnseen(conversation.exchanges.at(-1)?.answer, assistantShown);
   const marks = {
     ...(inspectorUnseen && { inspector: "The selection changed" }),
@@ -445,10 +445,7 @@ function Editor() {
   };
 
   return (
-    <div
-      className={layout.dragging === undefined ? "frame" : "frame dragging-tab"}
-      style={layout.style}
-    >
+    <div className="frame" style={layout.style}>
       <ChangeSetBar onReview={() => showInChangeSet("review")} onAsk={askAssistant} />
       {importer.input}
       <DockPanel side="left" layout={layout} panes={panes} marks={marks} />
