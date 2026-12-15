@@ -1,7 +1,8 @@
 /**
- * The Assistant tab (docs/architecture/llm-tools.md, docs/ux/guidelines.md): a conversation
- * with the language model the person set up, which sees the selection and the open draft and
- * uses the same tools as MCP clients. The thread reads like a chat: the person's questions on
+ * The Assistant panel (docs/architecture/llm-tools.md, docs/ux/guidelines.md), on the right
+ * beside the Inspector, which shows what it selects: a conversation with the language model
+ * the person set up, which sees the selection and the open draft and uses the same tools as
+ * MCP clients. The thread reads like a chat: the person's questions on
  * the right, each answer below with what the model did folded away and what the person can do
  * with it; the question box stays at the bottom. Changes come back as draft change sets the
  * person reviews and commits (ADR-0007).
@@ -14,7 +15,7 @@ import type { Member } from "./Completeness.tsx";
 import type { AskContext, Conversation } from "./conversation.ts";
 import { SETTINGS_URL } from "./desktop-types.ts";
 import { useEditing } from "./editing.tsx";
-import { PanelHelp, Term } from "./help.tsx";
+import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 
 interface Availability {
@@ -32,7 +33,7 @@ const EXAMPLES = [
   "Export the buildings without a roof type as a table",
 ];
 
-/** The Assistant tab: the conversation, and where to ask. */
+/** The Assistant panel's content: the conversation, and where to ask. */
 export function AssistantPanel(props: {
   readonly conversation: Conversation;
   readonly context: AskContext;
@@ -160,7 +161,6 @@ export function AssistantPanel(props: {
           >
             <Icon name="new" size={18} />
           </button>
-          <PanelHelp topic="ask" name="the Assistant" />
         </div>
         <p className="assistant-footer muted">
           {availability?.status === "ok" && ready

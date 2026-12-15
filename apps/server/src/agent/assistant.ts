@@ -21,8 +21,8 @@ export interface Step {
   readonly found?: Found;
   /** What the model selected in the editor, which the editor selects as the step arrives. */
   readonly selected?: Found;
-  /** How many features a geometry check read, and how many of them it found something in. */
-  readonly checked?: { readonly features: number; readonly withFindings: number };
+  /** How many features a geometry check read, and those it found something in. */
+  readonly checked?: Checked;
   /** The features the tool's answer names, by objectid, for the editor to link to them. */
   readonly features?: readonly string[];
   /** A file the tool made, for the person to save; the model is told only its name. */
@@ -34,6 +34,16 @@ export interface Found {
   readonly total: number;
   readonly more?: true;
   readonly query: FeatureQuery;
+}
+
+/**
+ * How many features a geometry check read, how many it found something in, and the query
+ * that finds those, for the editor to select them whether the model does or not.
+ */
+export interface Checked {
+  readonly features: number;
+  readonly withFindings: number;
+  readonly flagged?: FeatureQuery;
 }
 
 /** Most selected features named to the model; it can find or explain the rest. */
@@ -48,8 +58,11 @@ const SYSTEM =
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
   "adds buildings, areas, trees or objects, corrects a roof, splits or merges parts, changes " +
   "a construction's class, removes features or groups them, and undo its steps; select " +
-  "features in the editor. Asked to select or show features, select them: the person then " +
-  "sees them in the 3D view and the Inspector.";
+  "features in the editor. You select with the select tool: asked to select, show or " +
+  "highlight features, call it, with the query that finds them or the objectids a check or " +
+  "a search named, then say what you selected. Never ask the person to select features by " +
+  "hand and never say you cannot select: the selection shows them in the 3D view and the " +
+  "Inspector.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
 const MAX_ROUNDS = 25;
 /** Most characters of one tool answer the model reads, so one answer cannot fill its context. */
@@ -211,13 +224,23 @@ function foundIn(value: unknown): Found | undefined {
   return { total: value.total, ...(value.more === true ? { more: true } : {}), query };
 }
 
-/** How many features a geometry check read and found something in, as check answers it. */
-function checkedIn(value: unknown): Step["checked"] {
-  return isRecord(value) &&
-    typeof value.checked === "number" &&
-    typeof value.withFindings === "number"
-    ? { features: value.checked, withFindings: value.withFindings }
-    : undefined;
+/** What a geometry check read and found something in, as check answers it. */
+function checkedIn(value: unknown): Checked | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.checked !== "number" ||
+    typeof value.withFindings !== "number" ||
+    !Array.isArray(value.features)
+  )
+    return undefined;
+  const objectids = value.features.flatMap((f: unknown) =>
+    isRecord(f) && typeof f.objectid === "string" ? [f.objectid] : [],
+  );
+  return {
+    features: value.checked,
+    withFindings: value.withFindings,
+    ...(objectids.length === 0 ? {} : { flagged: { objectids } }),
+  };
 }
 
 /** The objectids a tool's answer names: the feature it explains, the features it lists. */

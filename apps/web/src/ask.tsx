@@ -36,8 +36,15 @@ export interface Step {
   readonly found?: Found;
   /** What the model selected in the editor. */
   readonly selected?: Found;
-  /** How many features a geometry check read, and found something in. */
-  readonly checked?: { readonly features: number; readonly withFindings: number };
+  /**
+   * How many features a geometry check read and found something in, and the query that
+   * finds those.
+   */
+  readonly checked?: {
+    readonly features: number;
+    readonly withFindings: number;
+    readonly flagged?: FeatureQuery;
+  };
   readonly features?: readonly string[];
   readonly file?: SavedFile;
 }
@@ -67,6 +74,7 @@ export function AnswerView(props: {
   // Features known to exist: those the tools named, and the selection the question went with.
   const named = new Set([...answer.steps.flatMap((s) => s.features ?? []), ...props.selected]);
   const drafts = [...new Set(answer.steps.flatMap((s) => s.changeSet ?? []))];
+  const modelSelected = answer.steps.some((s) => s.selected !== undefined);
   const select = async (query: FeatureQuery) => {
     setSelecting(true);
     const sent = await findAll(query);
@@ -141,19 +149,19 @@ export function AnswerView(props: {
       {!working && (
         <div className="assistant-actions">
           {answer.steps.map((step, i) => {
-            const found = step.selected ?? step.found;
+            const offer = selectionOffer(step, modelSelected);
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: steps never reorder.
               <Fragment key={i}>
-                {found !== undefined && found.total > 0 && (
+                {offer !== undefined && (
                   <button
                     type="button"
                     className="button"
                     disabled={selecting}
-                    onClick={() => void select(found.query)}
+                    onClick={() => void select(offer.query)}
                   >
                     <Icon name="select" size={16} />
-                    {selectLabel(found, step.selected !== undefined)}
+                    {offer.label}
                   </button>
                 )}
                 {step.file?.content !== undefined && (
@@ -183,11 +191,37 @@ export function AnswerView(props: {
   );
 }
 
-/** What selecting a search's features again says: how many, the first ones past the limit. */
-function selectLabel(found: Found, again: boolean): string {
-  if (found.more !== undefined) return `Select the first ${MAX_OBJECTIDS.toLocaleString()}`;
-  if (again) return found.total === 1 ? "Select it again" : "Select them again";
-  return found.total === 1 ? "Select it" : `Select all ${found.total.toLocaleString()}`;
+/**
+ * The selection a step offers, and its button's words: what the model selected, to select
+ * again; what a search found; what a check found something in, unless the model selected
+ * already, so the person can always select what the answer is about.
+ */
+export function selectionOffer(
+  step: Step,
+  modelSelected: boolean,
+): { readonly query: FeatureQuery; readonly label: string } | undefined {
+  const found = step.selected ?? step.found;
+  if (found !== undefined && found.total > 0) {
+    const label =
+      found.more !== undefined
+        ? `Select the first ${MAX_OBJECTIDS.toLocaleString()}`
+        : step.selected !== undefined
+          ? found.total === 1
+            ? "Select it again"
+            : "Select them again"
+          : found.total === 1
+            ? "Select it"
+            : `Select all ${found.total.toLocaleString()}`;
+    return { query: found.query, label };
+  }
+  const { checked } = step;
+  if (checked?.flagged === undefined || modelSelected) return undefined;
+  const n = checked.withFindings;
+  return {
+    query: checked.flagged,
+    label:
+      n === 1 ? "Select the one with findings" : `Select the ${n.toLocaleString()} with findings`,
+  };
 }
 
 /** Seconds since the question went, so a long answer is seen to be under way. */

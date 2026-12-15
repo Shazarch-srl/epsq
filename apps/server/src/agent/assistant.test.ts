@@ -277,6 +277,30 @@ describe("converse", () => {
     ]);
   });
 
+  it("gives the editor the query that selects what a geometry check found something in", async () => {
+    const checker: Tool = {
+      ...tool("check", true),
+      call: async () => ({
+        ok: true,
+        value: {
+          checked: 3,
+          withFindings: 2,
+          features: [
+            { objectid: "B1", findings: { "geometry.planarity": 1 } },
+            { objectid: "B3", findings: { "geometry.closed": 2 } },
+          ],
+        },
+      }),
+    };
+    const { provider } = scripted([{ ok: true, calls: [{ id: "1", name: "check", args: {} }] }]);
+    const answer = await converse({ provider, tools: [checker], instruction: "?", selection: [] });
+    expect(answer.steps[0]?.checked).toEqual({
+      features: 3,
+      withFindings: 2,
+      flagged: { objectids: ["B1", "B3"] },
+    });
+  });
+
   it("asks the model with the selection, and records the person's words alone", async () => {
     const { provider, seen } = scripted([
       { ok: true, calls: [{ id: "1", name: "propose", args: { intent: "x" } }] },

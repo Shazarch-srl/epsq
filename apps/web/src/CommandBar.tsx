@@ -1,7 +1,7 @@
 /**
  * The command bar (⌘K / Ctrl+K, docs/ux/guidelines.md and docs/architecture/llm-tools.md):
  * find any command by name and run it, go to a feature by name or identifier, or ask EPSq
- * in words, which opens the Assistant tab (`assistant.tsx`) with the question.
+ * in words, which opens the Assistant panel (`assistant.tsx`) with the question.
  */
 import type { FeatureSummary } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
@@ -41,7 +41,7 @@ export function useCommandBar(): { readonly open: boolean; setOpen(open: boolean
 }
 
 export function CommandBar(props: {
-  /** Ask EPSq in the Assistant tab; an empty question only opens it. */
+  /** Ask EPSq in the Assistant panel; an empty question only opens it. */
   readonly onAsk: (question: string) => void;
   readonly onClose: () => void;
 }) {

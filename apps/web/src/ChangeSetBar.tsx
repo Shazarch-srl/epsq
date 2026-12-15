@@ -17,7 +17,7 @@ import { Icon } from "./icons.tsx";
 export function ChangeSetBar(props: {
   /** Show the change set's list of changes and its commit. */
   readonly onReview: () => void;
-  /** Ask EPSq in the Assistant tab, from the command bar. */
+  /** Ask EPSq in the Assistant panel, from the command bar. */
   readonly onAsk: (question: string) => void;
 }) {
   const editing = useEditing();

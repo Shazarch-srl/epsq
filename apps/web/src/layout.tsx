@@ -1,11 +1,12 @@
 /**
- * Panel sizes (docs/ux/guidelines.md, "A professional tool, kept minimal"): the side panels can
- * be resized by dragging their edge or with the arrow keys, and every panel can be folded away
- * to give the 3D view the room. Sizes and folds are kept between visits.
+ * Panel sizes (docs/ux/guidelines.md, "A professional tool, kept minimal"): the side panels (the
+ * model panel on the left, the Inspector and the Assistant on the right) can be resized by
+ * dragging their edge or with the arrow keys, and every panel can be folded away to give the
+ * 3D view the room. Sizes and folds are kept between visits.
  */
 import { type CSSProperties, useCallback, useState } from "react";
 import { usePublishCommands } from "./commands.tsx";
-import { Icon } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 
 const KEY = "epsq.layout";
 const MIN = 220;
@@ -13,29 +14,45 @@ const MAX = 560;
 const DEFAULT = 300;
 /** One arrow key press, in pixels; with Shift, four times as much. */
 const STEP = 16;
+/**
+ * The narrowest window that holds the three side panels open beside a usable 3D view; in a
+ * narrower one, opening the Assistant folds the model panel.
+ */
+const ROOMY = 1280;
 
-export type Side = "left" | "right";
+/** The model panel (left), the Inspector (right) and the Assistant (right of the Inspector). */
+export type Panel = "left" | "right" | "assistant";
 
 interface Sizes {
   readonly left: number;
   readonly right: number;
+  readonly assistant: number;
   readonly leftOpen: boolean;
   readonly rightOpen: boolean;
+  readonly assistantOpen: boolean;
 }
 
+// The Assistant starts folded on its rail: the 3D view keeps the room until it is asked for.
 const START: Sizes = {
   left: DEFAULT,
   right: DEFAULT,
+  assistant: DEFAULT,
   leftOpen: true,
   rightOpen: true,
+  assistantOpen: false,
 };
+
+/** Each panel's key, which folds and unfolds it. */
+const KEYS: Readonly<Record<Panel, string>> = { left: "[", right: "]", assistant: "\\" };
 
 export interface Layout {
   readonly sizes: Sizes;
   /** CSS variables the frame's grid reads. */
   readonly style: CSSProperties;
-  resize(side: Side, width: number): void;
-  toggle(panel: Side): void;
+  resize(panel: Panel, width: number): void;
+  toggle(panel: Panel): void;
+  /** Unfolds `panel`; the Assistant, in a narrow window, folds the model panel to make room. */
+  open(panel: Panel): void;
 }
 
 /** A width the panels accept. */
@@ -52,10 +69,11 @@ export function useLayout(): Layout {
     });
   }, []);
   const toggle = useCallback(
-    (panel: Side) =>
+    (panel: Panel) =>
       setSizes((current) => {
-        const flag = `${panel}Open` as const;
-        const next = { ...current, [flag]: !current[flag] };
+        const next = current[`${panel}Open`]
+          ? { ...current, [`${panel}Open`]: false }
+          : { ...current, ...unfolding(panel) };
         localStorage.setItem(KEY, JSON.stringify(next));
         return next;
       }),
@@ -77,15 +95,30 @@ export function useLayout(): Layout {
       }),
       run: () => toggle("right"),
     },
+    {
+      name: sizes.assistantOpen ? "Fold the assistant" : "Unfold the assistant",
+      key: KEYS.assistant,
+      run: () => toggle("assistant"),
+    },
   ]);
   return {
     sizes,
     style: {
       "--left-width": sizes.leftOpen ? `${sizes.left}px` : "var(--rail-width)",
       "--right-width": sizes.rightOpen ? `${sizes.right}px` : "var(--rail-width)",
+      "--assistant-width": sizes.assistantOpen ? `${sizes.assistant}px` : "var(--rail-width)",
     } as CSSProperties,
-    resize: (side, width) => update({ [side]: clampWidth(width) }),
+    resize: (panel, width) => update({ [panel]: clampWidth(width) }),
     toggle,
+    open: (panel) => update(unfolding(panel)),
+  };
+}
+
+/** The folds that unfold `panel`; the Assistant, in a narrow window, folds the model panel. */
+function unfolding(panel: Panel): Partial<Sizes> {
+  return {
+    [`${panel}Open`]: true,
+    ...(panel === "assistant" && window.innerWidth < ROOMY ? { leftOpen: false } : {}),
   };
 }
 
@@ -97,8 +130,10 @@ function load(): Sizes {
     return {
       left: typeof s.left === "number" ? clampWidth(s.left) : DEFAULT,
       right: typeof s.right === "number" ? clampWidth(s.right) : DEFAULT,
+      assistant: typeof s.assistant === "number" ? clampWidth(s.assistant) : DEFAULT,
       leftOpen: s.leftOpen !== false,
       rightOpen: s.rightOpen !== false,
+      assistantOpen: s.assistantOpen === true,
     };
   } catch {
     return START;
@@ -106,11 +141,11 @@ function load(): Sizes {
 }
 
 /**
- * The edge between a side panel and the 3D view: drag it, or focus it and use the arrow keys;
- * a double click puts the panel back to its first width.
+ * The inner edge of a side panel: drag it, or focus it and use the arrow keys; a double click
+ * puts the panel back to its first width.
  */
 export function Splitter(props: {
-  readonly side: Side;
+  readonly side: Panel;
   readonly name: string;
   readonly width: number;
   readonly onResize: (width: number) => void;
@@ -154,14 +189,23 @@ export function Splitter(props: {
   );
 }
 
-/** The button that folds a panel away or brings it back, with its key. */
+/**
+ * The button that folds a panel away or brings it back, with its key; the folded Assistant's
+ * shows the Assistant's icon, so its rail says what it brings back.
+ */
 export function FoldButton(props: {
-  readonly panel: Side;
+  readonly panel: Panel;
   readonly name: string;
   readonly open: boolean;
   readonly onToggle: () => void;
 }) {
-  const key = { left: "[", right: "]" }[props.panel];
+  const key = KEYS[props.panel];
+  const icon: IconName =
+    props.panel === "left"
+      ? "fold-left"
+      : props.panel === "assistant" && !props.open
+        ? "ask"
+        : "fold-right";
   const action = `${props.open ? "Fold" : "Unfold"} ${props.name}`;
   return (
     <button
@@ -173,7 +217,7 @@ export function FoldButton(props: {
       title={`${action} (${key})`}
       onClick={props.onToggle}
     >
-      <Icon name={`fold-${props.panel}`} />
+      <Icon name={icon} />
     </button>
   );
 }

@@ -1,13 +1,13 @@
 /**
- * The left panel's tabs (docs/ux/guidelines.md): Model, Changes and Assistant, each with
- * its icon. Open, the panel shows them as a switch in its heading; folded, its rail keeps the
- * icons in a column, and a click opens the panel on that tab.
+ * The left panel's tabs (docs/ux/guidelines.md): Model and Changes, each with its icon. Open,
+ * the panel shows them as a switch in its heading; folded, its rail keeps the icons in a
+ * column, and a click opens the panel on that tab.
  */
 import type { KeyboardEvent } from "react";
 import type { HelpTopic } from "./help.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 
-export type LeftTab = "model" | "change-set" | "assistant";
+export type LeftTab = "model" | "change-set";
 
 interface TabSpec {
   readonly name: string;
@@ -31,15 +31,9 @@ export const LEFT_TABS: Readonly<Record<LeftTab, TabSpec>> = {
     holds: "the open change set: its changes, findings, sources and commit",
     help: { topic: "changes", name: "the change set" },
   },
-  assistant: {
-    name: "Assistant",
-    icon: "ask",
-    holds: "ask about the model, or have a draft prepared",
-    help: { topic: "ask", name: "the Assistant" },
-  },
 };
 /** The tabs in the order they are shown. */
-const ORDER: readonly LeftTab[] = ["model", "change-set", "assistant"];
+const ORDER: readonly LeftTab[] = ["model", "change-set"];
 
 /** The tabs as a switch in the open panel's heading; the arrow keys move between them. */
 export function PanelTabs(props: {

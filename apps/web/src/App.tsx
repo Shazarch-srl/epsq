@@ -206,7 +206,7 @@ function Editor() {
   };
   const leftHelp = LEFT_TABS[leftTab].help;
   const askAssistant = (question: string) => {
-    openLeft("assistant");
+    layout.open("assistant");
     if (question !== "") conversation.ask(question, askContext());
   };
   const showInChangeSet = (section: ChangeSetSection) => {
@@ -259,7 +259,7 @@ function Editor() {
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
-        aria-label="Model and change set"
+        aria-label="Model and changes"
       >
         <div className="panel-heading">
           {sizes.leftOpen && <PanelTabs selected={leftTab} onSelect={setLeftTab} />}
@@ -372,17 +372,6 @@ function Editor() {
                   <Completeness onSelect={selectAndFrame} />
                 </Section>
               </>
-            ) : leftTab === "assistant" ? (
-              <AssistantPanel
-                conversation={conversation}
-                context={askContext()}
-                onSelect={selectAndFrame}
-                onGoTo={(objectid) => void selectCurrent(objectid)}
-                onOpenDraft={(id) => {
-                  editing.openChangeSet(id);
-                  setLeftTab("change-set");
-                }}
-              />
             ) : (
               <ChangeSetPanel
                 onSelectObject={(id, version) =>
@@ -529,6 +518,42 @@ function Editor() {
                 classer={classer}
               />
             )))}
+      </aside>
+
+      <aside
+        className={sizes.assistantOpen ? "panel assistant-panel" : "panel assistant-panel folded"}
+        aria-label="Assistant"
+      >
+        {sizes.assistantOpen && (
+          <Splitter
+            side="assistant"
+            name="the assistant"
+            width={sizes.assistant}
+            onResize={(width) => layout.resize("assistant", width)}
+          />
+        )}
+        <div className="panel-heading">
+          {sizes.assistantOpen && <h2 className="panel-title">Assistant</h2>}
+          {sizes.assistantOpen && <PanelHelp topic="ask" name="the Assistant" />}
+          <FoldButton
+            panel="assistant"
+            name="the assistant"
+            open={sizes.assistantOpen}
+            onToggle={() => layout.toggle("assistant")}
+          />
+        </div>
+        {sizes.assistantOpen && (
+          <AssistantPanel
+            conversation={conversation}
+            context={askContext()}
+            onSelect={selectAndFrame}
+            onGoTo={(objectid) => void selectCurrent(objectid)}
+            onOpenDraft={(id) => {
+              editing.openChangeSet(id);
+              openLeft("change-set");
+            }}
+          />
+        )}
       </aside>
 
       <StatusBar status={viewStatus} selected={selectedName} />

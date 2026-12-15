@@ -103,11 +103,11 @@ The endpoint also offers:
 
 ## Assistant
 
-The Assistant tab, beside Model and Changes in the editor's left panel
-(`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
+The Assistant, a panel at the editor's right edge beside the Inspector, which shows what it
+selects (`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
 [language model the person set up](deployment.md#language-model-optional). ⌘K (Ctrl+K)
 finds any command by name and works without a model (`apps/web/src/commands.tsx`); its "Ask
-EPSq" entry opens the tab with the question. The model is reached through a provider adapter
+EPSq" entry opens the panel with the question. The model is reached through a provider adapter
 (`apps/server/src/model-providers.ts`): Anthropic's Messages API, OpenAI's Responses API or
 the Chat Completions API of compatible servers. It gets the same tools as MCP clients, less
 `map_import`, which reads a file, and with `select`, which acts on the editor
@@ -117,8 +117,9 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   model took listed as they come and folded into "n steps" once it has replied, then the
   reply, then what to do with it as buttons: select what a search found, save a file, review
   a draft. The question box stays at the bottom of the panel, with what the question goes
-  with (the selection, the open draft), New conversation and help beside it. Before the
-  first question the tab says what the assistant is for and offers examples.
+  with (the selection, the open draft) and New conversation beside it; help is in the
+  panel's heading. Before the first question the panel says what the assistant is for and
+  offers examples.
 
 - **Conversation.** Each question goes with up to 20 earlier questions and their replies, so
   "and their heights?" follows on. The editor keeps the conversation in the browser for the
@@ -132,7 +133,9 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   `{"step": …}` line for each tool the model used, then `{"reply": …}` or `{"error": …}`.
   Each step reads in plain words: what `find` found is selected with one click through the
   same query (`query` in its answer), what `select` chose is selected and framed as the step
-  arrives, a file `export` made is saved with one click, a draft a writing tool made opens
+  arrives, what a geometry `check` found something in is selected with one click when the
+  model did not select it (`flagged`, a query by objectids), so the person can always
+  select what an answer is about, a file `export` made is saved with one click, a draft a writing tool made opens
   for review; the features the tools named are links in the reply, which reads as
   paragraphs, lists, bold and code (`apps/web/src/reply-text.ts`, `apps/web/src/ask.tsx`).
   A fault while answering ends the stream with an error rather than leave it open.

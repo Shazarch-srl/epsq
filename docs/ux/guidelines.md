@@ -26,21 +26,26 @@ can work before they learn CityGML.
 
 - The **change-set bar** is always visible: what you are working on, why, its state, how
   many changes and problems, and one primary action, **Review and commit**.
-- The **left panel** has three tabs: **Model** (what exists: search, layers, features, what
-  the profile finds missing), **Changes** (the open change set: the changes, each with
-  Undo, the findings with their fixes, the sources, and the review that ends in Commit) and
-  **Assistant** (a conversation with the language model, whose changes come back as drafts).
-  Each tab has an icon and a name; a narrow panel names only the selected one, and a folded
-  panel keeps the three icons on its rail.
+- The **left panel** has two tabs: **Model** (what exists: search, layers, features, what
+  the profile finds missing) and **Changes** (the open change set: the changes, each with
+  Undo, the findings with their fixes, the sources, and the review that ends in Commit).
+  Each tab has an icon and a name; a very narrow panel names only the selected one, and a
+  folded panel keeps the icons on its rail.
 - The **inspector** shows the selection: one feature (with its versions), a feature made in
   the change set, or several at once, where setting a property sets it on all of them.
+- The **Assistant** is a panel at the right edge, beside the Inspector, as assistants are in
+  most tools: a conversation with the language model, whose changes come back as drafts.
+  What it selects shows in the Inspector next to it, so the two are never in the same
+  place. It starts folded on its rail, showing its icon, and opens from there, with
+  <kbd>\\</kbd>, or from Ask EPSq; in a window too narrow for three panels, opening it folds
+  the model panel.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
   icons with names. There is no bottom panel.
 - **Command bar** (⌘K / Ctrl+K) reaches every action. Typing a request and typing a command
-  use the same box: Ask EPSq takes the request to the Assistant tab.
+  use the same box: Ask EPSq takes the request to the Assistant.
 - **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
-  away to a rail (<kbd>[</kbd> model, <kbd>]</kbd> inspector), so the 3D view can take the
-  room; the editor remembers both. The **status bar** says what the view shows, what is
+  away to a rail (<kbd>[</kbd> model, <kbd>]</kbd> inspector, <kbd>\\</kbd> assistant), so the
+  3D view can take the room; the editor remembers them. The **status bar** says what the view shows, what is
   selected and where the pointer is, in the database CRS.
 - The editor **opens on the city**: where the camera last stopped, or around the model's
   first feature. Nothing important waits for a pick in a list.

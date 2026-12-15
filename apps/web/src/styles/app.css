@@ -17,6 +17,7 @@ body {
 .frame {
   --left-width: var(--panel-width);
   --right-width: var(--panel-width);
+  --assistant-width: var(--rail-width);
   display: grid;
   /*
    * Side panels give way in small windows so the 3D view keeps most of the width; the model
@@ -24,12 +25,12 @@ body {
    */
   grid-template-columns:
     min(var(--left-width), max(28vw, 260px)) minmax(0, 1fr)
-    min(var(--right-width), 28vw);
+    min(var(--right-width), 28vw) min(var(--assistant-width), 28vw);
   grid-template-rows: var(--bar-height) minmax(0, 1fr) var(--status-height);
   grid-template-areas:
-    "bar bar bar"
-    "tree viewport inspector"
-    "status status status";
+    "bar bar bar bar"
+    "tree viewport inspector assistant"
+    "status status status status";
   height: 100vh;
 }
 
@@ -190,6 +191,23 @@ body {
 .inspector {
   grid-area: inspector;
   border-left: 1px solid var(--color-border);
+}
+
+/*
+ * The Assistant, at the right edge: it does not scroll as a whole, its thread does, so its
+ * heading and question box stay in place and its splitter stays on its left edge.
+ */
+.assistant-panel {
+  grid-area: assistant;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--color-border);
+}
+
+.splitter-assistant {
+  left: 0;
 }
 
 .viewport {
@@ -1402,13 +1420,14 @@ code {
   .frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(240px, 50vh) auto auto auto;
-    grid-template-areas: "bar" "viewport" "inspector" "tree" "status";
+    grid-template-areas: "bar" "viewport" "inspector" "assistant" "tree" "status";
     height: auto;
     min-height: 100vh;
   }
 
   .model-tree,
-  .inspector {
+  .inspector,
+  .assistant-panel {
     border: 0;
     border-bottom: 1px solid var(--color-border);
   }
@@ -1902,7 +1921,7 @@ code {
   flex: 1;
 }
 
-/* Ask EPSq in the command bar, which takes the request to the Assistant tab. */
+/* Ask EPSq in the command bar, which takes the request to the Assistant panel. */
 .command-ask {
   display: inline-flex;
   align-items: center;
@@ -1914,16 +1933,9 @@ code {
 }
 
 /*
- * The Assistant tab (help "ask"): a chat. The thread fills the panel, the person's questions
+ * The Assistant panel (help "ask"): a chat. The thread fills the panel, the person's questions
  * on the right and the answers on the left; the question box stays at the bottom.
  */
-.model-tree:has(.assistant),
-.model-tree > [role="tabpanel"]:has(> .assistant) {
-  display: flex;
-  flex-direction: column;
-}
-
-.model-tree > [role="tabpanel"]:has(> .assistant),
 .assistant,
 .assistant-thread {
   flex: 1;
@@ -1933,6 +1945,12 @@ code {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-height: 0;
+}
+
+.assistant-thread {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .assistant-thread {
@@ -2530,7 +2548,7 @@ code {
 }
 
 /* Narrower, the other tabs keep their icons; narrower still, the selected one too. */
-@container (max-width: 320px) {
+@container (max-width: 170px) {
   .panel-tab:not([aria-selected="true"]) {
     flex: none;
   }
