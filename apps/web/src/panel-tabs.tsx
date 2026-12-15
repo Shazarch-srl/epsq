@@ -1,5 +1,5 @@
 /**
- * The left panel's tabs (docs/ux/guidelines.md): Model, Change set and Assistant, each with
+ * The left panel's tabs (docs/ux/guidelines.md): Model, Changes and Assistant, each with
  * its icon. Open, the panel shows them as a switch in its heading; folded, its rail keeps the
  * icons in a column, and a click opens the panel on that tab.
  */
@@ -26,9 +26,9 @@ export const LEFT_TABS: Readonly<Record<LeftTab, TabSpec>> = {
     help: { topic: "model", name: "the Model panel" },
   },
   "change-set": {
-    name: "Change set",
+    name: "Changes",
     icon: "draft",
-    holds: "what you are changing, its findings and its review",
+    holds: "the open change set: its changes, findings, sources and commit",
     help: { topic: "changes", name: "the change set" },
   },
   assistant: {

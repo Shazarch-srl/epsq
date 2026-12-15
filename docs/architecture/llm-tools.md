@@ -103,7 +103,7 @@ The endpoint also offers:
 
 ## Assistant
 
-The Assistant tab, beside Model and Change set in the editor's left panel
+The Assistant tab, beside Model and Changes in the editor's left panel
 (`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
 [language model the person set up](deployment.md#language-model-optional). ⌘K (Ctrl+K)
 finds any command by name and works without a model (`apps/web/src/commands.tsx`); its "Ask

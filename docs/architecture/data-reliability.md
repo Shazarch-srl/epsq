@@ -91,7 +91,7 @@ but not `lineage`, `reasonForUpdate` or `updatingPerson`. Provenance leaves EPSq
 
 Select one current top-level feature and choose **Remove from model…** at the bottom of the
 Inspector or in the command bar. Confirm with **Propose removal**. Review or undo the
-proposal in the **Change set** panel. Commit ends the selected feature's current version
+proposal in the **Changes** tab. Commit ends the selected feature's current version
 and the versions of everything it contains. If a surviving feature still refers to any of
 them, EPSq names the owner of the reference and the change set stays open. After commit,
 the removal entry opens the ended version and its history.
@@ -100,7 +100,7 @@ the removal entry opens the ended version and its history.
 
 The editor shows these details during review and in feature history.
 
-- **In a change set's review** (`GET /change-sets/:id/comparison`, the Change set panel):
+- **In a change set's review** (`GET /change-sets/:id/comparison`, the Changes tab):
   for each existing feature it changes and each property it sets, the values when the change
   set was opened, the proposal and, when another commit changed the feature since, the values
   now with that commit's intent, committer and date: committing replaces them (ADR-0010). The

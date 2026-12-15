@@ -160,7 +160,7 @@ const PLACES = [
   {
     id: "changes",
     term: "Change set",
-    text: "What the open change set changes, feature by feature, each with Undo; ⌘Z and ⇧⌘Z undo and redo the last steps. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
+    text: "The Changes tab holds the open change set, named at its top, in sections that fold: what it changes, one change a row with its Undo at the end; ⌘Z and ⇧⌘Z undo and redo the last steps. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
   },
   {
     id: "commands",
@@ -170,7 +170,7 @@ const PLACES = [
   {
     id: "ask",
     term: "Assistant",
-    text: "Talk with EPSq about the model in the Assistant tab, beside Model and Change set, or from ⌘K (Ctrl+K), then Ask EPSq. A language model answers: the one EPSq Desktop's Settings (⌘, or Ctrl+,) sets up, on your computer or at the provider you chose. It sees what you have selected, so “the selection” means it, and the draft you have open, which it can add to; it remembers the conversation, so “and their heights?” follows on. It looks features up, counts and sums them up, checks their completeness and geometry, exports them as CSV or GeoJSON, and selects them for you, so they show in the 3D view and the Inspector. Your questions sit on the right, its answers below them: the steps it took fold away under each answer, and buttons under the reply select what it found, save a file it made or open a draft it prepared; the features it names go to them. A change it prepares comes back as a draft change set: each value says where its source states it, and only you commit. The button that sends a question becomes Stop while it works; New conversation, beside the question box, starts afresh. The conversation stays in this browser for your next visit.",
+    text: "Talk with EPSq about the model in the Assistant tab, beside Model and Changes, or from ⌘K (Ctrl+K), then Ask EPSq. A language model answers: the one EPSq Desktop's Settings (⌘, or Ctrl+,) sets up, on your computer or at the provider you chose. It sees what you have selected, so “the selection” means it, and the draft you have open, which it can add to; it remembers the conversation, so “and their heights?” follows on. It looks features up, counts and sums them up, checks their completeness and geometry, exports them as CSV or GeoJSON, and selects them for you, so they show in the 3D view and the Inspector. Your questions sit on the right, its answers below them: the steps it took fold away under each answer, and buttons under the reply select what it found, save a file it made or open a draft it prepared; the features it names go to them. A change it prepares comes back as a draft change set: each value says where its source states it, and only you commit. The button that sends a question becomes Stop while it works; New conversation, beside the question box, starts afresh. The conversation stays in this browser for your next visit.",
   },
 ] as const;
 

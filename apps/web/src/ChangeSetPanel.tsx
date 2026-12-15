@@ -1,352 +1,89 @@
-import {
-  buildingPartCreations,
-  type ChangeSetComparison,
-  collectBuildingParts,
-  collectClassChanges,
-  collectCreations,
-  collectMerges,
-  collectPropertyEdits,
-  collectRemovals,
-  collectReshapes,
-  collectSplits,
-  collectTextures,
-  type FeatureVersionRecord,
-  featureObjectids,
-  NAME_PROPERTY,
-  type NewFeature,
-  type PropertyInput,
-  type Source,
-  type SourceKind,
-} from "@epsq/core";
-import { containedFeatures } from "@epsq/geometry";
-import { classLabel, label } from "@epsq/schema";
-import { type ReactNode, useState } from "react";
-import { useResource } from "./api.ts";
+/**
+ * The Changes tab (docs/ux/guidelines.md): the open change set, named at the top, then in
+ * folding sections what it changes, each change undoable; what the checks found, with the fix
+ * at hand; its sources; and the review that ends in Commit, the one irreversible act.
+ */
+import { useState } from "react";
 import type { FeatureVersion, StoredFinding } from "./api-types.ts";
 import { ChangeSetReview } from "./ChangeSetReview.tsx";
-import { changeSetSectionId, PanelSection } from "./change-set-sections.tsx";
-import { Proposers, StoredValues } from "./compare.tsx";
+import { ChangeList, changeCount } from "./change-list.tsx";
+import { showChangeSetSection, useSectionRequests } from "./change-set-sections.tsx";
+import { missingSource, Sources } from "./change-set-sources.tsx";
 import { useEditing } from "./editing.tsx";
 import { findingLabel } from "./findings.tsx";
-import { CityGmlName, useHelp } from "./help.tsx";
-import { InputValue } from "./PropertyValues.tsx";
-import { ErrorState, Skeleton } from "./states.tsx";
+import { Term, useHelp } from "./help.tsx";
+import { Section } from "./inspector-parts.tsx";
 
-/** The rule that asks for a source; its finding is fixed in the Sources section here. */
-const SOURCE_RULE = "provenance.change-set-source";
-const missingSource = (finding: StoredFinding) =>
-  finding.ruleId === SOURCE_RULE && finding.status === "open";
-
-/**
- * The change set's home (docs/ux/guidelines.md): what it changes, feature by feature
- * and each undoable; what the checks found, with the fix at hand; its sources; and the review
- * that ends in Commit, the one irreversible act, confirmed inline.
- */
+/** The Changes tab: the change set open in the editor, or how to open one. */
 export function ChangeSetPanel(props: {
   readonly onSelectObject: (objectid: string, version?: number) => void;
   readonly onSelectNew: (objectid: string) => void;
   readonly onCommitted: (versions: readonly FeatureVersion[]) => void;
 }) {
   const editing = useEditing();
+  const requested = useSectionRequests();
   const { open } = editing;
   if (open === undefined) {
-    return <p className="empty">No change set open. Start or resume one from the top bar.</p>;
+    return (
+      <p className="empty">
+        No <Term topic="change-set">change set</Term> open. Start one, or resume one, from the top
+        bar: your changes gather here for you to review and commit.
+      </p>
+    );
   }
+  const { changeSet, findings } = open;
+  // A committed or rejected change set's findings are history, not problems (findings.tsx).
+  const live = changeSet.status === "draft" || changeSet.status === "validated";
+  const unresolved = live ? findings.filter((f) => f.status === "open") : [];
+  const blocking = unresolved.filter((f) => f.blocking).length;
   return (
     <div className="change-set-panel">
-      <PanelSection title="Changes">
-        <Changes onSelectObject={props.onSelectObject} onSelectNew={props.onSelectNew} />
-      </PanelSection>
-      {open.changeSet.status !== "rejected" && (
-        <PanelSection title="Findings" section="findings">
-          <Findings findings={open.findings} onSelectObject={props.onSelectObject} />
-        </PanelSection>
+      <header className="change-set-header">
+        <span className={`status-chip status-${changeSet.status}`}>{changeSet.status}</span>
+        <h3 title={changeSet.intent}>{changeSet.intent}</h3>
+      </header>
+      <Section
+        id="change-set-changes"
+        icon="edit"
+        title="Changes"
+        count={changeCount(changeSet.operations)}
+      >
+        <ChangeList onSelectObject={props.onSelectObject} onSelectNew={props.onSelectNew} />
+      </Section>
+      {changeSet.status !== "rejected" && (
+        <Section
+          id="change-set-findings"
+          icon={blocking > 0 ? "error" : "warning"}
+          title="Findings"
+          count={unresolved.length}
+          tone={blocking > 0 ? "error" : unresolved.length > 0 ? "warning" : undefined}
+          explain="What the checks found in the changes: a problem blocks the commit until it is fixed, or accepted with a reason where the rule allows it."
+          reveal={requested("findings")}
+        >
+          <Findings findings={findings} onSelectObject={props.onSelectObject} />
+        </Section>
       )}
-      <PanelSection title="Sources" section="sources">
+      <Section
+        id="change-set-sources"
+        icon="source"
+        title="Sources"
+        count={changeSet.sourceIds.length}
+        explain="Where the changes come from: a survey, a dataset, an import. Every change set cites at least one."
+        reveal={requested("sources")}
+      >
         <Sources />
-      </PanelSection>
-      <PanelSection title="Review and commit" section="review">
+      </Section>
+      <Section
+        id="change-set-review"
+        icon="commit"
+        title="Review and commit"
+        reveal={requested("review")}
+      >
         <ChangeSetReview onCommitted={props.onCommitted} />
-      </PanelSection>
+      </Section>
     </div>
   );
 }
-
-/** Edits by feature, then new features; each edit and each new feature can be undone here. */
-function Changes(props: {
-  readonly onSelectObject: (objectid: string, version?: number) => void;
-  readonly onSelectNew: (objectid: string) => void;
-}) {
-  const editing = useEditing();
-  const { open, registry } = editing;
-  // Every append adds operations and every commit bumps dataVersion: either reads it again.
-  const compared = useResource<ChangeSetComparison>(
-    open === undefined ? null : `/change-sets/${open.changeSet.id}/comparison`,
-    "Comparing with the model",
-    editing.dataVersion + (open?.changeSet.operations.length ?? 0),
-  );
-  if (open === undefined) return null;
-  const { operations } = open.changeSet;
-  const creations = [...collectCreations(operations).values()];
-  const splits = [...collectSplits(operations).values()];
-  const extensions = collectBuildingParts(operations);
-  const createdIds = new Set(
-    [
-      ...creations,
-      ...splits.flatMap((s) => s.pieces),
-      ...[...extensions.values()].flatMap(buildingPartCreations),
-    ].flatMap(featureObjectids),
-  );
-  const allEdits = collectPropertyEdits(operations);
-  const edits = [...allEdits].filter(([objectid]) => !createdIds.has(objectid));
-  // A new feature reads by the name it was given, when it has one.
-  const nameOf = (objectid: string) => allEdits.get(objectid)?.get(NAME_PROPERTY)?.values[0]?.value;
-  const reshapes = [...collectReshapes(operations).values()];
-  const merges = [...collectMerges(operations).values()];
-  const textures = collectTextures(operations);
-  const removals = [...collectRemovals(operations).values()];
-  const classChanges = [...collectClassChanges(operations).values()];
-  const partsList = (parts: readonly NewFeature[]) =>
-    parts.length === 0 ? null : (
-      <ul>
-        {parts.map((part, i) => (
-          <li key={part.objectid}>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => props.onSelectNew(part.objectid)}
-            >
-              {nameOf(part.objectid) ?? `Building part ${i + 1}`}
-            </button>
-          </li>
-        ))}
-      </ul>
-    );
-  const extensionParts = new Map(
-    [...extensions].map(([id, extension]) => [id, buildingPartCreations(extension)]),
-  );
-  const comparison = compared?.status === "ok" ? compared.data : undefined;
-  const featureOf = (objectid: string) => comparison?.features.find((f) => f.objectid === objectid);
-  if (
-    edits.length === 0 &&
-    creations.length === 0 &&
-    reshapes.length === 0 &&
-    splits.length === 0 &&
-    merges.length === 0 &&
-    textures.length === 0 &&
-    classChanges.length === 0 &&
-    removals.length === 0
-  ) {
-    return <p className="empty">No changes yet.</p>;
-  }
-  const values = (property: string, list: readonly PropertyInput[]) =>
-    list.length === 0 ? (
-      <span className="muted">removed</span>
-    ) : (
-      list.map((value, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: draft values have no identity.
-        <InputValue key={i} value={value} registry={registry} top={property} />
-      ))
-    );
-  return (
-    <>
-      <ul className="change-list">
-        {edits.map(([objectid, properties]) => (
-          <li key={objectid}>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => props.onSelectObject(objectid)}
-            >
-              {objectid}
-            </button>
-            <ChangedSince since={featureOf(objectid)?.since} />
-            <ul>
-              {[...properties].map(([property, edit]) => {
-                const was = featureOf(objectid)?.properties.find((p) => p.property === property);
-                return (
-                  <li key={property} className="change">
-                    <span>
-                      {label(property)}
-                      {was === undefined ? (
-                        " → "
-                      ) : (
-                        <>
-                          : <StoredValues values={was.opened} /> →{" "}
-                        </>
-                      )}
-                      {values(property, edit.values)}
-                    </span>
-                    {edit.evidence !== undefined && (
-                      <span className="change-evidence">Evidence: {edit.evidence}</span>
-                    )}
-                    {was?.now !== undefined && (
-                      <span className="change-since">
-                        Now <StoredValues values={was.now} />, from a later commit: yours replaces
-                        it.
-                      </span>
-                    )}
-                    {editing.canEdit && (
-                      <button
-                        type="button"
-                        className="link-button"
-                        disabled={editing.busy}
-                        onClick={() => void editing.revertProperty([objectid], property)}
-                      >
-                        Undo
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
-        ))}
-        {reshapes.map((feature) => (
-          <Change
-            key={`reshape ${feature.objectid}`}
-            objectid={feature.objectid}
-            what={extensions.has(feature.objectid) ? "building parts added" : "new shape"}
-            onSelect={props.onSelectObject}
-            onUndo={() =>
-              extensions.has(feature.objectid)
-                ? editing.revertBuildingParts(feature.objectid)
-                : editing.revertReshape(feature.objectid)
-            }
-          >
-            {partsList(extensionParts.get(feature.objectid) ?? [])}
-          </Change>
-        ))}
-        {splits.map(({ feature, pieces }) => (
-          <Change
-            key={`split ${feature.objectid}`}
-            objectid={feature.objectid}
-            what={`split, with ${pieces.length === 1 ? "a new piece" : `${pieces.length} new pieces`}`}
-            onSelect={props.onSelectObject}
-            onUndo={() => editing.revertSplit(feature.objectid)}
-          />
-        ))}
-        {merges.map(({ feature, merged }) => (
-          <Change
-            key={`merge ${feature.objectid}`}
-            objectid={feature.objectid}
-            what={`merged with ${merged.join(", ")}, which ${merged.length === 1 ? "ends" : "end"}`}
-            onSelect={props.onSelectObject}
-            onUndo={() => editing.revertMerge(feature.objectid)}
-          />
-        ))}
-        {textures.map(({ objectid, theme, image }) => (
-          <Change
-            key={`texture ${objectid} ${theme}`}
-            objectid={objectid}
-            what={`texture ${image === undefined ? "taken off" : "laid"} in “${theme}”`}
-            onSelect={props.onSelectObject}
-            onUndo={() => editing.revertTexture(objectid, theme)}
-          />
-        ))}
-        {classChanges.map(({ objectid, className, dropped }) => (
-          <Change
-            key={`class ${objectid}`}
-            objectid={objectid}
-            what={`ends, and a new ${classLabel(className).toLowerCase()} takes its place${dropped.length === 0 ? "" : `, without the ${new Intl.ListFormat("en").format(dropped.map((d) => label(d).toLowerCase()))} of its former class`}`}
-            onSelect={props.onSelectObject}
-            onUndo={() => editing.revertClassChange(objectid)}
-          />
-        ))}
-        {removals.map(({ objectid, baseVersion }) => (
-          <Change
-            key={`removal ${objectid}`}
-            objectid={objectid}
-            what={editing.canEdit ? "will be removed with everything it contains" : "removed"}
-            onSelect={(id) => props.onSelectObject(id, baseVersion)}
-            onUndo={() => editing.revertRemoval(objectid)}
-          />
-        ))}
-        {creations.map((feature) => (
-          <li key={feature.objectid} className="change">
-            <span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => props.onSelectNew(feature.objectid)}
-              >
-                New {classLabel(feature.className).toLowerCase()}
-                {nameOf(feature.objectid) !== undefined && ` “${nameOf(feature.objectid)}”`}
-              </button>{" "}
-              <CityGmlName name={feature.className} />
-            </span>
-            {editing.canEdit && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={editing.busy}
-                onClick={() => void editing.revertCreation(feature.objectid)}
-              >
-                Remove
-              </button>
-            )}
-            {partsList(containedFeatures(feature))}
-          </li>
-        ))}
-      </ul>
-      {comparison !== undefined && <Proposers proposers={comparison.proposedBy} />}
-    </>
-  );
-}
-
-/** A note that another commit changed the feature after this change set was opened. */
-/** A change to a current feature in the list: the feature, what happens to it, and Undo. */
-function Change(props: {
-  readonly objectid: string;
-  readonly what: string;
-  readonly onSelect: (objectid: string) => void;
-  readonly onUndo: () => Promise<boolean>;
-  readonly children?: ReactNode;
-}) {
-  const editing = useEditing();
-  return (
-    <li className="change">
-      <span>
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => props.onSelect(props.objectid)}
-        >
-          {props.objectid}
-        </button>{" "}
-        → {props.what}
-      </span>
-      {editing.canEdit && (
-        <button
-          type="button"
-          className="link-button"
-          disabled={editing.busy}
-          onClick={() => void props.onUndo()}
-        >
-          Undo
-        </button>
-      )}
-      {props.children}
-    </li>
-  );
-}
-
-function ChangedSince(props: { readonly since: FeatureVersionRecord | undefined }) {
-  const { since } = props;
-  if (since === undefined) return null;
-  return (
-    <p className="change-since">
-      Changed since this change set was opened
-      {since.changeSet === undefined
-        ? ", outside EPSq"
-        : `: “${since.changeSet.intent}”, committed by ${since.changeSet.committedBy}`}
-      {since.creationDate !== undefined && ` on ${dateFormat.format(new Date(since.creationDate))}`}
-      .
-    </p>
-  );
-}
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Findings(props: {
   readonly findings: readonly StoredFinding[];
@@ -393,11 +130,7 @@ function Finding(props: {
         <button
           type="button"
           className="link-button"
-          onClick={() => {
-            const sources = document.getElementById(changeSetSectionId("sources"));
-            sources?.scrollIntoView({ block: "nearest" });
-            (sources?.querySelector<HTMLElement>("select, input, button") ?? sources)?.focus();
-          }}
+          onClick={() => showChangeSetSection("sources")}
         >
           Add a source…
         </button>
@@ -443,124 +176,5 @@ function Finding(props: {
           </button>
         ))}
     </li>
-  );
-}
-
-const KINDS: readonly SourceKind[] = ["survey", "dataset", "import", "derived", "manual"];
-
-/** Evidence for the open change set: pick a recorded source or record a new one. */
-function Sources() {
-  const editing = useEditing();
-  const sources = useResource<Source[]>("/sources", "Loading sources", editing.dataVersion);
-  const [created, setCreated] = useState<Source[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ kind: "survey" as SourceKind, title: "", uri: "" });
-  const { open } = editing;
-
-  if (open === undefined) return null;
-  if (sources === undefined || sources.status === "loading") return <Skeleton lines={3} />;
-  if (sources.status === "error") {
-    return <ErrorState what="the sources" message={sources.message} retry={sources.retry} />;
-  }
-  const all = [...sources.data, ...created.filter((c) => !sources.data.some((s) => s.id === c.id))];
-  const linked = all.filter((s) => open.changeSet.sourceIds.includes(s.id));
-  const others = all.filter((s) => !open.changeSet.sourceIds.includes(s.id));
-  const sourceFinding = open.findings.some(missingSource);
-
-  return (
-    <div className="sources">
-      {linked.length === 0 && (!sourceFinding || open.changeSet.status === "rejected") && (
-        <p className="empty">No sources.</p>
-      )}
-      {linked.length > 0 && (
-        <ul className="source-list">
-          {linked.map((s) => (
-            <li key={s.id}>
-              <span className="muted">{s.kind}</span> {s.title}
-              {s.uri !== undefined && <code className="muted"> {s.uri}</code>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing.canEdit && !adding && (
-        <div className="inline-form">
-          {others.length > 0 && (
-            <select
-              className="input"
-              aria-label="Add existing source"
-              value=""
-              onChange={(e) => void editing.addSource(e.target.value)}
-            >
-              <option value="" disabled>
-                Add existing source…
-              </option>
-              {others.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} ({s.kind})
-                </option>
-              ))}
-            </select>
-          )}
-          <button type="button" className="button" onClick={() => setAdding(true)}>
-            Record new source…
-          </button>
-        </div>
-      )}
-      {adding && (
-        <form
-          className="inline-form"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const source = await editing.createSource({
-              kind: draft.kind,
-              title: draft.title,
-              ...(draft.uri.trim() === "" ? {} : { uri: draft.uri.trim() }),
-            });
-            if (source === undefined) return;
-            setCreated([...created, source]);
-            if (await editing.addSource(source.id)) {
-              setAdding(false);
-              setDraft({ ...draft, title: "", uri: "" });
-            }
-          }}
-        >
-          <select
-            className="input"
-            aria-label="Kind of source"
-            value={draft.kind}
-            onChange={(e) => setDraft({ ...draft, kind: e.target.value as SourceKind })}
-          >
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-          <input
-            className="input"
-            aria-label="Title"
-            placeholder="Title, e.g. Site visit 3 Dec 2026"
-            value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            required
-            // biome-ignore lint/a11y/noAutofocus: the title is the first thing to fill in.
-            autoFocus
-          />
-          <input
-            className="input"
-            aria-label="Link (optional)"
-            placeholder="Link (optional)"
-            value={draft.uri}
-            onChange={(e) => setDraft({ ...draft, uri: e.target.value })}
-          />
-          <button type="submit" className="button primary" disabled={editing.busy}>
-            Add source
-          </button>
-          <button type="button" className="button" onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
-    </div>
   );
 }

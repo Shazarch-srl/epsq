@@ -27,7 +27,7 @@ can work before they learn CityGML.
 - The **change-set bar** is always visible: what you are working on, why, its state, how
   many changes and problems, and one primary action, **Review and commit**.
 - The **left panel** has three tabs: **Model** (what exists: search, layers, features, what
-  the profile finds missing), **Change set** (what you are doing: the changes, each with
+  the profile finds missing), **Changes** (the open change set: the changes, each with
   Undo, the findings with their fixes, the sources, and the review that ends in Commit) and
   **Assistant** (a conversation with the language model, whose changes come back as drafts).
   Each tab has an icon and a name; a narrow panel names only the selected one, and a folded

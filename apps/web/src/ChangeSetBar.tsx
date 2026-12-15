@@ -1,19 +1,9 @@
-import {
-  collectClassChanges,
-  collectCreations,
-  collectEdits,
-  collectMerges,
-  collectRemovals,
-  collectReshapes,
-  collectSplits,
-  collectTextures,
-  featureObjectids,
-} from "@epsq/core";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
+import { changeCount } from "./change-list.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
@@ -245,29 +235,6 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
         Close
       </button>
     </>
-  );
-}
-
-/**
- * Properties edited plus features added, reshaped, split, merged or given another class and
- * textures laid or taken off: the bar's change count.
- */
-function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
-  const creations = [...collectCreations(operations).values()];
-  const splits = [...collectSplits(operations).values()];
-  const createdIds = new Set(
-    [...creations, ...splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
-  );
-  const edits = [...collectEdits(operations)].filter(([id]) => !createdIds.has(id));
-  return (
-    creations.length +
-    collectReshapes(operations).size +
-    splits.length +
-    collectMerges(operations).size +
-    collectRemovals(operations).size +
-    collectTextures(operations).length +
-    collectClassChanges(operations).size +
-    edits.reduce((n, [, properties]) => n + properties.size, 0)
   );
 }
 

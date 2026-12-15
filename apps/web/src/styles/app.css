@@ -666,10 +666,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.inspector-section {
-  margin-bottom: var(--space-4);
-}
-
 .inspector-more {
   margin-top: var(--space-2);
 }
@@ -2582,9 +2578,7 @@ code {
   color: var(--color-accent);
 }
 
-/* The change set's changes, feature by feature, and what the profile finds missing. */
-.change-list,
-.change-list ul,
+/* What the profile finds missing. */
 .missing-list {
   display: grid;
   gap: var(--space-1);
@@ -2593,7 +2587,84 @@ code {
   list-style: none;
 }
 
-.change-list ul {
+/* The Changes tab: the open change set named at the top, then its sections. */
+.change-set-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.change-set-header h3 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * One change a row: what kind (icon), the feature and what happens to it, Undo at the end.
+ * Edited properties are rows under their feature.
+ */
+.change-list,
+.change-properties,
+.change-parts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.change-properties .change-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0;
+}
+
+.change-list > .change-row + .change-row {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.change-row > .icon {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.change-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.change-feature {
+  justify-self: start;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.change-what,
+.change-property {
+  color: var(--color-text-muted);
+}
+
+.change-properties {
+  margin-top: var(--space-1);
+}
+
+.change-parts {
   padding-left: var(--space-3);
 }
 
@@ -2628,7 +2699,6 @@ code {
   margin-left: var(--space-1);
 }
 
-.change,
 .member-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
