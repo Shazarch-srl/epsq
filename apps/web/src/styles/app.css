@@ -2041,6 +2041,76 @@ code {
   line-height: 1.5;
 }
 
+/* Past conversations: each a title, its size and date, and Forget. */
+.assistant-recent-title {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.past-entry {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.past-entry .muted {
+  font-size: var(--text-xs);
+}
+
+.assistant-past-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-past {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.assistant-past h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.assistant-past ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-past-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.assistant-past-open {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-past-open:hover {
+  background: var(--color-bg);
+}
+
+.assistant-toolbar .panel-help[aria-pressed="true"] {
+  color: var(--color-accent);
+  background: var(--color-bg);
+}
+
 .assistant-examples {
   display: grid;
   gap: var(--space-2);

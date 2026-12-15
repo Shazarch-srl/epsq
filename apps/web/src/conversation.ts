@@ -1,13 +1,15 @@
 /**
  * The Assistant's conversation (docs/architecture/llm-tools.md): the questions, the answers
  * streamed step by step from the server, and what the model selects, which the editor selects
- * as the step arrives. It is kept in the browser, so it is there on the next visit.
+ * as the step arrives. It is kept in the browser, so it is there on the next visit, and a new
+ * conversation puts it away with the past ones (`conversation-history.ts`) rather than losing it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePendingActivity, useTrackActivity } from "./activity.tsx";
 import { sendForLines } from "./api.ts";
 import type { Answer, Step } from "./ask.tsx";
 import type { Member } from "./Completeness.tsx";
+import { type PastConversation, putAway, restorePast, takeOut } from "./conversation-history.ts";
 import { findAll } from "./FindResults.tsx";
 
 /** One question, the objectids selected when it was asked, and its answer so far. */
@@ -29,15 +31,25 @@ export interface Conversation {
   readonly busy: boolean;
   /** False when the browser would not store it, so it will not be there next time. */
   readonly saved: boolean;
+  /** The conversations put away, the latest first. */
+  readonly past: readonly PastConversation[];
   ask(question: string, context: AskContext): void;
   stop(): void;
-  clear(): void;
+  /** Puts the conversation away with the past ones and starts afresh. */
+  startNew(): void;
+  /** Takes the past conversation `id` up again, putting the one under way away. */
+  reopen(id: string): void;
+  /** Deletes the past conversation `id`. */
+  forget(id: string): void;
 }
 
 /** One line of the server's stream. */
 type Event = { readonly step: Step } | { readonly reply: string } | { readonly error: string };
 
 const KEY = "epsq.assistant";
+const PAST_KEY = "epsq.assistant.past";
+/** What an answer cut short says. */
+const STOPPED = "Stopped. A step under way may still have added to a draft change set.";
 /** Exchanges kept and sent with a question, as many as the server reads. */
 const KEPT = 20;
 /** Selected objectids kept with a question, for its reply's links. */
@@ -49,6 +61,7 @@ const SELECTED_KEPT = 100;
  */
 export function useConversation(onSelect: (members: readonly Member[]) => void): Conversation {
   const [exchanges, setExchanges] = useState<readonly Exchange[]>(restore);
+  const [past, setPast] = useState<readonly PastConversation[]>(() => restorePast(read(PAST_KEY)));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(true);
   usePendingActivity("Waiting for the assistant", busy);
@@ -59,8 +72,14 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
   const asked = useRef<AbortController>(undefined);
   useEffect(() => () => asked.current?.abort(), []);
   useEffect(() => {
-    if (!busy) setSaved(store(exchanges));
-  }, [busy, exchanges]);
+    if (busy) return;
+    const now = keep(KEY, lighten(exchanges));
+    const before = keep(
+      PAST_KEY,
+      past.map((c) => ({ ...c, exchanges: lighten(c.exchanges) })),
+    );
+    setSaved(now && before);
+  }, [busy, exchanges, past]);
 
   const answering = useCallback((change: (answer: Answer) => Answer) => {
     setExchanges((list) => {
@@ -121,11 +140,19 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
   const stop = () => {
     asked.current?.abort();
     setBusy(false);
-    answering((a) => ({
-      ...a,
-      error: "Stopped. A step under way may still have added to a draft change set.",
-    }));
+    answering((a) => ({ ...a, error: STOPPED }));
   };
+  /** The conversation under way, an answer still coming cut short, which ends it here. */
+  const settled = (): readonly Exchange[] => {
+    asked.current?.abort();
+    setBusy(false);
+    const last = exchanges.at(-1);
+    return busy && last !== undefined
+      ? [...exchanges.slice(0, -1), { ...last, answer: { ...last.answer, error: STOPPED } }]
+      : exchanges;
+  };
+  const putAwayNow = (from: readonly PastConversation[]) =>
+    putAway(from, settled(), { id: crypto.randomUUID(), now: new Date().toISOString() });
 
   return {
     exchanges,
@@ -133,27 +160,49 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
     saved,
     ask,
     stop,
-    clear: () => {
-      asked.current?.abort();
-      setBusy(false);
+    past,
+    startNew: () => {
+      setPast(putAwayNow(past));
       setExchanges([]);
     },
+    reopen: (id) => {
+      const { taken, rest } = takeOut(past, id);
+      if (taken === undefined) throw new Error(`No past conversation ${id}`);
+      setPast(putAwayNow(rest));
+      setExchanges(taken.exchanges);
+    },
+    forget: (id) => setPast(takeOut(past, id).rest),
   };
 }
 
 function restore(): readonly Exchange[] {
+  const kept = read(KEY);
+  return Array.isArray(kept) ? (kept as Exchange[]) : [];
+}
+
+/** What the browser keeps under `key`; nothing when it holds nothing readable there. */
+function read(key: string): unknown {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(kept) ? (kept as Exchange[]) : [];
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
     // The browser may disallow storage, or hold what an older EPSq stored: start afresh.
-    return [];
+    return undefined;
   }
 }
 
-/** Store the conversation without the files tools made, which can be large. */
-function store(exchanges: readonly Exchange[]): boolean {
-  const light = exchanges.map((e) => ({
+/** Stores `value` under `key`; false when the browser would not. */
+function keep(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The exchanges without the files tools made, which can be large, to be stored. */
+function lighten(exchanges: readonly Exchange[]): readonly Exchange[] {
+  return exchanges.map((e) => ({
     ...e,
     answer: {
       ...e.answer,
@@ -162,10 +211,4 @@ function store(exchanges: readonly Exchange[]): boolean {
       ),
     },
   }));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(light));
-    return true;
-  } catch {
-    return false;
-  }
 }

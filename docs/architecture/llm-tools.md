@@ -117,14 +117,16 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   model took listed as they come and folded into "n steps" once it has replied, then the
   reply, then what to do with it as buttons: select what a search found, save a file, review
   a draft. The question box stays at the bottom of the panel, with what the question goes
-  with (the selection, the open draft) and New conversation beside it; help is in the
-  panel's heading. Before the first question the panel says what the assistant is for and
-  offers examples.
+  with (the selection, the open draft), Past conversations and New conversation beside it;
+  help is in the panel's heading. Before the first question the panel says what the
+  assistant is for, offers examples and lists the latest past conversations.
 
 - **Conversation.** Each question goes with up to 20 earlier questions and their replies, so
   "and their heights?" follows on. The editor keeps the conversation in the browser for the
-  next visit, without the files tools made (an export is made again by asking again); New
-  conversation starts afresh.
+  next visit, without the files tools made (an export is made again by asking again). New
+  conversation starts afresh and puts the one under way with the past conversations
+  (`conversation-history.ts`), the latest 20, so none is lost by a click: Past conversations
+  lists them to reopen, which puts the one under way away in its turn, or to forget.
 - **Context.** The model is told what is selected (up to 100 objectids by name, the rest
   counted), so "the selection" means it, and the draft change set open in the editor, which
   `propose` and `undo` may continue with `changeSet`. The recorded request stays the

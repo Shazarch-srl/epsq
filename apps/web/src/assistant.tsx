@@ -8,7 +8,7 @@
  * person reviews and commits (ADR-0007).
  */
 import { classLabel } from "@epsq/schema";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import { AnswerView } from "./ask.tsx";
 import type { Member } from "./Completeness.tsx";
@@ -17,6 +17,7 @@ import { SETTINGS_URL } from "./desktop-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
+import { PastConversations, RecentConversations } from "./past-conversations.tsx";
 
 interface Availability {
   readonly available: boolean;
@@ -47,6 +48,8 @@ export function AssistantPanel(props: {
   const editing = useEditing();
   const availability = useResource<Availability>("/assistant", "Checking for a language model");
   const [question, setQuestion] = useState("");
+  /** True while the past conversations show in place of this one. */
+  const [browsing, setBrowsing] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const latest = conversation.exchanges.at(-1)?.answer;
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new step or reply, and is there when the tab comes back.
@@ -69,12 +72,24 @@ export function AssistantPanel(props: {
     setQuestion("");
   };
   const last = conversation.exchanges.length - 1;
+  const reopen = (id: string) => {
+    conversation.reopen(id);
+    setBrowsing(false);
+  };
 
   return (
     <div className="assistant">
       <div className="assistant-thread" role="log" aria-label="Conversation">
-        {conversation.exchanges.length === 0 ? (
-          <Welcome examples={ready ? EXAMPLES : []} onAsk={ask} />
+        {browsing ? (
+          <PastConversations
+            past={conversation.past}
+            onReopen={reopen}
+            onForget={conversation.forget}
+          />
+        ) : conversation.exchanges.length === 0 ? (
+          <Welcome examples={ready ? EXAMPLES : []} onAsk={ask}>
+            <RecentConversations past={conversation.past} onReopen={reopen} />
+          </Welcome>
         ) : (
           conversation.exchanges.map((exchange, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: exchanges are only appended.
@@ -156,10 +171,24 @@ export function AssistantPanel(props: {
           <button
             type="button"
             className="panel-help"
+            aria-label="Past conversations"
+            title="Past conversations"
+            aria-pressed={browsing}
+            disabled={!browsing && conversation.past.length === 0}
+            onClick={() => setBrowsing(!browsing)}
+          >
+            <Icon name="history" size={18} />
+          </button>
+          <button
+            type="button"
+            className="panel-help"
             aria-label="New conversation"
-            title="New conversation"
+            title="New conversation: this one goes to the past conversations"
             disabled={conversation.exchanges.length === 0}
-            onClick={conversation.clear}
+            onClick={() => {
+              conversation.startNew();
+              setBrowsing(false);
+            }}
           >
             <Icon name="new" size={18} />
           </button>
@@ -180,6 +209,8 @@ export function AssistantPanel(props: {
 function Welcome(props: {
   readonly examples: readonly string[];
   readonly onAsk: (question: string) => void;
+  /** The latest past conversations, to take one up again. */
+  readonly children: ReactNode;
 }) {
   return (
     <div className="assistant-welcome">
@@ -200,6 +231,7 @@ function Welcome(props: {
           ))}
         </ul>
       )}
+      {props.children}
     </div>
   );
 }
