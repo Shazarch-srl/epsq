@@ -4,10 +4,13 @@ import {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectPropertyEdits,
   collectReshapes,
   collectSplits,
   collectSurfaceClasses,
+  MAX_EVIDENCE,
   MAX_OBJECTIDS,
+  namedFeatures,
   parseOperation,
 } from "./operations.ts";
 
@@ -34,6 +37,26 @@ describe("parseOperation", () => {
     expect(
       parseOperation("set-property", { objectids: ["a"], property: "con:height", values: [] }).ok,
     ).toBe(true);
+  });
+
+  it("keeps the evidence of a set-property, trimmed", () => {
+    const params = { objectids: ["a"], property: "bldg:function", values: [code("1000")] };
+    expect(parseOperation("set-property", { ...params, evidence: " Register, entry 12 " })).toEqual(
+      {
+        ok: true,
+        value: { name: "set-property", params: { ...params, evidence: "Register, entry 12" } },
+      },
+    );
+  });
+
+  it.each([
+    ["empty", " "],
+    ["not text", 12],
+    ["longer than a reference", "x".repeat(MAX_EVIDENCE + 1)],
+  ])("refuses evidence that is %s", (_, evidence) => {
+    const params = { objectids: ["a"], property: "bldg:function", values: [], evidence };
+    const parsed = parseOperation("set-property", params);
+    expect(parsed.ok || parsed.error).toMatchObject({ message: expect.stringMatching(/evidence/) });
   });
 
   it("accepts a revert without values", () => {
@@ -266,7 +289,32 @@ describe("collectEdits", () => {
     expect([...(edits.get("a")?.keys() ?? [])]).toEqual(["bldg:class"]);
   });
 
+  it("keeps the evidence of the operation that set each value last", () => {
+    const edits = collectPropertyEdits([
+      {
+        name: "set-property",
+        params: { objectids: ["a", "b"], property: "bldg:function", values: [], evidence: "p. 4" },
+      },
+      { name: "set-property", params: { objectids: ["b"], property: "bldg:function", values: [] } },
+    ]);
+    expect(edits.get("a")?.get("bldg:function")).toEqual({ values: [], evidence: "p. 4" });
+    expect(edits.get("b")?.get("bldg:function")).toEqual({ values: [] });
+  });
+
   it("refuses a journal entry that is not a valid operation", () => {
     expect(() => collectEdits([{ name: "set-property", params: {} }])).toThrow(/invalid operation/);
+  });
+});
+
+describe("namedFeatures", () => {
+  it("names the features an operation edits, makes, merges and replaces, each once", () => {
+    const params = (p: object) => ({ params: p as Readonly<Record<string, unknown>> });
+    expect(namedFeatures(params({ objectids: ["A", "B"], property: "x:y" }))).toEqual(["A", "B"]);
+    expect(
+      namedFeatures(
+        params({ feature: { objectid: "M" }, merged: ["M", "N"], pieces: [{ objectid: "P" }] }),
+      ),
+    ).toEqual(["M", "P", "N"]);
+    expect(namedFeatures(params({ objectid: "C", newObjectid: "D" }))).toEqual(["C", "D"]);
   });
 });

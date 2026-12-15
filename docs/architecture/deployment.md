@@ -148,7 +148,7 @@ the editor links the page, as EPSq Desktop's example does (ADR-0033).
 
 ## Language model (optional)
 
-Ask EPSq, in the editor's command bar (⌘K), sends what you write to a language model, which
+The editor's Assistant panel (also ⌘K, Ask EPSq) sends what you write to a language model, which
 works with the same tools as MCP clients and can only prepare drafts (ADR-0007, ADR-0014).
 
 In EPSq Desktop, open **Settings…** (⌘, on macOS, Ctrl+, on Windows) and set up the language
@@ -168,7 +168,7 @@ A server run for development reads the same settings from its environment:
 
 Set them in `.env.dev` (not committed), which `pnpm docker:dev` passes to the server, or export
 them in the shell that starts `pnpm dev:server`. Never put a key in a template. When something is
-missing the server still starts, and Ask EPSq says what. With the same variables,
+missing the server still starts, and the Assistant panel says what. With the same variables,
 `node apps/server/scripts/check-model.ts` asks the model for one word and prints whether it can be
 used.
 

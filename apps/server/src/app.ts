@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { Result } from "@epsq/core";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { routeAssistant } from "./assistant.ts";
+import { routeAssistant } from "./agent/assistant-route.ts";
+import { routeMcp } from "./agent/mcp.ts";
+import { assistantTools } from "./agent/registry.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import { routeEditing } from "./editing-routes.ts";
 import { requireToken } from "./identity.ts";
 import { routeImports } from "./import-routes.ts";
 import { type MapLayerStore, routeMapLayers } from "./map-layers.ts";
-import { routeMcp, toolsFor } from "./mcp.ts";
 import type { ChatProvider } from "./model-providers.ts";
 import { type ReadStore, routeFeatures, routeRegistry } from "./reads.ts";
 import { routeTerrains, type TerrainStore } from "./terrains.ts";
@@ -105,10 +106,10 @@ export function createApp(deps: {
     newId,
   };
   routeMcp(app, mcp);
-  // The command bar (ADR-0014): the MCP tools, minus map_import, which needs a file.
+  // The editor's assistant (ADR-0014, ADR-0036).
   routeAssistant(app, {
     model: () => (editing === undefined ? undefined : deps.assistant?.()),
-    tools: toolsFor(mcp).filter((t) => t.name !== "map_import"),
+    tools: assistantTools(mcp),
     guard,
   });
   routeRegistry(app, store);

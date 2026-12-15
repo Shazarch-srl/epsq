@@ -104,44 +104,7 @@ export async function findFeatures(
 ): Promise<{ readonly total: number; readonly more?: true; readonly features: FeatureSummary[] }> {
   const params: unknown[] = [];
   const param = (value: unknown) => `$${params.push(value)}`;
-  const where = [CURRENT];
-
-  // Class ids rather than names, so PostgreSQL can estimate how many features match.
-  const className = query.className;
-  const classes = [...registry.classes.values()]
-    .filter((c) =>
-      className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
-    )
-    .map((c) => c.name);
-  const ofClass = `f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`;
-  where.push(
-    className === undefined && query.text !== undefined
-      ? orIdentified(ofClass, query.text, param)
-      : ofClass,
-  );
-  if (query.text !== undefined) {
-    where.push(textMatch(query.text, param));
-  }
-  for (const condition of query.where ?? []) where.push(conditionSql(condition, param));
-  for (const m of query.measures ?? []) {
-    where.push(`${VOLUME_SQL} ${m.op} ${param(m.value)}::double precision`);
-  }
-  const area = query.area;
-  if (area !== undefined) {
-    const srid = "(select srid from citydb.database_srs)";
-    if ("bbox" in area) {
-      const [minX, minY, maxX, maxY] = area.bbox.map(param);
-      where.push(`f.envelope && st_makeenvelope(${minX}, ${minY}, ${maxX}, ${maxY}, ${srid})`);
-    } else {
-      const ring = [...area.ring, ...area.ring.slice(0, 1)];
-      const wkt = `POLYGON((${ring.map(([x, y]) => `${x} ${y}`).join(", ")}))`;
-      // A drawn outline may cross itself: made valid rather than refused by GEOS.
-      const shape = `st_makevalid(st_geomfromtext(${param(wkt)}, ${srid}))`;
-      where.push(`f.envelope && ${shape} and st_intersects(st_force2d(f.envelope), ${shape})`);
-    }
-  }
-
-  const matching = `from ${FROM} where ${where.join(" and ")}`;
+  const matching = await matchingSql(db, registry, query, param);
   const n = params.length;
   // Names are read for the page only: a subquery per row would be one per match otherwise.
   const [{ rows }, { rows: counted }] = await Promise.all([
@@ -164,6 +127,65 @@ export async function findFeatures(
     ...(total > MAX_OBJECTIDS ? { more: true as const } : {}),
     features: rows.map(toSummary),
   };
+}
+
+/**
+ * SQL `from … where …` of the current features matching every criterion of `query`, as
+ * `f` with its class (`n`, `o`); values are passed through `param`.
+ */
+export async function matchingSql(
+  db: Queryable,
+  registry: Registry,
+  query: FeatureQuery,
+  param: (value: unknown) => string,
+): Promise<string> {
+  const where = [CURRENT];
+
+  // Class ids rather than names, so PostgreSQL can estimate how many features match.
+  const className = query.className;
+  const classes = [...registry.classes.values()]
+    .filter((c) =>
+      className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
+    )
+    .map((c) => c.name);
+  // Passed only where used: PostgreSQL refuses a parameter the statement never reads.
+  const ofClass = async () =>
+    `f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`;
+  if (query.objectids !== undefined) {
+    // Named features may be parts: without a class, the objectids alone say which.
+    where.push(`f.objectid = any(${param(query.objectids)}::text[])`);
+    if (className !== undefined) where.push(await ofClass());
+  } else {
+    const of = await ofClass();
+    where.push(
+      className === undefined && query.text !== undefined
+        ? orIdentified(of, query.text, param)
+        : of,
+    );
+  }
+  if (query.text !== undefined) {
+    where.push(textMatch(query.text, param));
+  }
+  for (const condition of query.where ?? []) where.push(conditionSql(condition, param));
+  for (const m of query.measures ?? []) {
+    where.push(`${VOLUME_SQL} ${m.op} ${param(m.value)}::double precision`);
+  }
+  const area = query.area;
+  if (area !== undefined) {
+    const srid = "(select srid from citydb.database_srs)";
+    if ("bbox" in area) {
+      const [minX, minY, maxX, maxY] = area.bbox.map(param);
+      where.push(`f.envelope && st_makeenvelope(${minX}, ${minY}, ${maxX}, ${maxY}, ${srid})`);
+    } else {
+      const ring = [...area.ring, ...area.ring.slice(0, 1)];
+      const wkt = `POLYGON((${ring.map(([x, y]) => `${x} ${y}`).join(", ")}))`;
+      // A drawn outline may cross itself: made valid rather than refused by GEOS.
+      const shape = `st_makevalid(st_geomfromtext(${param(wkt)}, ${srid}))`;
+      where.push(`f.envelope && ${shape} and st_intersects(st_force2d(f.envelope), ${shape})`);
+    }
+  }
+
+  return `from ${FROM} where ${where.join(" and ")}`;
 }
 
 /**
@@ -202,13 +224,7 @@ const VOLUME_SQL = `(
 
 /** An attribute condition as SQL on the feature `f`, its values passed through `param`. */
 function conditionSql(c: AttributeCondition, param: (value: unknown) => string): string {
-  const [top = "", part] = c.property.split("/");
-  const named = (alias: string, qualified: string) => {
-    const [ns, name] = qualified.split(":");
-    return `${alias}n.alias = ${param(ns)} and ${alias}.name = ${param(name)}`;
-  };
-  // The value compared is the property's own (p), or that of its part (q).
-  const v = part === undefined ? "p" : "q";
+  const { rows, v } = propertyRows(c.property, "f.id", param);
   const value =
     c.op === "present" || c.op === "missing"
       ? ""
@@ -219,15 +235,36 @@ function conditionSql(c: AttributeCondition, param: (value: unknown) => string):
           : c.op === "!="
             ? `and ${TEXT(v)} <> ${param(c.value)}`
             : `and ${compareSql(v, c.op, Number(c.value), param)}`;
+  const has = `select 1 ${rows} ${value}`;
+  return c.op === "missing" ? `not exists (${has})` : `exists (${has})`;
+}
+
+/**
+ * SQL `from … where …` of the rows of a property path (a top-level property, or one of its
+ * parts after `/`) of the feature whose id is `feature`; `v` names the row holding the value.
+ */
+export function propertyRows(
+  path: string,
+  feature: string,
+  param: (value: unknown) => string,
+): { readonly rows: string; readonly v: "p" | "q" } {
+  const [top = "", part] = path.split("/");
+  const named = (alias: string, qualified: string) => {
+    const [ns, name] = qualified.split(":");
+    return `${alias}n.alias = ${param(ns)} and ${alias}.name = ${param(name)}`;
+  };
   const partJoin =
     part === undefined
       ? ""
       : `join citydb.property q on q.parent_id = p.id
          join citydb.namespace qn on qn.id = q.namespace_id and ${named("q", part)}`;
-  const has = `select 1 from citydb.property p
+  return {
+    rows: `from citydb.property p
        join citydb.namespace pn on pn.id = p.namespace_id ${partJoin}
-      where p.feature_id = f.id and p.parent_id is null and ${named("p", top)} ${value}`;
-  return c.op === "missing" ? `not exists (${has})` : `exists (${has})`;
+      where p.feature_id = ${feature} and p.parent_id is null and ${named("p", top)}`,
+    // The value compared is the property's own (p), or that of its part (q).
+    v: part === undefined ? "p" : "q",
+  };
 }
 
 /**

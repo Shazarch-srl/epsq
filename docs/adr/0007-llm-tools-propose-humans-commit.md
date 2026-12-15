@@ -1,6 +1,6 @@
 # ADR-0007: LLM tools act only through domain operations; humans commit
 
-- Status: Accepted
+- Status: Accepted. Tool set and reading revised by [ADR-0036](0036-the-agent-reads-everything-and-writes-only-drafts.md)
 - Date: 2026-12-03
 
 ## Context

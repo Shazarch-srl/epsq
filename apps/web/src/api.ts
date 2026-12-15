@@ -81,6 +81,35 @@ export function send<T>(
   return request(path, withSignal(init, signal), json<T>);
 }
 
+/**
+ * POST a JSON body to `/api{path}` and read its answer as it streams, one JSON value per line
+ * (NDJSON), each given to `onLine` as it arrives. Never throws.
+ */
+export function sendForLines<T>(
+  path: string,
+  body: unknown,
+  onLine: (line: T) => void,
+  signal?: AbortSignal,
+): Promise<Sent<true>> {
+  const init = {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  return request(path, withSignal(init, signal), async (response) => {
+    if (response.body === null) return undefined;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      const lines = (rest + value).split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) if (line.trim() !== "") onLine(JSON.parse(line) as T);
+    }
+  });
+}
+
 /** Send a form (files and their description) to `/api{path}`. Never throws. */
 export function sendForm<T>(path: string, body: FormData): Promise<Sent<T>> {
   return request(path, { method: "POST", body }, json<T>);

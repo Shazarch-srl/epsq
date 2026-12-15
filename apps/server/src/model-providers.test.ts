@@ -52,6 +52,8 @@ describe("anthropicProvider", () => {
     const [sent] = requests;
     expect(sent?.url).toBe("https://api.anthropic.com/v1/messages");
     expect(sent?.headers["x-api-key"]).toBe("k");
+    // The guide, the tools and the conversation so far are read from the cache each round.
+    expect(sent?.body.cache_control).toEqual({ type: "ephemeral" });
     expect(sent?.body.tools).toEqual([
       { name: "find", description: "Find features", input_schema: { type: "object" } },
     ]);

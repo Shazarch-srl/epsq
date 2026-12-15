@@ -31,7 +31,15 @@ export interface SetPropertyParams {
   /** Qualified property name, e.g. `bldg:function`. */
   readonly property: string;
   readonly values: readonly PropertyInput[];
+  /**
+   * Where the change set's sources state these values (a record, a page, a passage), for the
+   * reviewer to check them there. A model must give it (ADR-0035).
+   */
+  readonly evidence?: string;
 }
+
+/** Most characters of a value's evidence: a reference into a source, not a copy of it. */
+export const MAX_EVIDENCE = 1000;
 
 /** Drop pending edits of one property, as if they had never been made. */
 export interface RevertPropertyParams {
@@ -188,10 +196,30 @@ export function parseOperation(
   }
   const problem = values.map((v) => inputProblem(v, 0)).find((p) => p !== undefined);
   if (problem !== undefined) return invalid(problem);
+  const { evidence } = params;
+  if (
+    evidence !== undefined &&
+    (typeof evidence !== "string" || evidence.trim() === "" || evidence.length > MAX_EVIDENCE)
+  ) {
+    return invalid(
+      `evidence must say in at most ${MAX_EVIDENCE} characters where a source states the values.`,
+    );
+  }
   return ok({
     name,
-    params: { objectids, property, values: values as PropertyInput[] },
+    params: {
+      objectids,
+      property,
+      values: values as PropertyInput[],
+      ...(evidence === undefined ? {} : { evidence: evidence.trim() }),
+    },
   });
+}
+
+/** What a change set ends up setting on one property of one feature, and on what evidence. */
+export interface PropertyEdit {
+  readonly values: readonly PropertyInput[];
+  readonly evidence?: string;
 }
 
 /**
@@ -203,7 +231,19 @@ export function parseOperation(
 export function collectEdits(
   operations: readonly Pick<Operation, "name" | "params">[],
 ): Map<string, Map<string, readonly PropertyInput[]>> {
-  const edits = new Map<string, Map<string, readonly PropertyInput[]>>();
+  return new Map(
+    [...collectPropertyEdits(operations)].map(([objectid, byProperty]) => [
+      objectid,
+      new Map([...byProperty].map(([property, edit]) => [property, edit.values])),
+    ]),
+  );
+}
+
+/** As `collectEdits`, each value with the evidence its operation gave. */
+export function collectPropertyEdits(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, Map<string, PropertyEdit>> {
+  const edits = new Map<string, Map<string, PropertyEdit>>();
   // The pieces of each pending split: when the split goes, so do their edits.
   const trees = new Map<string, TreeOperation>();
   const creations = new Map<string, NewFeature>();
@@ -241,9 +281,10 @@ export function collectEdits(
       continue;
     }
     for (const objectid of parsedOperation.params.objectids) {
-      const byProperty = edits.get(objectid) ?? new Map<string, readonly PropertyInput[]>();
+      const byProperty = edits.get(objectid) ?? new Map<string, PropertyEdit>();
       if (parsedOperation.name === "set-property") {
-        byProperty.set(parsedOperation.params.property, parsedOperation.params.values);
+        const { property, values, evidence } = parsedOperation.params;
+        byProperty.set(property, evidence === undefined ? { values } : { values, evidence });
       } else {
         byProperty.delete(parsedOperation.params.property);
       }
@@ -451,3 +492,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export type { NamedPropertyInput, PropertyInput };
+
+/**
+ * The features an operation names, as its parameters do: the features it edits, creates,
+ * reshapes, splits into, merges, ends or replaces, by objectid, each once.
+ */
+export function namedFeatures(operation: Pick<Operation, "params">): string[] {
+  const { params } = operation;
+  const objectidOf = (value: unknown) =>
+    typeof value === "object" && value !== null && "objectid" in value
+      ? [String(value.objectid)]
+      : [];
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  const named = [
+    ...(typeof params.objectid === "string" ? [params.objectid] : []),
+    ...strings(params.objectids),
+    ...objectidOf(params.feature),
+    ...(Array.isArray(params.pieces) ? params.pieces.flatMap(objectidOf) : []),
+    ...strings(params.merged),
+    ...(typeof params.newObjectid === "string" ? [params.newObjectid] : []),
+  ];
+  return [...new Set(named)];
+}

@@ -193,6 +193,12 @@ describe.skipIf(!configured)("findFeatures on 3DCityDB", () => {
     expect(await volume(">", 1208.1)).toEqual([]);
   });
 
+  it("finds features named by objectid, parts too, and a class keeps only its own", async () => {
+    const named = { objectids: [HERE, "epsq-test-roof", "no-such-feature"] };
+    expect((await find(named)).sort()).toEqual([HERE, "epsq-test-roof"]);
+    expect(await find({ ...named, className: "con:RoofSurface" })).toEqual(["epsq-test-roof"]);
+  });
+
   it("counts up to as many features as one change may edit, and says when there are more", async () => {
     const walls = await findFeatures(
       tx,

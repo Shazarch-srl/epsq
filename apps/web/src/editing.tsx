@@ -159,7 +159,7 @@ export function editRefusal(
     : undefined;
 }
 
-/** The editing state shared by the change-set bar, the Change set tab and the inspector. */
+/** The editing state shared by the change-set bar, the Changes tab and the inspector. */
 export function useEditing(): Editing {
   const editing = useContext(EditingContext);
   if (editing === undefined) throw new Error("useEditing outside EditingProvider");

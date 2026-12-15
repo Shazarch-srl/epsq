@@ -18,7 +18,7 @@ editor in light mode. Capture the following views at a square viewport, about 10
    choose Gable and turn on **Show the shape before the change**. Fold the Model panel to
    make room for the preview.
 3. **Review the evidence.** Open the case colleague's draft about the court's storeys and
-   select **Review and commit**. Show the proposed value and the source in the Change set panel.
+   select **Review and commit**. Show the proposed value and the source in the Changes tab.
 
 4. **Compare heights.** Add the case's DGM1 GeoTIFF and use **Heights here** to pick a point
    on a roof. Frame both the city model and the card with the model and terrain values.

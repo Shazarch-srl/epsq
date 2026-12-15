@@ -1,15 +1,17 @@
-import type { FeatureDetail, FeatureVersionRecord, NewFeature } from "@epsq/core";
+import type { FeatureDetail, NewFeature } from "@epsq/core";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityProvider, useTrackActivity } from "./activity.tsx";
-import { get, type Resource, useResource } from "./api.ts";
+import { ActivityProvider } from "./activity.tsx";
+import { useResource } from "./api.ts";
 import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-types.ts";
+import { AssistantPanel } from "./assistant.tsx";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { type ChangeSetSection, showChangeSetSection } from "./change-set-sections.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
+import { type AskContext, useConversation } from "./conversation.ts";
 import { useDraftFeatures } from "./drafts.ts";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
@@ -26,10 +28,12 @@ import { NewFeatureInspector, SplitPieceInspector } from "./NewFeatureInspector.
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
+import { LEFT_TABS, type LeftTab, PanelTabs, RailTabs } from "./panel-tabs.tsx";
 import { useReferenceLayerPreference } from "./reference-layer-preferences.ts";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
 import { StatusBar, type ViewStatus } from "./StatusBar.tsx";
+import { useSelection } from "./selection.ts";
 import { SplitPanel, useSplitter } from "./split.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 import { TerrainLayers } from "./Terrain.tsx";
@@ -61,34 +65,18 @@ export function App() {
 }
 
 function Editor() {
-  const track = useTrackActivity();
   const editing = useEditing();
   const { dataVersion } = editing;
-  // One selection: a feature of the model by row id, one created in the change set, or a
-  // group of two or more features of the model.
-  const [selectedId, setSelectedId] = useState<number>();
-  const [selectedNew, setSelectedNew] = useState<string>();
-  const [group, setGroup] = useState<readonly Member[]>([]);
-  /** Why the feature asked for by its identifier is not selected; any selection clears it. */
-  const [unfound, setUnfound] = useState<Resource<never>>();
-  const select = useCallback((id: number | undefined) => {
-    setSelectedId(id);
-    setSelectedNew(undefined);
-    setGroup([]);
-    setUnfound(undefined);
-  }, []);
-  const selectNew = useCallback((objectid: string) => {
-    setSelectedNew(objectid);
-    setSelectedId(undefined);
-    setGroup([]);
-    setUnfound(undefined);
-  }, []);
-  const [leftTab, setLeftTab] = useState<"model" | "change-set">("model");
+  const [leftTab, setLeftTab] = useState<LeftTab>("model");
+  // What the assistant selects is selected and framed, as a search's Select all does.
+  const conversation = useConversation((members) => selectAndFrame(members));
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
   const [defect, setDefect] = useState<DefectLines>(NO_DEFECT);
   const requestFrame = useCallback(() => setFrameRequest((n) => n + 1), []);
+  const { selectedId, selectedNew, group, unfound, select, selectNew, selectCurrent, selectMany } =
+    useSelection(requestFrame);
   const builder = useBuilder(selectNew, select, selectedId);
   const corrector = useRoofCorrector();
   const classer = useClasser();
@@ -183,52 +171,6 @@ function Editor() {
   const objectid = feature?.status === "ok" ? feature.data.objectid : undefined;
   const groupIds = useMemo(() => new Set(group.map((m) => m.objectid)), [group]);
 
-  /** Select the current version of a feature: commits give features new row ids. */
-  const selectCurrent = useCallback(
-    (target: string, frame = false): Promise<void> =>
-      track("Finding the current version", async () => {
-        const read = await get<FeatureVersionRecord[]>(
-          `/history?objectid=${encodeURIComponent(target)}`,
-        );
-        const current = read.ok
-          ? read.data.find((v) => v.terminationDate === undefined)
-          : undefined;
-        if (current === undefined) {
-          select(undefined);
-          setUnfound({
-            status: "error",
-            message: read.ok
-              ? `“${target}” has no current version: it was retired, or it is not in this model.`
-              : read.message,
-            retry: () => void selectCurrent(target, frame),
-          });
-          return;
-        }
-        select(current.id);
-        if (frame) requestFrame();
-      }),
-    [requestFrame, select, track],
-  );
-
-  /** Select these features; one alone is selected as itself, none clears the selection. */
-  const selectMany = useCallback(
-    (members: readonly Member[], frame = false) => {
-      const unique = [...new Map(members.map((m) => [m.objectid, m])).values()];
-      const [only] = unique;
-      if (unique.length > 1) {
-        setGroup(unique);
-        setSelectedId(undefined);
-        setSelectedNew(undefined);
-        setUnfound(undefined);
-      } else if (only?.id !== undefined) select(only.id);
-      else if (only !== undefined) {
-        void selectCurrent(only.objectid, frame);
-        return;
-      } else select(undefined);
-      if (frame && unique.length > 0) requestFrame();
-    },
-    [requestFrame, select, selectCurrent],
-  );
   const selectAndFrame = (members: readonly Member[]) => selectMany(members, true);
   /** What is selected now, as members, so Shift can add to it. */
   const current = (): Member[] =>
@@ -253,9 +195,22 @@ function Editor() {
   };
   const selectFeatures = (members: readonly Member[], add: boolean) =>
     selectMany(add ? [...current(), ...members] : members);
-  const showInChangeSet = (section: ChangeSetSection) => {
-    setLeftTab("change-set");
+  const askContext = (): AskContext => ({
+    selection: current(),
+    changeSet: editing.open?.changeSet.id,
+  });
+  /** Shows `tab`, unfolding the panel if it is folded. */
+  const openLeft = (tab: LeftTab) => {
+    setLeftTab(tab);
     if (!sizes.leftOpen) layout.toggle("left");
+  };
+  const leftHelp = LEFT_TABS[leftTab].help;
+  const askAssistant = (question: string) => {
+    layout.open("assistant");
+    if (question !== "") conversation.ask(question, askContext());
+  };
+  const showInChangeSet = (section: ChangeSetSection) => {
+    openLeft("change-set");
     showChangeSetSection(section);
   };
 
@@ -300,42 +255,15 @@ function Editor() {
 
   return (
     <div className="frame" style={layout.style}>
-      <ChangeSetBar onReview={() => showInChangeSet("review")} />
+      <ChangeSetBar onReview={() => showInChangeSet("review")} onAsk={askAssistant} />
 
       <nav
         className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
-        aria-label="Model and change set"
+        aria-label="Model and changes"
       >
         <div className="panel-heading">
-          {sizes.leftOpen && (
-            <div className="tabs panel-tabs" role="tablist" aria-label="Left panel">
-              {(
-                [
-                  ["model", "Model"],
-                  ["change-set", "Change set"],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  className="tab"
-                  id={`tab-${id}`}
-                  aria-selected={leftTab === id}
-                  aria-controls={`tabpanel-${id}`}
-                  onClick={() => setLeftTab(id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          {sizes.leftOpen && (
-            <PanelHelp
-              topic={leftTab === "model" ? "model" : "changes"}
-              name={leftTab === "model" ? "the Model panel" : "the change set"}
-            />
-          )}
+          {sizes.leftOpen && <PanelTabs selected={leftTab} onSelect={setLeftTab} />}
+          {sizes.leftOpen && <PanelHelp {...leftHelp} />}
           <FoldButton
             panel="left"
             name="the model panel"
@@ -343,6 +271,7 @@ function Editor() {
             onToggle={() => layout.toggle("left")}
           />
         </div>
+        {!sizes.leftOpen && <RailTabs selected={leftTab} onOpen={openLeft} />}
         {sizes.leftOpen && (
           <div role="tabpanel" id={`tabpanel-${leftTab}`} aria-labelledby={`tab-${leftTab}`}>
             {leftTab === "model" ? (
@@ -589,6 +518,42 @@ function Editor() {
                 classer={classer}
               />
             )))}
+      </aside>
+
+      <aside
+        className={sizes.assistantOpen ? "panel assistant-panel" : "panel assistant-panel folded"}
+        aria-label="Assistant"
+      >
+        {sizes.assistantOpen && (
+          <Splitter
+            side="assistant"
+            name="the assistant"
+            width={sizes.assistant}
+            onResize={(width) => layout.resize("assistant", width)}
+          />
+        )}
+        <div className="panel-heading">
+          {sizes.assistantOpen && <h2 className="panel-title">Assistant</h2>}
+          {sizes.assistantOpen && <PanelHelp topic="ask" name="the Assistant" />}
+          <FoldButton
+            panel="assistant"
+            name="the assistant"
+            open={sizes.assistantOpen}
+            onToggle={() => layout.toggle("assistant")}
+          />
+        </div>
+        {sizes.assistantOpen && (
+          <AssistantPanel
+            conversation={conversation}
+            context={askContext()}
+            onSelect={selectAndFrame}
+            onGoTo={(objectid) => void selectCurrent(objectid)}
+            onOpenDraft={(id) => {
+              editing.openChangeSet(id);
+              openLeft("change-set");
+            }}
+          />
+        )}
       </aside>
 
       <StatusBar status={viewStatus} selected={selectedName} />

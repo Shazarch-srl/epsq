@@ -3,6 +3,8 @@
  * recorded as the model's work with the person's instruction, and only the person commits it.
  * Rolled back afterwards. Run with `pnpm test:db`.
  */
+
+import { collectCreations, collectEdits } from "@epsq/core";
 import {
   containedSurfaces,
   countByClass,
@@ -15,10 +17,10 @@ import {
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "./app.ts";
-import { createEditing } from "./editing.ts";
-import type { ReadStore } from "./reads.ts";
-import { savepointTransact } from "./transaction.ts";
+import { createApp } from "../app.ts";
+import { createEditing } from "../editing.ts";
+import type { ReadStore } from "../reads.ts";
+import { savepointTransact } from "../transaction.ts";
 
 const configured = process.env.PGHOST !== undefined;
 
@@ -351,5 +353,175 @@ describe.skipIf(!configured)("MCP propose", () => {
       `select 1 from epsq.change_set where intent = 'Roof' and status = 'draft'`,
     );
     expect(drafts.rows).toEqual([]);
+  });
+
+  it("records where the source states each value the model proposes", async () => {
+    const registry = await loadRegistry(tx);
+    let ids = 0;
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-4000-8005-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 14, 9, ids)),
+    });
+    const app = createApp({
+      version: "test",
+      store: { registry, profile: NO_PROFILE } as Partial<ReadStore> as ReadStore,
+      editing,
+      person: "Cleo Planner",
+    });
+    const buildings = await tx.query<{ objectid: string }>(
+      `select f.objectid from citydb.feature f join citydb.objectclass c on c.id = f.objectclass_id
+        where c.classname = 'Building' and f.termination_date is null order by f.objectid limit 2`,
+    );
+    const [a, b] = buildings.rows.map((r) => r.objectid);
+    const set = (objectid: string | undefined, evidence: string) => ({
+      name: "set-property",
+      params: {
+        objectids: [objectid],
+        property: "bldg:function",
+        values: [{ type: "core:Code", value: "31001_1000" }],
+        evidence,
+      },
+    });
+    const response = await app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "propose",
+          arguments: {
+            model: { provider: "test", id: "test-model-1" },
+            instruction: "Give the buildings without a function the one the register states.",
+            intent: "Functions from the register",
+            source: { kind: "dataset", title: "Building register 2019" },
+            operations: [set(a, "Entry 12: residential"), set(b, "Entry 14: residential")],
+          },
+        },
+      }),
+    });
+    const { result } = (await response.json()) as {
+      result: { isError?: boolean; structuredContent: { changeSet: { id: string } } };
+    };
+    expect(result.isError).toBeUndefined();
+    const recorded = await tx.query<{ evidence: string }>(
+      `select params->>'evidence' as evidence from epsq.operation
+        where change_set_id = $1 order by seq`,
+      [result.structuredContent.changeSet.id],
+    );
+    expect(recorded.rows).toEqual([
+      { evidence: "Entry 12: residential" },
+      { evidence: "Entry 14: residential" },
+    ]);
+  });
+
+  it("grows one draft over two requests, takes back the second, and commits nothing", async () => {
+    const registry = await loadRegistry(tx);
+    let ids = 0;
+    const editing = createEditing({
+      registry,
+      profile: NO_PROFILE,
+      transact: savepointTransact(tx),
+      newId: () => `00000000-0000-4000-8006-${String(++ids).padStart(12, "0")}`,
+      now: () => new Date(Date.UTC(2026, 11, 14, 10, ids)),
+    });
+    let objectids = 0;
+    const app = createApp({
+      version: "test",
+      store: {
+        registry,
+        profile: NO_PROFILE,
+        getFeature: (id) => getFeature(tx, registry, id),
+      } as Partial<ReadStore> as ReadStore,
+      editing,
+      person: "Cleo Planner",
+      newId: () => `agent-${++objectids}`,
+    });
+    const call = async (name: string, args: object) => {
+      const response = await app.request("/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name,
+            arguments: { model: { provider: "test", id: "test-model-1" }, ...args },
+          },
+        }),
+      });
+      const { result } = (await response.json()) as {
+        result: { isError?: boolean; content: { text: string }[]; structuredContent: never };
+      };
+      expect(result.isError, result.content[0]?.text).toBeUndefined();
+      return result.structuredContent as Record<string, unknown>;
+    };
+    const source = { kind: "survey", title: "Walk through the park, 14 Dec 2026" };
+
+    const opened = await call("propose", {
+      instruction: "Draw the lawn in front of the museum.",
+      intent: "The museum lawn",
+      source,
+      areas: [
+        {
+          class: "veg:PlantCover",
+          outline: [
+            [393100, 5819800],
+            [393120, 5819800],
+            [393120, 5819815],
+            [393100, 5819815],
+          ],
+          height: 34,
+        },
+      ],
+    });
+    const id = (opened.changeSet as { id: string }).id;
+    expect(opened).toMatchObject({ steps: { from: 1, to: 1 }, created: ["epsq-agent-1"] });
+
+    const grown = await call("propose", {
+      instruction: "And the lime tree in its middle.",
+      changeSet: id,
+      source,
+      trees: [
+        {
+          at: [393110, 5819807],
+          baseHeight: 34,
+          height: 12,
+          trunkDiameter: 0.5,
+          crownDiameter: 7,
+        },
+      ],
+    });
+    // The tree and its three sizes as attributes.
+    expect(grown).toMatchObject({ steps: { from: 2, to: 5 }, created: ["epsq-agent-2"] });
+
+    const read = await call("drafts", { changeSet: id });
+    expect(read.steps).toMatchObject([
+      { step: 1, operation: "create-feature", features: ["epsq-agent-1"] },
+      { step: 2, operation: "create-feature", features: ["epsq-agent-2"] },
+      { step: 3, operation: "set-property", property: "veg:height" },
+      { step: 4 },
+      { step: 5 },
+    ]);
+
+    await call("undo", { instruction: "Leave the tree out.", changeSet: id, from: 2 });
+    const view = await editing.changeSet(id);
+    if (!view.ok) throw new Error(view.error);
+    const { operations, status } = view.value.changeSet;
+    expect(collectCreations(operations).has("epsq-agent-1")).toBe(true);
+    expect(collectCreations(operations).has("epsq-agent-2")).toBe(false);
+    expect(collectEdits(operations).get("epsq-agent-2")).toBeUndefined();
+    expect(status === "draft" || status === "validated").toBe(true);
+    const agents = await tx.query<{ kind: string }>(
+      `select distinct a.kind from epsq.operation o join epsq.agent a on a.id = o.agent_id
+        where o.change_set_id = $1`,
+      [id],
+    );
+    expect(agents.rows).toEqual([{ kind: "llm" }]);
   });
 });

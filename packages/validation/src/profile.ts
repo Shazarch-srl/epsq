@@ -5,7 +5,7 @@
  * (ADR-0002).
  */
 import { err, ok, type Result } from "@epsq/core";
-import { effectiveProperties, type Registry } from "@epsq/schema";
+import { effectiveProperties, isSubclass, type Registry } from "@epsq/schema";
 
 /** Properties every current feature of a class, or of a subclass, must have. */
 export interface Requirement {
@@ -37,6 +37,19 @@ export const NO_PROFILE: Profile = {
   codeLists: {},
   blocking: [],
 };
+
+/** The properties `profile` requires of a feature of `className`: its own and its ancestors'. */
+export function requiredOf(
+  profile: Profile,
+  registry: Registry,
+  className: string,
+): ReadonlySet<string> {
+  return new Set(
+    profile.required
+      .filter((r) => isSubclass(registry, className, r.class))
+      .flatMap((r) => r.properties),
+  );
+}
 
 /** A profile as read from JSON, checked against the registry; every problem is returned. */
 export function parseProfile(value: unknown, registry: Registry): Result<Profile, string[]> {

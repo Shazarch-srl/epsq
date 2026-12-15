@@ -30,6 +30,7 @@ import {
   mdiCodeTags,
   mdiCogOutline,
   mdiCompare,
+  mdiCreationOutline,
   mdiCrosshairsGps,
   mdiCubeOutline,
   mdiCursorDefaultOutline,
@@ -92,6 +93,7 @@ import {
   mdiSourceBranch,
   mdiSourceCommit,
   mdiSquareOutline,
+  mdiStop,
   mdiStorefrontOutline,
   mdiTagOutline,
   mdiTerrain,
@@ -167,6 +169,12 @@ const PATHS = {
   collapse: mdiChevronRight,
   /** The official documentation: the standard. */
   standard: mdiBookOpenPageVariantOutline,
+  /** Ask EPSq: a language model answers, and prepares drafts. */
+  ask: mdiCreationOutline,
+  /** Sends a question to the assistant. */
+  send: mdiArrowUp,
+  /** Stops what is under way. */
+  stop: mdiStop,
   /** CityGML names beside plain labels. */
   names: mdiCodeTags,
   layers: mdiLayersOutline,

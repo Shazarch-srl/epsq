@@ -17,6 +17,7 @@ body {
 .frame {
   --left-width: var(--panel-width);
   --right-width: var(--panel-width);
+  --assistant-width: var(--rail-width);
   display: grid;
   /*
    * Side panels give way in small windows so the 3D view keeps most of the width; the model
@@ -24,12 +25,12 @@ body {
    */
   grid-template-columns:
     min(var(--left-width), max(28vw, 260px)) minmax(0, 1fr)
-    min(var(--right-width), 28vw);
+    min(var(--right-width), 28vw) min(var(--assistant-width), 28vw);
   grid-template-rows: var(--bar-height) minmax(0, 1fr) var(--status-height);
   grid-template-areas:
-    "bar bar bar"
-    "tree viewport inspector"
-    "status status status";
+    "bar bar bar bar"
+    "tree viewport inspector assistant"
+    "status status status status";
   height: 100vh;
 }
 
@@ -190,6 +191,23 @@ body {
 .inspector {
   grid-area: inspector;
   border-left: 1px solid var(--color-border);
+}
+
+/*
+ * The Assistant, at the right edge: it does not scroll as a whole, its thread does, so its
+ * heading and question box stay in place and its splitter stays on its left edge.
+ */
+.assistant-panel {
+  grid-area: assistant;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--color-border);
+}
+
+.splitter-assistant {
+  left: 0;
 }
 
 .viewport {
@@ -666,10 +684,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.inspector-section {
-  margin-bottom: var(--space-4);
-}
-
 .inspector-more {
   margin-top: var(--space-2);
 }
@@ -743,6 +757,17 @@ code {
   margin-left: auto;
 }
 
+/* "Ask or find": the command bar, marked with Ask EPSq's sparkles. */
+.shortcut-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.shortcut-button .icon {
+  color: var(--color-accent);
+}
+
 .bar-help + .shortcut-button {
   margin-left: 0;
 }
@@ -802,14 +827,12 @@ code {
   background: var(--color-bg);
 }
 
-.panel-heading .panel-help,
-.tabs .panel-help {
+.panel-heading .panel-help {
   align-self: center;
   margin-left: auto;
 }
 
-.panel-heading .panel-help + .panel-fold,
-.tabs .panel-help + .panel-fold {
+.panel-heading .panel-help + .panel-fold {
   margin-left: 0;
 }
 
@@ -1321,41 +1344,6 @@ code {
   white-space: normal;
 }
 
-/* Tabs */
-/* Stay in view while the panel scrolls; the negative offset covers the panel's padding. */
-.tabs {
-  position: sticky;
-  top: calc(-1 * var(--space-3));
-  z-index: 1;
-  padding-top: var(--space-3);
-  margin-top: calc(-1 * var(--space-3));
-  background: var(--color-surface);
-  display: flex;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.tab {
-  padding: 0 0 var(--space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.tab[aria-selected="true"] {
-  color: var(--color-text);
-  border-bottom-color: var(--color-selection);
-}
-
 .finding-list,
 .history,
 .source-list {
@@ -1432,13 +1420,14 @@ code {
   .frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(240px, 50vh) auto auto auto;
-    grid-template-areas: "bar" "viewport" "inspector" "tree" "status";
+    grid-template-areas: "bar" "viewport" "inspector" "assistant" "tree" "status";
     height: auto;
     min-height: 100vh;
   }
 
   .model-tree,
-  .inspector {
+  .inspector,
+  .assistant-panel {
     border: 0;
     border-bottom: 1px solid var(--color-border);
   }
@@ -1932,35 +1921,317 @@ code {
   flex: 1;
 }
 
-.command-answer {
+/* Ask EPSq in the command bar, which takes the request to the Assistant panel. */
+.command-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.command-ask .icon {
+  color: var(--color-accent);
+}
+
+/*
+ * The Assistant panel (help "ask"): a chat. The thread fills the panel, the person's questions
+ * on the right and the answers on the left; the question box stays at the bottom.
+ */
+.assistant,
+.assistant-thread {
+  flex: 1;
+}
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.assistant-thread {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.assistant-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* The latest answer scrolls into view above the question box, which stays at the bottom. */
+.assistant-thread > :last-child {
+  scroll-margin-bottom: calc(var(--space-8) * 4);
+}
+
+.assistant-welcome {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: auto 0;
+  padding: var(--space-4) 0;
+}
+
+.assistant-welcome > .icon {
+  color: var(--color-accent);
+}
+
+.assistant-welcome h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.assistant-welcome p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.assistant-examples {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-4);
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-examples button {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-examples button:hover {
+  border-color: var(--color-accent);
+  background: var(--color-bg);
+}
+
+.assistant-exchange {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.assistant-question {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-answer {
+  display: grid;
+  gap: var(--space-2);
   justify-items: start;
 }
 
-.command-reply {
+.assistant-answer-by {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   margin: 0;
-  white-space: pre-wrap;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 
-.ask-progress {
+.assistant-answer-by .icon {
+  color: var(--color-accent);
+}
+
+.assistant-trace {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.assistant-trace summary {
+  cursor: pointer;
+}
+
+.assistant-steps {
   display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  list-style: none;
 }
 
-.ask-examples {
+.assistant-steps li {
   display: flex;
-  flex-direction: column;
   align-items: start;
   gap: var(--space-1);
-  margin-top: var(--space-3);
 }
 
-.command-steps {
+.assistant-steps .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.assistant-steps .failed {
+  color: var(--color-error);
+}
+
+.assistant-progress {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  font-size: var(--text-xs);
+}
+
+.ask-reply {
+  display: grid;
+  gap: var(--space-2);
+  line-height: 1.5;
+}
+
+.ask-reply p,
+.ask-reply ul,
+.ask-reply ol {
   margin: 0;
-  padding-left: var(--space-4);
+}
+
+.ask-reply ul,
+.ask-reply ol {
+  padding-left: var(--space-5);
+}
+
+.ask-reply code,
+.ask-feature {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.assistant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.assistant-actions:empty {
+  display: none;
+}
+
+.assistant-actions > * {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  text-decoration: none;
+}
+
+/* The question box, at the bottom of the panel; the negative margins cover its padding. */
+.assistant-composer {
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.assistant-input {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.assistant-input:focus-within {
+  border-color: var(--color-accent);
+}
+
+.assistant-input textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 12rem;
+  padding: var(--space-1);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  field-sizing: content;
+}
+
+.assistant-send {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.assistant-send.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.assistant-send:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.assistant-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.assistant-context {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-context li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.assistant-toolbar .panel-help:disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled-icon);
+}
+
+.assistant-footer {
+  margin: 0;
+  font-size: var(--text-xs);
 }
 
 /* The tool under way, over the 3D view (guidelines, "Tools speak where the pointer is") */
@@ -2225,22 +2496,107 @@ code {
   transform: translate(var(--space-3), var(--space-3));
 }
 
-/* The left panel's tabs, in its heading: Model and Change set. */
-.panel-heading .panel-tabs {
-  position: static;
+/*
+ * The left panel's tabs, in its heading: a switch of icons and names. A narrow panel names
+ * only the selected tab, the others by their tooltips, rather than push its help and fold
+ * buttons out.
+ */
+.panel-tabs {
+  container-type: inline-size;
+  display: flex;
   flex: 1;
-  margin: 0;
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.panel-tab {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panel-tab:hover {
+  color: var(--color-text);
+}
+
+.panel-tab[aria-selected="true"] {
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.panel-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Narrower, the other tabs keep their icons; narrower still, the selected one too. */
+@container (max-width: 170px) {
+  .panel-tab:not([aria-selected="true"]) {
+    flex: none;
+  }
+
+  .panel-tab:not([aria-selected="true"]) .panel-tab-name {
+    display: none;
+  }
+}
+
+@container (max-width: 150px) {
+  .panel-tab-name {
+    display: none;
+  }
+}
+
+/* The folded panel's rail: the tabs' icons in a column, under the button that unfolds it. */
+.rail-tabs {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.rail-tab {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-bottom: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
 }
 
-.panel-heading .panel-tabs .tab {
-  padding-bottom: var(--space-1);
+.rail-tab:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
 }
 
-/* The change set's changes, feature by feature, and what the profile finds missing. */
-.change-list,
-.change-list ul,
+.rail-tab[aria-current="true"] {
+  color: var(--color-accent);
+}
+
+/* What the profile finds missing. */
 .missing-list {
   display: grid;
   gap: var(--space-1);
@@ -2249,7 +2605,84 @@ code {
   list-style: none;
 }
 
-.change-list ul {
+/* The Changes tab: the open change set named at the top, then its sections. */
+.change-set-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.change-set-header h3 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * One change a row: what kind (icon), the feature and what happens to it, Undo at the end.
+ * Edited properties are rows under their feature.
+ */
+.change-list,
+.change-properties,
+.change-parts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.change-properties .change-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0;
+}
+
+.change-list > .change-row + .change-row {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.change-row > .icon {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.change-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.change-feature {
+  justify-self: start;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.change-what,
+.change-property {
+  color: var(--color-text-muted);
+}
+
+.change-properties {
+  margin-top: var(--space-1);
+}
+
+.change-parts {
   padding-left: var(--space-3);
 }
 
@@ -2258,6 +2691,13 @@ code {
   margin: 0;
   color: var(--color-warning);
   font-size: var(--text-sm);
+}
+
+/* Where a source states a proposed value, to check it there before committing (ADR-0035). */
+.change-evidence {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .version-changes,
@@ -2277,7 +2717,6 @@ code {
   margin-left: var(--space-1);
 }
 
-.change,
 .member-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -9,15 +9,16 @@ import { collectClassChanges } from "./class-change.ts";
 import { type CreateFeatureParams, featureObjectids } from "./creation.ts";
 import {
   collectCreations,
-  collectEdits,
+  collectPropertyEdits,
   collectTrees,
   type DomainOperation,
-  type PropertyInput,
+  type PropertyEdit,
   parseOperation,
   piecesOf,
   treeTarget,
 } from "./operations.ts";
 import { collectRemovals } from "./removal.ts";
+import { err, ok, type Result } from "./result.ts";
 import { collectTextures } from "./texture.ts";
 
 type Journal = readonly Pick<Operation, "name" | "params">[];
@@ -50,31 +51,28 @@ function lastTree(
  * before `operation` was appended. Empty when `operation` changed nothing.
  */
 export function compensation(before: Journal, operation: DomainOperation): DomainOperation[] {
-  const edits = collectEdits(before);
+  const edits = collectPropertyEdits(before);
   const creations = collectCreations(before);
   switch (operation.name) {
     case "set-property":
     case "revert-property": {
       const { objectids, property } = operation.params;
-      // Features that had the same draft value go back together: one operation per value.
-      const groups = new Map<string, { values?: readonly PropertyInput[]; objectids: string[] }>();
+      // Features that had the same draft value, on the same evidence, go back together.
+      const groups = new Map<string, { edit?: PropertyEdit; objectids: string[] }>();
       for (const objectid of objectids) {
-        const values = edits.get(objectid)?.get(property);
-        const key = values === undefined ? "" : JSON.stringify(values);
-        const group = groups.get(key) ?? {
-          ...(values === undefined ? {} : { values }),
-          objectids: [],
-        };
+        const edit = edits.get(objectid)?.get(property);
+        const key = edit === undefined ? "" : JSON.stringify([edit.values, edit.evidence]);
+        const group = groups.get(key) ?? { ...(edit === undefined ? {} : { edit }), objectids: [] };
         group.objectids.push(objectid);
         groups.set(key, group);
       }
       return [...groups.values()].map(
         (group): DomainOperation =>
-          group.values === undefined
+          group.edit === undefined
             ? { name: "revert-property", params: { objectids: group.objectids, property } }
             : {
                 name: "set-property",
-                params: { objectids: group.objectids, property, values: group.values },
+                params: { objectids: group.objectids, property, ...group.edit },
               },
       );
     }
@@ -91,16 +89,18 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
       if (earlier === undefined) return [];
       // Removing a creation dropped its edits too: they come back with it.
       const restored = featureObjectids(earlier.feature).flatMap((id) =>
-        [...(edits.get(id) ?? new Map<string, readonly PropertyInput[]>())].map(
-          ([property, values]) => ({ id, property, values }),
-        ),
+        [...(edits.get(id) ?? new Map<string, PropertyEdit>())].map(([property, edit]) => ({
+          id,
+          property,
+          edit,
+        })),
       );
       return [
         { name: "create-feature", params: earlier },
         ...restored.map(
-          ({ id, property, values }): DomainOperation => ({
+          ({ id, property, edit }): DomainOperation => ({
             name: "set-property",
-            params: { objectids: [id], property, values },
+            params: { objectids: [id], property, ...edit },
           }),
         ),
       ];
@@ -163,13 +163,36 @@ export function compensation(before: Journal, operation: DomainOperation): Domai
         earlier,
         ...piecesOf(earlier).flatMap((piece) =>
           [...(edits.get(piece) ?? [])].map(
-            ([property, values]): DomainOperation => ({
+            ([property, edit]): DomainOperation => ({
               name: "set-property",
-              params: { objectids: [piece], property, values },
+              params: { objectids: [piece], property, ...edit },
             }),
           ),
         ),
       ];
     }
   }
+}
+
+/**
+ * The operations that take a change set back to how it was before step `from` (an
+ * operation's `seq`), to append after its last: each later step's compensation, the last
+ * step's first. Each compensation restores what was there before its step, so they add up.
+ * An error says why there is nothing to undo.
+ */
+export function undoSteps(
+  journal: readonly Pick<Operation, "seq" | "name" | "params">[],
+  from: number,
+): Result<DomainOperation[], string> {
+  const first = journal.findIndex((o) => o.seq >= from);
+  if (first === -1) {
+    return err(`There is no step ${from}: the change set has ${journal.length} steps.`);
+  }
+  const undo: DomainOperation[] = [];
+  for (const [k, step] of [...journal.slice(first).entries()].reverse()) {
+    const parsed = parseOperation(step.name, step.params);
+    if (!parsed.ok) return err(`Step ${step.seq} (${step.name}) cannot be undone.`);
+    undo.push(...compensation(journal.slice(0, first + k), parsed.value));
+  }
+  return undo.length === 0 ? err(`Steps from ${from} on changed nothing to undo.`) : ok(undo);
 }

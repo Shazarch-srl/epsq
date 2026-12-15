@@ -84,14 +84,18 @@ export {
   collectCreations,
   collectEdits,
   collectMerges,
+  collectPropertyEdits,
   collectReshapes,
   collectSplits,
   collectSurfaceClasses,
   collectTrees,
   type DomainOperation,
+  MAX_EVIDENCE,
   MAX_OBJECTIDS,
   type NamedPropertyInput,
+  namedFeatures,
   type OperationError,
+  type PropertyEdit,
   type PropertyInput,
   parseOperation,
   type RevertPropertyParams,
@@ -115,11 +119,15 @@ export {
   type AttributeCondition,
   CONDITION_OPS,
   type ConditionOp,
+  type FeatureGrouping,
   type FeatureQuery,
+  isPropertyPath,
+  MAX_QUERY_OBJECTIDS,
   MEASURES,
   type Measure,
   type MeasureCondition,
   type PlanArea,
+  parseFeatureGrouping,
   parseFeatureQuery,
 } from "./query.ts";
 export { collectRemovals, type RemoveFeatureParams } from "./removal.ts";
@@ -130,7 +138,7 @@ export {
   type StoredTexture,
   type TextureSurfaceParams,
 } from "./texture.ts";
-export { compensation, lastCreation, lastReshape } from "./undo.ts";
+export { compensation, lastCreation, lastReshape, undoSteps } from "./undo.ts";
 export {
   type FeatureVersionRow,
   OBJECTID_CODE_SPACE,

@@ -1,34 +1,31 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore } from "react";
 
-/** The parts of the change set panel the rest of the editor can lead to. */
+/** The parts of the Changes tab the rest of the editor can lead to. */
 export type ChangeSetSection = "findings" | "sources" | "review";
 
-/** The element id of a section of the change set panel. */
-export const changeSetSectionId = (section: ChangeSetSection) => `change-set-${section}`;
+/** The section asked for last, with a number that grows with each request. */
+let asked: { readonly section: ChangeSetSection; readonly n: number } | undefined;
+const listeners = new Set<() => void>();
 
-/** Scrolls the change set panel to a section and moves focus there, once the panel is drawn. */
+/**
+ * Opens a section of the Changes tab, brings it into view and focuses it, once the tab is
+ * drawn: the tab may be shown in the same moment.
+ */
 export function showChangeSetSection(section: ChangeSetSection) {
   requestAnimationFrame(() => {
-    const element = document.getElementById(changeSetSectionId(section));
-    element?.scrollIntoView({ block: "nearest" });
-    element?.focus({ preventScroll: true });
+    asked = { section, n: (asked?.n ?? 0) + 1 };
+    for (const listener of listeners) listener();
   });
 }
 
-/** A titled section of the change set panel; one with a `section` name can be led to. */
-export function PanelSection(props: {
-  readonly title: string;
-  readonly section?: ChangeSetSection;
-  readonly children: ReactNode;
-}) {
-  return (
-    <section
-      className="inspector-section"
-      id={props.section && changeSetSectionId(props.section)}
-      tabIndex={props.section && -1}
-    >
-      <h3 className="section-title">{props.title}</h3>
-      {props.children}
-    </section>
+/** For each section, the number of the latest request to show it, for `Section`'s reveal. */
+export function useSectionRequests(): (section: ChangeSetSection) => number | undefined {
+  const latest = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => asked,
   );
+  return (section) => (latest?.section === section ? latest.n : undefined);
 }

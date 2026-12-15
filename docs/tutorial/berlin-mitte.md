@@ -139,7 +139,7 @@ The top bar now reads "3 changes · 1 problem · 1 note".
 
 ## 3. Review, source and commit
 
-1. Choose **Review and commit** in the top bar. The **Change set** panel lists your changes
+1. Choose **Review and commit** in the top bar. The **Changes** tab lists your changes
    and what validation found:
    - **Blocks commit**: the change set has no source. Under **Sources**, choose
      **Record a new source…**, keep the kind `survey`, give the title
@@ -163,7 +163,7 @@ before your commit, so committing it now would replace your 5.
 
 1. Choose **Close** in the top bar, then under **Resume…** pick **Court storeys from the
    building register · draft · Case colleague**.
-2. The **Change set** panel puts the values side by side. Under the court, "Changed since
+2. The **Changes** tab puts the values side by side. Under the court, "Changed since
    this change set was opened" names your commit, who committed it and when. **Storeys above
    ground: none → 4** is the value the draft was opened on and its proposal; "Now 5, from a
    later commit: yours replaces it" is what committing it would overwrite. "Proposed by Case
@@ -268,7 +268,7 @@ from **File › Open…** to make a fresh copy for this exercise.
    the snap mark at each corner, then click the first again to close the footprint. In the inspector
    choose **Flat**, enter a practice height of `3` m and keep the ground height from the
    terrain.
-4. Choose **Add to change set**. In **Change set**, under **Sources**,
+4. Choose **Add to change set**. In **Changes**, under **Sources**,
    use **Add existing source…** and choose
    **ALKIS Berlin Gebäude, Geoportal Berlin**. Inspect the result, then discard
    this practice draft before continuing with the main assignment.

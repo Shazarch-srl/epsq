@@ -5,6 +5,7 @@ import {
   addFacadeImage,
   addMapLayer,
   addTerrain,
+  aggregateFeatures,
   attributesOf,
   bboxAround,
   buildingPartsSource,
@@ -15,6 +16,7 @@ import {
   countOutsideLists,
   facadeImageBytes,
   featureShell,
+  featureTable,
   findFeatures,
   getFeature,
   groundAlongOutline,
@@ -32,6 +34,7 @@ import {
   readFeatureExtent,
   readGeometryTree,
   readMeshes,
+  readOnlyQuery,
   readTerrainGrid,
   readTexturedPolygons,
   readTextureImage,
@@ -157,6 +160,9 @@ const store: ReadStore = {
   countByClass: () => countByClass(pool),
   listFeatures: (query) => listFeatures(pool, query),
   selectFeatures: (query) => selectFeatures(pool, registry, query),
+  aggregate: (query, grouping) => aggregateFeatures(pool, registry, query, grouping),
+  featureTable: (query, options) => featureTable(pool, registry, query, options),
+  readOnlySql: (text, limits) => readOnlyQuery(pool, text, limits),
   getFeature: async (id) => {
     const feature = await getFeature(pool, registry, id, profile.codeLists);
     // Only the current version can still be completed.

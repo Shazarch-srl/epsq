@@ -62,12 +62,19 @@ export interface FeatureQuery {
   readonly className?: string;
   /** A whole objectid or identifier, or part of a name, case ignored in the name. */
   readonly text?: string;
+  /**
+   * These features by objectid, at most `MAX_QUERY_OBJECTIDS`; without a class they may be
+   * parts as well as top-level features.
+   */
+  readonly objectids?: readonly string[];
   readonly where?: readonly AttributeCondition[];
   readonly measures?: readonly MeasureCondition[];
   /** Features whose envelope meets this area. */
   readonly area?: PlanArea;
 }
 
+/** Most objectids one query names; a longer list is a selection to find by its criteria. */
+export const MAX_QUERY_OBJECTIDS = 1000;
 const QUALIFIED = /^[^:\s/]+:[^:\s/]+$/;
 const MAX_CONDITIONS = 10;
 const MAX_RING = 1000;
@@ -92,6 +99,17 @@ export function parseFeatureQuery(
   if (q.text !== undefined) {
     if (typeof q.text !== "string") return err("text must be a string.");
     if (q.text.trim() !== "") query.text = q.text.trim();
+  }
+  if (q.objectids !== undefined) {
+    const ids = q.objectids;
+    if (
+      !Array.isArray(ids) ||
+      ids.length > MAX_QUERY_OBJECTIDS ||
+      !ids.every((id) => typeof id === "string" && id !== "")
+    ) {
+      return err(`objectids must be a list of at most ${MAX_QUERY_OBJECTIDS} objectids.`);
+    }
+    if (ids.length > 0) query.objectids = [...new Set(ids as string[])];
   }
   if (q.where !== undefined) {
     if (!Array.isArray(q.where) || q.where.length > MAX_CONDITIONS) {
@@ -125,10 +143,15 @@ export function parseFeatureQuery(
   return ok(query);
 }
 
+/** A qualified property name, or a property and one of its parts joined by `/`. */
+export function isPropertyPath(value: unknown): value is string {
+  const parts = typeof value === "string" ? value.split("/") : [];
+  return parts.length >= 1 && parts.length <= 2 && parts.every((p) => QUALIFIED.test(p));
+}
+
 function parseCondition(input: unknown): Result<AttributeCondition, string> {
   const c = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  const parts = typeof c.property === "string" ? c.property.split("/") : [];
-  if (parts.length < 1 || parts.length > 2 || !parts.every((p) => QUALIFIED.test(p))) {
+  if (!isPropertyPath(c.property)) {
     return err(
       "A condition's property is a qualified name, or two joined by / (con:height/con:value).",
     );
@@ -177,4 +200,34 @@ function parseArea(input: unknown): Result<PlanArea, string> {
   return err(
     `area is { bbox: [minX, minY, maxX, maxY] } or { ring: [[x, y], …] } with 3 to ${MAX_RING} points, in the database CRS.`,
   );
+}
+
+/**
+ * How the features a query finds are summed up: in groups by class or by each value of a
+ * property (a feature with two values counts in both), and the figures of a property read as
+ * a number (its first value on each feature). Property paths are those of conditions.
+ */
+export interface FeatureGrouping {
+  /** All features in one group when absent. */
+  readonly by?: "class" | { readonly property: string };
+  /** The numeric property whose sum, mean, least and greatest value each group gives. */
+  readonly of?: string;
+}
+
+/** Checks a grouping from outside; `by` is "class" or a property path. */
+export function parseFeatureGrouping(input: {
+  readonly by?: unknown;
+  readonly of?: unknown;
+}): Result<FeatureGrouping, string> {
+  const { by, of } = input;
+  if (by !== undefined && by !== "class" && !isPropertyPath(by)) {
+    return err('by is "class" or a qualified property name, or two joined by /.');
+  }
+  if (of !== undefined && !isPropertyPath(of)) {
+    return err("of is a qualified property name, or two joined by / (con:height/con:value).");
+  }
+  return ok({
+    ...(by === undefined ? {} : { by: by === "class" ? "class" : { property: by } }),
+    ...(of === undefined ? {} : { of }),
+  });
 }

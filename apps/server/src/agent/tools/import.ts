@@ -2,34 +2,34 @@
  * The `map_import` MCP tool: an import package or GeoJSON footprints mapped to CityGML and
  * written as a draft change set (docs/architecture/imports.md).
  */
-import type { Editing, ModelActor } from "./editing.ts";
+import type { Editing, ModelActor } from "../../editing.ts";
 import {
   draftFootprints,
   type FootprintMapping,
   openFootprints,
   parseFootprintMapping,
   suggestGround,
-} from "./footprints.ts";
+} from "../../footprints.ts";
 import {
   draftImport,
   type ObjectMapping,
   parseMapping,
   proposeMapping,
   readImportPackage,
-} from "./imports.ts";
+} from "../../imports.ts";
 import {
   fail,
   isRecord,
-  type McpDeps,
   ok,
   summary,
   type Tool,
+  type ToolDeps,
   type ToolOutcome,
   text,
-} from "./mcp-tool.ts";
+} from "../tool.ts";
 
 /** `map_import`: an import package or GeoJSON footprints mapped to CityGML, as a draft. */
-export function mapImportTool(deps: McpDeps, editing: Editing): Tool {
+export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
   const { store } = deps;
   /** GeoJSON footprints become LoD 1 buildings in a draft (docs/architecture/imports.md). */
   const importFootprints = async (
@@ -129,7 +129,7 @@ export function mapImportTool(deps: McpDeps, editing: Editing): Tool {
         },
       },
     },
-    readOnly: false,
+    access: "draft",
     async call(args) {
       const { person } = deps;
       if (person === undefined) {

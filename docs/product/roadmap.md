@@ -17,6 +17,23 @@ features and their sources. A person reviews and commits each change set.
 the selection with a reference query. The proposal supplies a value only where a source
 supports it, and each proposed value and source can be checked in review before commit.
 
+Each value a model proposes now says where its source states it, and the review shows that
+evidence under the value ([ADR-0035](../adr/0035-a-model-says-where-its-source-states-each-value.md)).
+Still to do: the exit check on a reproducible case, and the evidence in a committed version's
+history.
+
+The tools grow toward a conversational agent that reads everything and writes only drafts
+([ADR-0036](../adr/0036-the-agent-reads-everything-and-writes-only-drafts.md)). A model can
+now take an overview, read the schema, count and sum up features by class or attribute
+value, check completeness and geometry, and query the database read-only. It drafts with the
+editor's creation, reshaping, class change and removal tools, grows one draft over several
+requests and undoes its steps, and exports what a query finds as CSV or GeoJSON. The editor's
+Assistant panel holds a conversation with it, its steps shown as they are taken, and the
+model selects in the editor what it finds, such as the buildings whose geometry has
+problems. Still to do:
+building parts, openings and textures as draft operations, and MCP for the person's own
+clients.
+
 ### R11 — External validation and an ADE
 
 Compare EPSq's geometry findings with val3dity on the same Berlin tile. Explain differences

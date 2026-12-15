@@ -1,23 +1,14 @@
-import {
-  collectClassChanges,
-  collectCreations,
-  collectEdits,
-  collectMerges,
-  collectRemovals,
-  collectReshapes,
-  collectSplits,
-  collectTextures,
-  featureObjectids,
-} from "@epsq/core";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import type { ChangeSetSummary } from "./api-types.ts";
 import { Brand } from "./Brand.tsx";
 import { CommandBar, useCommandBar } from "./CommandBar.tsx";
+import { changeCount } from "./change-list.tsx";
 import { usePublishCommands } from "./commands.tsx";
 import { plural } from "./commit-summary.ts";
 import { useEditing } from "./editing.tsx";
 import { Term, useHelp } from "./help.tsx";
+import { Icon } from "./icons.tsx";
 
 /**
  * Always visible: what you are working on, why, and its state (docs/ux/guidelines.md).
@@ -26,6 +17,8 @@ import { Term, useHelp } from "./help.tsx";
 export function ChangeSetBar(props: {
   /** Show the change set's list of changes and its commit. */
   readonly onReview: () => void;
+  /** Ask EPSq in the Assistant panel, from the command bar. */
+  readonly onAsk: (question: string) => void;
 }) {
   const editing = useEditing();
   const help = useHelp();
@@ -59,9 +52,10 @@ export function ChangeSetBar(props: {
         title="Find a command or ask EPSq (⌘K / Ctrl+K)"
         onClick={() => command.setOpen(true)}
       >
+        <Icon name="ask" size={16} />
         Ask or find <kbd className="shortcut">⌘K</kbd>
       </button>
-      {command.open && <CommandBar onClose={() => command.setOpen(false)} />}
+      {command.open && <CommandBar onAsk={props.onAsk} onClose={() => command.setOpen(false)} />}
     </header>
   );
 }
@@ -241,29 +235,6 @@ function OpenChangeSet(props: { readonly onReview: () => void }) {
         Close
       </button>
     </>
-  );
-}
-
-/**
- * Properties edited plus features added, reshaped, split, merged or given another class and
- * textures laid or taken off: the bar's change count.
- */
-function changeCount(operations: Parameters<typeof collectEdits>[0]): number {
-  const creations = [...collectCreations(operations).values()];
-  const splits = [...collectSplits(operations).values()];
-  const createdIds = new Set(
-    [...creations, ...splits.flatMap((s) => s.pieces)].flatMap(featureObjectids),
-  );
-  const edits = [...collectEdits(operations)].filter(([id]) => !createdIds.has(id));
-  return (
-    creations.length +
-    collectReshapes(operations).size +
-    splits.length +
-    collectMerges(operations).size +
-    collectRemovals(operations).size +
-    collectTextures(operations).length +
-    collectClassChanges(operations).size +
-    edits.reduce((n, [, properties]) => n + properties.size, 0)
   );
 }
 

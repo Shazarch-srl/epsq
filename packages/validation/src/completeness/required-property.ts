@@ -1,5 +1,5 @@
 import { isSubclass, label, partProperties, type Registry } from "@epsq/schema";
-import type { Profile } from "../profile.ts";
+import { type Profile, requiredOf } from "../profile.ts";
 import type { Finding, Rule } from "../rule.ts";
 
 /** A feature as a change set would leave it: its class and the properties it has values for. */
@@ -39,11 +39,7 @@ export const requiredProperty: Rule<FeatureSubject, Record<string, never>> = {
   defaults: {},
   check(subject) {
     const { registry, profile } = subject;
-    const required = new Set(
-      profile.required
-        .filter((r) => isSubclass(registry, subject.className, r.class))
-        .flatMap((r) => r.properties),
-    );
+    const required = requiredOf(profile, registry, subject.className);
     const findings: Finding[] = [];
     const missing = (objectid: string, property: string, message: string) =>
       findings.push({

@@ -40,7 +40,13 @@ export {
   type LocatedFinding,
   markAlreadyThere,
 } from "./geometry/tree.ts";
-export { NO_PROFILE, type Profile, parseProfile, type Requirement } from "./profile.ts";
+export {
+  NO_PROFILE,
+  type Profile,
+  parseProfile,
+  type Requirement,
+  requiredOf,
+} from "./profile.ts";
 export { changeSetSource } from "./provenance/change-set-source.ts";
 export type { Finding, Rule, RuleCategory, Severity } from "./rule.ts";
 export { codelistValue } from "./semantic/codelist-value.ts";
