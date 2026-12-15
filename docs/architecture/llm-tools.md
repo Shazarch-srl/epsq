@@ -103,11 +103,11 @@ The endpoint also offers:
 
 ## Assistant
 
-The Assistant, a panel at the editor's right edge beside the Inspector, which shows what it
-selects (`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
+The Assistant, a tab first beside the Inspector in the editor's right panel, which shows what
+it selects (`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
 [language model the person set up](deployment.md#language-model-optional). ⌘K (Ctrl+K)
 finds any command by name and works without a model (`apps/web/src/commands.tsx`); its "Ask
-EPSq" entry opens the panel with the question. The model is reached through a provider adapter
+EPSq" entry brings it in front with the question. The model is reached through a provider adapter
 (`apps/server/src/model-providers.ts`): Anthropic's Messages API, OpenAI's Responses API or
 the Chat Completions API of compatible servers. It gets the same tools as MCP clients, less
 `map_import`, which reads a file, and with `select`, which acts on the editor

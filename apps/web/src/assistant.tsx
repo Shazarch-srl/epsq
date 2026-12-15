@@ -1,6 +1,6 @@
 /**
- * The Assistant panel (docs/architecture/llm-tools.md, docs/ux/guidelines.md), on the right
- * beside the Inspector, which shows what it selects: a conversation with the language model
+ * The Assistant tab (docs/architecture/llm-tools.md, docs/ux/guidelines.md), first beside the
+ * Inspector, which shows what it selects: a conversation with the language model
  * the person set up, which sees the selection and the open draft and uses the same tools as
  * MCP clients. The thread reads like a chat: the person's questions on
  * the right, each answer below with what the model did folded away and what the person can do
@@ -40,6 +40,8 @@ export function AssistantPanel(props: {
   readonly onSelect: (members: readonly Member[]) => void;
   readonly onGoTo: (objectid: string) => void;
   readonly onOpenDraft: (changeSet: string) => void;
+  /** Whether the tab is in sight, so a reply that came while it was not is in view on return. */
+  readonly shown: boolean;
 }) {
   const { conversation, context } = props;
   const editing = useEditing();
@@ -47,10 +49,10 @@ export function AssistantPanel(props: {
   const [question, setQuestion] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const latest = conversation.exchanges.at(-1)?.answer;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new step or reply.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new step or reply, and is there when the tab comes back.
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
-  }, [latest]);
+  }, [latest, props.shown]);
 
   const ready = availability?.status === "ok" && availability.data.available;
   const unavailable =

@@ -14,11 +14,11 @@ can work before they learn CityGML.
 ┌──────────────────────────────────────────────────────────────────────┐
 │ draft · "Update roofs, block 12" · 4 changes · 1 problem [Review and commit] │ ← bar
 ├────────────┬─────────────────────────────────────────┬───────────────┤
-│ Model |    │ ✥                                       │ Inspector:    │
-│ Change set │ ▣   ← tool bar, on the left edge        │ one feature,  │
-│ search,    │ ⌂◢                Viewport              │ a new one, or │
-│ layers,    │ ⇩                                       │ several       │
-│ Missing    │ ⌖ ⛶ ⊤ ?                                 │               │
+│ Model |    │ ✥                                       │ Inspector |   │
+│ Changes    │ ▣   ← tool bar, on the left edge        │ Assistant     │
+│ search,    │ ⌂◢                Viewport              │ one feature,  │
+│ layers,    │ ⇩                                       │ a new one, or │
+│ Missing    │ ⌖ ⛶ ⊤ ?                                 │ several       │
 ├────────────┴─────────────────────────────────────────┴───────────────┤
 │ 420 features in this area · Selected: … · x … y … z … · EPSG:25833  │  ← status bar
 └──────────────────────────────────────────────────────────────────────┘
@@ -26,26 +26,32 @@ can work before they learn CityGML.
 
 - The **change-set bar** is always visible: what you are working on, why, its state, how
   many changes and problems, and one primary action, **Review and commit**.
-- The **left panel** has two tabs: **Model** (what exists: search, layers, features, what
-  the profile finds missing) and **Changes** (the open change set: the changes, each with
-  Undo, the findings with their fixes, the sources, and the review that ends in Commit).
-  Each tab has an icon and a name; a very narrow panel names only the selected one, and a
-  folded panel keeps the icons on its rail.
-- The **inspector** shows the selection: one feature (with its versions), a feature made in
-  the change set, or several at once, where setting a property sets it on all of them.
-- The **Assistant** is a panel at the right edge, beside the Inspector, as assistants are in
-  most tools: a conversation with the language model, whose changes come back as drafts.
-  What it selects shows in the Inspector next to it, so the two are never in the same
-  place. It starts hidden and leaves no rail when folded: **Ask or find** in the top bar
-  (Ask EPSq) or <kbd>\\</kbd> brings it back. In a window too narrow for three panels,
-  opening it folds the model panel. Panels that can be moved between sides may come later.
+- Two **panels**, one each side of the 3D view, hold four tabs. On the left, **Model** (what
+  exists: search, layers, features, what the profile finds missing) and **Changes** (the open
+  change set: the changes, each with Undo, the findings with their fixes, the sources, and
+  the review that ends in Commit). On the right, the **Inspector**, which shows the
+  selection (one feature with its versions, a feature made in the change set, or several at
+  once, where setting a property sets it on all of them) and the tool at work, and the
+  **Assistant**, a conversation with the language model whose changes come back as drafts.
+- Each tab has an icon and a name; a narrow panel, or one holding three tabs or more, names
+  only the tab in front, and a folded panel keeps the icons on its rail. A tab is dragged
+  along its panel or to the other one, or moved from its menu (right-click, Shift+F10) or
+  the command bar; a panel left without tabs takes no room, and **Put the panels back as
+  first laid out** restores them. Every tab can live on either side.
+- **Nothing takes a tab's place behind the person's back.** What the Assistant selects, or
+  what the person clicks, does not bring the Inspector in front of the conversation: the tab
+  out of sight carries a dot instead (a new selection, a new answer, an answer under way),
+  and the question box says what the Assistant sees. Only a tool or an import that needs its
+  fields brings the Inspector in front, as it starts. **Ask or find** in the top bar (Ask
+  EPSq) or <kbd>\\</kbd> brings the Assistant in front.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as
   icons with names. There is no bottom panel.
 - **Command bar** (⌘K / Ctrl+K) reaches every action. Typing a request and typing a command
   use the same box: Ask EPSq takes the request to the Assistant.
-- **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded
-  away (<kbd>[</kbd> model and <kbd>]</kbd> inspector to a rail, <kbd>\\</kbd> assistant
-  entirely), so the 3D view can take the room; the editor remembers them. The **status bar**
+- **Panels** are resized by dragging their edge (or with the arrow keys on it) and folded to
+  a rail (<kbd>[</kbd> left, <kbd>]</kbd> right; <kbd>\\</kbd> shows or hides the Assistant
+  wherever it is), so the 3D view can take the room; the editor remembers them and where
+  each tab is. The **status bar**
   says what the view shows, what is selected and where the pointer is, in the database CRS.
 - The editor **opens on the city**: where the camera last stopped, or around the model's
   first feature. Nothing important waits for a pick in a list.

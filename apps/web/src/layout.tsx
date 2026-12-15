@@ -1,157 +1,167 @@
 /**
- * Panel sizes (docs/ux/guidelines.md, "A professional tool, kept minimal"): the side panels (the
- * model panel on the left, the Inspector and the Assistant on the right) can be resized by
- * dragging their edge or with the arrow keys, and every panel can be folded away to give the
- * 3D view the room: the model panel and the Inspector to a rail, the Assistant entirely, as
- * Ask or find brings it back. Sizes and folds are kept between visits.
+ * The panels (docs/ux/guidelines.md, "Panels"): two docks beside the 3D view, each holding
+ * some of the four tabs (`docks.ts`). A dock is resized by dragging its edge or with the arrow
+ * keys and folded to a rail to give the 3D view the room; a tab is brought in front, moved to
+ * the other dock, or the docks put back as first laid out. All is kept between visits.
  */
 import { type CSSProperties, useCallback, useState } from "react";
-import { usePublishCommands } from "./commands.tsx";
+import { type Command, usePublishCommands } from "./commands.tsx";
+import {
+  across,
+  asFirstLaidOut,
+  bringToFront,
+  DEFAULT_WIDTH,
+  type Docks,
+  FIRST_DOCKS,
+  inSight,
+  MAX_WIDTH,
+  MIN_WIDTH,
+  moveTab,
+  putBack,
+  resizeDock,
+  restoreDocks,
+  type Side,
+  sideOf,
+  TABS,
+  type Tab,
+  type TabMove,
+  toggleDock,
+} from "./docks.ts";
 import { Icon } from "./icons.tsx";
+import { TAB_SPECS } from "./panel-tabs.tsx";
 
-const KEY = "epsq.layout";
-const MIN = 220;
-const MAX = 560;
-const DEFAULT = 300;
+const KEY = "epsq.docks";
 /** One arrow key press, in pixels; with Shift, four times as much. */
 const STEP = 16;
-/**
- * The narrowest window that holds the three side panels open beside a usable 3D view; in a
- * narrower one, opening the Assistant folds the model panel.
- */
-const ROOMY = 1280;
+/** Each dock's key, which folds and unfolds it. */
+const KEYS: Readonly<Record<Side, string>> = { left: "[", right: "]" };
+/** The key that shows and hides the Assistant, wherever it is. */
+const ASSISTANT_KEY = "\\";
 
-/** The model panel (left), the Inspector (right) and the Assistant (right of the Inspector). */
-export type Panel = "left" | "right" | "assistant";
-
-interface Sizes {
-  readonly left: number;
-  readonly right: number;
-  readonly assistant: number;
-  readonly leftOpen: boolean;
-  readonly rightOpen: boolean;
-  readonly assistantOpen: boolean;
-}
-
-// The Assistant starts hidden: the 3D view keeps the room until it is asked for.
-const START: Sizes = {
-  left: DEFAULT,
-  right: DEFAULT,
-  assistant: DEFAULT,
-  leftOpen: true,
-  rightOpen: true,
-  assistantOpen: false,
+/** How the editor names each dock. */
+export const DOCK_NAMES: Readonly<Record<Side, string>> = {
+  left: "the left panel",
+  right: "the right panel",
 };
 
-/** Each panel's key, which folds and unfolds it. */
-const KEYS: Readonly<Record<Panel, string>> = { left: "[", right: "]", assistant: "\\" };
-
 export interface Layout {
-  readonly sizes: Sizes;
+  readonly docks: Docks;
   /** CSS variables the frame's grid reads. */
   readonly style: CSSProperties;
-  resize(panel: Panel, width: number): void;
-  toggle(panel: Panel): void;
-  /** Unfolds `panel`; the Assistant, in a narrow window, folds the model panel to make room. */
-  open(panel: Panel): void;
+  /** The tab being dragged, while one is. */
+  readonly dragging: Tab | undefined;
+  drag(tab: Tab | undefined): void;
+  resize(side: Side, width: number): void;
+  toggle(side: Side): void;
+  /** Brings `tab` in front, unfolding its dock. */
+  show(tab: Tab): void;
+  move(move: TabMove): void;
+  /** What a tab's own menu offers: moving it, putting the docks back. */
+  tabCommands(tab: Tab): readonly Command[];
 }
 
-/** A width the panels accept. */
-export const clampWidth = (width: number) => Math.round(Math.min(MAX, Math.max(MIN, width)));
-
-/** The layout of the frame, with commands to fold each panel. */
+/** The docks, with commands to fold them, show the Assistant and move the tabs. */
 export function useLayout(): Layout {
-  const [sizes, setSizes] = useState<Sizes>(load);
-  const update = useCallback((patch: Partial<Sizes>) => {
-    setSizes((current) => {
-      const next = { ...current, ...patch };
+  const [docks, setDocks] = useState<Docks>(load);
+  const [dragging, drag] = useState<Tab>();
+  const change = useCallback((how: (docks: Docks) => Docks) => {
+    setDocks((current) => {
+      const next = how(current);
       localStorage.setItem(KEY, JSON.stringify(next));
       return next;
     });
   }, []);
-  const toggle = useCallback(
-    (panel: Panel) =>
-      setSizes((current) => {
-        const next = current[`${panel}Open`]
-          ? { ...current, [`${panel}Open`]: false }
-          : { ...current, ...unfolding(panel) };
-        localStorage.setItem(KEY, JSON.stringify(next));
-        return next;
-      }),
-    [],
-  );
+  const show = useCallback((tab: Tab) => change((d) => bringToFront(d, tab)), [change]);
+  const toggle = useCallback((side: Side) => change((d) => toggleDock(d, side)), [change]);
+  const move = useCallback((m: TabMove) => change((d) => moveTab(d, m)), [change]);
+  const moveCommand = (tab: Tab): Command => {
+    const to = across(sideOf(docks, tab));
+    return {
+      name: `Move ${TAB_SPECS[tab].name} to ${DOCK_NAMES[to]}`,
+      run: () => move({ tab, to }),
+    };
+  };
+  const reset: Command = {
+    name: "Put the panels back as first laid out",
+    unavailable: asFirstLaidOut(docks) ? "The panels are as first laid out." : undefined,
+    run: () => change(putBack),
+  };
+  const assistantShown = inSight(docks, "assistant");
+  // Out of sight, the Inspector is where the selection's context menu sends you to read it.
+  const showInspector: Command = {
+    name: "Show the Inspector",
+    icon: sideOf(docks, "inspector") === "left" ? "fold-left" : "fold-right",
+    menu: { place: "inspect", label: "Show Inspector" },
+    run: () => show("inspector"),
+  };
   usePublishCommands("layout", [
+    ...(["left", "right"] as const).map((side) => foldCommand(docks, side, () => toggle(side))),
     {
-      name: sizes.leftOpen ? "Fold the model panel" : "Unfold the model panel",
-      key: "[",
-      run: () => toggle("left"),
+      name: assistantShown ? "Hide the Assistant" : "Show the Assistant",
+      key: ASSISTANT_KEY,
+      run: () => (assistantShown ? toggle(sideOf(docks, "assistant")) : show("assistant")),
     },
-    {
-      name: sizes.rightOpen ? "Fold the inspector" : "Unfold the inspector",
-      key: "]",
-      // Folded, the inspector is where the selection's context menu sends you to read it.
-      ...(!sizes.rightOpen && {
-        icon: "fold-right",
-        menu: { place: "inspect", label: "Unfold inspector" },
-      }),
-      run: () => toggle("right"),
-    },
-    {
-      name: sizes.assistantOpen ? "Fold the assistant" : "Unfold the assistant",
-      key: KEYS.assistant,
-      run: () => toggle("assistant"),
-    },
+    ...(inSight(docks, "inspector") ? [] : [showInspector]),
+    ...TABS.map(moveCommand),
+    reset,
   ]);
   return {
-    sizes,
+    docks,
     style: {
-      "--left-width": sizes.leftOpen ? `${sizes.left}px` : "var(--rail-width)",
-      "--right-width": sizes.rightOpen ? `${sizes.right}px` : "var(--rail-width)",
-      "--assistant-width": sizes.assistantOpen ? `${sizes.assistant}px` : "0px",
+      "--left-width": width(docks, "left", dragging),
+      "--right-width": width(docks, "right", dragging),
     } as CSSProperties,
-    resize: (panel, width) => update({ [panel]: clampWidth(width) }),
+    dragging,
+    drag,
+    resize: (side, w) => change((d) => resizeDock(d, side, w)),
     toggle,
-    open: (panel) => update(unfolding(panel)),
+    show,
+    move,
+    tabCommands: (tab) => [moveCommand(tab), reset],
   };
 }
 
-/** The folds that unfold `panel`; the Assistant, in a narrow window, folds the model panel. */
-function unfolding(panel: Panel): Partial<Sizes> {
+/** The command that folds the dock on `side` or unfolds it, with its key. */
+function foldCommand(docks: Docks, side: Side, run: () => void): Command {
+  const dock = docks[side];
+  const name = DOCK_NAMES[side];
   return {
-    [`${panel}Open`]: true,
-    ...(panel === "assistant" && window.innerWidth < ROOMY ? { leftOpen: false } : {}),
+    name: `${dock.open ? "Fold" : "Unfold"} ${name}`,
+    key: KEYS[side],
+    unavailable: dock.tabs.length === 0 ? `${name} has no tabs: move one there first.` : undefined,
+    run,
   };
 }
 
-function load(): Sizes {
+/**
+ * How wide the dock on `side` is drawn: its width, a rail when folded, nothing without tabs
+ * unless a tab is being dragged, which needs somewhere to drop it.
+ */
+function width(docks: Docks, side: Side, dragging: Tab | undefined): string {
+  const dock = docks[side];
+  if (dock.tabs.length === 0) return dragging === undefined ? "0px" : "var(--rail-width)";
+  return dock.open ? `${dock.width}px` : "var(--rail-width)";
+}
+
+function load(): Docks {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (typeof saved !== "object" || saved === null) return START;
-    const s = saved as Partial<Record<keyof Sizes, unknown>>;
-    return {
-      left: typeof s.left === "number" ? clampWidth(s.left) : DEFAULT,
-      right: typeof s.right === "number" ? clampWidth(s.right) : DEFAULT,
-      assistant: typeof s.assistant === "number" ? clampWidth(s.assistant) : DEFAULT,
-      leftOpen: s.leftOpen !== false,
-      rightOpen: s.rightOpen !== false,
-      assistantOpen: s.assistantOpen === true,
-    };
+    return restoreDocks(JSON.parse(localStorage.getItem(KEY) ?? "null"));
   } catch {
-    return START;
+    return FIRST_DOCKS;
   }
 }
 
 /**
- * The inner edge of a side panel: drag it, or focus it and use the arrow keys; a double click
- * puts the panel back to its first width.
+ * The inner edge of a dock: drag it, or focus it and use the arrow keys; a double click puts
+ * the dock back to its first width.
  */
 export function Splitter(props: {
-  readonly side: Panel;
-  readonly name: string;
+  readonly side: Side;
   readonly width: number;
   readonly onResize: (width: number) => void;
 }) {
   const { side, width, onResize } = props;
+  const name = DOCK_NAMES[side];
   // Dragging right widens the left panel and narrows the right one.
   const sign = side === "left" ? 1 : -1;
   return (
@@ -160,13 +170,13 @@ export function Splitter(props: {
       className={`splitter splitter-${side}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Width of ${props.name}`}
-      aria-valuemin={MIN}
-      aria-valuemax={MAX}
+      aria-label={`Width of ${name}`}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
       aria-valuenow={width}
       tabIndex={0}
-      title={`Drag to resize ${props.name}; double-click for the first width`}
-      onDoubleClick={() => onResize(DEFAULT)}
+      title={`Drag to resize ${name}; double-click for the first width`}
+      onDoubleClick={() => onResize(DEFAULT_WIDTH)}
       onKeyDown={(event) => {
         const step = (event.shiftKey ? 4 : 1) * STEP;
         const delta = { ArrowLeft: -step, ArrowRight: step }[event.key];
@@ -190,15 +200,14 @@ export function Splitter(props: {
   );
 }
 
-/** The button that folds a panel away or brings it back, with its key. */
+/** The button that folds a dock to its rail or unfolds it, with its key. */
 export function FoldButton(props: {
-  readonly panel: Panel;
-  readonly name: string;
+  readonly side: Side;
   readonly open: boolean;
   readonly onToggle: () => void;
 }) {
-  const key = KEYS[props.panel];
-  const action = `${props.open ? "Fold" : "Unfold"} ${props.name}`;
+  const key = KEYS[props.side];
+  const action = `${props.open ? "Fold" : "Unfold"} ${DOCK_NAMES[props.side]}`;
   return (
     <button
       type="button"
@@ -209,7 +218,7 @@ export function FoldButton(props: {
       title={`${action} (${key})`}
       onClick={props.onToggle}
     >
-      <Icon name={props.panel === "left" ? "fold-left" : "fold-right"} />
+      <Icon name={props.side === "left" ? "fold-left" : "fold-right"} />
     </button>
   );
 }

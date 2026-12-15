@@ -12,14 +12,16 @@ import { type ChangeSetSection, showChangeSetSection } from "./change-set-sectio
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
 import { type AskContext, useConversation } from "./conversation.ts";
+import { DockPanel, useUnseen } from "./DockPanel.tsx";
+import { inSight } from "./docks.ts";
 import { useDraftFeatures } from "./drafts.ts";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
-import { HelpProvider, PanelHelp, Term } from "./help.tsx";
+import { HelpProvider, Term } from "./help.tsx";
 import { useImportPicker } from "./ImportPackage.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { Section } from "./inspector-parts.tsx";
-import { FoldButton, Splitter, useLayout } from "./layout.tsx";
+import { useLayout } from "./layout.tsx";
 import { ManyInspector } from "./ManyInspector.tsx";
 import { MapLayerList, ServicePanel } from "./MapLayers.tsx";
 import { ModelTree } from "./ModelTree.tsx";
@@ -28,7 +30,6 @@ import { NewFeatureInspector, SplitPieceInspector } from "./NewFeatureInspector.
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
-import { LEFT_TABS, type LeftTab, PanelTabs, RailTabs } from "./panel-tabs.tsx";
 import { useReferenceLayerPreference } from "./reference-layer-preferences.ts";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
@@ -67,7 +68,6 @@ export function App() {
 function Editor() {
   const editing = useEditing();
   const { dataVersion } = editing;
-  const [leftTab, setLeftTab] = useState<LeftTab>("model");
   // What the assistant selects is selected and framed, as a search's Select all does.
   const conversation = useConversation((members) => selectAndFrame(members));
   /** Bumped to point the 3D view at the selection. */
@@ -136,7 +136,6 @@ function Editor() {
     [],
   );
   const layout = useLayout();
-  const { sizes } = layout;
   /** The panel of the tool under way, in the order the guide over the 3D view follows. */
   const toolPanel =
     builder.stage !== "idle" ? (
@@ -159,10 +158,11 @@ function Editor() {
     importer.panel !== undefined ||
     addingService ||
     needing !== undefined;
-  // A tool or an import works in the inspector column: unfold it when one starts.
+  // A tool or an import works in the Inspector: bring it in front as one starts, and only
+  // then, so the person can still turn to another tab while the tool works.
   useEffect(() => {
-    if (inspectorNeeded && !sizes.rightOpen) layout.toggle("right");
-  }, [inspectorNeeded, sizes.rightOpen, layout.toggle]);
+    if (inspectorNeeded) layout.show("inspector");
+  }, [inspectorNeeded, layout.show]);
   const feature = useResource<FeatureDetail>(
     selectedId === undefined ? null : `/features/${selectedId}`,
     "Loading feature details",
@@ -199,18 +199,12 @@ function Editor() {
     selection: current(),
     changeSet: editing.open?.changeSet.id,
   });
-  /** Shows `tab`, unfolding the panel if it is folded. */
-  const openLeft = (tab: LeftTab) => {
-    setLeftTab(tab);
-    if (!sizes.leftOpen) layout.toggle("left");
-  };
-  const leftHelp = LEFT_TABS[leftTab].help;
   const askAssistant = (question: string) => {
-    layout.open("assistant");
+    layout.show("assistant");
     if (question !== "") conversation.ask(question, askContext());
   };
   const showInChangeSet = (section: ChangeSetSection) => {
-    openLeft("change-set");
+    layout.show("change-set");
     showChangeSetSection(section);
   };
 
@@ -253,150 +247,213 @@ function Editor() {
           ? (feature.data.name ?? feature.data.objectid)
           : undefined;
 
-  return (
-    <div className="frame" style={layout.style}>
-      <ChangeSetBar onReview={() => showInChangeSet("review")} onAsk={askAssistant} />
+  // A tab out of sight carries a dot when what it shows changed: the Inspector for a new
+  // selection (the Assistant's included), the Assistant while it answers and for its answer.
+  const selection = `${selectedId ?? ""}|${selectedNew ?? ""}|${group.length}:${group[0]?.objectid ?? ""}`;
+  const inspectorUnseen = useUnseen(selection, inSight(layout.docks, "inspector"));
+  const assistantShown = inSight(layout.docks, "assistant");
+  const answerUnseen = useUnseen(conversation.exchanges.at(-1)?.answer, assistantShown);
+  const marks = {
+    ...(inspectorUnseen && { inspector: "The selection changed" }),
+    ...(conversation.busy && !assistantShown
+      ? { assistant: "Answering" }
+      : answerUnseen && { assistant: "New answer" }),
+  };
 
-      <nav
-        className={sizes.leftOpen ? "panel model-tree" : "panel model-tree folded"}
-        aria-label="Model and changes"
-      >
-        <div className="panel-heading">
-          {sizes.leftOpen && <PanelTabs selected={leftTab} onSelect={setLeftTab} />}
-          {sizes.leftOpen && <PanelHelp {...leftHelp} />}
-          <FoldButton
-            panel="left"
-            name="the model panel"
-            open={sizes.leftOpen}
-            onToggle={() => layout.toggle("left")}
+  const panes = {
+    model: (
+      <>
+        <ModelTree
+          selected={feature?.status === "ok" ? feature.data : undefined}
+          group={groupIds}
+          onSelect={select}
+          onToggle={toggle}
+          onSelectMany={selectMany}
+          version={dataVersion}
+          hidden={hiddenClasses}
+          onHidden={setHiddenClasses}
+          shown={viewStatus.shown}
+        />
+        <Section
+          id="terrain"
+          icon="relief"
+          title="Terrain"
+          count={terrains?.status === "ok" ? terrains.data.length : undefined}
+          explain={
+            <>
+              Ground heights from survey files. <Term topic="terrain">Terrain help</Term>
+            </>
+          }
+        >
+          {(!terrainVisibilitySaved || !terrainTransparencySaved) && (
+            <p className="import-problem" role="status">
+              {REFERENCE_PREFERENCE_NOT_SAVED}
+            </p>
+          )}
+          {terrains?.status === "error" ? (
+            <ErrorState what="terrain" message={terrains.message} retry={terrains.retry} />
+          ) : terrains?.status === "ok" ? (
+            <TerrainLayers
+              onImport={importer.pick}
+              layers={terrains.data}
+              hidden={hiddenTerrains}
+              onHidden={setHiddenTerrains}
+              seeThrough={seeThroughTerrains}
+              onSeeThrough={setSeeThroughTerrains}
+              onRetired={() => setTerrainVersion((n) => n + 1)}
+            />
+          ) : (
+            <Skeleton lines={2} />
+          )}
+        </Section>
+        <Section
+          id="map-layers"
+          icon="map-layers"
+          title="Map layers"
+          count={mapLayers?.status === "ok" ? mapLayers.data.length : undefined}
+          explain={
+            <>
+              Reference imagery and vector data. <Term topic="map-layer">Map layer help</Term>
+            </>
+          }
+        >
+          <button
+            type="button"
+            className="button small"
+            disabled={editing.readOnly !== undefined}
+            title={editing.readOnly ?? "Add imagery from a WMS, WMTS or XYZ service"}
+            onClick={() => setAddingService(true)}
+          >
+            Add a map service…
+          </button>
+          {!mapVisibilitySaved && (
+            <p className="import-problem" role="status">
+              {REFERENCE_PREFERENCE_NOT_SAVED}
+            </p>
+          )}
+          {mapLayers?.status === "error" ? (
+            <ErrorState what="map layers" message={mapLayers.message} retry={mapLayers.retry} />
+          ) : mapLayers?.status === "ok" ? (
+            <MapLayerList
+              layers={mapLayers.data}
+              hidden={hiddenMapLayers}
+              onHidden={setHiddenMapLayers}
+              onChanged={() => setMapLayerVersion((n) => n + 1)}
+            />
+          ) : (
+            <Skeleton lines={2} />
+          )}
+        </Section>
+        <Textures version={dataVersion} />
+        <Section
+          id="missing"
+          icon="missing"
+          title="Missing or wrong"
+          explain="What the project's profile requires and features lack, and codes that are not in the list the profile binds to their property. A count selects those features and frames them in the 3D view."
+        >
+          <Completeness onSelect={selectAndFrame} />
+        </Section>
+      </>
+    ),
+    "change-set": (
+      <ChangeSetPanel
+        onSelectObject={(id, version) =>
+          version === undefined ? void selectCurrent(id) : select(version)
+        }
+        onSelectNew={(id) => {
+          const made = created.get(id) ?? draftParts.get(id);
+          if (made !== undefined) showNew(made);
+        }}
+        onCommitted={onCommitted}
+      />
+    ),
+    inspector: (
+      <>
+        {needing !== undefined && editing.open === undefined && (
+          <StartChangeSet
+            purpose={needing.purpose}
+            onStarted={() => {
+              setNeeding(undefined);
+              needing.then();
+            }}
+            onCancel={() => setNeeding(undefined)}
           />
-        </div>
-        {!sizes.leftOpen && <RailTabs selected={leftTab} onOpen={openLeft} />}
-        {sizes.leftOpen && (
-          <div role="tabpanel" id={`tabpanel-${leftTab}`} aria-labelledby={`tab-${leftTab}`}>
-            {leftTab === "model" ? (
-              <>
-                <ModelTree
-                  selected={feature?.status === "ok" ? feature.data : undefined}
-                  group={groupIds}
-                  onSelect={select}
-                  onToggle={toggle}
-                  onSelectMany={selectMany}
-                  version={dataVersion}
-                  hidden={hiddenClasses}
-                  onHidden={setHiddenClasses}
-                  shown={viewStatus.shown}
-                />
-                <Section
-                  id="terrain"
-                  icon="relief"
-                  title="Terrain"
-                  count={terrains?.status === "ok" ? terrains.data.length : undefined}
-                  explain={
-                    <>
-                      Ground heights from survey files. <Term topic="terrain">Terrain help</Term>
-                    </>
-                  }
-                >
-                  {(!terrainVisibilitySaved || !terrainTransparencySaved) && (
-                    <p className="import-problem" role="status">
-                      {REFERENCE_PREFERENCE_NOT_SAVED}
-                    </p>
-                  )}
-                  {terrains?.status === "error" ? (
-                    <ErrorState what="terrain" message={terrains.message} retry={terrains.retry} />
-                  ) : terrains?.status === "ok" ? (
-                    <TerrainLayers
-                      onImport={importer.pick}
-                      layers={terrains.data}
-                      hidden={hiddenTerrains}
-                      onHidden={setHiddenTerrains}
-                      seeThrough={seeThroughTerrains}
-                      onSeeThrough={setSeeThroughTerrains}
-                      onRetired={() => setTerrainVersion((n) => n + 1)}
-                    />
-                  ) : (
-                    <Skeleton lines={2} />
-                  )}
-                </Section>
-                <Section
-                  id="map-layers"
-                  icon="map-layers"
-                  title="Map layers"
-                  count={mapLayers?.status === "ok" ? mapLayers.data.length : undefined}
-                  explain={
-                    <>
-                      Reference imagery and vector data.{" "}
-                      <Term topic="map-layer">Map layer help</Term>
-                    </>
-                  }
-                >
-                  <button
-                    type="button"
-                    className="button small"
-                    disabled={editing.readOnly !== undefined}
-                    title={editing.readOnly ?? "Add imagery from a WMS, WMTS or XYZ service"}
-                    onClick={() => setAddingService(true)}
-                  >
-                    Add a map service…
-                  </button>
-                  {!mapVisibilitySaved && (
-                    <p className="import-problem" role="status">
-                      {REFERENCE_PREFERENCE_NOT_SAVED}
-                    </p>
-                  )}
-                  {mapLayers?.status === "error" ? (
-                    <ErrorState
-                      what="map layers"
-                      message={mapLayers.message}
-                      retry={mapLayers.retry}
-                    />
-                  ) : mapLayers?.status === "ok" ? (
-                    <MapLayerList
-                      layers={mapLayers.data}
-                      hidden={hiddenMapLayers}
-                      onHidden={setHiddenMapLayers}
-                      onChanged={() => setMapLayerVersion((n) => n + 1)}
-                    />
-                  ) : (
-                    <Skeleton lines={2} />
-                  )}
-                </Section>
-                <Textures version={dataVersion} />
-                <Section
-                  id="missing"
-                  icon="missing"
-                  title="Missing or wrong"
-                  explain="What the project's profile requires and features lack, and codes that are not in the list the profile binds to their property. A count selects those features and frames them in the 3D view."
-                >
-                  <Completeness onSelect={selectAndFrame} />
-                </Section>
-              </>
-            ) : (
-              <ChangeSetPanel
-                onSelectObject={(id, version) =>
-                  version === undefined ? void selectCurrent(id) : select(version)
-                }
-                onSelectNew={(id) => {
-                  const made = created.get(id) ?? draftParts.get(id);
-                  if (made !== undefined) showNew(made);
-                }}
-                onCommitted={onCommitted}
-              />
-            )}
-          </div>
         )}
-      </nav>
+        {importer.panel ??
+          (addingService ? (
+            <ServicePanel
+              onClose={() => setAddingService(false)}
+              onAdded={() => setMapLayerVersion((n) => n + 1)}
+            />
+          ) : toolPanel !== undefined ? (
+            // The guide over the 3D view points here when the tool's next step is a field.
+            <div id={TOOL_FIELDS_ID} className="tool-fields" tabIndex={-1}>
+              {toolPanel}
+            </div>
+          ) : group.length > 0 ? (
+            <ManyInspector
+              members={group}
+              onSelect={selectMany}
+              onSelectMissing={selectAndFrame}
+              onShow={requestFrame}
+              onClear={() => select(undefined)}
+              onNeedChangeSet={onNeedChangeSet}
+            />
+          ) : splitPiece !== undefined ? (
+            <SplitPieceInspector
+              feature={splitPiece}
+              onFrame={requestFrame}
+              onReview={() => showInChangeSet("review")}
+            />
+          ) : newFeature !== undefined ? (
+            <NewFeatureInspector
+              key={newFeature.objectid}
+              contained={draftParts.has(newFeature.objectid)}
+              feature={newFeature}
+              onShow={() => setDraft({ feature: newFeature })}
+              onReshape={(generator) =>
+                builder.reshape(newFeature.objectid, newFeature.className, generator)
+              }
+            />
+          ) : (
+            <Inspector
+              feature={feature ?? unfound}
+              onSelect={select}
+              onSelectMany={selectMany}
+              onShowCurrent={(id) => void selectCurrent(id)}
+              onShowDefect={setDefect}
+              onNeedChangeSet={onNeedChangeSet}
+              onFrame={requestFrame}
+              classer={classer}
+            />
+          ))}
+      </>
+    ),
+    assistant: (
+      <AssistantPanel
+        conversation={conversation}
+        context={askContext()}
+        shown={assistantShown}
+        onSelect={selectAndFrame}
+        onGoTo={(objectid) => void selectCurrent(objectid)}
+        onOpenDraft={(id) => {
+          editing.openChangeSet(id);
+          layout.show("change-set");
+        }}
+      />
+    ),
+  };
+
+  return (
+    <div
+      className={layout.dragging === undefined ? "frame" : "frame dragging-tab"}
+      style={layout.style}
+    >
+      <ChangeSetBar onReview={() => showInChangeSet("review")} onAsk={askAssistant} />
+      {importer.input}
+      <DockPanel side="left" layout={layout} panes={panes} marks={marks} />
 
       <main className="viewport" aria-label="Viewport">
-        {sizes.leftOpen && (
-          <Splitter
-            side="left"
-            name="the model panel"
-            width={sizes.left}
-            onResize={(width) => layout.resize("left", width)}
-          />
-        )}
         <ViewportPanel
           selectedId={selectedId}
           feature={feature?.status === "ok" ? feature.data : undefined}
@@ -434,123 +491,9 @@ function Editor() {
           onNeedChangeSet={onNeedChangeSet}
           onShowFindings={() => showInChangeSet("findings")}
         />
-        {sizes.rightOpen && (
-          <Splitter
-            side="right"
-            name="the inspector"
-            width={sizes.right}
-            onResize={(width) => layout.resize("right", width)}
-          />
-        )}
       </main>
 
-      <aside
-        className={sizes.rightOpen ? "panel inspector" : "panel inspector folded"}
-        aria-label="Inspector"
-      >
-        <div className="panel-heading">
-          {sizes.rightOpen && <h2 className="panel-title">Inspector</h2>}
-          {sizes.rightOpen && <PanelHelp topic="inspector" name="the Inspector" />}
-          <FoldButton
-            panel="right"
-            name="the inspector"
-            open={sizes.rightOpen}
-            onToggle={() => layout.toggle("right")}
-          />
-        </div>
-        {importer.input}
-        {needing !== undefined && editing.open === undefined && (
-          <StartChangeSet
-            purpose={needing.purpose}
-            onStarted={() => {
-              setNeeding(undefined);
-              needing.then();
-            }}
-            onCancel={() => setNeeding(undefined)}
-          />
-        )}
-        {sizes.rightOpen &&
-          (importer.panel ??
-            (addingService ? (
-              <ServicePanel
-                onClose={() => setAddingService(false)}
-                onAdded={() => setMapLayerVersion((n) => n + 1)}
-              />
-            ) : toolPanel !== undefined ? (
-              // The guide over the 3D view points here when the tool's next step is a field.
-              <div id={TOOL_FIELDS_ID} className="tool-fields" tabIndex={-1}>
-                {toolPanel}
-              </div>
-            ) : group.length > 0 ? (
-              <ManyInspector
-                members={group}
-                onSelect={selectMany}
-                onSelectMissing={selectAndFrame}
-                onShow={requestFrame}
-                onClear={() => select(undefined)}
-                onNeedChangeSet={onNeedChangeSet}
-              />
-            ) : splitPiece !== undefined ? (
-              <SplitPieceInspector
-                feature={splitPiece}
-                onFrame={requestFrame}
-                onReview={() => showInChangeSet("review")}
-              />
-            ) : newFeature !== undefined ? (
-              <NewFeatureInspector
-                key={newFeature.objectid}
-                contained={draftParts.has(newFeature.objectid)}
-                feature={newFeature}
-                onShow={() => setDraft({ feature: newFeature })}
-                onReshape={(generator) =>
-                  builder.reshape(newFeature.objectid, newFeature.className, generator)
-                }
-              />
-            ) : (
-              <Inspector
-                feature={feature ?? unfound}
-                onSelect={select}
-                onSelectMany={selectMany}
-                onShowCurrent={(id) => void selectCurrent(id)}
-                onShowDefect={setDefect}
-                onNeedChangeSet={onNeedChangeSet}
-                onFrame={requestFrame}
-                classer={classer}
-              />
-            )))}
-      </aside>
-
-      {/* Hidden, the Assistant leaves no rail: Ask or find in the top bar brings it back. */}
-      {sizes.assistantOpen && (
-        <aside className="panel assistant-panel" aria-label="Assistant">
-          <Splitter
-            side="assistant"
-            name="the assistant"
-            width={sizes.assistant}
-            onResize={(width) => layout.resize("assistant", width)}
-          />
-          <div className="panel-heading">
-            <h2 className="panel-title">Assistant</h2>
-            <PanelHelp topic="ask" name="the Assistant" />
-            <FoldButton
-              panel="assistant"
-              name="the assistant"
-              open
-              onToggle={() => layout.toggle("assistant")}
-            />
-          </div>
-          <AssistantPanel
-            conversation={conversation}
-            context={askContext()}
-            onSelect={selectAndFrame}
-            onGoTo={(objectid) => void selectCurrent(objectid)}
-            onOpenDraft={(id) => {
-              editing.openChangeSet(id);
-              openLeft("change-set");
-            }}
-          />
-        </aside>
-      )}
+      <DockPanel side="right" layout={layout} panes={panes} marks={marks} />
 
       <StatusBar status={viewStatus} selected={selectedName} />
     </div>
