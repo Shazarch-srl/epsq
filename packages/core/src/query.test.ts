@@ -28,7 +28,14 @@ describe("parseFeatureQuery", () => {
         where: [query.where[0], query.where[1], { property: "bldg:roofType", op: "missing" }],
       },
     });
-    expect(parse({ text: "  ", where: [] })).toEqual({ ok: true, value: {} });
+    expect(parse({ text: "  ", where: [], objectids: [] })).toEqual({ ok: true, value: {} });
+  });
+
+  it("accepts features named by objectid, each once", () => {
+    expect(parse({ objectids: ["B1", "B2", "B1"] })).toEqual({
+      ok: true,
+      value: { objectids: ["B1", "B2"] },
+    });
   });
 
   it("accepts conditions on a measure, a number given as text too", () => {
@@ -51,6 +58,9 @@ describe("parseFeatureQuery", () => {
     [[], /object/],
     [{ className: "bldg:Bridge" }, /registered class/],
     [{ text: 3 }, /text/],
+    [{ objectids: "B1" }, /objectids/],
+    [{ objectids: [""] }, /objectids/],
+    [{ objectids: Array.from({ length: 1001 }, (_, i) => `B${i}`) }, /at most 1000/],
     [{ where: {} }, /list/],
     [{ where: [{ property: "function", op: "=", value: "1" }] }, /qualified/],
     [{ where: [{ property: "a:b/c:d/e:f", op: "present" }] }, /qualified/],

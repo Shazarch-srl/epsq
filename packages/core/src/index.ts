@@ -122,6 +122,7 @@ export {
   type FeatureGrouping,
   type FeatureQuery,
   isPropertyPath,
+  MAX_QUERY_OBJECTIDS,
   MEASURES,
   type Measure,
   type MeasureCondition,

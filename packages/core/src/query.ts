@@ -62,12 +62,19 @@ export interface FeatureQuery {
   readonly className?: string;
   /** A whole objectid or identifier, or part of a name, case ignored in the name. */
   readonly text?: string;
+  /**
+   * These features by objectid, at most `MAX_QUERY_OBJECTIDS`; without a class they may be
+   * parts as well as top-level features.
+   */
+  readonly objectids?: readonly string[];
   readonly where?: readonly AttributeCondition[];
   readonly measures?: readonly MeasureCondition[];
   /** Features whose envelope meets this area. */
   readonly area?: PlanArea;
 }
 
+/** Most objectids one query names; a longer list is a selection to find by its criteria. */
+export const MAX_QUERY_OBJECTIDS = 1000;
 const QUALIFIED = /^[^:\s/]+:[^:\s/]+$/;
 const MAX_CONDITIONS = 10;
 const MAX_RING = 1000;
@@ -92,6 +99,17 @@ export function parseFeatureQuery(
   if (q.text !== undefined) {
     if (typeof q.text !== "string") return err("text must be a string.");
     if (q.text.trim() !== "") query.text = q.text.trim();
+  }
+  if (q.objectids !== undefined) {
+    const ids = q.objectids;
+    if (
+      !Array.isArray(ids) ||
+      ids.length > MAX_QUERY_OBJECTIDS ||
+      !ids.every((id) => typeof id === "string" && id !== "")
+    ) {
+      return err(`objectids must be a list of at most ${MAX_QUERY_OBJECTIDS} objectids.`);
+    }
+    if (ids.length > 0) query.objectids = [...new Set(ids as string[])];
   }
   if (q.where !== undefined) {
     if (!Array.isArray(q.where) || q.where.length > MAX_CONDITIONS) {

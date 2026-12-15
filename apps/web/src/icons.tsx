@@ -93,6 +93,7 @@ import {
   mdiSourceBranch,
   mdiSourceCommit,
   mdiSquareOutline,
+  mdiStop,
   mdiStorefrontOutline,
   mdiTagOutline,
   mdiTerrain,
@@ -170,6 +171,10 @@ const PATHS = {
   standard: mdiBookOpenPageVariantOutline,
   /** Ask EPSq: a language model answers, and prepares drafts. */
   ask: mdiCreationOutline,
+  /** Sends a question to the assistant. */
+  send: mdiArrowUp,
+  /** Stops what is under way. */
+  stop: mdiStop,
   /** CityGML names beside plain labels. */
   names: mdiCodeTags,
   layers: mdiLayersOutline,

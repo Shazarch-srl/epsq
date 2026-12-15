@@ -148,12 +148,21 @@ export async function matchingSql(
       className === undefined ? c.isTopLevel : isSubclass(registry, c.name, className),
     )
     .map((c) => c.name);
-  const ofClass = `f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`;
-  where.push(
-    className === undefined && query.text !== undefined
-      ? orIdentified(ofClass, query.text, param)
-      : ofClass,
-  );
+  // Passed only where used: PostgreSQL refuses a parameter the statement never reads.
+  const ofClass = async () =>
+    `f.objectclass_id = any(${param(await classIds(db, classes))}::int[])`;
+  if (query.objectids !== undefined) {
+    // Named features may be parts: without a class, the objectids alone say which.
+    where.push(`f.objectid = any(${param(query.objectids)}::text[])`);
+    if (className !== undefined) where.push(await ofClass());
+  } else {
+    const of = await ofClass();
+    where.push(
+      className === undefined && query.text !== undefined
+        ? orIdentified(of, query.text, param)
+        : of,
+    );
+  }
   if (query.text !== undefined) {
     where.push(textMatch(query.text, param));
   }

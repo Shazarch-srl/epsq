@@ -5,6 +5,7 @@
 import {
   CONDITION_OPS,
   type FeatureQuery,
+  MAX_QUERY_OBJECTIDS,
   MEASURES,
   parseFeatureQuery,
   type Result,
@@ -16,6 +17,12 @@ import { resolveClass } from "./tool.ts";
 export const QUERY_PROPERTIES = {
   class: { type: "string", description: "Class name, qualified or local, with its subclasses." },
   text: { type: "string", description: "A whole objectid or identifier, or part of a name." },
+  objectids: {
+    type: "array",
+    items: { type: "string" },
+    maxItems: MAX_QUERY_OBJECTIDS,
+    description: "These features, by objectid.",
+  },
   where: {
     type: "array",
     description: "Conditions that must all hold.",
@@ -60,7 +67,8 @@ export const QUERY_PROPERTIES = {
 export const QUERY_HELP =
   "A query keeps the current features matching every criterion given: a class (e.g. " +
   "bldg:Building or Building, with its subclasses; top-level features of every class without " +
-  "one), text (a whole objectid or identifier, or part of a name), attribute conditions (e.g. " +
+  "one), text (a whole objectid or identifier, or part of a name), objectids (these features, " +
+  `at most ${MAX_QUERY_OBJECTIDS}, parts too), attribute conditions (e.g. ` +
   '{"property": "bldg:function", "op": "=", "value": "31001_1010"}, or ' +
   '{"property": "con:height/con:value", "op": ">", "value": "20"} for a part of a property, ' +
   "or op missing for features without it), measures taken from the geometry " +
@@ -88,6 +96,7 @@ export function readQuery(
     {
       ...(className === undefined ? {} : { className }),
       text: args.text,
+      objectids: args.objectids,
       where: args.where,
       measures: args.measures,
       ...(args.bbox === undefined ? {} : { area: { bbox: args.bbox } }),

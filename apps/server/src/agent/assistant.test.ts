@@ -238,6 +238,45 @@ describe("converse", () => {
     ]);
   });
 
+  it("gives the editor what the model selected and checked, and a draft only a writing tool made", async () => {
+    const query = { objectids: ["B1"] };
+    const selector: Tool = {
+      ...tool("select", true),
+      call: async () => ({ ok: true, value: { selected: { query, total: 1 } } }),
+    };
+    const reader: Tool = {
+      ...tool("drafts", true),
+      call: async () => ({ ok: true, value: { changeSet: { id: "cs-9" } } }),
+    };
+    const checker: Tool = {
+      ...tool("check", true),
+      call: async () => ({ ok: true, value: { checked: 763, withFindings: 102, features: [] } }),
+    };
+    const { provider } = scripted([
+      {
+        ok: true,
+        calls: [
+          { id: "1", name: "select", args: {} },
+          { id: "2", name: "drafts", args: {} },
+          { id: "3", name: "propose", args: {} },
+          { id: "4", name: "check", args: {} },
+        ],
+      },
+    ]);
+    const answer = await converse({
+      provider,
+      tools: [selector, reader, tool("propose", false), checker],
+      instruction: "?",
+      selection: [],
+    });
+    expect(answer.steps).toEqual([
+      { tool: "select", ok: true, selected: { total: 1, query } },
+      { tool: "drafts", ok: true },
+      { tool: "propose", ok: true, changeSet: "cs-1" },
+      { tool: "check", ok: true, checked: { features: 763, withFindings: 102 } },
+    ]);
+  });
+
   it("asks the model with the selection, and records the person's words alone", async () => {
     const { provider, seen } = scripted([
       { ok: true, calls: [{ id: "1", name: "propose", args: { intent: "x" } }] },

@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityProvider } from "./activity.tsx";
 import { useResource } from "./api.ts";
 import type { DefectLines, FeatureVersion, MapLayer, TerrainLayer } from "./api-types.ts";
-import { type AskContext, AssistantPanel, useConversation } from "./assistant.tsx";
+import { AssistantPanel } from "./assistant.tsx";
 import { ChangeSetBar, StartChangeSet } from "./ChangeSetBar.tsx";
 import { ChangeSetPanel } from "./ChangeSetPanel.tsx";
 import { Completeness, type Member } from "./Completeness.tsx";
 import { type ChangeSetSection, showChangeSetSection } from "./change-set-sections.tsx";
 import { ClassPanel, useClasser } from "./class-tool.tsx";
 import { CommandsProvider } from "./commands.tsx";
+import { type AskContext, useConversation } from "./conversation.ts";
 import { useDraftFeatures } from "./drafts.ts";
 import { EditingProvider, useEditing } from "./editing.tsx";
 import { GroupPanel, useGrouper } from "./group.tsx";
@@ -27,6 +28,7 @@ import { NewFeatureInspector, SplitPieceInspector } from "./NewFeatureInspector.
 import { NewFeaturePanel } from "./NewFeaturePanel.tsx";
 import { useBuilder } from "./new-feature.tsx";
 import { OpeningsPanel, useOpener } from "./openings.tsx";
+import { LEFT_TABS, type LeftTab, PanelTabs, RailTabs } from "./panel-tabs.tsx";
 import { useReferenceLayerPreference } from "./reference-layer-preferences.ts";
 import { ReferenceViewProvider } from "./reference-view.tsx";
 import { RoofCorrectionPanel, useRoofCorrector } from "./roof-correction.tsx";
@@ -65,8 +67,9 @@ export function App() {
 function Editor() {
   const editing = useEditing();
   const { dataVersion } = editing;
-  const [leftTab, setLeftTab] = useState<"model" | "change-set" | "assistant">("model");
-  const conversation = useConversation();
+  const [leftTab, setLeftTab] = useState<LeftTab>("model");
+  // What the assistant selects is selected and framed, as a search's Select all does.
+  const conversation = useConversation((members) => selectAndFrame(members));
   /** Bumped to point the 3D view at the selection. */
   const [frameRequest, setFrameRequest] = useState(0);
   /** Where a defect found by checking a stored shape is, shown in the 3D view (R5). */
@@ -196,14 +199,18 @@ function Editor() {
     selection: current(),
     changeSet: editing.open?.changeSet.id,
   });
-  const askAssistant = (question: string) => {
-    setLeftTab("assistant");
+  /** Shows `tab`, unfolding the panel if it is folded. */
+  const openLeft = (tab: LeftTab) => {
+    setLeftTab(tab);
     if (!sizes.leftOpen) layout.toggle("left");
+  };
+  const leftHelp = LEFT_TABS[leftTab].help;
+  const askAssistant = (question: string) => {
+    openLeft("assistant");
     if (question !== "") conversation.ask(question, askContext());
   };
   const showInChangeSet = (section: ChangeSetSection) => {
-    setLeftTab("change-set");
-    if (!sizes.leftOpen) layout.toggle("left");
+    openLeft("change-set");
     showChangeSetSection(section);
   };
 
@@ -255,42 +262,8 @@ function Editor() {
         aria-label="Model and change set"
       >
         <div className="panel-heading">
-          {sizes.leftOpen && (
-            <div className="tabs panel-tabs" role="tablist" aria-label="Left panel">
-              {(
-                [
-                  ["model", "Model"],
-                  ["change-set", "Change set"],
-                  ["assistant", "Assistant"],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  className="tab"
-                  id={`tab-${id}`}
-                  aria-selected={leftTab === id}
-                  aria-controls={`tabpanel-${id}`}
-                  onClick={() => setLeftTab(id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          {sizes.leftOpen && (
-            <PanelHelp
-              topic={leftTab === "model" ? "model" : leftTab === "assistant" ? "ask" : "changes"}
-              name={
-                leftTab === "model"
-                  ? "the Model panel"
-                  : leftTab === "assistant"
-                    ? "the Assistant"
-                    : "the change set"
-              }
-            />
-          )}
+          {sizes.leftOpen && <PanelTabs selected={leftTab} onSelect={setLeftTab} />}
+          {sizes.leftOpen && <PanelHelp {...leftHelp} />}
           <FoldButton
             panel="left"
             name="the model panel"
@@ -298,6 +271,7 @@ function Editor() {
             onToggle={() => layout.toggle("left")}
           />
         </div>
+        {!sizes.leftOpen && <RailTabs selected={leftTab} onOpen={openLeft} />}
         {sizes.leftOpen && (
           <div role="tabpanel" id={`tabpanel-${leftTab}`} aria-labelledby={`tab-${leftTab}`}>
             {leftTab === "model" ? (

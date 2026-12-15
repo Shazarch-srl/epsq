@@ -30,7 +30,8 @@ can work before they learn CityGML.
   the profile finds missing), **Change set** (what you are doing: the changes, each with
   Undo, the findings with their fixes, the sources, and the review that ends in Commit) and
   **Assistant** (a conversation with the language model, whose changes come back as drafts).
-  A narrow panel wraps its tabs.
+  Each tab has an icon and a name; a narrow panel names only the selected one, and a folded
+  panel keeps the three icons on its rail.
 - The **inspector** shows the selection: one feature (with its versions), a feature made in
   the change set, or several at once, where setting a property sets it on all of them.
 - The **tool bar** runs down the viewport's left edge and holds the tools of the moment, as

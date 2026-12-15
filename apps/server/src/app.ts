@@ -4,7 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { routeAssistant } from "./agent/assistant-route.ts";
 import { routeMcp } from "./agent/mcp.ts";
-import { toolsFor } from "./agent/registry.ts";
+import { assistantTools } from "./agent/registry.ts";
 import type { CaseInfo, CaseStep } from "./case.ts";
 import type { Editing } from "./editing.ts";
 import { routeEditing } from "./editing-routes.ts";
@@ -106,10 +106,10 @@ export function createApp(deps: {
     newId,
   };
   routeMcp(app, mcp);
-  // The command bar (ADR-0014): the MCP tools, minus map_import, which needs a file.
+  // The editor's assistant (ADR-0014, ADR-0036).
   routeAssistant(app, {
     model: () => (editing === undefined ? undefined : deps.assistant?.()),
-    tools: toolsFor(mcp).filter((t) => t.name !== "map_import"),
+    tools: assistantTools(mcp),
     guard,
   });
   routeRegistry(app, store);

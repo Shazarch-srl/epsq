@@ -1,6 +1,6 @@
 import { createRegistry } from "@epsq/schema";
 import { NO_PROFILE } from "@epsq/validation";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import type { Editing } from "../editing.ts";
 import type { ReadStore } from "../reads.ts";
@@ -387,6 +387,37 @@ describe("assistant routes", () => {
     const answered = await ask({ person: "Ada" });
     expect(answered.headers.get("content-type")).toBe("application/x-ndjson");
     expect(await answered.text()).toBe('{"reply":"Hello."}\n');
+  });
+
+  it("end the answer with an error when answering fails, rather than leave it open", async () => {
+    const failing = () => ({
+      ok: true as const,
+      value: {
+        provider: "test",
+        model: "m1",
+        turn: async (): Promise<never> => {
+          throw new Error("The connection broke.");
+        },
+      },
+    });
+    const app = createApp({
+      version: "test",
+      store,
+      editing: {} as Editing,
+      assistant: failing,
+      person: "Ada",
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const answered = await app.request("/assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instruction: "Hi" }),
+    });
+    expect(await answered.text()).toBe(
+      '{"error":"The server failed while answering; its log says why."}\n',
+    );
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 
   it("refuse a selection that is not a list of objectids", async () => {

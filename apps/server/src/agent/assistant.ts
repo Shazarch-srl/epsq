@@ -18,11 +18,22 @@ export interface Step {
   readonly error?: string;
   readonly changeSet?: string;
   /** What a search found and the query as read, for the editor to select the features. */
-  readonly found?: { readonly total: number; readonly more?: true; readonly query: FeatureQuery };
+  readonly found?: Found;
+  /** What the model selected in the editor, which the editor selects as the step arrives. */
+  readonly selected?: Found;
+  /** How many features a geometry check read, and how many of them it found something in. */
+  readonly checked?: { readonly features: number; readonly withFindings: number };
   /** The features the tool's answer names, by objectid, for the editor to link to them. */
   readonly features?: readonly string[];
   /** A file the tool made, for the person to save; the model is told only its name. */
   readonly file?: ToolFile;
+}
+
+/** How many features a query finds, and the query as read. */
+export interface Found {
+  readonly total: number;
+  readonly more?: true;
+  readonly query: FeatureQuery;
 }
 
 /** Most selected features named to the model; it can find or explain the rest. */
@@ -36,7 +47,9 @@ const SYSTEM =
   "and sum up features by class, name, attributes, volume or area; explain a feature or a " +
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
   "adds buildings, areas, trees or objects, corrects a roof, splits or merges parts, changes " +
-  "a construction's class, removes features or groups them, and undo its steps.";
+  "a construction's class, removes features or groups them, and undo its steps; select " +
+  "features in the editor. Asked to select or show features, select them: the person then " +
+  "sees them in the 3D view and the Inspector.";
 /** Tool rounds per instruction, so a confused model cannot loop for ever. */
 const MAX_ROUNDS = 25;
 /** Most characters of one tool answer the model reads, so one answer cannot fill its context. */
@@ -119,9 +132,17 @@ export async function converse(input: {
         tool === undefined
           ? { ok: false as const, error: `There is no tool ${call.name}.` }
           : await tool.call(args);
-      const opened = outcome.ok ? (outcome.value as { changeSet?: unknown }).changeSet : undefined;
+      // Only a writing tool's change set is one the person reviews; drafts reads them.
+      const opened =
+        outcome.ok && tool?.access === "draft"
+          ? (outcome.value as { changeSet?: unknown }).changeSet
+          : undefined;
       const changeSet = isRecord(opened) && typeof opened.id === "string" ? opened.id : undefined;
       const found = outcome.ok ? foundIn(outcome.value) : undefined;
+      const selected = outcome.ok
+        ? foundIn((outcome.value as { selected?: unknown }).selected)
+        : undefined;
+      const checked = outcome.ok ? checkedIn(outcome.value) : undefined;
       const features = outcome.ok ? featuresNamedIn(outcome.value) : [];
       const file = outcome.ok ? fileIn(outcome.value) : undefined;
       const step: Step = {
@@ -130,6 +151,8 @@ export async function converse(input: {
         ...(outcome.ok ? {} : { error: outcome.error }),
         ...(changeSet === undefined ? {} : { changeSet }),
         ...(found === undefined ? {} : { found }),
+        ...(selected === undefined ? {} : { selected }),
+        ...(checked === undefined ? {} : { checked }),
         ...(features.length === 0 ? {} : { features }),
         ...(file === undefined ? {} : { file }),
       };
@@ -179,13 +202,22 @@ function withinBudget(content: string): string {
   );
 }
 
-/** A search's total and query as read, when `value` is what the find tool answers. */
-function foundIn(value: unknown): Step["found"] {
+/** A search's total and query as read, when `value` is what find or select answers. */
+function foundIn(value: unknown): Found | undefined {
   if (!isRecord(value) || typeof value.total !== "number" || !isRecord(value.query)) {
     return undefined;
   }
   const query = value.query as FeatureQuery;
   return { total: value.total, ...(value.more === true ? { more: true } : {}), query };
+}
+
+/** How many features a geometry check read and found something in, as check answers it. */
+function checkedIn(value: unknown): Step["checked"] {
+  return isRecord(value) &&
+    typeof value.checked === "number" &&
+    typeof value.withFindings === "number"
+    ? { features: value.checked, withFindings: value.withFindings }
+    : undefined;
 }
 
 /** The objectids a tool's answer names: the feature it explains, the features it lists. */

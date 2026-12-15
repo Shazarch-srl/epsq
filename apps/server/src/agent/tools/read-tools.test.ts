@@ -13,6 +13,7 @@ import { exportTool, toCsv } from "./export.ts";
 import { findTool } from "./find.ts";
 import { overviewTool } from "./overview.ts";
 import { schemaTool } from "./schema.ts";
+import { selectTool } from "./select.ts";
 import { sqlTool } from "./sql.ts";
 
 const LIST = "https://example.org/colours";
@@ -246,12 +247,71 @@ describe("check", () => {
     });
   });
 
-  it("refuses more features than it checks at once", async () => {
-    const { store } = storeWith({});
+  it("checks the geometry of what a query finds and answers those with findings", async () => {
+    const queries: unknown[] = [];
+    const { store } = storeWith({
+      findFeatures: async (query) => {
+        queries.push(query);
+        return {
+          total: 3,
+          features: ["T1", "T2", "T3"].map((objectid, id) => ({
+            id,
+            objectid,
+            className: "x:Thing",
+          })),
+        };
+      },
+      checkGeometry: async (objectid) => ({
+        polygons: 6,
+        findings: (objectid === "T2" ? ["geometry.planar", "geometry.planar"] : []).map(
+          (ruleId) => ({
+            ruleId,
+            ruleVersion: 1,
+            severity: "error" as const,
+            message: "",
+            details: {},
+            at: [],
+          }),
+        ),
+      }),
+    });
+    // More than it checks in full: the objectids become a query, as a class would.
     const objectids = Array.from({ length: 21 }, (_, i) => `T${i}`);
-    expect(await run(checkTool, store, { objectids })).toEqual({
+    expect(await run(checkTool, store, { objectids })).toMatchObject({
+      ok: true,
+      value: {
+        found: 3,
+        checked: 3,
+        withFindings: 1,
+        features: [{ objectid: "T2", findings: { "geometry.planar": 2 } }],
+      },
+    });
+    expect(queries).toEqual([{ objectids }]);
+  });
+
+  it("refuses a query it cannot read", async () => {
+    const { store } = storeWith({});
+    expect(await run(checkTool, store, { class: "x:Nothing" })).toEqual({
       ok: false,
-      error: "objectids lists at most 20 objectids.",
+      error: "x:Nothing is not a registered class.",
+    });
+  });
+});
+
+describe("select", () => {
+  it("answers the query it selects and how many features it finds", async () => {
+    const { store } = storeWith({ findFeatures: async () => ({ total: 2, features: [] }) });
+    expect(await run(selectTool, store, { objectids: ["T1", "T2"] })).toEqual({
+      ok: true,
+      value: { selected: { query: { objectids: ["T1", "T2"] }, total: 2 } },
+    });
+  });
+
+  it("leaves the selection as it was when the query finds nothing", async () => {
+    const { store } = storeWith({ findFeatures: async () => ({ total: 0, features: [] }) });
+    expect(await run(selectTool, store, { class: "Thing" })).toEqual({
+      ok: false,
+      error: "The query finds no features: the selection is as it was.",
     });
   });
 });

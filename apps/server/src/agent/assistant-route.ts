@@ -54,16 +54,21 @@ export function routeAssistant(
         const send = (event: object) => {
           if (!stopped.signal.aborted) stream.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         };
-        const answer = await converse({
-          provider,
-          tools,
-          ...asked.value,
-          onStep: (step) => send({ step }),
-          signal: stopped.signal,
-        });
-        if (stopped.signal.aborted) return;
-        send(answer.ok ? { reply: answer.reply } : { error: answer.error });
-        stream.close();
+        try {
+          const answer = await converse({
+            provider,
+            tools,
+            ...asked.value,
+            onStep: (step) => send({ step }),
+            signal: stopped.signal,
+          });
+          send(answer.ok ? { reply: answer.reply } : { error: answer.error });
+        } catch (error) {
+          // A fault, not a refusal: logged, and the editor stops waiting rather than for ever.
+          console.error(error);
+          send({ error: "The server failed while answering; its log says why." });
+        }
+        if (!stopped.signal.aborted) stream.close();
       },
       // The editor stopped reading: the person stopped waiting, or closed it.
       cancel: () => stopped.abort(),

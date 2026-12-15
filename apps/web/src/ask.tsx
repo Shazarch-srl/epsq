@@ -1,7 +1,8 @@
 /**
- * One answer of EPSq's assistant (docs/architecture/llm-tools.md): the reply, with the features
- * it names as links, and the steps the model took, each with what the person can do with it:
- * select what a search found, save a file it made, open a draft it prepared (ADR-0007).
+ * One answer of EPSq's assistant (docs/architecture/llm-tools.md): the steps the model took,
+ * listed as they come and folded once it has answered; the reply, with the features it names
+ * as links; and what the person can do with it: select what a search found, save a file it
+ * made, review a draft it prepared (ADR-0007).
  */
 import type { FeatureQuery } from "@epsq/core";
 import { MAX_OBJECTIDS } from "@epsq/core";
@@ -9,6 +10,7 @@ import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import type { Member } from "./Completeness.tsx";
 import { findAll } from "./FindResults.tsx";
+import { Icon } from "./icons.tsx";
 import { readReply, type Span } from "./reply-text.ts";
 
 /** A file a tool made; its content is not kept once the conversation is stored. */
@@ -18,13 +20,24 @@ export interface SavedFile {
   readonly content?: string;
 }
 
+/** How many features a query finds, and the query, to select them. */
+interface Found {
+  readonly total: number;
+  readonly more?: true;
+  readonly query: FeatureQuery;
+}
+
 /** What the model did on the way to its answer, as the server reports it. */
 export interface Step {
   readonly tool: string;
   readonly ok: boolean;
   readonly error?: string;
   readonly changeSet?: string;
-  readonly found?: { readonly total: number; readonly more?: true; readonly query: FeatureQuery };
+  readonly found?: Found;
+  /** What the model selected in the editor. */
+  readonly selected?: Found;
+  /** How many features a geometry check read, and found something in. */
+  readonly checked?: { readonly features: number; readonly withFindings: number };
   readonly features?: readonly string[];
   readonly file?: SavedFile;
 }
@@ -39,13 +52,15 @@ export interface Answer {
 /** The reply, what the model did, and what the person can do with it. */
 export function AnswerView(props: {
   readonly answer: Answer;
+  /** True while the answer is still coming. */
+  readonly working: boolean;
   /** The objectids selected when it was asked, which the reply may name. */
   readonly selected: readonly string[];
   readonly onSelect: (members: readonly Member[]) => void;
   readonly onGoTo: (objectid: string) => void;
   readonly onOpenDraft: (changeSet: string) => void;
 }) {
-  const { answer } = props;
+  const { answer, working } = props;
   const [problem, setProblem] = useState<string>();
   const [selecting, setSelecting] = useState(false);
   usePendingActivity("Selecting what was found", selecting);
@@ -59,12 +74,37 @@ export function AnswerView(props: {
     if (sent.ok) props.onSelect(sent.data);
     else setProblem(`Could not select them: ${sent.message}`);
   };
+  const steps = (
+    <ul className="assistant-steps">
+      {answer.steps.map((step, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: steps never reorder.
+        <li key={i} className={step.ok ? undefined : "failed"}>
+          <Icon name={step.ok ? "check" : "error"} size={14} />
+          {stepText(step)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <section className="ask-answer" aria-live="polite">
-      {answer.error !== undefined && (
-        <p className="import-problem" role="alert">
-          {answer.error}
-        </p>
+    <section className="assistant-answer" aria-busy={working}>
+      <p className="assistant-answer-by">
+        <Icon name="ask" size={16} /> EPSq
+      </p>
+      {working ? (
+        <>
+          {answer.steps.length > 0 && steps}
+          <Progress />
+        </>
+      ) : (
+        answer.steps.length > 0 && (
+          <details className="assistant-trace">
+            <summary>
+              {answer.steps.length === 1 ? "1 step" : `${answer.steps.length} steps`}
+              {answer.steps.some((s) => !s.ok) && ", some failed"}
+            </summary>
+            {steps}
+          </details>
+        )
       )}
       {answer.reply !== undefined && (
         <div className="ask-reply">
@@ -88,26 +128,32 @@ export function AnswerView(props: {
           )}
         </div>
       )}
-      {answer.steps.length > 0 && (
-        <ul className="ask-steps">
+      {answer.error !== undefined && (
+        <p className="import-problem" role="alert">
+          {answer.error}
+        </p>
+      )}
+      {problem !== undefined && (
+        <p className="import-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {!working && (
+        <div className="assistant-actions">
           {answer.steps.map((step, i) => {
-            const { found } = step;
+            const found = step.selected ?? step.found;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: steps never reorder.
-              <li key={i} className={step.ok ? "muted" : undefined}>
-                <span>{stepText(step)}</span>
+              <Fragment key={i}>
                 {found !== undefined && found.total > 0 && (
                   <button
                     type="button"
-                    className="link-button"
+                    className="button"
                     disabled={selecting}
                     onClick={() => void select(found.query)}
                   >
-                    {found.more !== undefined
-                      ? `Select the first ${MAX_OBJECTIDS.toLocaleString()}`
-                      : found.total === 1
-                        ? "Select it"
-                        : `Select all ${found.total.toLocaleString()}`}
+                    <Icon name="select" size={16} />
+                    {selectLabel(found, step.selected !== undefined)}
                   </button>
                 )}
                 {step.file?.content !== undefined && (
@@ -117,27 +163,45 @@ export function AnswerView(props: {
                     content={step.file.content}
                   />
                 )}
-              </li>
+              </Fragment>
             );
           })}
-        </ul>
+          {drafts.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="button primary"
+              onClick={() => props.onOpenDraft(id)}
+            >
+              <Icon name="draft" size={16} />
+              Review the draft
+            </button>
+          ))}
+        </div>
       )}
-      {problem !== undefined && (
-        <p className="import-problem" role="alert">
-          {problem}
-        </p>
-      )}
-      {drafts.map((id) => (
-        <button
-          key={id}
-          type="button"
-          className="button primary"
-          onClick={() => props.onOpenDraft(id)}
-        >
-          Open the draft to review it
-        </button>
-      ))}
     </section>
+  );
+}
+
+/** What selecting a search's features again says: how many, the first ones past the limit. */
+function selectLabel(found: Found, again: boolean): string {
+  if (found.more !== undefined) return `Select the first ${MAX_OBJECTIDS.toLocaleString()}`;
+  if (again) return found.total === 1 ? "Select it again" : "Select them again";
+  return found.total === 1 ? "Select it" : `Select all ${found.total.toLocaleString()}`;
+}
+
+/** Seconds since the question went, so a long answer is seen to be under way. */
+function Progress() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="assistant-progress" role="status">
+      <div className="progress-bar" aria-hidden="true" />
+      <span className="muted">Working… {seconds} s</span>
+    </div>
   );
 }
 
@@ -151,7 +215,8 @@ function SaveFile(props: {
   const href = useMemo(() => URL.createObjectURL(new Blob([content], { type })), [content, type]);
   useEffect(() => () => URL.revokeObjectURL(href), [href]);
   return (
-    <a className="link-button" href={href} download={name}>
+    <a className="button" href={href} download={name}>
+      <Icon name="import" size={16} />
       Save {name}
     </a>
   );
@@ -191,6 +256,7 @@ const FAILED: Readonly<Record<string, string>> = {
   overview: "Reading the model failed",
   schema: "Reading the schema failed",
   find: "The search failed",
+  select: "Selecting failed",
   explain: "Reading failed",
   aggregate: "Counting failed",
   check: "The check failed",
@@ -220,6 +286,14 @@ const DONE: Readonly<Record<string, string>> = {
 function stepText(step: Step): string {
   if (!step.ok)
     return `${FAILED[step.tool] ?? `${step.tool} failed`}: ${step.error ?? "no reason given"}`;
+  if (step.checked !== undefined) {
+    const { features, withFindings } = step.checked;
+    return `Checked the geometry of ${features.toLocaleString()} ${features === 1 ? "feature" : "features"}: ${withFindings.toLocaleString()} with findings`;
+  }
+  if (step.selected !== undefined) {
+    const { total } = step.selected;
+    return `Selected ${total.toLocaleString()} ${total === 1 ? "feature" : "features"} in the editor`;
+  }
   if (step.found !== undefined) {
     const { total, more } = step.found;
     return `Found ${more === undefined ? "" : "more than "}${total.toLocaleString()} ${total === 1 ? "feature" : "features"}`;

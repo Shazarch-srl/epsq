@@ -192,11 +192,20 @@ code it touches at least as clear as it found it.
 - If a requirement is ambiguous **in CityGML semantics**, do not guess: state the options with
   spec references and ask.
 - Prefer deleting code to adding it when both solve the problem.
+- Keep EPSq's agent (the Assistant and the MCP tools) as capable as the editor (ADR-0036).
+  When your change adds an editing tool, a reading or check, or an editor action, give the
+  agent the same capability in the same change, as
+  [Keeping the agent current](docs/architecture/llm-tools.md#keeping-the-agent-current) says;
+  if it does not fit, list it under Follow-ups. Whenever your work touches the agent
+  (`apps/server/src/agent/`, the Assistant), first compare the editor's tools with the
+  agent's and close the gaps, or list them.
 
 ## Definition of done
 
 - [ ] `pnpm check` passes, and you have read your own diff ("Keeping the code clean").
 - [ ] Invariants above still hold; tests cover new behaviour and its failure cases.
+- [ ] A new editing tool, reading or editor action is the agent's too, or a Follow-up says
+      why not.
 - [ ] Docs, glossary and ADRs updated where affected.
 - [ ] Licence inventory and notices updated for affected dependencies, assets and distributions.
 - [ ] UI changes: tried in the running editor and checked against `docs/ux/guidelines.md`

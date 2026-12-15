@@ -12,7 +12,8 @@ is a module under `agent/tools/` and declares its access: `read` tools may read 
 | `find`       | A page of the current features a query finds (class, text, attributes, measures, box), and a total | Read   |
 | `explain`    | One feature: its properties, shape and history, citing change sets and sources                     | Read   |
 | `aggregate`  | The features a query finds, counted by class or attribute value, with sums of a numeric property   | Read   |
-| `check`      | What the completeness profile and the geometry rules find, in the model or in named features       | Read   |
+| `select`     | Selects in the editor what a query finds and frames it: the Assistant's only, MCP has no editor    | Read   |
+| `check`      | What the completeness profile and the geometry rules find: model, named features, or a query       | Read   |
 | `export`     | The features a query finds as a CSV or GeoJSON file, with the attributes asked for                 | Read   |
 | `sql`        | One SELECT on the database, read-only, for what the others cannot answer                           | Read   |
 | `drafts`     | The change sets still open, or one draft's steps, sources and findings                             | Read   |
@@ -64,6 +65,7 @@ The endpoint also offers:
 | `find`       | Done: features by class, text, attribute conditions and box; `limit` (up to 100) from `offset`.                      |
 |              | `measures` compares a computed quantity: `volume` (m³) of the highest-LoD solids.                                    |
 |              | Text is a whole objectid or identifier, or part of a name; past 10,000, `more`.                                      |
+|              | `objectids` names up to 1,000 features, parts too: what a check found becomes a query to select or export.           |
 |              | The answer gives the `query` as read, which the command bar selects with.                                            |
 | `explain`    | Done: a feature's properties and history.                                                                            |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
@@ -71,7 +73,9 @@ The endpoint also offers:
 | `aggregate`  | Done: `find`'s query, grouped `by` class or by each value of a property or part (`con:height/con:value`).            |
 |              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
 | `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
-|              | With up to 20 objectids, what each lacks and what the geometry rules find in its stored geometry.                    |
+|              | With up to 20 objectids alone, what each lacks and what the geometry rules find in its stored geometry.              |
+|              | With a query, the geometry of the first 1,000 features it finds, four at a time: those with findings, by rule.       |
+| `select`     | Done: `find`'s query; the editor selects what it finds and frames it, as Select all does (`tools/select.ts`).        |
 | `export`     | Done: up to 1,000 features in objectid order, each with up to 20 properties or parts (values joined by `;`).         |
 |              | `csv` (RFC 4180) or `geojson` (RFC 7946), with the envelope's plan in WGS 84 as geometry.                            |
 |              | The answer holds the `file`; the command bar offers it to save and tells the model only its name.                    |
@@ -100,12 +104,21 @@ The endpoint also offers:
 ## Assistant
 
 The Assistant tab, beside Model and Change set in the editor's left panel
-(`apps/web/src/assistant.tsx`), is a conversation with the
+(`apps/web/src/assistant.tsx`, its state in `conversation.ts`), is a conversation with the
 [language model the person set up](deployment.md#language-model-optional). ⌘K (Ctrl+K)
 finds any command by name and works without a model (`apps/web/src/commands.tsx`); its "Ask
 EPSq" entry opens the tab with the question. The model is reached through a provider adapter
 (`apps/server/src/model-providers.ts`): Anthropic's Messages API, OpenAI's Responses API or
-the Chat Completions API of compatible servers. It gets the same tools as MCP clients.
+the Chat Completions API of compatible servers. It gets the same tools as MCP clients, less
+`map_import`, which reads a file, and with `select`, which acts on the editor
+(`assistantTools` in `agent/registry.ts`).
+
+- **A chat.** The person's questions sit on the right; each answer below, with the steps the
+  model took listed as they come and folded into "n steps" once it has replied, then the
+  reply, then what to do with it as buttons: select what a search found, save a file, review
+  a draft. The question box stays at the bottom of the panel, with what the question goes
+  with (the selection, the open draft), New conversation and help beside it. Before the
+  first question the tab says what the assistant is for and offers examples.
 
 - **Conversation.** Each question goes with up to 20 earlier questions and their replies, so
   "and their heights?" follows on. The editor keeps the conversation in the browser for the
@@ -118,16 +131,18 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
 - **Steps as they happen.** `POST /assistant` streams NDJSON (`assistant-route.ts`): a
   `{"step": …}` line for each tool the model used, then `{"reply": …}` or `{"error": …}`.
   Each step reads in plain words: what `find` found is selected with one click through the
-  same query (`query` in its answer), a file `export` made is saved with one click, a draft
-  opens for review; the features the tools named are links in the reply, which reads as
+  same query (`query` in its answer), what `select` chose is selected and framed as the step
+  arrives, a file `export` made is saved with one click, a draft a writing tool made opens
+  for review; the features the tools named are links in the reply, which reads as
   paragraphs, lists, bold and code (`apps/web/src/reply-text.ts`, `apps/web/src/ask.tsx`).
+  A fault while answering ends the stream with an error rather than leave it open.
 - **Limits.** Up to 25 tool rounds per question. A tool answer past 40,000 characters is cut,
   and the model is told so and how to ask for less. An answer the provider cut off at its
   length limit, or that the model declined to give, is reported as such, and its tool calls
   are not run.
-- **Stop.** While it works the tab shows the seconds elapsed and a Stop button; the server
-  ends the conversation at the next step, and a step already under way still finishes. Before
-  the first question the tab offers examples, the first being "What can you do?".
+- **Stop.** While it works the tab shows the seconds elapsed and the send button becomes
+  Stop; the server ends the conversation at the next step, and a step already under way
+  still finishes.
 - **Cost.** With Anthropic, the request asks for prompt caching, so each tool round reads the
   guide, the tools and the conversation so far from the cache; OpenAI caches by itself.
 
@@ -152,9 +167,30 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
 - "Select residential buildings in block 12 without roof type" → `find`.
 - "How many buildings of each function, and their mean height?" → `aggregate`.
 - "Which buildings lack what the profile requires?" → `check`.
+- "Select the buildings whose geometry has problems" → `check` with a query, then `select`
+  with the objectids it found.
 - "Set storeys above ground to 4 for the selection, source: survey 2026-11" → `propose`.
 - "Create a draft from this Blender package of courtyard buildings" → `map_import`.
 - "Import these cadastre footprints, heights from `hoehe`" → `map_import` with `geojson`.
 - "Why is this wall flagged?" → `explain`.
 - "Split DEBE3Dd5w5qbmEbx where the roof steps up, 15 m from the street" → `explain` for its
   shape, then `propose` with `splits`.
+
+## Keeping the agent current
+
+The agent is useful only while it can do what the editor does. A tool or kind added to the
+editor is not the agent's until it is in the registry, so whoever changes one changes the
+other, or says why not under Follow-ups:
+
+- **A new editing tool** becomes a kind in the `propose` catalogue (`agent/proposals/`),
+  built from the same package function the editor's tool calls, with a catalogue test; the
+  Assistant's step text and the GUIDE name it.
+- **A new reading or analysis** (a measure, a check, a report) extends the read tool whose
+  question it answers (`find`'s query, `aggregate`, `check`) before it becomes a new tool.
+- **A new editor action that is not a change** (selecting, framing, opening) becomes an
+  Assistant-only tool like `select`, offered by `assistantTools`.
+- **New classes, properties and code lists** need nothing: the tools read the registry. A
+  tool that names classes in its description or examples is a bug (ADR-0002).
+- **Then** the tool table and status above, the GUIDE (`agent/guide.ts`), the Assistant's
+  "What can you do?" (`SYSTEM` in `agent/assistant.ts`), its examples
+  (`apps/web/src/assistant.tsx`) and the step texts (`apps/web/src/ask.tsx`) say what changed.

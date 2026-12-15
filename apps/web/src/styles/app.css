@@ -813,14 +813,12 @@ code {
   background: var(--color-bg);
 }
 
-.panel-heading .panel-help,
-.tabs .panel-help {
+.panel-heading .panel-help {
   align-self: center;
   margin-left: auto;
 }
 
-.panel-heading .panel-help + .panel-fold,
-.tabs .panel-help + .panel-fold {
+.panel-heading .panel-help + .panel-fold {
   margin-left: 0;
 }
 
@@ -1330,41 +1328,6 @@ code {
 
 .editor-actions :where(.button) {
   white-space: normal;
-}
-
-/* Tabs */
-/* Stay in view while the panel scrolls; the negative offset covers the panel's padding. */
-.tabs {
-  position: sticky;
-  top: calc(-1 * var(--space-3));
-  z-index: 1;
-  padding-top: var(--space-3);
-  margin-top: calc(-1 * var(--space-3));
-  background: var(--color-surface);
-  display: flex;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.tab {
-  padding: 0 0 var(--space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.tab[aria-selected="true"] {
-  color: var(--color-text);
-  border-bottom-color: var(--color-selection);
 }
 
 .finding-list,
@@ -1943,44 +1906,175 @@ code {
   flex: 1;
 }
 
-/* Ask EPSq (help "ask"): a language model's answer, what it did, and what to do with it. */
+/* Ask EPSq in the command bar, which takes the request to the Assistant tab. */
 .command-ask {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.command-ask .icon,
-.ask-header .icon {
+.command-ask .icon {
   color: var(--color-accent);
 }
 
-.ask-header {
+/*
+ * The Assistant tab (help "ask"): a chat. The thread fills the panel, the person's questions
+ * on the right and the answers on the left; the question box stays at the bottom.
+ */
+.model-tree:has(.assistant),
+.model-tree > [role="tabpanel"]:has(> .assistant) {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
+  flex-direction: column;
 }
 
-.ask-header h2 {
-  display: inline-flex;
-  align-items: center;
+.model-tree > [role="tabpanel"]:has(> .assistant),
+.assistant,
+.assistant-thread {
+  flex: 1;
+}
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.assistant-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* The latest answer scrolls into view above the question box, which stays at the bottom. */
+.assistant-thread > :last-child {
+  scroll-margin-bottom: calc(var(--space-8) * 4);
+}
+
+.assistant-welcome {
+  display: grid;
+  justify-items: start;
   gap: var(--space-2);
+  margin: auto 0;
+  padding: var(--space-4) 0;
 }
 
-.ask-context {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: var(--space-2) 0 0;
+.assistant-welcome > .icon {
+  color: var(--color-accent);
+}
+
+.assistant-welcome h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.assistant-welcome p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.assistant-examples {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-examples button {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
   font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
 }
 
-.ask-answer {
+.assistant-examples button:hover {
+  border-color: var(--color-accent);
+  background: var(--color-bg);
+}
+
+.assistant-exchange {
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-4);
+}
+
+.assistant-question {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-answer {
+  display: grid;
+  gap: var(--space-2);
   justify-items: start;
+}
+
+.assistant-answer-by {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.assistant-answer-by .icon {
+  color: var(--color-accent);
+}
+
+.assistant-trace {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.assistant-trace summary {
+  cursor: pointer;
+}
+
+.assistant-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.assistant-steps li {
+  display: flex;
+  align-items: start;
+  gap: var(--space-1);
+}
+
+.assistant-steps .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.assistant-steps .failed {
+  color: var(--color-error);
+}
+
+.assistant-progress {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  font-size: var(--text-xs);
 }
 
 .ask-reply {
@@ -2006,96 +2100,124 @@ code {
   font-size: var(--text-sm);
 }
 
-.ask-steps {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-2) 0 0;
-  border-top: 1px solid var(--color-border);
-  font-size: var(--text-sm);
-  list-style: none;
-}
-
-.ask-steps li {
+.assistant-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.ask-footer {
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-xs);
+.assistant-actions:empty {
+  display: none;
 }
 
-.ask-progress {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.ask-examples {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
+.assistant-actions > * {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
-  margin-top: var(--space-3);
+  text-decoration: none;
 }
 
-/* The Assistant tab: the conversation scrolls, the question stays at the bottom. */
-.assistant {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-}
-
-.assistant-header {
-  display: flex;
-  justify-content: end;
-}
-
-.assistant-thread {
-  display: grid;
-  gap: var(--space-4);
-}
-
-/* The latest answer scrolls into view above the question box, which stays at the bottom. */
-.assistant-thread > :last-child {
-  scroll-margin-bottom: calc(var(--space-8) * 5);
-}
-
-.assistant-exchange .ask-answer {
-  margin-top: var(--space-2);
-}
-
-.assistant-question {
-  justify-self: end;
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  white-space: pre-wrap;
-}
-
-.assistant-ask {
-  display: grid;
-  gap: var(--space-2);
+/* The question box, at the bottom of the panel; the negative margins cover its padding. */
+.assistant-composer {
   position: sticky;
-  bottom: 0;
-  padding-top: var(--space-2);
+  bottom: calc(-1 * var(--space-4));
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-5) var(--space-4);
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
-.assistant-ask textarea {
-  resize: vertical;
-  font: inherit;
+.assistant-input {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
-.assistant-actions {
+.assistant-input:focus-within {
+  border-color: var(--color-accent);
+}
+
+.assistant-input textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 12rem;
+  padding: var(--space-1);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  field-sizing: content;
+}
+
+.assistant-send {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.assistant-send.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.assistant-send:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.assistant-toolbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--space-1);
+}
+
+.assistant-context {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-context li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.assistant-toolbar .panel-help:disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled-icon);
+}
+
+.assistant-footer {
+  margin: 0;
+  font-size: var(--text-xs);
 }
 
 /* The tool under way, over the 3D view (guidelines, "Tools speak where the pointer is") */
@@ -2360,21 +2482,104 @@ code {
   transform: translate(var(--space-3), var(--space-3));
 }
 
-/* The left panel's tabs, in its heading: Model and Change set. */
-.panel-heading .panel-tabs {
-  position: static;
+/*
+ * The left panel's tabs, in its heading: a switch of icons and names. A narrow panel names
+ * only the selected tab, the others by their tooltips, rather than push its help and fold
+ * buttons out.
+ */
+.panel-tabs {
+  container-type: inline-size;
+  display: flex;
   flex: 1;
-  /* A narrow panel wraps its tabs rather than push its help and fold buttons out of view. */
-  flex-wrap: wrap;
   min-width: 0;
-  row-gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border-bottom: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
 }
 
-.panel-heading .panel-tabs .tab {
-  padding-bottom: var(--space-1);
+.panel-tab {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panel-tab:hover {
+  color: var(--color-text);
+}
+
+.panel-tab[aria-selected="true"] {
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.panel-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Narrower, the other tabs keep their icons; narrower still, the selected one too. */
+@container (max-width: 320px) {
+  .panel-tab:not([aria-selected="true"]) {
+    flex: none;
+  }
+
+  .panel-tab:not([aria-selected="true"]) .panel-tab-name {
+    display: none;
+  }
+}
+
+@container (max-width: 150px) {
+  .panel-tab-name {
+    display: none;
+  }
+}
+
+/* The folded panel's rail: the tabs' icons in a column, under the button that unfolds it. */
+.rail-tabs {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.rail-tab {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.rail-tab:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.rail-tab[aria-current="true"] {
+  color: var(--color-accent);
 }
 
 /* The change set's changes, feature by feature, and what the profile finds missing. */

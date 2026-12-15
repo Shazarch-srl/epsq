@@ -28,7 +28,9 @@ now take an overview, read the schema, count and sum up features by class or att
 value, check completeness and geometry, and query the database read-only. It drafts with the
 editor's creation, reshaping, class change and removal tools, grows one draft over several
 requests and undoes its steps, and exports what a query finds as CSV or GeoJSON. The editor's
-Assistant tab holds a conversation with it, its steps shown as they are taken. Still to do:
+Assistant tab holds a conversation with it, its steps shown as they are taken, and the
+model selects in the editor what it finds, such as the buildings whose geometry has
+problems. Still to do:
 building parts, openings and textures as draft operations, and MCP for the person's own
 clients.
 
