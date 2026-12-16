@@ -361,7 +361,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
             ready={assembly === undefined ? builder.built?.ok === true : assembled?.ok === true}
             onCancel={builder.cancel}
           >
-            {shape.lod === 2 && (assembly !== undefined || !builder.replacing) && (
+            {shape.lod === 2 && (
               <button
                 type="button"
                 className="button"

@@ -17,7 +17,7 @@ import { classLabel, faceOf } from "@epsq/schema";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityMonitor, useBeginActivity } from "../activity.tsx";
 import { get, getBytes, type Sent, send } from "../api.ts";
-import type { DefectLines, HeightsHere, MapLayer, TerrainLayer } from "../api-types.ts";
+import type { DefectLines, MapLayer, TerrainLayer } from "../api-types.ts";
 import type { Member } from "../Completeness.tsx";
 import {
   featureHeading,
@@ -30,6 +30,7 @@ import {
 import { PARTS_HINT, useClassChecks } from "../class-checks.ts";
 import type { Classer } from "../class-tool.tsx";
 import { type Command, type MenuEntry, useLastRefusal, usePublishCommands } from "../commands.tsx";
+import { useDraftExtension } from "../draft-building.ts";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { editRefusal, useEditing } from "../editing.tsx";
 import { useOpenFindings, worst } from "../findings.tsx";
@@ -50,7 +51,7 @@ import { ErrorState } from "../states.tsx";
 import { isPointKind } from "../tool-inputs.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
 import { FindingsLegend } from "./findings-legend.tsx";
-import { HeightsCard } from "./HeightsCard.tsx";
+import { HeightsCard, useHeightsHere } from "./HeightsCard.tsx";
 import { useMapLayerView } from "./map-view.ts";
 import { NavigationHelp } from "./NavigationHelp.tsx";
 import { PartSidePicker } from "./PartSidePicker.tsx";
@@ -179,6 +180,7 @@ export function ViewportPanel(props: {
 }) {
   const begin = useBeginActivity();
   const classChecks = useClassChecks();
+  const draftBuilding = useDraftExtension(props.selectedNew, classChecks.parts);
   const references = useReferenceView();
   const { pointRequest, requestPoint, provideSurfaces, drewSurfaces } = references;
   const pointWanted = useRef(pointRequest);
@@ -999,29 +1001,8 @@ export function ViewportPanel(props: {
       .finally(end);
     return () => controller.abort();
   }, [identified, begin]);
-  // Heights side by side at a clicked point.
-  const [heights, setHeights] = useState<
-    { at: Vec3; reading?: HeightsHere; problem?: string } | undefined
-  >();
+  const { heights, readHeights, closeHeights } = useHeightsHere();
   const measuring = pointRequest?.purpose === HEIGHTS_PURPOSE;
-  const readHeights = useCallback(
-    (at: Vec3) => {
-      setHeights({ at });
-      const end = begin("Reading the heights at the point");
-      void send<HeightsHere>("POST", "/heights", { point: at })
-        .then((answer) =>
-          setHeights((current) =>
-            current?.at !== at
-              ? current
-              : answer.ok
-                ? { at, reading: answer.data }
-                : { at, problem: answer.message },
-          ),
-        )
-        .finally(end);
-    },
-    [begin],
-  );
   const shownSomething = load.status === "ok" || loadedAt.current !== undefined;
   const nothingShown = shownSomething ? undefined : "Nothing is shown yet";
 
@@ -1123,9 +1104,12 @@ export function ViewportPanel(props: {
     key: "j",
     menu: menuFor("part", "Add part"),
     ...state("part"),
-    unavailable: onSelected("parts", PARTS_HINT) ?? classChecks.parts(feature?.className),
+    unavailable:
+      draftBuilding === undefined
+        ? (onSelected("parts", PARTS_HINT) ?? classChecks.parts(feature?.className))
+        : (creating("parts") ?? (draftBuilding.ok ? undefined : draftBuilding.error)),
     run: () => {
-      const target = selectedTarget();
+      const target = draftBuilding?.ok ? draftBuilding.value : selectedTarget();
       if (target === undefined) return;
       setLastMade("Add part to selected");
       whenEditable("A building part", () => props.builder.startExtension(target));
@@ -1443,11 +1427,7 @@ export function ViewportPanel(props: {
             </p>
           ))}
         {heights !== undefined && (
-          <HeightsCard
-            heights={heights}
-            layers={props.mapLayers}
-            onClose={() => setHeights(undefined)}
-          />
+          <HeightsCard heights={heights} layers={props.mapLayers} onClose={closeHeights} />
         )}
         {identified !== undefined && (
           <section

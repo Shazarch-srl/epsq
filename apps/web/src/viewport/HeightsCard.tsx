@@ -1,7 +1,38 @@
-import { Fragment } from "react";
+import type { Vec3 } from "@epsq/geometry";
+import { Fragment, useCallback, useState } from "react";
+import { useBeginActivity } from "../activity.tsx";
+import { send } from "../api.ts";
 import type { HeightsHere, MapLayer } from "../api-types.ts";
 import { Term } from "../help.tsx";
 import { Icon } from "../icons.tsx";
+
+/** The heights at a clicked point, read on the server, and their reading or why it failed. */
+export function useHeightsHere() {
+  const begin = useBeginActivity();
+  const [heights, setHeights] = useState<
+    { at: Vec3; reading?: HeightsHere; problem?: string } | undefined
+  >();
+  const readHeights = useCallback(
+    (at: Vec3) => {
+      setHeights({ at });
+      const end = begin("Reading the heights at the point");
+      void send<HeightsHere>("POST", "/heights", { point: at })
+        .then((answer) =>
+          setHeights((current) =>
+            current?.at !== at
+              ? current
+              : answer.ok
+                ? { at, reading: answer.data }
+                : { at, problem: answer.message },
+          ),
+        )
+        .finally(end);
+    },
+    [begin],
+  );
+  const closeHeights = useCallback(() => setHeights(undefined), []);
+  return { heights, readHeights, closeHeights };
+}
 
 const metres = (n: number) => `${n.toFixed(2)} m`;
 

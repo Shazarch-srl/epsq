@@ -50,7 +50,9 @@ states its rule here:
   the parent and existing parts continue. A first part takes ownership of the copied
   envelope of a building previously modeled as one volume, including its LoD 2 terrain
   intersection curve when present. A wall keeps its ID on its exposed remainder. The virtual
-  closure has a new ID, and a wall fully replaced by it ends.
+  closure has a new ID, and a wall fully replaced by it ends. A building the open change set
+  creates takes parts too: its parts are drawn again from the inputs its tool recorded
+  (`draft-building.ts`), and its `create-feature` is replaced by one with the new part.
 
 - **Surface class** (`classifySurfaces`, `@epsq/geometry`): a feature keeps its class for its
   whole life, so each boundary surface given another class ends and a new surface with a new

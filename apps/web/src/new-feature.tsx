@@ -9,7 +9,6 @@
 import { ADD_BUILDING_PARTS, collectBuildingParts, type NewFeature } from "@epsq/core";
 import {
   assembleBuilding,
-  BUILDING_PARTS,
   type BuildingPartsSource,
   buildingPartSideHeight,
   buildingPartSides,
@@ -30,6 +29,7 @@ import { useTrackActivity } from "./activity.tsx";
 import { type Resource, send, useResource } from "./api.ts";
 import type { GroundReading } from "./api-types.ts";
 import { type Built, buildFeature, type Corner, num } from "./build-feature.ts";
+import { asFirstPart, type DraftBuilding } from "./draft-building.ts";
 import { useEditing } from "./editing.tsx";
 import { MAKERS, type Maker, makerOf, presetsOf } from "./makers.ts";
 import { type ContactSide, type PartContactPoint, sharedPartSide } from "./part-contact.ts";
@@ -86,8 +86,11 @@ export interface Builder {
   /** Two corners give a side, and the next click or a typed depth the rectangle on it. */
   readonly rectangle: boolean;
   start(maker: Maker): void;
-  /** Check the building can take a part; its footprint is drawn at once when it can. */
-  startExtension(target: AssemblyTarget): void;
+  /**
+   * Check a current building can take a part, its footprint drawn at once when it can; a
+   * building of the change set takes one at once.
+   */
+  startExtension(target: AssemblyTarget | DraftBuilding): void;
   readonly assembly: Assembly | undefined;
   readonly assemblySource: Resource<BuildingPartsSource> | undefined;
   readonly assembled: ReturnType<typeof assembleBuilding> | undefined;
@@ -318,23 +321,23 @@ export function useBuilder(
   // does to the stored shape is said over the 3D view, not asked for in the inspector.
   const drawable = stage === "checking" && !stale && snapshot !== undefined;
   const drawExtension = useRef<() => void>(undefined);
-  drawExtension.current = () => {
+  /** Draw a part of the building `next` gathers, from the building tool's first fields. */
+  const drawAssemblyPart = (next: Assembly) => {
     const building = MAKERS.find((m) => m.kind === "building");
-    if (building === undefined || target === undefined) return;
-    const previous = collectBuildingParts(editing.open?.changeSet.operations ?? []).get(
-      target.objectid,
-    );
+    if (building === undefined) return;
     setMaker(building);
     setShapeState(startShape(building));
     rectangleRef.current = false;
     setRectangleState(false);
-    setAssembly({
-      root: target.objectid,
-      target,
-      parts: previous?.parts ?? [],
-      virtual: previous?.virtual ?? false,
-    });
+    setAssembly(next);
     drawPart();
+  };
+  drawExtension.current = () => {
+    if (target === undefined) return;
+    const operations = editing.open?.changeSet.operations ?? [];
+    const previous = collectBuildingParts(operations).get(target.objectid);
+    const parts = previous?.parts ?? [];
+    drawAssemblyPart({ root: target.objectid, target, parts, virtual: previous?.virtual ?? false });
   };
   useEffect(() => {
     if (drawable) drawExtension.current?.();
@@ -367,19 +370,14 @@ export function useBuilder(
     assembled,
     stagedPreview,
     startExtension(selected) {
+      if ("root" in selected) return drawAssemblyPart(selected);
       setAssembly({ root: selected.objectid, target: selected, parts: [], virtual: false });
       setStage("checking");
     },
     stagePart() {
       if (drawn?.ok !== true || shape.lod !== 2 || editing.busy) return;
       if (assembly === undefined) {
-        setAssembly({
-          root: objectid,
-          parts: [
-            { ...drawn.feature, objectid: `${objectid}-first`, className: BUILDING_PARTS.part },
-          ],
-          virtual: false,
-        });
+        setAssembly({ root: objectid, parts: [asFirstPart(drawn.feature)], virtual: false });
       } else {
         if (!assembled?.ok) return;
         setAssembly({ ...assembly, parts: [...assembly.parts, drawn.feature] });
