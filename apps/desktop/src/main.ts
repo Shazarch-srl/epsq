@@ -19,7 +19,7 @@ import {
   shell,
   type WebContents,
 } from "electron";
-import { SETTINGS_URL } from "../../web/src/desktop-types.ts";
+import { openProjectUrl, SETTINGS_URL } from "../../web/src/desktop-types.ts";
 import { accountName } from "./account.ts";
 import { projectOrigin, routeOf, START_ORIGIN, type Web } from "./app-origin.ts";
 import { serveBridge } from "./bridge.ts";
@@ -28,6 +28,7 @@ import { localState } from "./local-state.ts";
 import { projectOpener } from "./open-project.ts";
 import type { BackupFiles } from "./project-actions.ts";
 import { projectStore } from "./project-store.ts";
+import { recentMenu } from "./recent-menu.ts";
 
 /**
  * Whether this is the bundle an installer carries (scripts/bundle.ts), with the server and the
@@ -146,6 +147,8 @@ function openWindow() {
     webPreferences: { sandbox: true, contextIsolation: true, preload },
   });
   guardLinks(window.webContents);
+  // The start screen may have made, renamed or forgotten projects: Open Recent lists them anew.
+  window.webContents.on("did-finish-load", () => void setMenu());
   // The editor's title, after the name of the project it shows: one is open at a time.
   window.on("page-title-updated", (event, title) => {
     const open = opener.current()?.project;
@@ -180,11 +183,21 @@ function openSettings() {
 }
 
 /**
- * The menu: the system's own, with File › Open… back to the start screen, Settings… where
- * each system keeps it (in the app's menu on macOS, in File elsewhere), and Help, which leads to
- * the project's page.
+ * A saved project chosen in Open Recent: the open one shows again, another opens on the start
+ * screen, which says how the opening goes while the open one stays open.
  */
-function setMenu() {
+function chooseRecent(id: string) {
+  const open = opener.current()?.project;
+  void window?.loadURL(open?.id === id ? `${projectOrigin(id)}/` : openProjectUrl(id));
+}
+
+/**
+ * The menu: the system's own, with File › Open… back to the start screen and Open Recent,
+ * Settings… where each system keeps it (in the app's menu on macOS, in File elsewhere), and
+ * Help, which leads to the project's page.
+ */
+async function setMenu() {
+  const recent = recentMenu(await store.projects(), opener.current()?.project.id, chooseRecent);
   const mac = process.platform === "darwin";
   const separator = { type: "separator" } as const;
   const settings = { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings };
@@ -211,6 +224,7 @@ function setMenu() {
         label: "File",
         submenu: [
           { label: "Open…", accelerator: "CmdOrCtrl+O", click: showStart },
+          { label: "Open Recent", submenu: recent },
           separator,
           ...(mac
             ? [{ role: "close" as const }]
@@ -285,7 +299,7 @@ app.whenReady().then(() => {
     env: process.env,
   });
   serveOrigins();
-  setMenu();
+  void setMenu();
   openWindow();
 });
 

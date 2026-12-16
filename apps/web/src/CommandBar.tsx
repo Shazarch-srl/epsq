@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBeginActivity } from "./activity.tsx";
 import { get, useResource } from "./api.ts";
 import { type Command, matching, shortcutLabel, useAllCommands } from "./commands.tsx";
-import { SETTINGS_URL } from "./desktop-types.ts";
+import { SETTINGS_URL, START_URL } from "./desktop-types.ts";
 import { useEditing } from "./editing.tsx";
 import { Icon } from "./icons.tsx";
 
@@ -124,11 +124,21 @@ export function CommandBar(props: {
           },
         ]
       : [];
+  // In EPSq Desktop another project opens from the start screen, as File › Open… does.
+  const desktop: Command[] =
+    window.location.protocol === "epsq:"
+      ? [
+          {
+            name: "Open another project…",
+            chord: "⌘O",
+            run: () => window.location.assign(START_URL),
+          },
+        ]
+      : [];
+  const commands = matching([...all(), ...desktop], query);
   // Asking comes first while nothing is typed, so it is seen; then after what matches.
   const matches =
-    query.trim() === ""
-      ? [...setUp, ask, ...matching(all(), query)]
-      : [...matching(all(), query), ...goTo, ...setUp, ask];
+    query.trim() === "" ? [...setUp, ask, ...commands] : [...commands, ...goTo, ...setUp, ask];
   const current = Math.min(active, matches.length - 1);
   useEffect(() => {
     document.getElementById(`command-${current}`)?.scrollIntoView({ block: "nearest" });

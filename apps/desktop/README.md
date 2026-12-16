@@ -3,8 +3,9 @@
 EPSq Desktop's shell (Electron, [ADR-0030](../../docs/adr/0030-run-editor-server-and-postgresql-on-the-workstation.md),
 roadmap [R12](../../docs/product/roadmap.md#r12--epsq-desktop-v01)). It opens on the start
 screen: make a local project, connect to a 3DCityDB, explore the Berlin Mitte example, or reopen
-a saved project. File › Open… (⌘O)
-comes back to it; the open project stays open until another one opens.
+a saved project. File › Open… (⌘O), or Open another project… in the editor's command bar,
+comes back to it; File › Open Recent opens a saved project from the editor in one step. The open
+project stays open until another one opens, and one that will not open leaves it as it was.
 
 ```bash
 pnpm --filter @epsq/desktop start

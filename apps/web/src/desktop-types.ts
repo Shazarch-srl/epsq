@@ -215,6 +215,12 @@ export interface DesktopBridge {
 /** The Settings page: the shell shows it in a window of its own, beside the editor. */
 export const SETTINGS_URL = "epsq://start/?settings";
 
+/** The start screen, where another project opens; the one open stays open until it does. */
+export const START_URL = "epsq://start/";
+
+/** The start screen opening a saved project at once, as File › Open Recent asks. */
+export const openProjectUrl = (id: string) => `${START_URL}?open=${encodeURIComponent(id)}`;
+
 declare global {
   interface Window {
     /** Present only in EPSq Desktop. */

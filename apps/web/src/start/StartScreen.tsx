@@ -3,12 +3,13 @@
  * explore the Berlin Mitte example, restore a backup, or reopen a saved project. One model is
  * open at a time; the one open stays open until another one opens.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Brand } from "../Brand.tsx";
 import {
   type DesktopBridge,
   type ProjectSummary,
   SETTINGS_URL,
+  START_URL,
   type StartState,
 } from "../desktop-types.ts";
 import { Icon } from "../icons.tsx";
@@ -229,15 +230,27 @@ function Recent(props: {
     setOpening(undefined);
     if (!outcome.ok) setProblem({ id, error: outcome.error });
   };
+  // File › Open Recent names a project in the address: it opens as if chosen here, once.
+  const asked = useRef(new URLSearchParams(window.location.search).get("open"));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once, for the address it opened on.
+  useEffect(() => {
+    const id = asked.current;
+    asked.current = null;
+    if (id === null) return;
+    window.history.replaceState(null, "", START_URL);
+    void openProject(id);
+  }, []);
+  // A project no longer saved has no row to say so beside.
+  const unlisted = problem !== undefined && !projects.some((p) => p.id === problem.id);
 
   return (
     <section className="start-section" aria-labelledby="start-recent">
       <h2 id="start-recent" className="start-subtitle">
         Recent
       </h2>
-      {listProblem !== undefined && (
+      {(listProblem !== undefined || unlisted) && (
         <p className="import-problem" role="alert">
-          {listProblem}
+          {listProblem ?? problem?.error}
         </p>
       )}
       {projects.length === 0 && listProblem === undefined && (
