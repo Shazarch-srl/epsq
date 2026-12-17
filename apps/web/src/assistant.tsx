@@ -316,7 +316,7 @@ export function AssistantPanel(props: {
           {availability?.status === "ok" && ready
             ? `${availability.data.provider} ${availability.data.model} · `
             : ""}
-          It prepares drafts; only you commit.
+          It drafts, you commit.
           {!conversation.saved && " Your browser could not keep this conversation for next time."}
         </p>
       </form>
