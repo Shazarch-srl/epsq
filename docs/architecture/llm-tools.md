@@ -96,7 +96,10 @@ The endpoint also offers:
 |              | Corners under 1 cm apart join only with `joinCloseCorners`, the person's yes.                                        |
 |              | `groups`: a named CityObjectGroup of current features, by objectid (ADR-0019).                                       |
 |              | `groupMembers`: add features to a current group or take members out (ADR-0019).                                      |
-|              | Not yet: building parts, openings and textures, which the editor makes from drawings and photos.                     |
+|              | `parts`: a part added to a current building, as the editor's part tool adds it (ADR-0020).                           |
+|              | A later part, in the same call or request, joins those the draft already adds to it.                                 |
+|              | Contacts are virtual only with `virtual`, the person's statement.                                                    |
+|              | Not yet: openings and textures, which the editor makes from drawings and photos.                                     |
 | `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |

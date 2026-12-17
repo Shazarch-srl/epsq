@@ -3,7 +3,7 @@
  * operations into a draft change set that a person reviews and commits (ADR-0007, ADR-0036).
  * What it can change is the catalogue in `agent/proposals/`.
  */
-import { SOURCE_KINDS, type SourceKind } from "@epsq/core";
+import { type Operation, SOURCE_KINDS, type SourceKind } from "@epsq/core";
 import type { Editing, ModelActor } from "../../editing.ts";
 import { openDraft, WRITER_PROPERTIES, writerOf } from "../drafting.ts";
 import { catalogueSchema, proposedOperations } from "../proposals/catalogue.ts";
@@ -62,7 +62,8 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       const target = await draftTarget(args, editing);
       if (!target.ok) return fail(target.error);
 
-      const collected = await proposedOperations(args, proposalDeps(deps, editing));
+      const drafted = "id" in target ? target.operations : [];
+      const collected = await proposedOperations(args, proposalDeps(deps, editing, drafted));
       if (!collected.ok) return fail(collected.error);
       const operations = collected.value;
       if (operations.length === 0) return fail("Give at least one change.");
@@ -96,7 +97,7 @@ async function draftTarget(
   args: Readonly<Record<string, unknown>>,
   editing: Editing,
 ): Promise<
-  | { readonly ok: true; readonly id: string }
+  | { readonly ok: true; readonly id: string; readonly operations: readonly Operation[] }
   | { readonly ok: true; readonly intent: string }
   | { readonly ok: false; readonly error: string }
 > {
@@ -109,7 +110,7 @@ async function draftTarget(
   }
   const open = await openDraft(editing, id);
   return open.ok
-    ? { ok: true, id }
+    ? { ok: true, id, operations: open.value.changeSet.operations }
     : { ok: false, error: `${open.error} Leave changeSet out to open a new one.` };
 }
 
@@ -121,12 +122,20 @@ async function newDraft(actor: ModelActor, intent: string, editing: Editing) {
     : { ok: false as const, error: opened.error };
 }
 
-/** What proposals read the model through: the store, and each feature's current version. */
-function proposalDeps(deps: ToolDeps, editing: Editing): ProposalDeps {
+/**
+ * What proposals read the model through: the store, each feature's current version, and the
+ * operations already in the draft they add to.
+ */
+function proposalDeps(
+  deps: ToolDeps,
+  editing: Editing,
+  drafted: readonly Operation[],
+): ProposalDeps {
   const { store } = deps;
   return {
     store,
     editing,
+    drafted,
     current: async (objectid) => {
       const history = await editing.history(objectid);
       const id = history.ok
@@ -153,6 +162,10 @@ function createdBy(operations: readonly Proposal[]): string[] {
         return params.pieces.map(objectidOf);
       }
       if (o.name === "change-feature-class") return [text(params.newObjectid)];
+      // The part the operation adds follows those the draft already added.
+      if (o.name === "add-building-parts" && Array.isArray(params.parts)) {
+        return [objectidOf(params.parts.at(-1))];
+      }
       return [];
     })
     .filter((objectid) => objectid !== "");

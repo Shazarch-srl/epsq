@@ -30,9 +30,8 @@ editor's creation, reshaping, class change and removal tools, grows one draft ov
 requests and undoes its steps, and exports what a query finds as CSV or GeoJSON. The editor's
 Assistant panel holds a conversation with it, its steps shown as they are taken, and the
 model selects in the editor what it finds, such as the buildings whose geometry has
-problems. Still to do:
-building parts, openings and textures as draft operations, and MCP for the person's own
-clients.
+problems. It adds parts to a current building as the editor's part tool does. Still to do:
+openings and textures as draft operations, and MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 

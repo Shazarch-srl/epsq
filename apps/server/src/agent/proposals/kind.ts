@@ -3,7 +3,7 @@
  * that list's JSON schema, and how one item becomes domain operations. A new editing tool
  * reaches models as a new kind here, not as a new tool.
  */
-import type { Result } from "@epsq/core";
+import type { Operation, Result } from "@epsq/core";
 import type { Editing } from "../../editing.ts";
 import type { ReadStore } from "../../reads.ts";
 import type { ReshapeDeps } from "../reshaping.ts";
@@ -12,6 +12,8 @@ import type { ReshapeDeps } from "../reshaping.ts";
 export interface ProposalDeps extends ReshapeDeps {
   readonly store: ReadStore;
   readonly editing: Editing;
+  /** The draft's operations so far, those of earlier items of the same call last. */
+  readonly drafted: readonly Pick<Operation, "name" | "params">[];
 }
 
 /** A domain operation by name; its parameters are checked when the change set takes it. */

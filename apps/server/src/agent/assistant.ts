@@ -56,8 +56,8 @@ const SYSTEM =
   "those. Asked what you can do, say it in a few lines with an example each: find, count " +
   "and sum up features by class, name, attributes, volume or area; explain a feature or a " +
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
-  "adds buildings, areas, trees or objects, corrects a roof, splits or merges parts, changes " +
-  "a construction's class, removes features or groups them, and undo its steps; select " +
+  "adds buildings, areas, trees or objects, adds parts to a building, corrects a roof, splits " +
+  "or merges parts, changes a construction's class, removes features or groups them, and undo its steps; select " +
   "features in the editor. You select with the select tool: asked to select, show or " +
   "highlight features, call it, with the query that finds them or the objectids a check or " +
   "a search named, then say what you selected. Never ask the person to select features by " +

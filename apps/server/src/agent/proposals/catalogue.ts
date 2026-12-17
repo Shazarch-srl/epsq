@@ -9,6 +9,7 @@ import { AREAS, OBJECTS, TREES } from "./features.ts";
 import { GROUP_MEMBERS, GROUPS } from "./groups.ts";
 import type { Proposal, ProposalDeps, ProposalKind } from "./kind.ts";
 import { CLASS_CHANGES, REMOVALS } from "./lifecycle.ts";
+import { PARTS } from "./parts.ts";
 import { PROPERTY_EDITS } from "./properties.ts";
 import { MERGES, ROOFS, SPLITS, SURFACE_CLASS_CHANGES } from "./reshapes.ts";
 
@@ -25,6 +26,7 @@ export const CATALOGUE: readonly ProposalKind[] = [
   SPLITS,
   MERGES,
   SURFACE_CLASS_CHANGES,
+  PARTS,
   CLASS_CHANGES,
   REMOVALS,
 ];
@@ -43,11 +45,16 @@ export async function proposedOperations(
   deps: ProposalDeps,
 ): Promise<Result<readonly Proposal[], string>> {
   const operations: Proposal[] = [];
+  // Each item sees what the items before it drafted, as a tool sees the draft it adds to.
+  const drafted = [...deps.drafted];
   for (const kind of CATALOGUE) {
     for (const [i, item] of list(args[kind.key]).entries()) {
-      const made = await kind.propose(isRecord(item) ? item : {}, deps);
+      const made = await kind.propose(isRecord(item) ? item : {}, { ...deps, drafted });
       if (!made.ok) return err(`${kind.key}[${i}]: ${made.error}`);
       operations.push(...made.value);
+      drafted.push(
+        ...made.value.flatMap((o) => (isRecord(o.params) ? [{ ...o, params: o.params }] : [])),
+      );
     }
   }
   return ok(operations);
