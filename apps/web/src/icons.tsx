@@ -76,6 +76,7 @@ import {
   mdiOfficeBuildingOutline,
   mdiOpenInNew,
   mdiPalette,
+  mdiPaperclip,
   mdiPencilOutline,
   mdiPillar,
   mdiPineTree,
@@ -158,6 +159,8 @@ const PATHS = {
   remove: mdiMinusCircleOutline,
   add: mdiPlus,
   close: mdiClose,
+  /** A file given with a question, such as a photo for the Assistant. */
+  attach: mdiPaperclip,
   check: mdiCheck,
   search: mdiMagnify,
   /** Narrow a search by class, attribute or area. */

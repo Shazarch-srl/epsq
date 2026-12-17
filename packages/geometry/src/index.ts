@@ -138,6 +138,11 @@ export {
   wallViewPoints,
 } from "./openings.ts";
 export {
+  openingsFromPhoto,
+  type PhotoOpening,
+  type PlacedOpening,
+} from "./openings-from-photo.ts";
+export {
   BUILDING_BOUNDARY_PROPERTY,
   BUILDING_PARTS,
   CONSTRUCTION_CLASS,
@@ -222,3 +227,4 @@ export {
   type VectorGeometry,
   type VectorResult,
 } from "./vector-files.ts";
+export { wallFacing, wallOutline } from "./wall-reading.ts";

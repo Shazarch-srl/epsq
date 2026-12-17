@@ -330,6 +330,22 @@ export function collectTrees(
   return trees;
 }
 
+/**
+ * The tree `operations` give `objectid`: the tree when the tool named `tool` made it, "other"
+ * when another tool did, undefined when they reshape it not at all.
+ */
+export function pendingReshape(
+  operations: readonly Pick<Operation, "name" | "params">[],
+  objectid: string,
+  tool: string,
+): NewFeature | "other" | undefined {
+  const tree = collectTrees(operations).get(objectid);
+  if (tree === undefined) return undefined;
+  return tree.name === "reshape-feature" && tree.params.generator?.tool === tool
+    ? tree.params.feature
+    : "other";
+}
+
 /** The current features a change set reshapes, with their new trees (ADR-0017). */
 export function collectReshapes(
   operations: readonly Pick<Operation, "name" | "params">[],

@@ -11,11 +11,14 @@ import type { Answer, Step } from "./ask.tsx";
 import type { Member } from "./Completeness.tsx";
 import { type PastConversation, putAway, restorePast, takeOut } from "./conversation-history.ts";
 import { findAll } from "./FindResults.tsx";
+import type { AttachedPhoto } from "./photo-attachment.ts";
 
 /** One question, the objectids selected when it was asked, and its answer so far. */
 export interface Exchange {
   readonly question: string;
   readonly selected: readonly string[];
+  /** The names of the photos given with it; the photos themselves are not kept. */
+  readonly photos?: readonly string[];
   readonly answer: Answer;
 }
 
@@ -33,7 +36,7 @@ export interface Conversation {
   readonly saved: boolean;
   /** The conversations put away, the latest first. */
   readonly past: readonly PastConversation[];
-  ask(question: string, context: AskContext): void;
+  ask(question: string, context: AskContext, photos: readonly AttachedPhoto[]): void;
   stop(): void;
   /** Puts the conversation away with the past ones and starts afresh. */
   startNew(): void;
@@ -90,7 +93,7 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
     });
   }, []);
 
-  const ask = (question: string, context: AskContext) => {
+  const ask = (question: string, context: AskContext, photos: readonly AttachedPhoto[]) => {
     asked.current?.abort();
     const controller = new AbortController();
     asked.current = controller;
@@ -100,7 +103,12 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
     const selected = context.selection.map((m) => m.objectid);
     setExchanges((list) => [
       ...list.slice(-(KEPT - 1)),
-      { question, selected: selected.slice(0, SELECTED_KEPT), answer: { steps: [] } },
+      {
+        question,
+        selected: selected.slice(0, SELECTED_KEPT),
+        ...(photos.length === 0 ? {} : { photos: photos.map((p) => p.name) }),
+        answer: { steps: [] },
+      },
     ]);
     setBusy(true);
     let ended = false;
@@ -111,6 +119,13 @@ export function useConversation(onSelect: (members: readonly Member[]) => void):
         selection: selected,
         ...(context.changeSet === undefined ? {} : { changeSet: context.changeSet }),
         history: history.slice(-KEPT),
+        photos: photos.map(({ name, type, data, width, height }) => ({
+          name,
+          type,
+          data,
+          width,
+          height,
+        })),
       },
       (event) => {
         if ("step" in event) {

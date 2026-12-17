@@ -277,3 +277,61 @@ describe("an answer that is not whole", () => {
     expect(await compatible({ choices: [{ message: { refusal: "No." } }] })).toEqual(declined);
   });
 });
+
+describe("a photo the person gives", () => {
+  const photo = { mediaType: "image/jpeg", data: "AAAA" } as const;
+  const messages = [{ role: "user", text: "Put these openings in.", images: [photo] }] as const;
+  const url = "data:image/jpeg;base64,AAAA";
+
+  it("goes before the words, in each provider's own shape", async () => {
+    const anthropic = fakeFetch({ content: [{ type: "text", text: "ok" }] });
+    await anthropicProvider({ apiKey: "k", model: "m", fetch: anthropic.request }).turn({
+      system: "S",
+      tools: [],
+      messages,
+    });
+    expect(anthropic.requests[0]?.body.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+          { type: "text", text: "Put these openings in." },
+        ],
+      },
+    ]);
+
+    const responses = fakeFetch({ output: [] });
+    await openAiResponsesProvider({ apiKey: "k", model: "m", fetch: responses.request }).turn({
+      system: "S",
+      tools: [],
+      messages,
+    });
+    expect(responses.requests[0]?.body.input).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "input_image", image_url: url },
+          { type: "input_text", text: "Put these openings in." },
+        ],
+      },
+    ]);
+
+    const compatible = fakeFetch({ choices: [{ message: { content: "ok" } }] });
+    await compatibleProvider({
+      provider: "local",
+      model: "m",
+      baseUrl: "http://localhost:11434/v1",
+      fetch: compatible.request,
+    }).turn({ system: "S", tools: [], messages });
+    expect(compatible.requests[0]?.body.messages).toEqual([
+      { role: "system", content: "S" },
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url } },
+          { type: "text", text: "Put these openings in." },
+        ],
+      },
+    ]);
+  });
+});

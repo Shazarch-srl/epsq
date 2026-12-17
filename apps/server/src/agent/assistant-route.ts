@@ -7,7 +7,7 @@ import type { Result } from "@epsq/core";
 import type { Hono } from "hono";
 import { type WriteGuard, writer } from "../http.ts";
 import type { ChatProvider } from "../model-providers.ts";
-import { converse, EXCHANGES, type Exchange } from "./assistant.ts";
+import { converse, EXCHANGES, type Exchange, type Photo } from "./assistant.ts";
 import { isRecord, type Tool } from "./tool.ts";
 
 /** One instruction as the editor sends it, read and checked. */
@@ -15,8 +15,14 @@ interface Asked {
   readonly instruction: string;
   readonly selection: readonly string[];
   readonly changeSet?: string;
+  readonly photos: readonly Photo[];
   readonly history: readonly Exchange[];
 }
+
+/** Most photos a question takes, and the most base64 characters one may have (about 6 MB). */
+export const PHOTOS = 4;
+const PHOTO_CHARACTERS = 8_000_000;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /**
  * Mount the assistant. The model is read at each request, as the person may change it while
@@ -103,13 +109,46 @@ export function readAsked(body: unknown): Result<Asked, string> {
   ) {
     return fail(`history lists at most ${EXCHANGES} earlier questions with their replies.`);
   }
+  const photos = readPhotos(body.photos ?? []);
+  if (!photos.ok) return photos;
   return {
     ok: true,
     value: {
       instruction,
       selection,
       ...(changeSet === undefined ? {} : { changeSet }),
+      photos: photos.value,
       history: history.map((e) => ({ question: e.question, reply: e.reply })),
     },
   };
+}
+
+/** The photos a question goes with, or what is wrong with them. */
+function readPhotos(value: unknown): Result<readonly Photo[], string> {
+  const fail = (error: string) => ({ ok: false as const, error });
+  if (!Array.isArray(value) || value.length > PHOTOS) {
+    return fail(`A question takes at most ${PHOTOS} photos.`);
+  }
+  const photos: Photo[] = [];
+  for (const p of value) {
+    const mediaType = isRecord(p) ? PHOTO_TYPES.find((t) => t === p.type) : undefined;
+    if (
+      !isRecord(p) ||
+      mediaType === undefined ||
+      typeof p.name !== "string" ||
+      typeof p.data !== "string" ||
+      !Number.isSafeInteger(p.width) ||
+      !Number.isSafeInteger(p.height)
+    ) {
+      return fail("Each photo is a JPEG, PNG or WebP image with its name and size.");
+    }
+    if (p.data.length > PHOTO_CHARACTERS) return fail(`${p.name} is too large: send it smaller.`);
+    photos.push({
+      name: p.name,
+      width: Number(p.width),
+      height: Number(p.height),
+      image: { mediaType, data: p.data },
+    });
+  }
+  return { ok: true, value: photos };
 }

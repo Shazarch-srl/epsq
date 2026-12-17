@@ -8,6 +8,7 @@ import {
   collectSurfaceClasses,
   type FeatureSummary,
   type NewFeature,
+  pendingReshape,
   SURFACE_CLASS_CHANGE,
 } from "@epsq/core";
 import { classifySurfaces, type Shell3, SURFACE_CLASSES } from "@epsq/geometry";
@@ -19,7 +20,6 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import {
   Choice,
-  pendingReshape,
   RESHAPED_ANOTHER_WAY,
   ToolActions,
   ToolHeader,

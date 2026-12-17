@@ -201,7 +201,7 @@ function Editor() {
   });
   const askAssistant = (question: string) => {
     layout.show("assistant");
-    if (question !== "") conversation.ask(question, askContext());
+    if (question !== "") conversation.ask(question, askContext(), []);
   };
   const showInChangeSet = (section: ChangeSetSection) => {
     layout.show("change-set");

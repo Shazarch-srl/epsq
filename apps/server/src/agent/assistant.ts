@@ -5,7 +5,7 @@
  * records them itself instead of trusting the model to state them.
  */
 import type { FeatureQuery } from "@epsq/core";
-import type { ChatProvider, Message, ToolResult } from "../model-providers.ts";
+import type { ChatProvider, Image, Message, ToolResult } from "../model-providers.ts";
 import { GUIDE } from "./guide.ts";
 import { isRecord, type Tool } from "./tool.ts";
 import type { ToolFile } from "./tools/export.ts";
@@ -56,7 +56,8 @@ const SYSTEM =
   "those. Asked what you can do, say it in a few lines with an example each: find, count " +
   "and sum up features by class, name, attributes, volume or area; explain a feature or a " +
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
-  "adds buildings, areas, trees or objects, adds parts to a building, corrects a roof, splits " +
+  "adds buildings, areas, trees or objects, adds parts to a building, puts doors and " +
+  "windows in a wall, also from a photo of it the person attaches, corrects a roof, splits " +
   "or merges parts, changes a construction's class, removes features or groups them, and undo its steps; select " +
   "features in the editor. You select with the select tool: asked to select, show or " +
   "highlight features, call it, with the query that finds them or the objectids a check or " +
@@ -69,6 +70,14 @@ const MAX_ROUNDS = 25;
 export const ANSWER_CHARACTERS = 40_000;
 /** Most earlier exchanges a question goes with. */
 export const EXCHANGES = 20;
+
+/** A photo the person gives with a question: its file name, size in pixels and image. */
+export interface Photo {
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly image: Image;
+}
 
 /** An earlier question and its reply, which the next question may refer to. */
 export interface Exchange {
@@ -90,6 +99,8 @@ export async function converse(input: {
   readonly selection: readonly string[];
   /** The draft change set open in the editor, which the instruction may continue. */
   readonly changeSet?: string;
+  /** Photos given with the instruction, which the model sees with it. */
+  readonly photos?: readonly Photo[];
   readonly history?: readonly Exchange[];
   readonly onStep?: (step: Step) => void;
   /** Stops the conversation when the person stops waiting. */
@@ -98,6 +109,7 @@ export async function converse(input: {
   { ok: true; reply: string; steps: Step[] } | { ok: false; error: string; steps: Step[] }
 > {
   const { provider, tools, instruction, selection, signal } = input;
+  const photos = input.photos ?? [];
   const specs = tools.map((t) => ({
     name: t.name,
     description: t.description,
@@ -108,7 +120,11 @@ export async function converse(input: {
       { role: "user", text: e.question },
       { role: "assistant", text: e.reply, calls: [] },
     ]),
-    { role: "user", text: withContext(instruction, selection, input.changeSet) },
+    {
+      role: "user",
+      text: withContext(instruction, selection, input.changeSet, photos),
+      ...(photos.length === 0 ? {} : { images: photos.map((p) => p.image) }),
+    },
   ];
   const steps: Step[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -184,11 +200,12 @@ export async function converse(input: {
   return { ok: false, error: `The model did not finish within ${MAX_ROUNDS} tool rounds.`, steps };
 }
 
-/** The person's words, then what they have selected and the draft they have open. */
+/** The person's words, then what they have selected, the draft they have open and photos. */
 export function withContext(
   instruction: string,
   selection: readonly string[],
   changeSet: string | undefined,
+  photos: readonly Pick<Photo, "name" | "width" | "height">[] = [],
 ): string {
   const named = selection.slice(0, SELECTION_NAMED).join(", ");
   const rest = selection.length - SELECTION_NAMED;
@@ -202,7 +219,13 @@ export function withContext(
       ? ""
       : ` The draft change set ${changeSet} is open in the editor: changes that continue its ` +
         "work go into it, with changeSet.";
-  return `${instruction}\n\n${selected}${open}`;
+  const given =
+    photos.length === 0
+      ? ""
+      : ` Photos given with this request, in this order: ${photos
+          .map((p) => `${p.name} (${p.width} × ${p.height} px)`)
+          .join(", ")}.`;
+  return `${instruction}\n\n${selected}${open}${given}`;
 }
 
 /** A tool's answer cut to what the model reads, saying so when it was cut. */

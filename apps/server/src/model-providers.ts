@@ -7,9 +7,17 @@ import { isRecord } from "./agent/tool.ts";
 
 /** A conversation turn in a provider-neutral shape. */
 export type Message =
-  | { readonly role: "user"; readonly text: string }
+  | { readonly role: "user"; readonly text: string; readonly images?: readonly Image[] }
   | { readonly role: "assistant"; readonly text?: string; readonly calls: readonly Call[] }
   | { readonly role: "tool"; readonly results: readonly ToolResult[] };
+
+/** An image the person gave with their words, as the providers take it: base64 data. */
+export interface Image {
+  readonly mediaType: "image/jpeg" | "image/png" | "image/webp";
+  readonly data: string;
+}
+
+const dataUrl = (image: Image) => `data:${image.mediaType};base64,${image.data}`;
 
 export interface Call {
   readonly id: string;
@@ -81,7 +89,19 @@ export function anthropicProvider(config: {
         })),
         messages: messages.map((m) =>
           m.role === "user"
-            ? { role: "user", content: m.text }
+            ? {
+                role: "user",
+                content:
+                  m.images === undefined
+                    ? m.text
+                    : [
+                        ...m.images.map((image) => ({
+                          type: "image",
+                          source: { type: "base64", media_type: image.mediaType, data: image.data },
+                        })),
+                        { type: "text", text: m.text },
+                      ],
+              }
             : m.role === "assistant"
               ? {
                   role: "assistant",
@@ -160,9 +180,23 @@ export function compatibleProvider(config: {
         })),
         messages: [
           { role: "system", content: system },
-          ...messages.flatMap((m) =>
+          ...messages.flatMap((m): object[] =>
             m.role === "user"
-              ? [{ role: "user", content: m.text }]
+              ? [
+                  {
+                    role: "user",
+                    content:
+                      m.images === undefined
+                        ? m.text
+                        : [
+                            ...m.images.map((image) => ({
+                              type: "image_url",
+                              image_url: { url: dataUrl(image) },
+                            })),
+                            { type: "text", text: m.text },
+                          ],
+                  },
+                ]
               : m.role === "assistant"
                 ? [
                     {
@@ -244,7 +278,21 @@ export function openAiResponsesProvider(config: {
         })),
         input: messages.flatMap((m): object[] =>
           m.role === "user"
-            ? [{ role: "user", content: m.text }]
+            ? [
+                {
+                  role: "user",
+                  content:
+                    m.images === undefined
+                      ? m.text
+                      : [
+                          ...m.images.map((image) => ({
+                            type: "input_image",
+                            image_url: dataUrl(image),
+                          })),
+                          { type: "input_text", text: m.text },
+                        ],
+                },
+              ]
             : m.role === "assistant"
               ? [
                   ...(m.text === undefined ? [] : [{ role: "assistant", content: m.text }]),

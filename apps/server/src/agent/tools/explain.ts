@@ -3,6 +3,7 @@
  * registry terms.
  */
 import type { PropertyValue } from "@epsq/core";
+import { readOpenings, type Shell3, wallFacing, wallFrame, wallOutline } from "@epsq/geometry";
 import { label } from "@epsq/schema";
 import { shapeOf } from "../reshaping.ts";
 import { fail, ok, type Tool, type ToolDeps, text } from "../tool.ts";
@@ -17,11 +18,14 @@ export function explainTool(deps: ToolDeps): Tool {
       "A feature's current properties, its shape when it is a part or a building (footprint " +
       "corners in the database CRS, the ground elevation and the eaves and ridge heights above " +
       "it), and its history (each version's change set intent, who committed it and from which sources). " +
-      "For what a class is and may have, use schema. Read-only.",
+      "With walls, also the walls that take doors and windows: each wall's objectid, the way " +
+      "it faces, its size, its corners in metres from its left end at the base seen from " +
+      "outside, and its openings. For what a class is and may have, use schema. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
         objectid: { type: "string", description: "A feature's objectid." },
+        walls: { type: "boolean", description: "Also its walls, to place doors and windows." },
       },
       required: ["objectid"],
       additionalProperties: false,
@@ -37,6 +41,8 @@ export function explainTool(deps: ToolDeps): Tool {
       const detail = current === undefined ? undefined : await store.getFeature(current.id);
       // A part's or building's footprint, so a model can place a cut or tell what touches.
       const shape = current === undefined ? undefined : shapeOf(await store.surfaces(current.id));
+      const shell =
+        current !== undefined && args.walls === true ? await store.shell(current.id) : undefined;
       return ok({
         objectid,
         ...(detail === undefined
@@ -46,6 +52,7 @@ export function explainTool(deps: ToolDeps): Tool {
               label: label(detail.className),
               properties: detail.properties.map(compact),
               ...(shape === undefined ? {} : { shape }),
+              ...(shell === undefined ? {} : { walls: wallsOf(shell) }),
             }),
         history: history.value.map((v) => ({
           from: v.creationDate,
@@ -63,6 +70,39 @@ export function explainTool(deps: ToolDeps): Tool {
     },
   };
 }
+
+/**
+ * The walls of a shell that take doors and windows, as the opening tool reads them, with the
+ * openings they have; a shell whose openings EPSq cannot edit says why instead.
+ */
+function wallsOf(shell: Shell3) {
+  const openings = readOpenings(shell);
+  if (!openings.ok) return { cannotEdit: openings.problems.map((p) => p.message).join(" ") };
+  return shell.surfaces.flatMap((s) => {
+    const framed = wallFrame(s);
+    if (!framed.ok) return [];
+    const { frame, polygon } = framed;
+    return [
+      {
+        objectid: s.objectid,
+        faces: wallFacing(frame.normal),
+        width: round(frame.width),
+        height: round(frame.height),
+        corners: wallOutline(frame, polygon),
+        openings: (openings.openings.get(s.objectid) ?? []).map(({ objectid, kind, ...at }) => ({
+          objectid,
+          kind,
+          offset: round(at.offset),
+          sill: round(at.sill),
+          width: round(at.width),
+          height: round(at.height),
+        })),
+      },
+    ];
+  });
+}
+
+const round = (m: number) => Math.round(m * 100) / 100;
 
 type Compact = {
   name: string;

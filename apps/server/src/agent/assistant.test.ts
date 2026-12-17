@@ -7,7 +7,7 @@ import {
   SELECTION_NAMED,
   withContext,
 } from "./assistant.ts";
-import { readAsked } from "./assistant-route.ts";
+import { PHOTOS, readAsked } from "./assistant-route.ts";
 import type { Tool } from "./tool.ts";
 
 describe("converse", () => {
@@ -317,6 +317,24 @@ describe("converse", () => {
     });
     expect(calls.at(-1)?.args.instruction).toBe("Flat roofs for the selection");
   });
+
+  it("shows the model the photos given with the request, and only with it", async () => {
+    const { provider, seen } = scripted([]);
+    const image = { mediaType: "image/jpeg", data: "AAAA" } as const;
+    await converse({
+      provider,
+      tools: [],
+      instruction: "Put in the openings",
+      selection: [],
+      photos: [{ name: "gable.jpg", width: 1200, height: 1800, image }],
+      history: [{ question: "Which wall?", reply: "W1." }],
+    });
+    expect(seen[0]?.messages.map((m) => (m.role === "user" ? m.images : undefined))).toEqual([
+      undefined,
+      undefined,
+      [image],
+    ]);
+  });
 });
 
 describe("withContext", () => {
@@ -333,6 +351,15 @@ describe("withContext", () => {
     const many = Array.from({ length: SELECTION_NAMED + 2 }, (_, i) => `B${i}`);
     expect(withContext("These?", many, undefined)).toMatch(
       /: 102 features, B0, .*, B99 and 2 more\.$/,
+    );
+  });
+
+  it("names the photos given, with their size, for the model to read pixels in", () => {
+    expect(
+      withContext("Put them in", [], undefined, [{ name: "a.jpg", width: 800, height: 600 }]),
+    ).toBe(
+      "Put them in\n\nNothing is selected in the editor. Photos given with this request, in " +
+        "this order: a.jpg (800 × 600 px).",
     );
   });
 
@@ -358,8 +385,40 @@ describe("readAsked", () => {
         instruction: "And their heights?",
         selection: ["B1"],
         changeSet: "cs-1",
+        photos: [],
         history: [{ question: "Which have no roof?", reply: "B1." }],
       },
+    });
+  });
+
+  it("reads the photos given with the question", () => {
+    const photo = {
+      name: "gable-end.jpg",
+      type: "image/jpeg",
+      data: "AAAA",
+      width: 1200,
+      height: 1800,
+    };
+    expect(readAsked({ instruction: "Put these in", photos: [photo] })).toMatchObject({
+      ok: true,
+      value: {
+        photos: [
+          {
+            name: "gable-end.jpg",
+            width: 1200,
+            height: 1800,
+            image: { mediaType: "image/jpeg", data: "AAAA" },
+          },
+        ],
+      },
+    });
+    expect(readAsked({ instruction: "Hi", photos: [{ ...photo, type: "image/tiff" }] })).toEqual({
+      ok: false,
+      error: "Each photo is a JPEG, PNG or WebP image with its name and size.",
+    });
+    expect(readAsked({ instruction: "Hi", photos: Array(PHOTOS + 1).fill(photo) })).toEqual({
+      ok: false,
+      error: `A question takes at most ${PHOTOS} photos.`,
     });
   });
 

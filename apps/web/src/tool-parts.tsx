@@ -2,7 +2,7 @@
  * Parts every tool panel shares (docs/ux/guidelines.md, "Class first"): a header with the
  * class's face and the step, metre fields, presets, problems, and the actions that end a step.
  */
-import { collectReshapes, collectTrees, type NewFeature, type Operation } from "@epsq/core";
+import { collectReshapes } from "@epsq/core";
 import {
   type ExistingSurface,
   joinable,
@@ -28,22 +28,6 @@ import { isPointKind, type Shape } from "./tool-inputs.ts";
 /** Why a tool cannot go on with a feature the change set already reshapes with another tool. */
 export const RESHAPED_ANOTHER_WAY =
   "This change set already reshapes it another way. Commit or remove that change first.";
-
-/**
- * The tree the open change set gives `objectid`: the tree when `tool` made it, "other" when
- * another tool did, undefined when it reshapes it not at all.
- */
-export function pendingReshape(
-  operations: readonly Operation[],
-  objectid: string,
-  tool: string,
-): NewFeature | "other" | undefined {
-  const tree = collectTrees(operations).get(objectid);
-  if (tree === undefined) return undefined;
-  return tree.name === "reshape-feature" && tree.params.generator?.tool === tool
-    ? tree.params.feature
-    : "other";
-}
 
 /** "New tree or plant · Step 2 of 2 · Size", with the class's tile and CityGML name. */
 export function ToolHeader(props: {

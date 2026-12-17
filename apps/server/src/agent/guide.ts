@@ -14,6 +14,10 @@ export const GUIDE =
   "runs a read-only SELECT for what these cannot answer. Coordinates are in the database CRS, " +
   "in metres. propose writes your changes into a draft change set, made of the same " +
   "operations a person's editing makes: a new draft, or one still open that drafts lists, so " +
-  "a draft can grow over several requests; undo takes back its steps from a number on. Set " +
+  "a draft can grow over several requests; undo takes back its steps from a number on. To " +
+  "put in the doors and windows a photo of a wall shows, read the feature with explain and " +
+  "walls: true, find the wall the photo shows by its shape and the way it faces, match at " +
+  "least four of its corners, five or more if the photo shows them, to their pixels in the " +
+  "photo, and give each opening's four corners in the photo: EPSq rectifies the photo. Set " +
   "a value only where your source states it, and say where. You cannot commit: a person " +
   "reviews and commits each draft in the EPSq editor.";

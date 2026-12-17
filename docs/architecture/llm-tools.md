@@ -70,6 +70,7 @@ The endpoint also offers:
 | `explain`    | Done: a feature's properties and history.                                                                            |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
+|              | With `walls`, each wall: the way it faces, its corners in metres seen from outside and its openings (ADR-0037).      |
 | `aggregate`  | Done: `find`'s query, grouped `by` class or by each value of a property or part (`con:height/con:value`).            |
 |              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
 | `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
@@ -99,7 +100,10 @@ The endpoint also offers:
 |              | `parts`: a part added to a current building, as the editor's part tool adds it (ADR-0020).                           |
 |              | A later part, in the same call or request, joins those the draft already adds to it.                                 |
 |              | Contacts are virtual only with `virtual`, the person's statement.                                                    |
-|              | Not yet: openings and textures, which the editor makes from drawings and photos.                                     |
+|              | `openings`: doors and windows in a wall, in metres or by their corners in a photo of it (ADR-0037).                  |
+|              | Wall points matched in the photo rectify it; five or more that disagree past 25 cm are refused.                      |
+|              | They join the openings the wall or the draft has, in the editor's openings tool's own step.                          |
+|              | Not yet: textures, which the editor makes from photos.                                                               |
 | `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
@@ -148,6 +152,10 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   and the model is told so and how to ask for less. An answer the provider cut off at its
   length limit, or that the model declined to give, is reported as such, and its tool calls
   are not run.
+- **Photos.** Up to four photos go with a question (the Attach button, or paste or drop
+  them), each sent as a JPEG of at most 2,000 px on its longest side, and the model is told
+  their names and sizes in pixels. They go to the provider with that question only and are
+  not kept; the question remembers their names (`photo-attachment.ts`, ADR-0037).
 - **Stop.** While it works the tab shows the seconds elapsed and the send button becomes
   Stop; the server ends the conversation at the next step, and a step already under way
   still finishes.
@@ -167,7 +175,8 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   it under the value, and features the source says nothing about get no value (ADR-0035).
 - Geometry from an LLM is limited to parametric operations (e.g. "footprint + height + roof
   type", "a cut across this part"), whose output the kernel guarantees valid. No raw
-  coordinates beyond footprints and cut lines.
+  coordinates beyond footprints and cut lines; points in a photo are read into rectangles on a
+  wall through matched wall points (ADR-0037).
 - Commit is never a tool.
 
 ## Examples
@@ -181,6 +190,8 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
 - "Create a draft from this Blender package of courtyard buildings" → `map_import`.
 - "Import these cadastre footprints, heights from `hoehe`" → `map_import` with `geojson`.
 - "Why is this wall flagged?" → `explain`.
+- "Put in the doors and windows this photo shows" (a photo attached) → `explain` with `walls`,
+  then `propose` with `openings`, the wall's corners and each opening's matched in the photo.
 - "Split DEBE3Dd5w5qbmEbx where the roof steps up, 15 m from the street" → `explain` for its
   shape, then `propose` with `splits`.
 

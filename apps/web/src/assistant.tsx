@@ -18,6 +18,10 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { PastConversations, RecentConversations } from "./past-conversations.tsx";
+import { type AttachedPhoto, attachPhoto } from "./photo-attachment.ts";
+
+/** Most photos one question takes, as the server reads them. */
+const PHOTOS = 4;
 
 interface Availability {
   readonly available: boolean;
@@ -48,6 +52,9 @@ export function AssistantPanel(props: {
   const editing = useEditing();
   const availability = useResource<Availability>("/assistant", "Checking for a language model");
   const [question, setQuestion] = useState("");
+  const [photos, setPhotos] = useState<readonly AttachedPhoto[]>([]);
+  const [photoProblem, setPhotoProblem] = useState<string>();
+  const picker = useRef<HTMLInputElement>(null);
   /** True while the past conversations show in place of this one. */
   const [browsing, setBrowsing] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -68,8 +75,21 @@ export function AssistantPanel(props: {
           : undefined;
   const ask = (words: string) => {
     if (words.trim() === "" || !ready || conversation.busy) return;
-    conversation.ask(words.trim(), context);
+    conversation.ask(words.trim(), context, photos);
     setQuestion("");
+    setPhotos([]);
+  };
+  /** Attaches the photos among `files`, up to as many as a question takes. */
+  const attach = async (files: readonly File[]) => {
+    setPhotoProblem(undefined);
+    const read = await Promise.all(files.map(attachPhoto));
+    const failed = read.find((r) => !r.ok);
+    if (failed !== undefined && !failed.ok) setPhotoProblem(failed.message);
+    const added = read.flatMap((r) => (r.ok ? [r.photo] : []));
+    if (photos.length + added.length > PHOTOS) {
+      setPhotoProblem(`A question takes at most ${PHOTOS} photos.`);
+    }
+    setPhotos((now) => [...now, ...added].slice(0, PHOTOS));
   };
   const last = conversation.exchanges.length - 1;
   const reopen = (id: string) => {
@@ -94,7 +114,15 @@ export function AssistantPanel(props: {
           conversation.exchanges.map((exchange, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: exchanges are only appended.
             <article key={i} className="assistant-exchange">
-              <p className="assistant-question">{exchange.question}</p>
+              <p className="assistant-question">
+                {exchange.question}
+                {exchange.photos?.map((name) => (
+                  <span key={name} className="assistant-question-photo">
+                    <Icon name="attach" size={14} />
+                    {name}
+                  </span>
+                ))}
+              </p>
               <AnswerView
                 answer={exchange.answer}
                 working={conversation.busy && i === last}
@@ -124,7 +152,39 @@ export function AssistantPanel(props: {
           e.preventDefault();
           ask(question);
         }}
+        onDragOver={(e) => {
+          if (ready && e.dataTransfer.types.includes("Files")) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (!ready) return;
+          e.preventDefault();
+          void attach([...e.dataTransfer.files]);
+        }}
       >
+        {photos.length > 0 && (
+          <ul className="assistant-photos" aria-label="Photos given with the question">
+            {photos.map((photo, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the same photo may be given twice.
+              <li key={i}>
+                <img src={photo.preview} alt={photo.name} title={photo.name} />
+                <button
+                  type="button"
+                  className="assistant-photo-remove"
+                  aria-label={`Remove ${photo.name}`}
+                  title="Remove"
+                  onClick={() => setPhotos(photos.filter((_, j) => j !== i))}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {photoProblem !== undefined && (
+          <p className="import-problem" role="status">
+            {photoProblem}
+          </p>
+        )}
         <div className="assistant-input">
           <textarea
             aria-label="Ask the assistant"
@@ -132,6 +192,12 @@ export function AssistantPanel(props: {
             value={question}
             disabled={!ready}
             onChange={(e) => setQuestion(e.target.value)}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files];
+              if (files.length === 0) return;
+              e.preventDefault();
+              void attach(files);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -168,6 +234,27 @@ export function AssistantPanel(props: {
         </div>
         <div className="assistant-toolbar">
           <Context context={context} />
+          <input
+            ref={picker}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="panel-help"
+            aria-label="Attach a photo"
+            title="Attach a photo, such as of a facade to put its doors and windows in (or paste or drop it)"
+            disabled={!ready || photos.length >= PHOTOS}
+            onClick={() => picker.current?.click()}
+          >
+            <Icon name="attach" size={18} />
+          </button>
           <button
             type="button"
             className="panel-help"

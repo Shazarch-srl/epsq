@@ -5,7 +5,7 @@
  * can be typed, and an opening repeated across and up the wall; correct or remove it later.
  * Each change is one `reshape-feature` of the feature's LoD 3 shell; LoD 2 stays as it is.
  */
-import { type NewFeature, OPENINGS } from "@epsq/core";
+import { type NewFeature, OPENINGS, pendingReshape } from "@epsq/core";
 import {
   inView,
   noWallForOpenings,
@@ -25,6 +25,7 @@ import {
   type Vec2,
   type Vec3,
   type WallView,
+  wallFacing,
   wallFrame,
   wallUnderRay,
   wallView,
@@ -40,7 +41,6 @@ import { Icon } from "./icons.tsx";
 import { transform } from "./new-feature.tsx";
 import {
   Metres,
-  pendingReshape,
   RESHAPED_ANOTHER_WAY,
   ToolActions,
   ToolHeader,
@@ -580,25 +580,6 @@ function repeatsOf(draft: OpeningDraft) {
 }
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
-const COMPASS = [
-  "north",
-  "north-east",
-  "east",
-  "south-east",
-  "south",
-  "south-west",
-  "west",
-  "north-west",
-];
-
-/**
- * The way a wall faces, from its outward normal in the database CRS, whose x runs east and y
- * north (projected CRSs, and longitude and latitude alike).
- */
-const facing = (normal: Vec3) => {
-  const azimuth = (Math.atan2(normal[0], normal[1]) * 180) / Math.PI;
-  return COMPASS[Math.round((azimuth + 360) / 45) % 8];
-};
 
 /** A wall that takes openings, as the panel names and describes it. */
 interface NamedWall {
@@ -624,7 +605,7 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
     ({ objectid, frame }, i): NamedWall => ({
       objectid,
       name: `Wall ${i + 1}`,
-      description: `faces ${facing(frame.normal)}, ${metres(frame.width)} m wide`,
+      description: `faces ${wallFacing(frame.normal)}, ${metres(frame.width)} m wide`,
     }),
   );
   const wallName = (wall: string) => named.find((w) => w.objectid === wall)?.name ?? "A wall";

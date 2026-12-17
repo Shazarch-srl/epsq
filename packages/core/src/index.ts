@@ -98,6 +98,7 @@ export {
   type PropertyEdit,
   type PropertyInput,
   parseOperation,
+  pendingReshape,
   type RevertPropertyParams,
   type SetPropertyParams,
   type TreeOperation,

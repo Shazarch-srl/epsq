@@ -12,6 +12,7 @@ import {
   MAX_OBJECTIDS,
   namedFeatures,
   parseOperation,
+  pendingReshape,
 } from "./operations.ts";
 
 const code = (value: string) => ({ type: "core:Code", value });
@@ -134,6 +135,28 @@ describe("collectReshapes", () => {
   it("refuses a reshape that is not a well-formed tree", () => {
     expect(parseOperation("reshape-feature", { feature: { objectid: "p" } }).ok).toBe(false);
     expect(parseOperation("revert-reshape", {}).ok).toBe(false);
+  });
+});
+
+describe("pendingReshape", () => {
+  const tree = (objectid: string) => ({
+    objectid,
+    className: "bldg:Building",
+    geometries: [],
+    children: [],
+  });
+  const by = (tool: string) => ({
+    name: "reshape-feature",
+    params: { feature: tree("p"), generator: { tool, version: "1", inputs: {} } },
+  });
+
+  it("gives the tree a tool made, for that tool to continue", () => {
+    expect(pendingReshape([by("epsq openings")], "p", "epsq openings")).toEqual(tree("p"));
+    expect(pendingReshape([by("epsq openings")], "q", "epsq openings")).toBeUndefined();
+  });
+
+  it("says when another tool reshaped the feature", () => {
+    expect(pendingReshape([by("epsq roof")], "p", "epsq openings")).toBe("other");
   });
 });
 

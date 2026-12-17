@@ -172,8 +172,8 @@ missing the server still starts, and the Assistant panel says what. With the sam
 `node apps/server/scripts/check-model.ts` asks the model for one word and prints whether it can be
 used.
 
-Instructions, the tool results and the model's answers go to that provider: choose one the
-project's data may be sent to.
+Instructions, photos attached to them, the tool results and the model's answers go to that
+provider: choose one the project's data may be sent to. Photos need a model that reads images.
 
 ## Context tiles (optional)
 

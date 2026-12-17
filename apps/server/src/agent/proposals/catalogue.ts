@@ -2,13 +2,14 @@
  * Every kind of change `propose` takes (ADR-0036), in the order its operations are appended,
  * and the reading of a call's arguments into domain operations.
  */
-import { err, ok, type Result } from "@epsq/core";
+import { err, ok, parseOperation, type Result } from "@epsq/core";
 import { isRecord, list } from "../tool.ts";
 import { BUILDINGS } from "./buildings.ts";
 import { AREAS, OBJECTS, TREES } from "./features.ts";
 import { GROUP_MEMBERS, GROUPS } from "./groups.ts";
 import type { Proposal, ProposalDeps, ProposalKind } from "./kind.ts";
 import { CLASS_CHANGES, REMOVALS } from "./lifecycle.ts";
+import { WALL_OPENINGS } from "./openings.ts";
 import { PARTS } from "./parts.ts";
 import { PROPERTY_EDITS } from "./properties.ts";
 import { MERGES, ROOFS, SPLITS, SURFACE_CLASS_CHANGES } from "./reshapes.ts";
@@ -27,6 +28,7 @@ export const CATALOGUE: readonly ProposalKind[] = [
   MERGES,
   SURFACE_CLASS_CHANGES,
   PARTS,
+  WALL_OPENINGS,
   CLASS_CHANGES,
   REMOVALS,
 ];
@@ -52,8 +54,11 @@ export async function proposedOperations(
       const made = await kind.propose(isRecord(item) ? item : {}, { ...deps, drafted });
       if (!made.ok) return err(`${kind.key}[${i}]: ${made.error}`);
       operations.push(...made.value);
+      // Only well-formed ones: the journal's readers refuse others, which the draft refuses too.
       drafted.push(
-        ...made.value.flatMap((o) => (isRecord(o.params) ? [{ ...o, params: o.params }] : [])),
+        ...made.value.flatMap(({ name, params }) =>
+          isRecord(params) && parseOperation(name, params).ok ? [{ name, params }] : [],
+        ),
       );
     }
   }
