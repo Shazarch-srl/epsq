@@ -47,6 +47,14 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
     <td valign="top"><a href="docs/images/05-draw-from-survey.webp"><img width="260" src="docs/images/05-draw-from-survey.webp" alt="A dashed guide draped on the Berlin DGM1 near the court, with a marked snap and the drawing-plane elevation" /></a><br /><strong>Draw to scale</strong></td>
     <td valign="top"><a href="docs/images/06-check-geometry.webp"><img width="260" src="docs/images/06-check-geometry.webp" alt="A folded surface outlined in red in the 3D view beside the geometry findings" /></a><br /><strong>Find a defect</strong></td>
   </tr>
+  <tr>
+    <th colspan="3" align="left">Ask in words</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/images/07-ask-the-assistant.webp"><img width="260" src="docs/images/07-ask-the-assistant.webp" alt="The Assistant answering a request to select the buildings whose geometry has problems, with the 102 it found selected in blue in the 3D view" /></a><br /><strong>Ask the Assistant</strong></td>
+    <td></td>
+    <td></td>
+  </tr>
 </table>
 
 <sub>Model and terrain from the [Berlin Mitte case](cases/berlin-mitte/README.md).</sub>

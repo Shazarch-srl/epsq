@@ -19,6 +19,18 @@
       "port": 4310
     },
     {
+      "name": "server-case",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env.dev",
+        "--env-file=.env.case",
+        "--input-type=module",
+        "-e",
+        "const e = process.env; Object.assign(e, { PGHOST: 'localhost', PGPORT: e.EPSQ_DB_PORT, PGUSER: e.EPSQ_DB_USER, PGPASSWORD: e.EPSQ_DB_PASSWORD, PGDATABASE: e.EPSQ_DB_NAME, PORT: '4310', EPSQ_PROFILE: e.EPSQ_PROFILE?.replace('/app/', ''), EPSQ_CASE: e.EPSQ_CASE?.replace('/app/', '') }); await import('./apps/server/src/main.ts');"
+      ],
+      "port": 4310
+    },
+    {
       "name": "web-beside-desktop",
       "runtimeExecutable": "corepack",
       "runtimeArgs": [

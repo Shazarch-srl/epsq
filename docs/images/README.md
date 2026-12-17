@@ -28,6 +28,9 @@ editor in light mode. Capture the following views at a square viewport, about 10
    and the drawing-plane elevation.
 6. **Locate a geometry defect.** Run **Check the geometry** on `DEBE01YYK000019h`.
    Use **Show in the view** on a folded surface and show its finding in the Inspector.
+7. **Ask the Assistant.** With a language model set up, open the Assistant and choose the
+   **Geometry problems** request. Once it has answered, fold the Model panel, frame the
+   selection and unfold the answer's steps. Its words vary with the model; the counts do not.
 
 Use the current interface and wait for the viewport to finish loading. Save the captures
 as WebP at their original size, and check that the README thumbnails link to the full images.
