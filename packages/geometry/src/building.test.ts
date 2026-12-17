@@ -204,6 +204,69 @@ describe("buildShell", () => {
     expect(volume(surfaces)).toBeCloseTo(12 * 8 * 6 + (12 * 8 * 3) / 2, 6);
   });
 
+  /** A concave outline whose longest wall has corners on both sides of it. */
+  const step = footprint([
+    [0, 0],
+    [3, 0],
+    [3, 20],
+    [6, 20],
+    [6, 24],
+    [1, 24],
+    [0, 12],
+  ]);
+  const positions = [
+    ["away from the longest wall", {}],
+    ["along the longest wall", { ridgeAcross: true }],
+    ["towards the longest wall", { slopeReversed: true }],
+    ["along the longest wall the other way", { ridgeAcross: true, slopeReversed: true }],
+  ] as const;
+
+  it("faces a shed roof four ways, the low side on each wall of a rectangle", () => {
+    const lowSide = positions.map(([, turn]) => {
+      const roof = shell({ type: "shed", ridgeHeight: 9, ...turn }).find((s) => s.kind === "roof");
+      const low = roof?.ring.filter((p) => Math.abs(p[2] - (Z + 6)) < 1e-6) ?? [];
+      return low.map((p) => [p[0] - X, p[1] - Y]);
+    });
+    expect(lowSide).toEqual([
+      [
+        [0, 0],
+        [12, 0],
+      ],
+      [
+        [12, 0],
+        [12, 8],
+      ],
+      [
+        [12, 8],
+        [0, 8],
+      ],
+      [
+        [0, 0],
+        [0, 8],
+      ],
+    ]);
+  });
+
+  describe.each([
+    ["rectangle", rectangle],
+    ["L-shape", lShape],
+    ["U-shape", uShape],
+    ["trapezoid", trapezoid],
+    ["straight-wall corner", collinear],
+    ["concave step", step],
+  ])("a shed roof over a %s", (_, fp) => {
+    it.each(positions)("rises from the eaves to the ridge, %s", (_, turn) => {
+      const surfaces = shell({ type: "shed", ridgeHeight: 9, ...turn }, fp);
+      const heights = surfaces.flatMap((s) => s.ring).map((p) => p[2] - Z);
+      expect(Math.min(...heights.filter((h) => h > 0))).toBeCloseTo(6, 9);
+      expect(Math.max(...heights)).toBeCloseTo(9, 9);
+      expect(shellProblems(surfaces)).toEqual(sound);
+      for (const { ring } of surfaces) {
+        expect(planarityDeviation({ exterior: ring })).toBeLessThan(1e-6);
+      }
+    });
+  });
+
   it.each([
     ["height", { ...input({ type: "flat" }), eavesHeight: 0 }],
     ["ridge-below-eaves", input({ type: "gable", ridgeHeight: 5 })],

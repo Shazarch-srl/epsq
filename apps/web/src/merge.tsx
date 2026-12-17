@@ -12,24 +12,17 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { type RoofType, roofOf } from "./tool-inputs.ts";
+import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
   Metres,
-  RidgeChoice,
+  RoofDirection,
   ToolActions,
   ToolHeader,
   ToolProblems,
   useSurfaceReader,
 } from "./tool-parts.tsx";
-
-interface RoofShape {
-  readonly roof: RoofType;
-  readonly eaves: string;
-  readonly ridge: string;
-  readonly ridgeAcross: boolean;
-}
 
 export interface Merger {
   readonly targets: readonly RoofTarget[];
@@ -73,7 +66,7 @@ export function useMerger(): Merger {
     roof: "flat",
     eaves: "",
     ridge: "",
-    ridgeAcross: false,
+    ...UNTURNED,
   });
 
   const start = useCallback(
@@ -105,7 +98,7 @@ export function useMerger(): Merger {
             roof: part.ridgeHeight - part.eavesHeight < 0.1 ? "flat" : "gable",
             eaves: metres(part.eavesHeight),
             ridge: metres(part.ridgeHeight),
-            ridgeAcross: false,
+            ...UNTURNED,
           });
         }
       });
@@ -154,12 +147,7 @@ export function useMerger(): Merger {
       if (built?.ok !== true || continuing === undefined) return;
       const inputs = {
         continuing,
-        roof: shape.roof,
-        eaves: Number(shape.eaves),
-        ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-        ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
-          ? { ridgeAcross: true }
-          : {}),
+        ...roofInputs(shape),
         ...(parts?.status === "ok" && parts.parts.some((p) => p.joined > 0)
           ? { joinCloseCorners: true }
           : {}),
@@ -260,13 +248,7 @@ export function MergePanel(props: { readonly merger: Merger }) {
               onChange={(ridge) => merger.setShape({ ridge })}
             />
           )}
-          {(shape.roof === "gable" || shape.roof === "shed") && (
-            <RidgeChoice
-              roof={shape.roof}
-              across={shape.ridgeAcross}
-              onChange={(ridgeAcross) => merger.setShape({ ridgeAcross })}
-            />
-          )}
+          <RoofDirection shape={shape} onChange={merger.setShape} />
           <ToolProblems problems={merger.built?.ok === false ? merger.built.problems : []} />
           <ToolActions
             replacing={replacing}

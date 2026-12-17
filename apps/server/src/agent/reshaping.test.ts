@@ -120,6 +120,13 @@ describe("parseRoof", () => {
       roof: { type: "shed", ridgeHeight: 6, ridgeAcross: true },
       eavesHeight: 3,
     });
+    expect(
+      parseRoof({ roof: "shed", eavesHeight: 3, ridgeHeight: 6, slopeReversed: true }),
+    ).toEqual({
+      ok: true,
+      roof: { type: "shed", ridgeHeight: 6, slopeReversed: true },
+      eavesHeight: 3,
+    });
     expect(parseRoof({ roof: "gable", eavesHeight: 3, ridgeHeight: 6, ridgeAcross: true })).toEqual(
       { ok: true, roof: { type: "gable", ridgeHeight: 6, ridgeAcross: true }, eavesHeight: 3 },
     );

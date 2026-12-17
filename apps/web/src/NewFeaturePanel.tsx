@@ -19,7 +19,7 @@ import type { RoofType } from "./tool-inputs.ts";
 import {
   GroundNote,
   Metres,
-  RidgeChoice,
+  RoofDirection,
   ToolActions,
   ToolHeader,
   ToolProblems,
@@ -31,7 +31,7 @@ export const ROOFS: readonly {
   readonly hint: string;
 }[] = [
   { type: "flat", label: "Flat", hint: "One level roof at the given height." },
-  { type: "shed", label: "Shed", hint: "One slope, low along the longest wall." },
+  { type: "shed", label: "Shed", hint: "One slope, low along the longest wall until turned." },
   { type: "gable", label: "Gable", hint: "Two slopes meeting at a ridge." },
   { type: "hip", label: "Hip", hint: "Four slopes; a pyramid over a square." },
 ];
@@ -327,13 +327,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               onChange={(ridge) => builder.setShape({ ridge })}
             />
           )}
-          {(shape.roof === "gable" || shape.roof === "shed") && (
-            <RidgeChoice
-              roof={shape.roof}
-              across={shape.ridgeAcross}
-              onChange={(ridgeAcross) => builder.setShape({ ridgeAcross })}
-            />
-          )}
+          <RoofDirection shape={shape} onChange={builder.setShape} />
           {assembly !== undefined && (
             <label
               className="checkbox"

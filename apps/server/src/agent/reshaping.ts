@@ -42,7 +42,10 @@ export type Proposed =
   | { readonly ok: true; readonly operation: { readonly name: string; readonly params: object } }
   | { readonly ok: false; readonly error: string };
 
-/** A roof from `{roof, eavesHeight, ridgeHeight?, ridgeAcross?}`, as the tools take it. */
+/**
+ * A roof from `{roof, eavesHeight, ridgeHeight?, ridgeAcross?, slopeReversed?}`, as the
+ * tools take it.
+ */
 export function parseRoof(
   value: Readonly<Record<string, unknown>>,
 ): { ok: true; roof: Roof; eavesHeight: number } | { ok: false; error: string } {
@@ -51,12 +54,20 @@ export function parseRoof(
     return { ok: false, error: "roof is flat, shed, gable or hip." };
   }
   const ridgeHeight = Number(value.ridgeHeight);
+  const turned = value.ridgeAcross === true ? { ridgeAcross: true } : {};
   const roof: Roof =
     type === "flat"
       ? { type }
-      : (type === "gable" || type === "shed") && value.ridgeAcross === true
-        ? { type, ridgeHeight, ridgeAcross: true }
-        : { type, ridgeHeight };
+      : type === "hip"
+        ? { type, ridgeHeight }
+        : type === "gable"
+          ? { type, ridgeHeight, ...turned }
+          : {
+              type,
+              ridgeHeight,
+              ...turned,
+              ...(value.slopeReversed === true ? { slopeReversed: true } : {}),
+            };
   return { ok: true, roof, eavesHeight: Number(value.eavesHeight) };
 }
 
@@ -106,7 +117,10 @@ async function readCurrent(
   return { ok: true, objectid, className: current.className, part: read.part };
 }
 
-/** `{objectid, roof, eavesHeight, ridgeHeight?, ridgeAcross?}` → a `reshape-feature`. */
+/**
+ * `{objectid, roof, eavesHeight, ridgeHeight?, ridgeAcross?, slopeReversed?}` → a
+ * `reshape-feature`.
+ */
 export async function proposedRoof(
   deps: ReshapeDeps,
   value: Readonly<Record<string, unknown>>,
@@ -217,7 +231,7 @@ export async function proposedSplit(
 }
 
 /**
- * `{objectids, roof, eavesHeight, ridgeHeight?, ridgeAcross?, continuing?}` → a
+ * `{objectids, roof, eavesHeight, ridgeHeight?, ridgeAcross?, slopeReversed?, continuing?}` → a
  * `merge-features`; the largest continues unless `continuing` names another (ADR-0018).
  */
 export async function proposedMerge(

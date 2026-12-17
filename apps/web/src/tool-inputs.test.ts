@@ -4,6 +4,7 @@ import {
   DEFAULT_SHAPE,
   generatorOf,
   readToolInputs,
+  roofInputs,
   roofOf,
   type Shape,
   toolInputs,
@@ -39,6 +40,25 @@ describe("readToolInputs", () => {
     const shed: Shape = { ...DEFAULT_SHAPE, roof: "shed", ridgeAcross: true, base: "0" };
     expect(readToolInputs(toolInputs("building", square, shed))?.shape).toEqual(shed);
     expect(roofOf(shed)).toEqual({ type: "shed", ridgeHeight: 9, ridgeAcross: true });
+  });
+
+  it("records and restores a shed roof sloping the other way", () => {
+    const shed: Shape = { ...DEFAULT_SHAPE, roof: "shed", slopeReversed: true, base: "0" };
+    expect(readToolInputs(toolInputs("building", square, shed))?.shape).toEqual(shed);
+    expect(roofOf(shed)).toEqual({ type: "shed", ridgeHeight: 9, slopeReversed: true });
+  });
+
+  it("records a reversed slope for shed roofs only", () => {
+    const gable: Shape = { ...DEFAULT_SHAPE, roof: "gable", slopeReversed: true, base: "0" };
+    expect(toolInputs("building", square, gable).inputs.slopeReversed).toBeUndefined();
+    expect(roofOf(gable)).toEqual({ type: "gable", ridgeHeight: 9 });
+    expect(roofInputs(gable)).toEqual({ roof: "gable", eaves: 6, ridge: 9 });
+    expect(roofInputs({ ...gable, roof: "shed" })).toEqual({
+      roof: "shed",
+      eaves: 6,
+      ridge: 9,
+      slopeReversed: true,
+    });
   });
 
   it("keeps the default ridge for a flat roof, which records none", () => {

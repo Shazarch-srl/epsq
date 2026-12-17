@@ -43,7 +43,14 @@ export const ROOF_PROPERTIES = {
   ridgeHeight: { type: "number", description: "Ridge above the ground (not flat)." },
   ridgeAcross: {
     type: "boolean",
-    description: "Gable or shed: turn the roof axis across the footprint.",
+    description:
+      "Gable: run the ridge across the footprint. Shed: slope along the longest wall instead " +
+      "of away from it.",
+  },
+  slopeReversed: {
+    type: "boolean",
+    description:
+      "Shed: slope the other way. With ridgeAcross, the low side goes on any of four sides.",
   },
 };
 

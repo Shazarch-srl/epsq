@@ -23,14 +23,38 @@ import {
 
 export type RoofType = "flat" | "shed" | "gable" | "hip";
 
+/** A roof as the tools that reshape a building type it. */
+export type RoofShape = Pick<Shape, "roof" | "eaves" | "ridge" | "ridgeAcross" | "slopeReversed">;
+
+/** The way a roof runs when nobody has turned it. */
+export const UNTURNED = { ridgeAcross: false, slopeReversed: false } as const;
+
+/** Which way the roof runs, as recorded: only the turns its type has, and only when made. */
+export function roofDirection(shape: Pick<Shape, "roof" | "ridgeAcross" | "slopeReversed">) {
+  return {
+    ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
+      ? { ridgeAcross: true }
+      : {}),
+    ...(shape.roof === "shed" && shape.slopeReversed ? { slopeReversed: true } : {}),
+  };
+}
+
+/** The inputs a reshaping tool records for a roof: its type, heights and direction. */
+export const roofInputs = (shape: RoofShape) => ({
+  roof: shape.roof,
+  eaves: Number(shape.eaves),
+  ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
+  ...roofDirection(shape),
+});
+
 /** The roof the fields describe, for the kernel; a blank field reads as no number. */
-export function roofOf(shape: Pick<Shape, "roof" | "ridge" | "ridgeAcross">): Roof {
+export function roofOf(
+  shape: Pick<Shape, "roof" | "ridge" | "ridgeAcross" | "slopeReversed">,
+): Roof {
   const ridgeHeight = num(shape.ridge);
   if (shape.roof === "flat") return { type: "flat" };
-  if (shape.roof === "gable" || shape.roof === "shed") {
-    return { type: shape.roof, ridgeHeight, ...(shape.ridgeAcross ? { ridgeAcross: true } : {}) };
-  }
-  return { type: shape.roof, ridgeHeight };
+  if (shape.roof === "hip") return { type: shape.roof, ridgeHeight };
+  return { type: shape.roof, ridgeHeight, ...roofDirection(shape) };
 }
 
 /**
@@ -50,6 +74,8 @@ export interface Shape {
   readonly roof: RoofType;
   /** The roof axis runs across the footprint instead of along it. */
   readonly ridgeAcross: boolean;
+  /** A shed roof slopes the other way. */
+  readonly slopeReversed: boolean;
   /** Height of the ground under the feature. */
   readonly base: string;
   readonly eaves: string;
@@ -79,7 +105,7 @@ export const DEFAULT_SHAPE: Shape = {
   lod: 2,
   areaLod: 1,
   roof: "gable",
-  ridgeAcross: false,
+  ...UNTURNED,
   base: "",
   eaves: "6",
   ridge: "9",
@@ -154,9 +180,7 @@ export function toolInputs(kind: Kind, points: readonly Vec2[], shape: Shape): G
               eavesHeight: Number(shape.eaves),
               ...(shape.roof === "flat" ? {} : { ridgeHeight: Number(shape.ridge) }),
               roof: shape.roof,
-              ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
-                ? { ridgeAcross: true }
-                : {}),
+              ...roofDirection(shape),
               lod: shape.lod,
             };
   return { ...TOOL[kind], inputs };
@@ -213,7 +237,7 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
     }
     return { kind, points, shape: { ...DEFAULT_SHAPE, base: String(height), areaLod: lod } };
   }
-  const { baseHeight, eavesHeight, ridgeHeight, ridgeAcross, roof, lod } = inputs;
+  const { baseHeight, eavesHeight, ridgeHeight, ridgeAcross, slopeReversed, roof, lod } = inputs;
   if (
     typeof baseHeight !== "number" ||
     typeof eavesHeight !== "number" ||
@@ -230,6 +254,7 @@ export function readToolInputs(generator: Generator | undefined): ToolInputs | u
       lod,
       roof,
       ridgeAcross: ridgeAcross === true,
+      slopeReversed: slopeReversed === true,
       base: String(baseHeight),
       eaves: String(eavesHeight),
       ...(typeof ridgeHeight === "number" ? { ridge: String(ridgeHeight) } : {}),

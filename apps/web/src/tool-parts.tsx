@@ -154,35 +154,65 @@ export function Choice<T extends string>(props: {
   );
 }
 
-/** Choose the direction of a gable or shed roof. */
-export function RidgeChoice(props: {
-  readonly roof: "gable" | "shed";
-  readonly across: boolean;
-  readonly onChange: (across: boolean) => void;
+/** The four ways a shed roof faces, in quarter turns from the default. */
+const SHED_FACES = [
+  { ridgeAcross: false, slopeReversed: false, label: "Low along the longest wall" },
+  { ridgeAcross: true, slopeReversed: false, label: "Low at one end" },
+  { ridgeAcross: false, slopeReversed: true, label: "High along the longest wall" },
+  { ridgeAcross: true, slopeReversed: true, label: "Low at the other end" },
+] as const;
+
+type Direction = Pick<Shape, "ridgeAcross" | "slopeReversed">;
+
+/** Choose which way a gable or shed roof runs; nothing for a roof that has no direction. */
+export function RoofDirection(props: {
+  readonly shape: Pick<Shape, "roof"> & Direction;
+  readonly onChange: (direction: Direction) => void;
   /** Needed when one panel has two choices. */
   readonly name?: string;
 }) {
+  const { roof, ridgeAcross, slopeReversed } = props.shape;
+  if (roof === "shed") {
+    const turn = SHED_FACES.findIndex(
+      (f) => f.ridgeAcross === ridgeAcross && f.slopeReversed === slopeReversed,
+    );
+    // Every pair of the two flags is a face, so `turn` is always found.
+    const at = (i: number) => SHED_FACES[i % SHED_FACES.length] as (typeof SHED_FACES)[number];
+    const [face, next] = [at(turn), at(turn + 1)];
+    return (
+      <fieldset className="value-fields">
+        <legend>Slope</legend>
+        <div className="slope-turn">
+          <span>{face.label}</span>
+          <button
+            type="button"
+            className="button small turn-button"
+            title={`Turn the slope a quarter: ${next.label.toLowerCase()}`}
+            onClick={() =>
+              props.onChange({ ridgeAcross: next.ridgeAcross, slopeReversed: next.slopeReversed })
+            }
+          >
+            <Icon name="rotate" size={16} />
+            Turn
+          </button>
+        </div>
+      </fieldset>
+    );
+  }
+  if (roof !== "gable") return null;
   return (
     <fieldset className="value-fields">
-      <legend>{props.roof === "shed" ? "Roof direction" : "Ridge"}</legend>
+      <legend>Ridge</legend>
       {[
-        {
-          across: false,
-          label: "Along the long side",
-          hint: props.roof === "shed" ? "low along the longest wall" : "gables on the short sides",
-        },
-        {
-          across: true,
-          label: "Across",
-          hint: props.roof === "shed" ? "low across the longest wall" : "gables on the long sides",
-        },
+        { across: false, label: "Along the long side", hint: "gables on the short sides" },
+        { across: true, label: "Across", hint: "gables on the long sides" },
       ].map((option) => (
         <label key={option.label} className="checkbox">
           <input
             type="radio"
             name={props.name ?? "ridge-direction"}
-            checked={props.across === option.across}
-            onChange={() => props.onChange(option.across)}
+            checked={ridgeAcross === option.across}
+            onChange={() => props.onChange({ ridgeAcross: option.across, slopeReversed: false })}
           />
           {option.label}
           <span className="muted"> · {option.hint}</span>

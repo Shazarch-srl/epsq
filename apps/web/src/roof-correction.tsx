@@ -10,12 +10,12 @@ import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
-import { type RoofType, roofOf } from "./tool-inputs.ts";
+import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
   Metres,
-  RidgeChoice,
+  RoofDirection,
   ToolActions,
   ToolHeader,
   ToolProblems,
@@ -27,13 +27,6 @@ export interface RoofTarget {
   readonly id: number;
   readonly objectid: string;
   readonly className: string;
-}
-
-interface RoofShape {
-  readonly roof: RoofType;
-  readonly eaves: string;
-  readonly ridge: string;
-  readonly ridgeAcross: boolean;
 }
 
 export interface RoofCorrector {
@@ -72,7 +65,7 @@ export function useRoofCorrector(): RoofCorrector {
     roof: "gable",
     eaves: "",
     ridge: "",
-    ridgeAcross: false,
+    ...UNTURNED,
   });
 
   const start = useCallback(
@@ -87,7 +80,7 @@ export function useRoofCorrector(): RoofCorrector {
         const { eavesHeight, ridgeHeight } = read.part;
         setPart({ status: "ok", part: read.part });
         setShapeState({
-          ridgeAcross: false,
+          ...UNTURNED,
           roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
           eaves: metres(eavesHeight),
           ridge: metres(ridgeHeight),
@@ -126,12 +119,7 @@ export function useRoofCorrector(): RoofCorrector {
     async add() {
       if (built?.ok !== true) return;
       const inputs = {
-        roof: shape.roof,
-        eaves: Number(shape.eaves),
-        ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-        ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
-          ? { ridgeAcross: true }
-          : {}),
+        ...roofInputs(shape),
         ...(part?.status === "ok" && part.part.joined > 0 ? { joinCloseCorners: true } : {}),
       };
       if (await editing.reshapeFeature(built.feature, { ...ROOF_CORRECTION, inputs })) cancel();
@@ -212,13 +200,7 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
               onChange={(ridge) => corrector.setShape({ ridge })}
             />
           )}
-          {(shape.roof === "gable" || shape.roof === "shed") && (
-            <RidgeChoice
-              roof={shape.roof}
-              across={shape.ridgeAcross}
-              onChange={(ridgeAcross) => corrector.setShape({ ridgeAcross })}
-            />
-          )}
+          <RoofDirection shape={shape} onChange={corrector.setShape} />
           <ToolProblems problems={corrector.built?.ok === false ? corrector.built.problems : []} />
           <ToolActions
             replacing={replacing}

@@ -16,10 +16,18 @@ export type Roof =
   | { readonly type: "flat" }
   | { readonly type: "hip"; readonly ridgeHeight: number }
   | {
-      readonly type: "gable" | "shed";
+      readonly type: "gable";
       readonly ridgeHeight: number;
       /** Turn the roof axis across the footprint instead of along it. */
       readonly ridgeAcross?: boolean;
+    }
+  | {
+      readonly type: "shed";
+      readonly ridgeHeight: number;
+      /** Slope parallel to the longest wall instead of away from it. */
+      readonly ridgeAcross?: boolean;
+      /** Slope the other way. With `ridgeAcross`, the four ways a shed roof can face. */
+      readonly slopeReversed?: boolean;
     };
 
 export interface BuildingInput {
@@ -134,10 +142,7 @@ export function buildShell(
   const ground: ShellSurface = { kind: "ground", ring: [...points].reverse().map((p) => at(p, 0)) };
 
   if (roof.type === "flat" || roof.type === "shed") {
-    const height =
-      roof.type === "flat"
-        ? () => eaves
-        : shedHeight(points, eaves, roof.ridgeHeight, roof.ridgeAcross === true);
+    const height = roof.type === "flat" ? () => eaves : shedHeight(points, eaves, roof);
     // A wall per edge; courtyards run clockwise, so their walls face into the courtyard.
     const walls = (ring: readonly Vec2[]) =>
       ring.map((a, i) => {
@@ -300,11 +305,11 @@ function ridgeAxis(
 }
 
 /**
- * Shed roof over any footprint: lowest along the longest edge, rising to `ridge` at the
- * corner farthest from it; turned, it slopes parallel to that edge. Every point lies on
- * one plane, so the roof is planar.
+ * Shed roof over any footprint: one plane rising away from the longest edge, from `eaves`
+ * at the lowest corner to the ridge height at the highest. Turned, it rises parallel to that
+ * edge; reversed, the other way.
  */
-function shedHeight(points: readonly Vec2[], eaves: number, ridge: number, turned: boolean) {
+function shedHeight(points: readonly Vec2[], eaves: number, roof: Extract<Roof, { type: "shed" }>) {
   let low = 0;
   let longest = 0;
   points.forEach((a, i) => {
@@ -316,12 +321,14 @@ function shedHeight(points: readonly Vec2[], eaves: number, ridge: number, turne
   const b = points[(low + 1) % points.length] as Vec2;
   // Inward normal of a counter-clockwise ring's edge: to its left.
   const inward: Vec2 = [-(b[1] - a[1]) / longest, (b[0] - a[0]) / longest];
-  const direction: Vec2 = turned ? [-inward[1], inward[0]] : inward;
+  const rising: Vec2 = roof.ridgeAcross === true ? [-inward[1], inward[0]] : inward;
+  const direction: Vec2 = roof.slopeReversed === true ? [-rising[0], -rising[1]] : rising;
   const projection = (p: Vec2) => (p[0] - a[0]) * direction[0] + (p[1] - a[1]) * direction[1];
-  const minimum = turned ? Math.min(...points.map(projection)) : 0;
+  // From the lowest corner, not the longest edge: a concave outline can reach behind it.
+  const minimum = Math.min(...points.map(projection));
   const depth = (p: Vec2) => projection(p) - minimum;
   const deepest = Math.max(...points.map(depth));
-  return (p: Vec2) => eaves + ((ridge - eaves) * depth(p)) / deepest;
+  return (p: Vec2) => eaves + ((roof.ridgeHeight - eaves) * depth(p)) / deepest;
 }
 
 function longSideFirst(points: readonly Vec2[]): [Vec2, Vec2, Vec2, Vec2] {

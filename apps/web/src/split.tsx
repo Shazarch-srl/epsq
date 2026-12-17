@@ -21,12 +21,12 @@ import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
 import { transform } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { type RoofType, roofOf } from "./tool-inputs.ts";
+import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
   Metres,
-  RidgeChoice,
+  RoofDirection,
   ToolActions,
   ToolHeader,
   ToolProblems,
@@ -34,13 +34,6 @@ import {
 } from "./tool-parts.tsx";
 
 type Side = "left" | "right";
-
-interface RoofShape {
-  readonly roof: RoofType;
-  readonly eaves: string;
-  readonly ridge: string;
-  readonly ridgeAcross: boolean;
-}
 
 interface CutPoint {
   readonly ecef: Vec3;
@@ -94,8 +87,8 @@ export function useSplitter(): Splitter {
   cutRef.current = cut;
   const [continuing, setContinuing] = useState<Side>("left");
   const [roofs, setRoofs] = useState<Readonly<Record<Side, RoofShape>>>({
-    left: { roof: "flat", eaves: "", ridge: "", ridgeAcross: false },
-    right: { roof: "flat", eaves: "", ridge: "", ridgeAcross: false },
+    left: { roof: "flat", eaves: "", ridge: "", ...UNTURNED },
+    right: { roof: "flat", eaves: "", ridge: "", ...UNTURNED },
   });
   const [newObjectid, setNewObjectid] = useState("");
   usePendingActivity(
@@ -121,7 +114,7 @@ export function useSplitter(): Splitter {
           roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
           eaves: metres(eavesHeight),
           ridge: metres(ridgeHeight),
-          ridgeAcross: false,
+          ...UNTURNED,
         };
         setRoofs({ left: now, right: now });
       });
@@ -218,17 +211,7 @@ export function useSplitter(): Splitter {
     async add() {
       const [a, b] = cut;
       if (built?.ok !== true || a === undefined || b === undefined) return;
-      const inputs = (side: Side) => {
-        const shape = roofs[side];
-        return {
-          roof: shape.roof,
-          eaves: Number(shape.eaves),
-          ...(shape.roof === "flat" ? {} : { ridge: Number(shape.ridge) }),
-          ...((shape.roof === "gable" || shape.roof === "shed") && shape.ridgeAcross
-            ? { ridgeAcross: true }
-            : {}),
-        };
-      };
+      const inputs = (side: Side) => roofInputs(roofs[side]);
       const plan = (p: CutPoint): Vec2 => [p.crs[0], p.crs[1]];
       const done = await editing.splitFeature({
         feature: built.continuing,
@@ -344,14 +327,11 @@ export function SplitPanel(props: { readonly splitter: Splitter }) {
                     onChange={(ridge) => splitter.setRoof(side, { ridge })}
                   />
                 )}
-                {(shape.roof === "gable" || shape.roof === "shed") && (
-                  <RidgeChoice
-                    roof={shape.roof}
-                    name={`split-ridge-direction-${side}`}
-                    across={shape.ridgeAcross}
-                    onChange={(ridgeAcross) => splitter.setRoof(side, { ridgeAcross })}
-                  />
-                )}
+                <RoofDirection
+                  shape={shape}
+                  name={`split-ridge-direction-${side}`}
+                  onChange={(patch) => splitter.setRoof(side, patch)}
+                />
               </fieldset>
             );
           })}
