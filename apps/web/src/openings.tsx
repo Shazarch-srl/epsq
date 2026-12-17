@@ -13,6 +13,7 @@ import {
   type Opening,
   type OpeningKind,
   openingCorners,
+  openingWalls,
   pendingShell,
   placeAround,
   rayInWall,
@@ -26,7 +27,6 @@ import {
   type Vec3,
   type WallView,
   wallFacing,
-  wallFrame,
   wallUnderRay,
   wallView,
   wallViewPoints,
@@ -39,6 +39,7 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { transform } from "./new-feature.tsx";
+import { metresText } from "./tool-inputs.ts";
 import {
   Metres,
   RESHAPED_ANOTHER_WAY,
@@ -136,28 +137,22 @@ export interface Opener {
   add(): Promise<void>;
 }
 
-const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const NO_SKETCH: OpeningSketch = { points: [], closed: false };
 
-const framesOf = (shell: Shell3) =>
-  new Map(
-    shell.surfaces.flatMap((s) => {
-      const framed = wallFrame(s);
-      return framed.ok ? [[s.objectid, framed.frame] as const] : [];
-    }),
-  );
-
 /** The walls as the 3D view draws them: three points of each, transformed by PostGIS. */
 async function viewsOf(shell: Shell3): Promise<Map<string, WallView> | undefined> {
-  const frames = [...framesOf(shell)];
+  const frames = openingWalls(shell);
   const points = await transform(
-    frames.flatMap(([, frame]) => wallViewPoints(frame)),
+    frames.flatMap(({ frame }) => wallViewPoints(frame)),
     "ecef",
   );
   if (points === undefined) return undefined;
   return new Map(
-    frames.map(([wall, frame], i) => [wall, wallView(frame, points.slice(3 * i, 3 * i + 3))]),
+    frames.map(({ objectid, frame }, i) => [
+      objectid,
+      wallView(frame, points.slice(3 * i, 3 * i + 3)),
+    ]),
   );
 }
 
@@ -244,7 +239,7 @@ export function useOpener(): Opener {
         }
         const found = read.data;
         shells.push(found);
-        if (framesOf(found).size === 0) continue;
+        if (openingWalls(found).length === 0) continue;
         const views = await viewsOf(found);
         if (views === undefined) {
           setRead({
@@ -283,10 +278,10 @@ export function useOpener(): Opener {
           ...blank(o.kind, wall),
           objectid,
           isNew: false,
-          offset: metres(o.offset),
-          sill: metres(o.sill),
-          width: metres(o.width),
-          height: metres(o.height),
+          offset: metresText(o.offset),
+          sill: metresText(o.sill),
+          width: metresText(o.width),
+          height: metresText(o.height),
         });
         setCorner(undefined);
         setPlacing(false);
@@ -365,10 +360,10 @@ export function useOpener(): Opener {
       setDraftState({
         ...current,
         wall: found.wall,
-        offset: metres(r.offset),
-        sill: metres(r.sill),
-        width: metres(r.width),
-        height: metres(r.height),
+        offset: metresText(r.offset),
+        sill: metresText(r.sill),
+        width: metresText(r.width),
+        height: metresText(r.height),
       });
       return true;
     },
@@ -594,18 +589,12 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
   const { opener } = props;
   const { target, read, openings, draft } = opener;
   if (target === undefined) return null;
-  const walls =
-    read?.status === "ok"
-      ? read.shell.surfaces.flatMap((s) => {
-          const framed = wallFrame(s);
-          return framed.ok ? [{ objectid: s.objectid, frame: framed.frame }] : [];
-        })
-      : [];
+  const walls = read?.status === "ok" ? openingWalls(read.shell) : [];
   const named = walls.map(
     ({ objectid, frame }, i): NamedWall => ({
       objectid,
       name: `Wall ${i + 1}`,
-      description: `faces ${wallFacing(frame.normal)}, ${metres(frame.width)} m wide`,
+      description: `faces ${wallFacing(frame.normal)}, ${metresText(frame.width)} m wide`,
     }),
   );
   const wallName = (wall: string) => named.find((w) => w.objectid === wall)?.name ?? "A wall";
@@ -637,9 +626,9 @@ export function OpeningsPanel(props: { readonly opener: Opener }) {
                   <li key={o.objectid}>
                     <Icon name={o.kind} />
                     <span className="opening-text">
-                      {kindLabel(o.kind)} · {wallName(wall)} · {metres(o.width)} ×{" "}
-                      {metres(o.height)} m, {metres(o.offset)} m from the left,{" "}
-                      {o.sill === 0 ? "on the base" : `${metres(o.sill)} m up`}
+                      {kindLabel(o.kind)} · {wallName(wall)} · {metresText(o.width)} ×{" "}
+                      {metresText(o.height)} m, {metresText(o.offset)} m from the left,{" "}
+                      {o.sill === 0 ? "on the base" : `${metresText(o.sill)} m up`}
                     </span>
                     <button
                       type="button"

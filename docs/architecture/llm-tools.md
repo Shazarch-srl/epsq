@@ -203,7 +203,10 @@ other, or says why not under Follow-ups:
 
 - **A new editing tool** becomes a kind in the `propose` catalogue (`agent/proposals/`),
   built from the same package function the editor's tool calls, with a catalogue test; the
-  Assistant's step text and the GUIDE name it.
+  Assistant's step text and the GUIDE name it. First read the tool's editor module: what the
+  kind needs that still lives there (which walls take openings, the step a draft already
+  has) moves to the package, and both call it. The kind writes the tool's own operation and
+  generator, so the person can take its step up in the editor's tool.
 - **A new reading or analysis** (a measure, a check, a report) extends the read tool whose
   question it answers (`find`'s query, `aggregate`, `check`) before it becomes a new tool.
 - **A new editor action that is not a change** (selecting, framing, opening) becomes an

@@ -16,7 +16,7 @@ import {
   readOpenings,
   shapeOpenings,
 } from "@epsq/geometry";
-import { isRecord, list, text } from "../tool.ts";
+import { isRecord, list, problemText, text } from "../tool.ts";
 import { POINT_SCHEMA, type ProposalKind, points } from "./kind.ts";
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
@@ -106,7 +106,7 @@ export const WALL_OPENINGS: ProposalKind = {
     }
     const shell = pending === undefined ? stored : pendingShell(stored, pending);
     const standing = readOpenings(shell);
-    if (!standing.ok) return err(`${objectid}: ${messages(standing.problems)}`);
+    if (!standing.ok) return err(`${objectid}: ${problemText(standing.problems)}`);
 
     const placed = placedOpenings(item);
     if (!placed.ok) return placed;
@@ -120,7 +120,7 @@ export const WALL_OPENINGS: ProposalKind = {
       openings: byWall,
       newId: () => `epsq-${deps.newId()}`,
     });
-    if (!shaped.ok) return err(`${objectid}: ${messages(shaped.problems)}`);
+    if (!shaped.ok) return err(`${objectid}: ${problemText(shaped.problems)}`);
     const inputs = {
       wall,
       openings: added,
@@ -151,15 +151,12 @@ function placedOpenings(
       read.push({ kind, corners });
       continue;
     }
-    const [offset, sill, width, height] = SIZE.map((k) => a[k]);
-    if (
-      typeof offset !== "number" ||
-      typeof sill !== "number" ||
-      typeof width !== "number" ||
-      typeof height !== "number"
-    ) {
+    const size = SIZE.map((k) => a[k]);
+    if (!size.every((n) => typeof n === "number")) {
       return err(`add[${i}]: give offset, sill, width and height in metres, or inPhoto.`);
     }
+    // Four numbers, one for each of SIZE, as just checked.
+    const [offset, sill, width, height] = size as [number, number, number, number];
     read.push({ kind, offset, sill, width, height });
   }
   const seen = read.filter((o): o is PhotoOpening => "corners" in o);
@@ -183,6 +180,3 @@ function fromPhoto(photo: unknown, openings: readonly PhotoOpening[]) {
   const read = openingsFromPhoto({ points: matched, openings });
   return read.ok ? ok(read.openings) : err(`photo: ${read.problem}`);
 }
-
-const messages = (problems: readonly { readonly message: string }[]) =>
-  [...new Set(problems.map((p) => p.message))].join(" ");

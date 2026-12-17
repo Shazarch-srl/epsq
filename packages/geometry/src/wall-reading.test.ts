@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { wallFrame } from "./openings.ts";
-import { wallFacing, wallOutline } from "./wall-reading.ts";
+import { openingWalls, wallFacing, wallOutline } from "./wall-reading.ts";
 
 /** A gable end 6 m wide facing north-east, its left end seen from outside at (0, 0), apex 8 m up. */
 const along = 6 / Math.SQRT2;
@@ -33,5 +33,12 @@ describe("wall reading", () => {
       [3, 8],
       [0, 5],
     ]);
+  });
+
+  it("lists only the walls that take doors and windows", () => {
+    const roof = { ...gable, objectid: "R1", className: "con:RoofSurface" };
+    const twoPolygons = { ...gable, objectid: "W2", lod2: [...gable.lod2, ...gable.lod2] };
+    const surfaces = [gable, roof, twoPolygons].map((s) => ({ ...s, lod3: [], fillings: [] }));
+    expect(openingWalls({ solid: true, surfaces }).map((w) => w.objectid)).toEqual(["W1"]);
   });
 });

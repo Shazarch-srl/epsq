@@ -44,6 +44,9 @@ export interface Tool {
 export const ok = (value: object): ToolOutcome => ({ ok: true, value });
 export const fail = (error: string): ToolOutcome => ({ ok: false, error });
 export const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+/** A refusal's problems as one text, each message once, for a model to read. */
+export const problemText = (problems: readonly { readonly message: string }[]) =>
+  [...new Set(problems.map((p) => p.message))].join(" ");
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

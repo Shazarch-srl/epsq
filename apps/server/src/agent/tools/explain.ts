@@ -3,10 +3,17 @@
  * registry terms.
  */
 import type { PropertyValue } from "@epsq/core";
-import { readOpenings, type Shell3, wallFacing, wallFrame, wallOutline } from "@epsq/geometry";
+import {
+  openingWalls,
+  readOpenings,
+  type Shell3,
+  toCentimetre,
+  wallFacing,
+  wallOutline,
+} from "@epsq/geometry";
 import { label } from "@epsq/schema";
 import { shapeOf } from "../reshaping.ts";
-import { fail, ok, type Tool, type ToolDeps, text } from "../tool.ts";
+import { fail, ok, problemText, type Tool, type ToolDeps, text } from "../tool.ts";
 
 /** `explain`: a feature, its shape and its history, in registry terms. Read-only. */
 export function explainTool(deps: ToolDeps): Tool {
@@ -77,32 +84,23 @@ export function explainTool(deps: ToolDeps): Tool {
  */
 function wallsOf(shell: Shell3) {
   const openings = readOpenings(shell);
-  if (!openings.ok) return { cannotEdit: openings.problems.map((p) => p.message).join(" ") };
-  return shell.surfaces.flatMap((s) => {
-    const framed = wallFrame(s);
-    if (!framed.ok) return [];
-    const { frame, polygon } = framed;
-    return [
-      {
-        objectid: s.objectid,
-        faces: wallFacing(frame.normal),
-        width: round(frame.width),
-        height: round(frame.height),
-        corners: wallOutline(frame, polygon),
-        openings: (openings.openings.get(s.objectid) ?? []).map(({ objectid, kind, ...at }) => ({
-          objectid,
-          kind,
-          offset: round(at.offset),
-          sill: round(at.sill),
-          width: round(at.width),
-          height: round(at.height),
-        })),
-      },
-    ];
-  });
+  if (!openings.ok) return { cannotEdit: problemText(openings.problems) };
+  return openingWalls(shell).map(({ objectid, frame, polygon }) => ({
+    objectid,
+    faces: wallFacing(frame.normal),
+    width: toCentimetre(frame.width),
+    height: toCentimetre(frame.height),
+    corners: wallOutline(frame, polygon),
+    openings: (openings.openings.get(objectid) ?? []).map(({ kind, ...at }) => ({
+      objectid: at.objectid,
+      kind,
+      offset: toCentimetre(at.offset),
+      sill: toCentimetre(at.sill),
+      width: toCentimetre(at.width),
+      height: toCentimetre(at.height),
+    })),
+  }));
 }
-
-const round = (m: number) => Math.round(m * 100) / 100;
 
 type Compact = {
   name: string;

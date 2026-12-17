@@ -22,6 +22,7 @@ import {
   standingOpenings,
   type Vec2,
 } from "@epsq/geometry";
+import { problemText, text } from "./tool.ts";
 
 /** A current feature: its row id and class; undefined when it has no current version. */
 export type CurrentOf = (
@@ -106,13 +107,13 @@ async function readCurrent(
   const shell = surfaces.some((s) => s.lod3 === true) ? await deps.shell(current.id) : undefined;
   const standing = shell === undefined ? undefined : standingOpenings(shell);
   if (standing?.ok === false)
-    return { ok: false, error: `${objectid}: ${messages(standing.problems)}` };
+    return { ok: false, error: `${objectid}: ${problemText(standing.problems)}` };
   const read = readPart(surfaces, options, standing?.openings);
   if (!read.ok) {
     const join = joinable(read.problems)
       ? " Ask the person whether to join them (joinCloseCorners: true)."
       : "";
-    return { ok: false, error: `${objectid}: ${messages(read.problems)}${join}` };
+    return { ok: false, error: `${objectid}: ${problemText(read.problems)}${join}` };
   }
   return { ok: true, objectid, className: current.className, part: read.part };
 }
@@ -130,7 +131,7 @@ export async function proposedRoof(
   const read = await readCurrent(deps, text(value.objectid), joining(value));
   if (!read.ok) return read;
   const built = correctRoof({ ...read, ...roof, newId: () => `epsq-${deps.newId()}` });
-  if (!built.ok) return { ok: false, error: messages(built.problems) };
+  if (!built.ok) return { ok: false, error: problemText(built.problems) };
   return {
     ok: true,
     operation: {
@@ -205,7 +206,7 @@ export async function proposedSplit(
   const read = await readCurrent(deps, text(value.objectid), joining(value));
   if (!read.ok) return read;
   const pieces = cutFootprint(read.part.footprint, [a, b]);
-  if (!pieces.ok) return { ok: false, error: messages(pieces.problems) };
+  if (!pieces.ok) return { ok: false, error: problemText(pieces.problems) };
   const { left: l, right: r } = pieces.pieces;
   const built = splitPart({
     ...read,
@@ -215,7 +216,7 @@ export async function proposedSplit(
     newObjectid: `epsq-${deps.newId()}`,
     newId: () => `epsq-${deps.newId()}`,
   });
-  if (!built.ok) return { ok: false, error: messages(built.problems) };
+  if (!built.ok) return { ok: false, error: problemText(built.problems) };
   return {
     ok: true,
     operation: {
@@ -264,7 +265,7 @@ export async function proposedMerge(
     ...roof,
     newId: () => `epsq-${deps.newId()}`,
   });
-  if (!built.ok) return { ok: false, error: messages(built.problems) };
+  if (!built.ok) return { ok: false, error: problemText(built.problems) };
   return {
     ok: true,
     operation: {
@@ -283,9 +284,6 @@ const joining = (value: Readonly<Record<string, unknown>>): ReadOptions => ({
 });
 const isPoint = (p: unknown): p is Vec2 =>
   Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
-const messages = (problems: readonly { readonly message: string }[]) =>
-  problems.map((p) => p.message).join(" ");
-const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const record = (value: unknown): Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

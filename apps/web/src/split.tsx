@@ -21,7 +21,7 @@ import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
 import { transform } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -73,7 +73,6 @@ export interface Splitter {
   add(): Promise<void>;
 }
 
-const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 const NO_PREVIEWS: readonly NewFeature[] = [];
 
 export function useSplitter(): Splitter {
@@ -112,8 +111,8 @@ export function useSplitter(): Splitter {
         // Both pieces start with the roof the part has now, as far as the tools can tell.
         const now: RoofShape = {
           roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
-          eaves: metres(eavesHeight),
-          ridge: metres(ridgeHeight),
+          eaves: metresText(eavesHeight),
+          ridge: metresText(ridgeHeight),
           ...UNTURNED,
         };
         setRoofs({ left: now, right: now });

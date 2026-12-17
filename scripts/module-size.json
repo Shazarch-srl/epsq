@@ -2,10 +2,10 @@
   "apps/web/src/FacadeImages.tsx": 625,
   "apps/web/src/MapLayers.tsx": 861,
   "apps/web/src/new-feature.tsx": 631,
-  "apps/web/src/openings.tsx": 839,
+  "apps/web/src/openings.tsx": 828,
   "apps/web/src/viewport/ViewportPanel.tsx": 1695,
   "apps/web/src/viewport/three-viewport.ts": 962,
   "apps/web/src/viewport/tool-guide.ts": 637,
   "packages/db/src/commit.ts": 653,
-  "packages/geometry/src/openings.ts": 979
+  "packages/geometry/src/openings.ts": 978
 }

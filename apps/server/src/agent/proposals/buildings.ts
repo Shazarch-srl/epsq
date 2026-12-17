@@ -5,7 +5,7 @@
 import { err, ok } from "@epsq/core";
 import { buildBuilding, toFootprint } from "@epsq/geometry";
 import { parseRoof } from "../reshaping.ts";
-import { text } from "../tool.ts";
+import { problemText, text } from "../tool.ts";
 import { generatorOf, POINT_SCHEMA, type ProposalKind, points, ROOF_PROPERTIES } from "./kind.ts";
 
 /** `buildings`: each created from its footprint, heights and roof. */
@@ -34,7 +34,7 @@ export const BUILDINGS: ProposalKind = {
     const corners = points(item.footprint);
     if (corners === undefined) return err("footprint lists corners as [x, y].");
     const footprint = toFootprint(corners);
-    if (!footprint.ok) return err(footprint.problems.map((p) => p.message).join(" "));
+    if (!footprint.ok) return err(problemText(footprint.problems));
     const roof = parseRoof(item);
     if (!roof.ok) return err(roof.error);
     const built = buildBuilding({
@@ -45,7 +45,7 @@ export const BUILDINGS: ProposalKind = {
       lod: item.lod === 1 ? 1 : 2,
       roof: roof.roof,
     });
-    if (!built.ok) return err(built.problems.map((p) => p.message).join(" "));
+    if (!built.ok) return err(problemText(built.problems));
     return ok([
       {
         name: "create-feature",

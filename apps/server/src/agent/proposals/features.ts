@@ -19,7 +19,7 @@ import {
   treeAttributes,
   type Vec3,
 } from "@epsq/geometry";
-import { isRecord, text } from "../tool.ts";
+import { isRecord, problemText, text } from "../tool.ts";
 import {
   generatorOf,
   POINT_SCHEMA,
@@ -62,7 +62,7 @@ export const AREAS: ProposalKind = {
     const corners = points(item.outline);
     if (corners === undefined) return err("outline lists corners as [x, y].");
     const outline = toFootprint(corners);
-    if (!outline.ok) return err(outline.problems.map((p) => p.message).join(" "));
+    if (!outline.ok) return err(problemText(outline.problems));
     const lod = item.lod === undefined ? 1 : item.lod;
     if (lod !== 0 && lod !== 1 && lod !== 2 && lod !== 3) return err("lod is 0, 1, 2 or 3.");
     const built = buildArea({

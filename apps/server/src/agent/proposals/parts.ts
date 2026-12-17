@@ -12,7 +12,7 @@ import {
   toFootprint,
 } from "@epsq/geometry";
 import { parseRoof } from "../reshaping.ts";
-import { text } from "../tool.ts";
+import { problemText, text } from "../tool.ts";
 import { generatorOf, POINT_SCHEMA, type ProposalKind, points, ROOF_PROPERTIES } from "./kind.ts";
 
 /** `parts`: each a new part of a current building, after those the draft already adds to it. */
@@ -62,7 +62,7 @@ export const PARTS: ProposalKind = {
     const corners = points(item.footprint);
     if (corners === undefined) return err("footprint lists corners as [x, y].");
     const footprint = toFootprint(corners.map((c) => snapBuildingPartCorner(c, neighbours)));
-    if (!footprint.ok) return err(footprint.problems.map((p) => p.message).join(" "));
+    if (!footprint.ok) return err(problemText(footprint.problems));
     const roof = parseRoof(item);
     if (!roof.ok) return err(roof.error);
     const part = buildBuildingPart({
@@ -72,7 +72,7 @@ export const PARTS: ProposalKind = {
       eavesHeight: roof.eavesHeight,
       roof: roof.roof,
     });
-    if (!part.ok) return err(part.problems.map((p) => p.message).join(" "));
+    if (!part.ok) return err(problemText(part.problems));
 
     const parts = [...earlier, part.feature];
     const virtual = typeof item.virtual === "boolean" ? item.virtual : (previous?.virtual ?? false);

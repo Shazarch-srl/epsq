@@ -216,6 +216,7 @@ export {
   texturePolygon,
 } from "./texture-map.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";
+export { toCentimetre } from "./units.ts";
 export { add, cross, distance, dot, magnitude, scale, sub, unit } from "./vector.ts";
 export {
   readGeoJson,
@@ -227,4 +228,4 @@ export {
   type VectorGeometry,
   type VectorResult,
 } from "./vector-files.ts";
-export { wallFacing, wallOutline } from "./wall-reading.ts";
+export { type OpeningWall, openingWalls, wallFacing, wallOutline } from "./wall-reading.ts";

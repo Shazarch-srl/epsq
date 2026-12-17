@@ -18,6 +18,7 @@ import {
   type ObjectShape,
   type Roof,
   type TreeInput,
+  toCentimetre,
   type Vec2,
 } from "@epsq/geometry";
 
@@ -329,6 +330,9 @@ function readObjectShape(value: unknown): ObjectShape | undefined {
   if (v.kind === "post" && diameter !== undefined) return { kind: "post", diameter, height };
   return undefined;
 }
+
+/** A length as a tool's field shows it: metres, to the centimetre. */
+export const metresText = (value: number) => toCentimetre(value).toString();
 
 /** What a tool was given, as rows of a sheet: term and value in words and units. */
 export function shapeRows(made: ToolInputs): readonly (readonly [string, string])[] {

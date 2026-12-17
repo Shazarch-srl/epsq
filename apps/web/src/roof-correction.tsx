@@ -10,7 +10,7 @@ import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
-import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -50,8 +50,6 @@ export interface RoofCorrector {
   add(): Promise<void>;
 }
 
-const metres = (value: number) => (Math.round(value * 100) / 100).toString();
-
 export function useRoofCorrector(): RoofCorrector {
   const editing = useEditing();
   const readSurfaces = useSurfaceReader();
@@ -82,8 +80,8 @@ export function useRoofCorrector(): RoofCorrector {
         setShapeState({
           ...UNTURNED,
           roof: ridgeHeight - eavesHeight < 0.1 ? "flat" : "gable",
-          eaves: metres(eavesHeight),
-          ridge: metres(ridgeHeight),
+          eaves: metresText(eavesHeight),
+          ridge: metresText(ridgeHeight),
         });
       });
     },
@@ -165,8 +163,8 @@ export function RoofCorrectionPanel(props: { readonly corrector: RoofCorrector }
             Footprint {part.part.footprint.area.toFixed(1)} m² · {part.part.footprint.points.length}{" "}
             corners
             {part.part.joined > 0 && ` (${part.part.joined} joined, each less than 1 cm away)`} ·
-            roof now {metres(part.part.eavesHeight)}–{metres(part.part.ridgeHeight)} m above the
-            ground
+            roof now {metresText(part.part.eavesHeight)}–{metresText(part.part.ridgeHeight)} m above
+            the ground
           </p>
           <LowerLodNote parts={[part.part]} />
           <fieldset className="value-fields">

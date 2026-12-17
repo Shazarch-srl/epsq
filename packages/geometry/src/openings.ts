@@ -12,6 +12,7 @@
 import type { NewFeature, NewPolygon } from "./feature-tree.ts";
 import { MIN_EDGE, type Vec2 } from "./footprint.ts";
 import { newellNormal, openRing, type Polygon, type Vec3 } from "./planarity.ts";
+import { toCentimetre } from "./units.ts";
 import { add, cross, distance, dot, magnitude, scale, sub, unit } from "./vector.ts";
 
 export const OPENING_CLASS = { window: "con:WindowSurface", door: "con:DoorSurface" } as const;
@@ -890,8 +891,6 @@ function nearestShift(values: readonly number[], lines: readonly number[], toler
   return best;
 }
 
-const cm = (value: number) => Math.round(value * 100) / 100;
-
 /**
  * A point in a wall moved onto the nearest line within `tolerance` (m) along each axis: the
  * wall's ends and base, and the sides, sills and heads of its other openings; else to the
@@ -906,7 +905,7 @@ export function snapInWall(
   const { xs, ys } = wallLines(frame, others);
   const [x, y] = [nearestShift([u], xs, tolerance), nearestShift([v], ys, tolerance)];
   return {
-    at: [x === undefined ? cm(u) : u + x, y === undefined ? cm(v) : v + y],
+    at: [x === undefined ? toCentimetre(u) : u + x, y === undefined ? toCentimetre(v) : v + y],
     snapped: [x !== undefined, y !== undefined],
   };
 }
@@ -928,8 +927,8 @@ export function placeAround(
   const x = nearestShift([left, left + size.width], xs, tolerance);
   const y = nearestShift([bottom, bottom + size.height], ys, tolerance);
   return {
-    offset: x === undefined ? cm(left) : left + x,
-    sill: Math.max(0, y === undefined ? cm(bottom) : bottom + y),
+    offset: x === undefined ? toCentimetre(left) : left + x,
+    sill: Math.max(0, y === undefined ? toCentimetre(bottom) : bottom + y),
   };
 }
 

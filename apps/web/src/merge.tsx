@@ -12,7 +12,7 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -48,7 +48,6 @@ export interface Merger {
   add(): Promise<void>;
 }
 
-const metres = (value: number) => (Math.round(value * 100) / 100).toString();
 const NO_PREVIEWS: readonly NewFeature[] = [];
 const NO_TARGETS: readonly RoofTarget[] = [];
 
@@ -96,8 +95,8 @@ export function useMerger(): Merger {
         if (part !== undefined) {
           setShapeState({
             roof: part.ridgeHeight - part.eavesHeight < 0.1 ? "flat" : "gable",
-            eaves: metres(part.eavesHeight),
-            ridge: metres(part.ridgeHeight),
+            eaves: metresText(part.eavesHeight),
+            ridge: metresText(part.ridgeHeight),
             ...UNTURNED,
           });
         }

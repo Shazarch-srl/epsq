@@ -121,7 +121,9 @@ code it touches at least as clear as it found it.
   them. A shared function speaks for all its callers; its messages never name one tool.
 - **Extend before adding.** Search for the concept (a helper, a type, a message, a hook)
   before writing a new one. Prefer extending what exists to a parallel path that does almost
-  the same thing.
+  the same thing. One-liners count: a rounding, a unit format, a message join has one home
+  (`toCentimetre` in `@epsq/geometry`, `problemText` in `agent/tool.ts`, `metresText` in
+  `apps/web/src/tool-inputs.ts`), not a copy at the foot of each module.
 - **Small, focused units.** A function does one thing you can name without "and"; past about
   60 lines of logic (a component's markup does not count) it is usually two. A module holds
   one concept; past about 600 lines, or when it mixes concerns (state, geometry, layout,

@@ -13,6 +13,7 @@ import {
   residuals,
 } from "./image-map.ts";
 import type { Opening, OpeningKind } from "./openings.ts";
+import { toCentimetre } from "./units.ts";
 
 /** An opening as seen in the photo: its four corners, in pixels, in any order. */
 export interface PhotoOpening {
@@ -78,15 +79,14 @@ function rectangle(corners: readonly Vec2[]) {
   const vs = corners.map((p) => p[1]);
   const [left, right] = [pair(us, false), pair(us, true)];
   const [bottom, top] = [pair(vs, false), pair(vs, true)];
-  const sill = bottom < ON_BASE ? 0 : centimetres(bottom);
+  const sill = bottom < ON_BASE ? 0 : toCentimetre(bottom);
   return {
-    offset: centimetres(left),
+    offset: toCentimetre(left),
     sill,
-    width: centimetres(right - left),
-    height: centimetres(top - sill),
+    width: toCentimetre(right - left),
+    height: toCentimetre(top - sill),
   };
 }
 
-const centimetres = (m: number) => Math.round(m * 100) / 100;
 const metres = (m: number) => `${m.toFixed(2)} m`;
 const refuse = (problem: string) => ({ ok: false as const, problem });
