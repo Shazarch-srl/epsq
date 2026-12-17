@@ -1100,6 +1100,13 @@ code {
   line-height: 1.5;
 }
 
+.welcome-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .welcome h2 {
   margin: 0;
   font-size: var(--text-lg);
@@ -3234,6 +3241,11 @@ code {
 .icon-button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* The welcome's close: into the card's padding, so the button sits in the corner. */
+.welcome-heading .icon-button {
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0 0;
 }
 
 .sheet-actions .icon-button {

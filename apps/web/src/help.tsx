@@ -12,6 +12,7 @@ import { useResource } from "./api.ts";
 import type { InstalledCase } from "./api-types.ts";
 import { type Command, shortcutLabel, useAllCommands, usePublishCommands } from "./commands.tsx";
 import { Icon } from "./icons.tsx";
+import { IconButton } from "./inspector-parts.tsx";
 
 /**
  * Help for people who do not know CityGML (docs/ux/guidelines.md, "For people new to
@@ -525,7 +526,10 @@ export function Welcome() {
   if (help.welcomed) return null;
   return (
     <section className="viewport-overlay welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">Welcome to EPSq</h2>
+      <div className="welcome-heading">
+        <h2 id="welcome-title">Welcome to EPSq</h2>
+        <IconButton icon="close" label="Close the welcome" onClick={help.setWelcomed} />
+      </div>
       <p className="muted">
         <i lang="la">Effigies Parvae Simulacraque</i>
       </p>
