@@ -22,7 +22,7 @@ _EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”
   </tr>
 </table>
 
-EPSq is a desktop application, free and open source. Version 0.1 is its first public release:
+EPSq is a desktop application, free and open source. Version 0.2 is its second public release:
 try it on the example or on a copy of your model, and keep backups.
 [What comes next](docs/product/roadmap.md)
 
