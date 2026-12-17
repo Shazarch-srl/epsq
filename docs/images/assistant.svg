@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-labelledby="title desc">
+<title id="title">Ask in words</title><desc id="desc">A photo of a facade with its windows and door found, a request and its answer, and the building with the openings put in.</desc>
+<rect width="480" height="480" rx="24" fill="#f0edf5"/>
+<rect x="48" y="96" width="194" height="276" rx="12" fill="#fffdfa" stroke="#d9d1e3" stroke-width="2"/>
+<path d="M84 342V190l66-60 64 64v152z" fill="#f1c79a" stroke="#d78656" stroke-width="2" stroke-linejoin="round"/>
+<g fill="#6f8796"><rect x="102" y="220" width="20" height="30" rx="2"/><rect x="140" y="220" width="20" height="30" rx="2"/><rect x="178" y="222" width="20" height="30" rx="2"/><rect x="102" y="270" width="20" height="30" rx="2"/><rect x="178" y="272" width="20" height="30" rx="2"/><rect x="139" y="306" width="22" height="34" rx="2"/></g>
+<g fill="none" stroke="#568a77" stroke-width="2.5" stroke-dasharray="5 4"><rect x="96" y="214" width="32" height="42" rx="4"/><rect x="134" y="214" width="32" height="42" rx="4"/><rect x="172" y="216" width="32" height="42" rx="4"/><rect x="96" y="264" width="32" height="42" rx="4"/><rect x="172" y="266" width="32" height="42" rx="4"/><rect x="133" y="300" width="34" height="44" rx="4"/></g>
+<rect x="268" y="96" width="166" height="58" rx="16" fill="#568a77"/>
+<path d="M288 119h112M288 136h70" stroke="#e9f1ef" stroke-width="7" stroke-linecap="round"/>
+<rect x="252" y="172" width="182" height="96" rx="16" fill="#fffdfa" stroke="#d9d1e3" stroke-width="2"/>
+<path d="M274 198h132M274 218h104" stroke="#ded8cf" stroke-width="7" stroke-linecap="round"/>
+<rect x="272" y="236" width="104" height="20" rx="10" fill="#d4e5dc"/><path d="m282 246 5 5 9-10" fill="none" stroke="#568a77" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M306 246h56" stroke="#9bb9ad" stroke-width="6" stroke-linecap="round"/>
+<path d="m306 330 54-30 70 36-54 30z" fill="#c1d9cb"/><path d="M306 330v66l70 36v-66z" fill="#a3c4b5"/><path d="m376 366 54-30v66l-54 30z" fill="#6c9c8b"/>
+<g fill="#fffdfa" stroke="#d78656" stroke-width="2"><path d="m318 350 12 6v14l-12-6z"/><path d="m340 361 12 6v14l-12-6z"/><path d="m318 380 12 6v14l-12-6z"/><path d="m340 389 13 7v22l-13-7z"/></g>
+<path d="M246 392c18 18 34 22 52 14" fill="none" stroke="#d78656" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/><path d="m288 398 11 8-13 4" fill="none" stroke="#d78656" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

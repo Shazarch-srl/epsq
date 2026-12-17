@@ -11,6 +11,7 @@ import { classLabel } from "@epsq/schema";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useResource } from "./api.ts";
 import { AnswerView } from "./ask.tsx";
+import { AllRequests, FeaturedRequests, nextBlank, type Request } from "./assistant-requests.tsx";
 import type { Member } from "./Completeness.tsx";
 import type { AskContext, Conversation } from "./conversation.ts";
 import { SETTINGS_URL } from "./desktop-types.ts";
@@ -30,14 +31,6 @@ interface Availability {
   readonly model?: string;
 }
 
-/** What one can ask, offered before the first question; the first asks EPSq itself. */
-const EXAMPLES = [
-  "What can you do?",
-  "Which buildings have no roof type?",
-  "Select the buildings whose geometry has problems",
-  "Export the buildings without a roof type as a table",
-];
-
 /** The Assistant panel's content: the conversation, and where to ask. */
 export function AssistantPanel(props: {
   readonly conversation: Conversation;
@@ -55,8 +48,9 @@ export function AssistantPanel(props: {
   const [photos, setPhotos] = useState<readonly AttachedPhoto[]>([]);
   const [photoProblem, setPhotoProblem] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
-  /** True while the past conversations show in place of this one. */
-  const [browsing, setBrowsing] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  /** What shows in place of the conversation: past ones, or requests to start from. */
+  const [instead, setInstead] = useState<"past" | "requests">();
   const end = useRef<HTMLDivElement>(null);
   const latest = conversation.exchanges.at(-1)?.answer;
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new step or reply, and is there when the tab comes back.
@@ -91,23 +85,40 @@ export function AssistantPanel(props: {
     }
     setPhotos((now) => [...now, ...added].slice(0, PHOTOS));
   };
+  /** Asks `request`, or puts it in the box with its first blank selected, and a photo asked for. */
+  const start = (request: Request) => {
+    setInstead(undefined);
+    if (request.start === "ask") return ask(request.words);
+    setQuestion(request.words);
+    if (request.start === "photo") picker.current?.click();
+    const blank = nextBlank(request.words);
+    // Once the box holds the words.
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      if (blank !== undefined) box.current?.setSelectionRange(...blank);
+    });
+  };
   const last = conversation.exchanges.length - 1;
   const reopen = (id: string) => {
     conversation.reopen(id);
-    setBrowsing(false);
+    setInstead(undefined);
   };
+  const showing = (view: "past" | "requests") => setInstead(instead === view ? undefined : view);
 
   return (
     <div className="assistant">
       <div className="assistant-thread" role="log" aria-label="Conversation">
-        {browsing ? (
+        {instead === "past" ? (
           <PastConversations
             past={conversation.past}
             onReopen={reopen}
             onForget={conversation.forget}
           />
+        ) : instead === "requests" ? (
+          <AllRequests onStart={start} />
         ) : conversation.exchanges.length === 0 ? (
-          <Welcome examples={ready ? EXAMPLES : []} onAsk={ask}>
+          <Welcome>
+            {ready && <FeaturedRequests onStart={start} onMore={() => setInstead("requests")} />}
             <RecentConversations past={conversation.past} onReopen={reopen} />
           </Welcome>
         ) : (
@@ -187,6 +198,7 @@ export function AssistantPanel(props: {
         )}
         <div className="assistant-input">
           <textarea
+            ref={box}
             aria-label="Ask the assistant"
             rows={2}
             value={question}
@@ -199,6 +211,15 @@ export function AssistantPanel(props: {
               void attach(files);
             }}
             onKeyDown={(e) => {
+              // Tab goes from one [blank] of a request to the next, then on as usual.
+              const blank =
+                e.key === "Tab" && !e.shiftKey
+                  ? nextBlank(question, e.currentTarget.selectionEnd)
+                  : undefined;
+              if (blank !== undefined) {
+                e.preventDefault();
+                e.currentTarget.setSelectionRange(...blank);
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 ask(question);
@@ -258,11 +279,22 @@ export function AssistantPanel(props: {
           <button
             type="button"
             className="panel-help"
+            aria-label="Requests to start from"
+            title="Requests to start from: what the assistant can do"
+            aria-pressed={instead === "requests"}
+            disabled={!ready}
+            onClick={() => showing("requests")}
+          >
+            <Icon name="requests" size={18} />
+          </button>
+          <button
+            type="button"
+            className="panel-help"
             aria-label="Past conversations"
             title="Past conversations"
-            aria-pressed={browsing}
-            disabled={!browsing && conversation.past.length === 0}
-            onClick={() => setBrowsing(!browsing)}
+            aria-pressed={instead === "past"}
+            disabled={instead !== "past" && conversation.past.length === 0}
+            onClick={() => showing("past")}
           >
             <Icon name="history" size={18} />
           </button>
@@ -274,7 +306,7 @@ export function AssistantPanel(props: {
             disabled={conversation.exchanges.length === 0}
             onClick={() => {
               conversation.startNew();
-              setBrowsing(false);
+              setInstead(undefined);
             }}
           >
             <Icon name="new" size={18} />
@@ -292,11 +324,9 @@ export function AssistantPanel(props: {
   );
 }
 
-/** Before the first question: what the assistant is for, and questions to start from. */
+/** Before the first question: what the assistant is for, and requests to start from. */
 function Welcome(props: {
-  readonly examples: readonly string[];
-  readonly onAsk: (question: string) => void;
-  /** The latest past conversations, to take one up again. */
+  /** The requests to start from and the latest past conversations. */
   readonly children: ReactNode;
 }) {
   return (
@@ -304,20 +334,10 @@ function Welcome(props: {
       <Icon name="ask" size={28} />
       <h3>Ask about your city model</h3>
       <p className="muted">
-        Find, count, check and export features, select them, or say what to prepare: changes come
-        back as a draft <Term topic="change-set">change set</Term> for you to review.
+        Find, count, check and export features, select them, or say what to prepare, also from a
+        photo: changes come back as a draft <Term topic="change-set">change set</Term> for you to
+        review.
       </p>
-      {props.examples.length > 0 && (
-        <ul className="assistant-examples" aria-label="For example">
-          {props.examples.map((example) => (
-            <li key={example}>
-              <button type="button" onClick={() => props.onAsk(example)}>
-                {example}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       {props.children}
     </div>
   );

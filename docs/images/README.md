@@ -5,7 +5,7 @@ Shazarch's brand files. `shazarch-on-white.png` adds a white background and marg
 colour logo so it remains visible in Markdown renderers with dark themes. These images are
 not covered by EPSq's licence.
 
-The three opening illustrations represent modelling, review and history. The screenshots
+The four opening illustrations represent modelling, the Assistant, review and history. The screenshots
 show EPSq with the official LoD 2 tile and terrain of Berlin Mitte. The survey and building
 register are training examples. [Dataset source and case files](../../cases/berlin-mitte/README.md)
 

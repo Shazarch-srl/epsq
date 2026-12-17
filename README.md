@@ -4,8 +4,10 @@
 
 EPSq gives people a place to create, explore and maintain CityGML city models together.
 Work directly with the model in 3D, bring in the sources that inform it, and check its
-geometry and meaning as it evolves. Every change can be reviewed and traced to the people,
-reasons and evidence behind it, so the model remains useful and trustworthy over time.
+geometry and meaning as it evolves. Ask in words, too: a language model you choose finds,
+checks and prepares changes, even from a photo of a facade. Every change can be reviewed and
+traced to the people, reasons and evidence behind it, so the model remains useful and
+trustworthy over time.
 
 _EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”._
 
@@ -13,9 +15,10 @@ _EPSq stands for Effigies Parvae Simulacraque, “small likenesses and images”
 
 <table>
   <tr>
-    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/model.svg" alt="" /><br /><strong>Model in context</strong><br />Draw from surveys, terrain and maps.</td>
-    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/review.svg" alt="" /><br /><strong>Review each change</strong><br />Check the proposal before committing.</td>
-    <td width="33%" align="center" valign="top"><img width="160" src="docs/images/history.svg" alt="" /><br /><strong>Keep the history</strong><br />Trace each revision to its sources.</td>
+    <td width="25%" align="center" valign="top"><img width="150" src="docs/images/model.svg" alt="" /><br /><strong>Model in context</strong><br />Draw from surveys, terrain and maps.</td>
+    <td width="25%" align="center" valign="top"><img width="150" src="docs/images/assistant.svg" alt="" /><br /><strong>Ask in words</strong><br />Find, check and prepare changes, even from a photo.</td>
+    <td width="25%" align="center" valign="top"><img width="150" src="docs/images/review.svg" alt="" /><br /><strong>Review each change</strong><br />Check the proposal before committing.</td>
+    <td width="25%" align="center" valign="top"><img width="150" src="docs/images/history.svg" alt="" /><br /><strong>Keep the history</strong><br />Trace each revision to its sources.</td>
   </tr>
 </table>
 
@@ -73,6 +76,12 @@ and on Windows with WSL, you can [run EPSq from its source](#develop).
 
 - **Find and edit features.** Search by name, class, area and attributes. Edit in forms that come
   from the database's own schema and code lists, one feature or many at once.
+- **Work with AI, on your terms.** Ask a language model you choose, a local one included, in
+  plain words: "Which features lack what the profile requires?", "Select the buildings whose
+  geometry has problems", "Give the selected building a gable roof, eaves at 9 m". Attach a photo
+  of a facade and it puts in the doors and windows it shows, measured through the wall's corners
+  whatever the angle of the photo. Requests to start from show what it can do. Each value it
+  proposes says where its source states it, and only a person commits.
 - **Draw precisely.** Snap to corners, facades and vector layers, set guides at measured offsets,
   type exact lengths. Draw buildings with flat, shed, gable and hip roofs, add parts, correct a
   roof, split and merge, place doors and windows. Each feature keeps its identity through the edit.
@@ -82,11 +91,6 @@ and on Windows with WSL, you can [run EPSq from its source](#develop).
   edit introduces, and missing attributes or values outside your code lists.
 - **Review, commit, trace.** Every change goes through a draft with a reason and a source. Compare
   old and new, commit, and later see who changed what and why. Nothing is overwritten.
-- **Work with AI, on your terms.** Ask a language model you choose, a local one included, to search,
-  count, check and export the model and propose edits, each value with where its source states it.
-  Attach a photo of a facade and it puts the doors and windows it shows in the wall, measured
-  through the wall's corners, whatever the angle the photo was taken from. Only a person can
-  commit them.
 
 ## CityGML and interoperability
 

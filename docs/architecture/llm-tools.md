@@ -126,7 +126,12 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   a draft. The question box stays at the bottom of the panel, with what the question goes
   with (the selection, the open draft), Past conversations and New conversation beside it;
   help is in the panel's heading. Before the first question the panel says what the
-  assistant is for, offers examples and lists the latest past conversations.
+  assistant is for, shows four requests to start from as cards and lists the latest past
+  conversations; the light bulb beside the question box lists every request to start from,
+  by what it does (`apps/web/src/assistant-requests.tsx`). A request asks at once, goes into
+  the box with its [blanks] for the person's values (the first selected, Tab to the next),
+  or asks for a photo first. When a kind joins the catalogue, a request to start from shows
+  it.
 
 - **Conversation.** Each question goes with up to 20 earlier questions and their replies, so
   "and their heights?" follows on. The editor keeps the conversation in the browser for the
@@ -214,5 +219,5 @@ other, or says why not under Follow-ups:
 - **New classes, properties and code lists** need nothing: the tools read the registry. A
   tool that names classes in its description or examples is a bug (ADR-0002).
 - **Then** the tool table and status above, the GUIDE (`agent/guide.ts`), the Assistant's
-  "What can you do?" (`SYSTEM` in `agent/assistant.ts`), its examples
-  (`apps/web/src/assistant.tsx`) and the step texts (`apps/web/src/ask.tsx`) say what changed.
+  "What can you do?" (`SYSTEM` in `agent/assistant.ts`), its requests to start from
+  (`apps/web/src/assistant-requests.tsx`) and the step texts (`apps/web/src/ask.tsx`) say what changed.

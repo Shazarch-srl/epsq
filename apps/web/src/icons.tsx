@@ -68,6 +68,7 @@ import {
   mdiLaptop,
   mdiLayersOutline,
   mdiLayersTriple,
+  mdiLightbulbOutline,
   mdiLinkVariant,
   mdiMagnify,
   mdiMapMarkerOutline,
@@ -257,6 +258,8 @@ const PATHS = {
   "local-project": mdiLaptop,
   /** A 3DCityDB managed elsewhere, reached through a saved connection. */
   connection: mdiDatabaseOutline,
+  /** Requests to start from in the Assistant. */
+  requests: mdiLightbulbOutline,
   /** The example that comes with EPSq Desktop (ADR-0033). */
   example: mdiMapMarkerOutline,
   /** A saved project's settings. */
