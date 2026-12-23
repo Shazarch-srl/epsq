@@ -18,7 +18,6 @@ import {
   type FootprintProblem,
   isRectangle,
   snapBuildingPartCorner,
-  squareUp,
   toFootprint,
   treeAttributes,
   type Vec2,
@@ -26,14 +25,19 @@ import {
 } from "@epsq/geometry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTrackActivity } from "./activity.tsx";
-import { type Resource, send, useResource } from "./api.ts";
+import { type Resource, useResource } from "./api.ts";
 import type { GroundReading } from "./api-types.ts";
 import { type Built, buildFeature, type Corner, num } from "./build-feature.ts";
+import { transform } from "./crs-transform.ts";
 import { asFirstPart, type DraftBuilding } from "./draft-building.ts";
 import { useEditing } from "./editing.tsx";
+import { suggestedBase, useGroundReading } from "./ground-reading.ts";
 import { MAKERS, type Maker, makerOf, presetsOf } from "./makers.ts";
+import { useCornerMoves } from "./outline-corners.tsx";
 import { type ContactSide, type PartContactPoint, sharedPartSide } from "./part-contact.ts";
+import { type ToolHistory, useToolSteps } from "./tool-history.ts";
 import {
+  changeOf,
   DEFAULT_SHAPE,
   type Generator,
   isPointKind,
@@ -77,6 +81,7 @@ export interface Builder {
   readonly ground: GroundReading | undefined;
   readonly groundApplied: boolean;
   useGround(): void;
+  readonly history: ToolHistory;
   readonly contactSides: readonly ContactSide[];
   readonly sharedSide: ContactSide | undefined;
   readonly footprint: Footprint | undefined;
@@ -102,6 +107,9 @@ export interface Builder {
   addCorner(ecef: Vec3, contact?: PartContactPoint): void;
   undo(): void;
   finish(): void;
+  /** Take a corner of the finished outline to an Earth-centred place, or to plan coordinates. */
+  moveCorner(index: number, ecef: Vec3): void;
+  setCorner(index: number, at: Vec2): void;
   cancel(): void;
   /** Draw the outline again, or click again where the object stands. */
   redraw(): void;
@@ -114,16 +122,6 @@ export interface Builder {
 
 /** A second click this close to the last corner (m) is a double click, not a corner. */
 const SAME_CORNER = 0.01;
-
-/** Points between the database CRS and Earth-centred coordinates, by the server (PostGIS). */
-export async function transform(
-  points: readonly Vec3[],
-  to: "ecef" | "database",
-  signal?: AbortSignal,
-) {
-  const sent = await send<{ points: Vec3[] }>("POST", "/transform", { to, points }, signal);
-  return sent.ok ? sent.data.points : undefined;
-}
 
 /** The fields a tool starts with: its first preset, for tools that have presets. */
 const startShape = (maker: Maker): Shape => ({ ...DEFAULT_SHAPE, ...presetsOf(maker)[0]?.fields });
@@ -171,30 +169,13 @@ export function useBuilder(
   }, []);
   const [problems, setProblems] = useState<string[]>([]);
   const [shape, setShapeState] = useState<Shape>(DEFAULT_SHAPE);
-  const [ground, setGround] = useState<GroundReading>();
-  const [groundApplied, setGroundApplied] = useState(false);
-  const groundRun = useRef(0);
-  const editedBase = useRef(false);
-  /** The terrain under what was drawn: suggests the ground, unless no layer covers it. */
-  const readGround = useCallback(
-    async (points: readonly Vec2[], source: "terrain" | "shared side" = "terrain") => {
-      const run = ++groundRun.current;
-      editedBase.current = false;
-      setGround(undefined);
-      setGroundApplied(false);
-      const sent = await track("Reading the ground from the terrain", () =>
-        send<GroundReading | null>("POST", "/terrains/ground", { points }),
-      );
-      if (run !== groundRun.current || !sent.ok || sent.data === null) return;
-      const reading = sent.data;
-      setGround(reading);
-      if (!editedBase.current && source === "terrain") {
-        setShapeState((s) => ({ ...s, base: reading.lowest.toFixed(2) }));
-        setGroundApplied(true);
-      }
-    },
-    [track],
-  );
+  const {
+    ground,
+    read: readGround,
+    reset: resetGround,
+    leave: leaveGround,
+    use: takeGround,
+  } = useGroundReading((base) => setShapeState((s) => ({ ...s, base })));
   const [objectid, setObjectid] = useState("");
   const [replacing, setReplacing] = useState(false);
   const [placed, setPlaced] = useState(0);
@@ -207,15 +188,25 @@ export function useBuilder(
   useEffect(() => () => drawingRun.current?.abort(), []);
 
   const resetDrawing = () => {
-    groundRun.current++;
-    setGround(undefined);
-    setGroundApplied(false);
+    resetGround();
     drawingRun.current?.abort();
     const next = new AbortController();
     drawingRun.current = next;
     queue.current = Promise.resolve();
     return next.signal;
   };
+  const history = useToolSteps(
+    () => ({ stage, corners: cornersRef.current, shape, ground }),
+    (step) => {
+      if (step.stage === "drawing") resetDrawing();
+      resetGround(step.ground);
+      setStage(step.stage);
+      setCorners(step.corners);
+      setShapeState(step.shape);
+      setProblems([]);
+    },
+  );
+  const { record } = history;
   const point = isPointKind(maker.kind);
 
   const partMode = assembly !== undefined;
@@ -306,8 +297,20 @@ export function useBuilder(
     [readGround],
   );
 
+  const cornerMoves = useCornerMoves({
+    corners: () => cornersRef.current,
+    keep(next, outline) {
+      record();
+      setProblems([]);
+      setCorners(next);
+      if (ground.applied) void readGround(outline.points);
+    },
+    refuse: (problem) => setProblems([problem]),
+  });
+
   const newObjectid = () => setObjectid(`epsq-${crypto.randomUUID()}`);
   const drawPart = () => {
+    history.clear();
     resetDrawing();
     setReplacing(false);
     setCorners([]);
@@ -344,6 +347,8 @@ export function useBuilder(
   }, [drawable]);
 
   return {
+    ...cornerMoves,
+    history,
     stage,
     objectid,
     maker,
@@ -351,13 +356,11 @@ export function useBuilder(
     corners,
     problems,
     shape,
-    ground,
-    groundApplied,
+    ground: ground.reading,
+    groundApplied: ground.applied,
     useGround() {
-      if (ground === undefined) return;
-      editedBase.current = true;
-      setGroundApplied(true);
-      setShapeState((s) => ({ ...s, base: ground.lowest.toFixed(2) }));
+      record();
+      takeGround();
     },
     contactSides,
     sharedSide,
@@ -388,6 +391,7 @@ export function useBuilder(
       setAssembly((current) => (current === undefined ? current : { ...current, virtual }));
     },
     start(next) {
+      history.clear();
       setAssembly(undefined);
       resetDrawing();
       setMaker(next);
@@ -411,6 +415,7 @@ export function useBuilder(
       const signal = resetDrawing();
       const ecef = await track("Opening the draft geometry", () => transform(crs, "ecef", signal));
       if (signal.aborted || ecef === undefined) return false;
+      history.clear();
       setAssembly(
         restored === undefined
           ? undefined
@@ -442,6 +447,7 @@ export function useBuilder(
           first !== undefined &&
           distance(first.ecef, ecef) < 1e-6
         ) {
+          record();
           finishWith(list);
           return;
         }
@@ -460,6 +466,8 @@ export function useBuilder(
           return;
         }
         setProblems([]);
+        // The two corners a rectangle's depth gives are one step.
+        record(rectangleRef.current && cornersRef.current.length >= 2 ? "rectangle" : undefined);
         if (!point) {
           const next = [
             ...cornersRef.current,
@@ -480,7 +488,8 @@ export function useBuilder(
     undo() {
       const signal = drawingRun.current?.signal;
       queue.current = queue.current.then(() => {
-        if (signal?.aborted) return;
+        if (signal?.aborted || cornersRef.current.length === 0) return;
+        record();
         setCorners(cornersRef.current.slice(0, -1));
         setProblems([]);
       });
@@ -498,57 +507,43 @@ export function useBuilder(
           setProblems(["Put down at least 3 corners first."]);
           return;
         }
+        record();
         finishWith(cornersRef.current);
       });
     },
     cancel() {
+      history.clear();
       setAssembly(undefined);
-      groundRun.current++;
-      setGround(undefined);
-      setGroundApplied(false);
+      resetGround();
       drawingRun.current?.abort();
       setStage("idle");
       setCorners([]);
       setProblems([]);
     },
     redraw() {
+      record();
       resetDrawing();
       setStage("drawing");
       setCorners([]);
       setProblems([]);
-    },
-    squareCorners() {
-      const list = cornersRef.current;
-      if (sharedPartSide(list) !== undefined) return;
-      const squared = squareUp(list.map((c): Vec2 => [c.crs[0], c.crs[1]]));
-      if (squared === undefined) return;
-      // Earth-centred corners only close a drawing in progress; this comes after, so they stay.
-      setCorners(
-        list.map((c, i) => {
-          const [x, y] = squared[i] ?? [c.crs[0], c.crs[1]];
-          return { ecef: c.ecef, crs: [x, y, c.crs[2]] };
-        }),
-      );
     },
     setRectangle(on) {
       rectangleRef.current = on;
       setRectangleState(on);
     },
     setShape(patch) {
-      if (patch.base !== undefined) {
-        editedBase.current = true;
-        setGroundApplied(false);
-      }
+      record(changeOf(patch));
+      if (patch.base !== undefined) leaveGround();
       setShapeState((s) => ({ ...s, ...patch }));
     },
     async add() {
       if (!editing.canEdit || editing.busy) return false;
       // A ground height read from a terrain layer cites the layer's file (ADR-0021).
       const groundSource =
-        groundApplied &&
-        ground !== undefined &&
-        num(shape.base) === Number(ground.lowest.toFixed(2))
-          ? ground.layer.sourceId
+        ground.applied &&
+        ground.reading !== undefined &&
+        num(shape.base) === Number(suggestedBase(ground.reading))
+          ? ground.reading.layer.sourceId
           : undefined;
       const citeGround = async () => {
         if (groundSource !== undefined) await editing.addSource(groundSource);
@@ -587,6 +582,7 @@ export function useBuilder(
           onExtended(snapshot.version);
         }
         await citeGround();
+        history.clear();
         setAssembly(undefined);
         setObjectid(assembly.root);
         setStage("idle");
@@ -607,6 +603,7 @@ export function useBuilder(
           await editing.setProperty([objectid], name, [value]);
         }
       }
+      history.clear();
       onAdded(objectid);
       if (point && !replacing) {
         // Keep placing with the same sizes: a row of trees or bollards is many clicks.

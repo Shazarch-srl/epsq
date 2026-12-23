@@ -7,10 +7,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditing } from "../editing.tsx";
 import { Icon } from "../icons.tsx";
-import type { ToolGuide, ToolKind } from "./tool-guide.ts";
+import type { ToolGuide, ToolKind } from "./guide-parts.ts";
 
 /** The inspector element that holds the fields of the tool under way. */
 export const TOOL_FIELDS_ID = "tool-fields";
+
+/** What ⌘Z does while the tool under way has steps of its own. */
+const UNDO = { keys: "⌘Z", does: "undo the last step" };
 
 /** How long a notice stays, in milliseconds: long enough to read two short lines. */
 const NOTICE_MS = 5000;
@@ -126,6 +129,10 @@ export function ToolGuidePanel(props: {
       <div className="viewport-overlay tool-guide only-notice">{noticeLine}</div>
     );
   }
+  // Every tool with steps of its own says so the same way.
+  const keys = guide.history?.canUndo
+    ? [...guide.keys.slice(0, -1), UNDO, ...guide.keys.slice(-1)]
+    : guide.keys;
   return (
     <div className="tool-guide-stack">
       {partSideLabel !== undefined && <p className="part-side-caption">{partSideLabel}</p>}
@@ -167,9 +174,9 @@ export function ToolGuidePanel(props: {
             ))}
           </div>
         )}
-        {guide.keys.length > 0 && (
+        {keys.length > 0 && (
           <ul className="tool-keys" aria-label="Keys">
-            {guide.keys.map((hint) => (
+            {keys.map((hint) => (
               <li key={hint.keys}>
                 <kbd className="shortcut">{hint.keys}</kbd> {hint.does}
               </li>

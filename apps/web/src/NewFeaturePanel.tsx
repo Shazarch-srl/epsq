@@ -14,6 +14,7 @@ import { useEditing } from "./editing.tsx";
 import { CityGmlName, Term } from "./help.tsx";
 import type { Builder } from "./new-feature.tsx";
 import { PointPanel } from "./new-object.tsx";
+import { OutlineCorners } from "./outline-corners.tsx";
 import { ToolPreparation } from "./ToolPreparation.tsx";
 import type { RoofType } from "./tool-inputs.ts";
 import {
@@ -260,6 +261,7 @@ function NewBuildingPanel(props: { readonly builder: Builder }) {
               to allow a hip roof.
             </p>
           )}
+          <OutlineCorners builder={builder} />
           {assembly === undefined && (
             <fieldset className="value-fields">
               <legend>Level of detail</legend>
@@ -431,6 +433,7 @@ function NewAreaPanel(props: { readonly builder: Builder }) {
             value={shape.base}
             onChange={(base) => setShape({ base })}
           />
+          <OutlineCorners builder={builder} />
           <details className="inspector-more">
             <summary>Level of detail · LoD {shape.areaLod}</summary>
             <fieldset className="value-fields">

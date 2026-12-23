@@ -14,8 +14,10 @@ import {
   featureIndices,
   featureRanges,
   rootsOf,
+  shownSurface,
   visibleIndices,
 } from "./feature-ranges.ts";
+import { createHandles } from "./handles.ts";
 import { createImageryLayers } from "./imagery-layers.ts";
 import { createLocalFrame } from "./local-frame.ts";
 import { createMapFeatureOverlay } from "./map-feature-overlay.ts";
@@ -208,6 +210,16 @@ export function createThreeViewport(
     snapTolerance: drawing.snapTolerance,
     snapCornersNear,
   });
+  const handles = createHandles({
+    canvas,
+    scene,
+    camera,
+    frame,
+    cornerAt: drawing.cornerAt,
+    pointAt: picking.snappedPointAt,
+    onHandle: callbacks.onHandle,
+    invalidate,
+  });
   const annotations = createAnnotationLines({ scene, frame, frameBox: rig.frameBox, invalidate });
   const terrain = createTerrainLayers({
     scene,
@@ -243,6 +255,7 @@ export function createThreeViewport(
     mapOverlay.setColor(palette.reference);
     outlines.setColor(palette.before);
     drawing.setPalette(palette);
+    handles.setPalette(palette);
     selectionOutline.setColor(palette.selection);
     hoverOutline.setColor(palette.hoverSelected);
   };
@@ -265,6 +278,7 @@ export function createThreeViewport(
     if (mesh !== undefined && appearance.rendering === "shaded") contactShading.update();
     renderer.render(scene, camera);
     drawing.afterRender();
+    handles.afterRender();
   }
 
   const resize = () => {
@@ -680,18 +694,8 @@ export function createThreeViewport(
       const ids = groupIds(objectids);
       if (ids.size === 0 || batch === undefined || mesh === undefined) return false;
       if (ids.size === 1) return frameFeature([...ids][0] ?? 0);
-      const box3 = new THREE.Box3();
-      const point = new THREE.Vector3();
-      for (const featureId of ids) {
-        const range = ranges.get(featureId);
-        if (range === undefined) continue;
-        for (let i = range.start * 3; i < (range.start + range.count) * 3; i += 3) {
-          const p = batch.positions;
-          box3.expandByPoint(point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0));
-        }
-      }
-      box3.translate(mesh.position);
-      return rig.frameBox(box3);
+      const shown = [...ids].flatMap((featureId) => ranges.get(featureId) ?? []);
+      return rig.frameRanges(batch.positions, shown, mesh.position);
     },
 
     frameExtent(corners) {
@@ -790,6 +794,7 @@ export function createThreeViewport(
     previewPartSide: drawing.previewPartSide,
     choosePartSide: drawing.choosePartSide,
     putCornerAlong: drawing.putCornerAlong,
+    putCornerOn: drawing.putCornerOn,
     addGuide: drawing.addGuide,
 
     showLoading(area) {
@@ -830,19 +835,9 @@ export function createThreeViewport(
     surfaceOf(objectid) {
       const feature = batch?.features.find((f) => f.objectid === objectid);
       const range = feature === undefined ? undefined : ranges.get(feature.id);
-      if (batch === undefined || range === undefined || range.count === 0) return undefined;
-      const { positions, normals, origin } = batch;
-      const facing: [number, number, number] = [0, 0, 0];
-      const corners = Array.from({ length: range.count }, (_, k): Vec3 => {
-        const i = 3 * (range.start + k);
-        for (const c of [0, 1, 2] as const) facing[c] += normals[i + c] ?? 0;
-        return [
-          (positions[i] ?? 0) + origin[0],
-          (positions[i + 1] ?? 0) + origin[1],
-          (positions[i + 2] ?? 0) + origin[2],
-        ];
-      });
-      return { corners, facing };
+      return batch === undefined || range === undefined || range.count === 0
+        ? undefined
+        : shownSurface(batch, range);
     },
 
     showPlacement(lines) {
@@ -850,6 +845,7 @@ export function createThreeViewport(
     },
 
     showSketch: drawing.showSketch,
+    showHandles: handles.showHandles,
 
     showDrafts(next) {
       if (drafts !== undefined) {
@@ -946,6 +942,7 @@ export function createThreeViewport(
       mapOverlay.dispose();
       imagery.dispose();
       drawing.dispose();
+      handles.dispose();
       selectionOutline.dispose();
       hoverOutline.dispose();
       annotations.dispose();

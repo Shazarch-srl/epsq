@@ -23,8 +23,8 @@ import {
 } from "@epsq/geometry";
 import { useEffect, useMemo, useState } from "react";
 import { useBeginActivity } from "./activity.tsx";
+import { transform } from "./crs-transform.ts";
 import { type Editing, useEditing } from "./editing.tsx";
-import { transform } from "./new-feature.tsx";
 
 /** Draft features the Inspector can identify by object ID without reading the model. */
 export function useDraftFeatures({ open, canEdit }: Pick<Editing, "open" | "canEdit">) {

@@ -1,5 +1,6 @@
 import type { MeshBatch, Ray, Vec3 } from "@epsq/geometry";
 import type { ContactSide, PartContactPoint } from "../part-contact.ts";
+import type { Handle, HandleChange } from "./handles.ts";
 
 /** A part side and its positions in the renderer's world coordinates. */
 export interface PartSideTarget {
@@ -143,6 +144,8 @@ export interface ViewportCallbacks {
     picked: { readonly feature: PickedFeature } | { readonly draft: string },
     at: { readonly x: number; readonly y: number },
   ) => void;
+  /** A handle dragged, moved with the arrow keys or opened, by its id. */
+  readonly onHandle?: (id: string, change: HandleChange) => void;
   /** A vector map layer's feature under a click where no feature of the model is. */
   readonly onPickMapFeature?: (layer: string, index: number) => void;
 }
@@ -204,6 +207,11 @@ export interface Viewport {
    */
   putCornerAlong(distance: number): boolean;
   /**
+   * Put the next corner where a vertical line, Earth-centred and pointing up from below the
+   * ground, meets the drawing plane (typed coordinates); false when it meets none.
+   */
+  putCornerOn(line: Ray): boolean;
+  /**
    * With two corners down, the pointer or a typed length gives the rectangle on their side:
    * a click or `putCornerAlong` puts its other two corners.
    */
@@ -242,6 +250,11 @@ export interface Viewport {
   showPlacement(lines: readonly (readonly Vec3[])[]): void;
   /** Draw Earth-centred corners as an open sketch or a finished outline. Empty hides it. */
   showSketch(points: readonly Vec3[], closed?: boolean): void;
+  /**
+   * Handles to drag over the view, in place of those shown, and Earth-centred lines that
+   * outline the shape they move; empty for none.
+   */
+  showHandles(handles: readonly Handle[], lines: readonly (readonly Vec3[])[]): void;
   /** Features not in the database yet, drawn apart; undefined hides them. */
   showDrafts(batch: MeshBatch | undefined): void;
   /** Highlight one draft by objectid, or none. */

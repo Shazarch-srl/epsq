@@ -51,6 +51,12 @@ export interface CameraRig {
   frameBox(box: THREE.Box3, facing?: THREE.Vector3): boolean;
   /** Fly to the vertices `range` of `positions`, drawn at `offset`. */
   frameRange(positions: Float32Array, range: FeatureRange, offset: THREE.Vector3): void;
+  /** Fit all of several ranges of `positions`, drawn at `offset`; false without any vertex. */
+  frameRanges(
+    positions: Float32Array,
+    ranges: readonly FeatureRange[],
+    offset: THREE.Vector3,
+  ): boolean;
   /** Face a wall, Earth-centred, as `Viewport.faceWall` says; whether the camera moved. */
   faceWall(
     wall: { readonly corners: readonly Vec3[]; readonly outwards: Vec3 } | undefined,
@@ -223,6 +229,16 @@ export function createCameraRig(options: {
     },
     frameAt,
     frameBox,
+    frameRanges(positions, ranges, offset) {
+      const box = new THREE.Box3();
+      const point = new THREE.Vector3();
+      for (const { start, count } of ranges) {
+        for (let i = start; i < start + count; i++) {
+          box.expandByPoint(point.fromArray(positions, i * 3));
+        }
+      }
+      return frameBox(box.translate(offset));
+    },
     frameRange(positions, range, offset) {
       const box = new THREE.Box3();
       const point = new THREE.Vector3();

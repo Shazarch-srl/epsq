@@ -37,8 +37,7 @@ and windows in a wall, in metres or from a photo attached in the Assistant, read
 through its corners matched in the photo (ADR-0037), and moves, resizes or removes those a
 wall or the draft has. The photo stays on the wall as a source of the draft, for the reviewer
 to compare. It lays a photo, straightened onto its wall, as the wall's texture, or takes a
-texture off. Still to do: keeping a photo that a value was read from, and MCP for the person's
-own clients.
+texture off. Still to do: MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 
@@ -83,21 +82,6 @@ Version 0.1 is released for macOS on Apple silicon. Still to do:
 
 ## Priorities after R12
 
-### R13 — More flexible drawing and editing
-
-Review the tools together, starting with common tasks such as drawing a footprint, adding
-a construction part and correcting a roof. Make selection, snapping, guides, dimensions,
-preview and undo work consistently across tools. Bring SketchUp-style direct manipulation
-into the 3D view where it helps, starting with adjusting heights and placing or moving
-corners. Pair it with precise keyboard input for dimensions and corner coordinates. Combine
-overlapping steps and controls where the tasks use the same interaction. Keep geometry
-classified and valid by construction, following the [geometry decision](../adr/0006-constrained-geometry-kernel.md)
-and the [UX guidelines](../ux/guidelines.md).
-
-**Exit check.** Draw a measured footprint, add a part and adjust a roof on a reproducible
-model. Verify snapping, typed dimensions and direct manipulation in the 3D view. Check that
-the preview matches the geometry added to the draft, and that undo restores the prior shape.
-
 ### R14 — Import CityGML files in the editor
 
 Start with CityGML 3.0 in its GML encoding (`.gml` and `.xml`). Inspect the file before
@@ -120,7 +104,8 @@ Find which existing shells can be edited while preserving their detail, includin
 with only LoD 3 and walls made of multiple polygons. Use real cases to prioritise further
 operations, including roof and non-rectangular openings. Review how people select the
 host surface, see which LoD they are editing, and inspect openings and validation findings.
-Apply the shared drawing and editing interactions from R13 where the analysis finds gaps.
+Apply the shared drawing and editing interactions of R13 where the analysis finds gaps, such
+as handles on openings and corners added to or taken out of a finished outline.
 
 **Exit check.** Document supported edits and known limits against the cases. Demonstrate
 an edit on an existing LoD 3 model with a valid shell, then export and read it back to
@@ -140,6 +125,7 @@ blocked, before the person starts drawing.
 | R7        | Check a commit from another client, then export and read back the model and its history.                                     | [External check](../tutorial/berlin-mitte.md#8-check-from-outside-epsq), [export](../tutorial/berlin-mitte.md#9-export-the-model-and-read-it-back) and [exchange checks](../architecture/data-reliability.md#read-back) |
 | R8        | Place, move and remove doors and windows in a closed LoD 3 shell.                                                            | [Place openings](../tutorial/berlin-mitte.md#6-put-the-door-and-the-window-in-the-gable-end) and [ADR-0024](../adr/0024-openings-are-filling-surfaces-in-an-lod3-shell.md)                                              |
 | R9        | Align a survey photo to a facade and commit it as a sourced CityGML texture.                                                 | [Apply the photo](../tutorial/berlin-mitte.md#7-lay-the-surveys-photo-on-the-gable-end) and [ADR-0025](../adr/0025-facade-photos-become-rectified-textures.md)                                                          |
+| R13       | Drag heights and corners in the 3D view, type lengths and coordinates, and undo step by step inside every drawing tool.      | [Exit check](../../apps/web/src/viewport/direct-editing.test.ts) and [tools in the UX guidelines](../ux/guidelines.md#a-professional-tool-kept-minimal)                                                                 |
 
 The earlier M0–M4 milestones established the registry, the change ledger, LoD 1 and LoD 2
 authoring, the Blender and MCP workflows, and editing beyond buildings.

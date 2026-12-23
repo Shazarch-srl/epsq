@@ -10,7 +10,15 @@ import { usePendingActivity } from "./activity.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
-import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { type ToolHistory, useToolSteps } from "./tool-history.ts";
+import {
+  changeOf,
+  metresText,
+  type RoofShape,
+  roofInputs,
+  roofOf,
+  UNTURNED,
+} from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -44,6 +52,7 @@ export interface RoofCorrector {
     | undefined;
   /** The new shape to draw in place of the target, while the tool is open. */
   readonly preview: NewFeature | undefined;
+  readonly history: ToolHistory;
   start(target: RoofTarget, options?: ReadOptions): void;
   setShape(patch: Partial<RoofShape>): void;
   cancel(): void;
@@ -65,9 +74,12 @@ export function useRoofCorrector(): RoofCorrector {
     ridge: "",
     ...UNTURNED,
   });
+  const history = useToolSteps(() => shape, setShapeState);
+  const { clear } = history;
 
   const start = useCallback(
     (next: RoofTarget, options: ReadOptions = {}) => {
+      clear();
       setTarget(next);
       setPart({ status: "loading" });
       void readSurfaces(next, options).then((read) => {
@@ -85,7 +97,7 @@ export function useRoofCorrector(): RoofCorrector {
         });
       });
     },
-    [readSurfaces],
+    [readSurfaces, clear],
   );
 
   const built = useMemo((): RoofCorrector["built"] => {
@@ -101,9 +113,10 @@ export function useRoofCorrector(): RoofCorrector {
   }, [target, part, shape]);
 
   const cancel = useCallback(() => {
+    clear();
     setTarget(undefined);
     setPart(undefined);
-  }, []);
+  }, [clear]);
 
   return {
     target,
@@ -111,8 +124,12 @@ export function useRoofCorrector(): RoofCorrector {
     shape,
     built,
     preview: built?.ok === true ? built.feature : undefined,
+    history,
     start,
-    setShape: (patch) => setShapeState((current) => ({ ...current, ...patch })),
+    setShape(patch) {
+      history.record(changeOf(patch));
+      setShapeState((current) => ({ ...current, ...patch }));
+    },
     cancel,
     async add() {
       if (built?.ok !== true) return;

@@ -60,6 +60,11 @@ const TOPICS = [
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
+    id: "drawing",
+    term: "Drawing precisely",
+    text: "Corners snap to what is near them. Type a length and press Enter to put the next corner that far towards the pointer, or type X, a space and Y for its coordinates in the database CRS. Shift keeps a right angle, X draws a rectangle and P adds a guide along a facade, at the length typed. F shows the shape being drawn. Once the shape is made, drag its handles: round ones change heights, square ones move corners. Shift takes the height of what the pointer is on, or squares the corner, and Escape gives up the drag. Click a handle, or press Enter on it, to type its value in the inspector; the arrow keys move it by 10 cm. ⌘Z takes back the tool's last step, ⇧⌘Z does it again.",
+  },
+  {
     id: "roof-shapes",
     term: "Roof shapes",
     text: "Flat has one level surface. Shed has one slope. Gable has two slopes meeting at a ridge. Hip has four slopes and forms a pyramid over a square footprint.",
@@ -161,7 +166,7 @@ const PLACES = [
   {
     id: "changes",
     term: "Change set",
-    text: "The Changes tab holds the open change set, named at its top, in sections that fold: what it changes, one change a row with its Undo at the end; ⌘Z and ⇧⌘Z undo and redo the last steps. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
+    text: "The Changes tab holds the open change set, named at its top, in sections that fold: what it changes, one change a row with its Undo at the end; ⌘Z and ⇧⌘Z undo and redo the last steps, those of the tool under way first. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
   },
   {
     id: "commands",

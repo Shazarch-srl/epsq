@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useBeginActivity } from "../activity.tsx";
-import { transform } from "../new-feature.tsx";
+import { transform } from "../crs-transform.ts";
 import type { ContactSide } from "../part-contact.ts";
 import type { PartSideTarget } from "./viewport.ts";
 

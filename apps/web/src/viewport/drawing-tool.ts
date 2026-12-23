@@ -8,18 +8,18 @@ import type { Vec3 } from "@epsq/geometry";
 import * as THREE from "three";
 import type { PartContactPoint } from "../part-contact.ts";
 import { createDrawingReferences } from "./drawing-references.ts";
-import { type DrawPoint, drawingPlaneHit, FACADE_REACH, snapDrawPoint } from "./drawing-snap.ts";
+import {
+  type DrawPoint,
+  drawingPlaneHit,
+  FACADE_REACH,
+  type SnapTargets,
+  snapDrawPoint,
+  targetsPast,
+} from "./drawing-snap.ts";
 import { createGuideOverlay, guideOcclusion } from "./guide-overlay.ts";
 import type { LocalFrame } from "./local-frame.ts";
 import { createPartSideOverlay, type PartSideHit } from "./part-side-overlay.ts";
-import {
-  type Guide,
-  guideFrom,
-  type PlanPoint,
-  type PlanSegment,
-  rectangleFrom,
-  segmentNear,
-} from "./sketch.ts";
+import { type Guide, guideFrom, type PlanSegment, rectangleFrom, segmentNear } from "./sketch.ts";
 import { placeSketchLabels, sketchLabels } from "./sketch-labels.ts";
 import type { PartSideDrawing, Tool, Viewport, ViewportCallbacks } from "./viewport.ts";
 import type { Palette } from "./viewport-palette.ts";
@@ -33,16 +33,6 @@ const LOCAL_GROUND_RADIUS = 40;
 /** Where the pointer is over the canvas (client px), and whether Shift is held. */
 export type DrawPointer = { readonly x: number; readonly y: number; readonly shift: boolean };
 
-/** What drawing snaps to, around local or plan points. */
-export interface SnapTargets {
-  /** Corners of the shown buildings and drafts: a drawn corner stands at their foot. */
-  cornersNear(point: THREE.Vector3, radius: number): THREE.Vector3[];
-  /** Those corners and vector layers' vertices: all of them snap. */
-  snapCornersNear(point: THREE.Vector3, radius: number): THREE.Vector3[];
-  /** Facades of the shown buildings and drafts, and vector layers' edges. */
-  facadesNear(at: PlanPoint, radius: number): PlanSegment[];
-}
-
 /** The `Viewport` methods the drawing tool answers, as the viewport documents them. */
 type DrawingMethods = Pick<
   Viewport,
@@ -50,6 +40,7 @@ type DrawingMethods = Pick<
   | "previewPartSide"
   | "choosePartSide"
   | "putCornerAlong"
+  | "putCornerOn"
   | "addGuide"
   | "setRectangle"
   | "showSketch"
@@ -73,6 +64,16 @@ export interface DrawingTool extends DrawingMethods {
   refreshCursor(): void;
   /** The corner the pointer would put down, Earth-centred. */
   cursorPoint(): Vec3 | undefined;
+  /**
+   * The corner the pointer gives on the level of `at`, for one already put down: snapped as in
+   * drawing, past the outline's own corners and edges, and with Shift at a right angle to the
+   * corners before it.
+   */
+  cornerAt(
+    pointer: DrawPointer,
+    at: THREE.Vector3,
+    past: { readonly before: readonly THREE.Vector3[]; readonly own: readonly THREE.Vector3[] },
+  ): THREE.Vector3 | undefined;
   /** How far (m) from `point` snapping reaches: a few pixels on screen, at its distance. */
   snapTolerance(point: THREE.Vector3): number;
   /** Place the labels, after a render; the preview drawn is now the one seen. */
@@ -173,25 +174,51 @@ export function createDrawingTool(options: {
       const first = hits[0];
       if (first !== undefined) return { ...partCorner(first), parts: hits };
     }
+    const level = drawingAnchor ?? sketch[0];
+    const hit = onLevel(pointer, size, level);
+    if (hit === null) return undefined;
+    return snapOnPlane(hit, { pointer, size, sketch, square: shift, targets: snapTargets });
+  };
+
+  /** Where the line of sight meets the drawing plane at `level`, or the ground nearby. */
+  const onLevel = (
+    pointer: THREE.Vector2,
+    size: THREE.Vector2,
+    level: THREE.Vector3 | undefined,
+  ) => {
     raycaster.setFromCamera(
-      new THREE.Vector2((pointer.x / rect.width) * 2 - 1, 1 - (pointer.y / rect.height) * 2),
+      new THREE.Vector2((pointer.x / size.x) * 2 - 1, 1 - (pointer.y / size.y) * 2),
       camera,
     );
-    const level = drawingAnchor ?? sketch[0];
-    const hit = drawingPlaneHit(
-      raycaster.ray,
+    return meetsPlane(raycaster.ray, level);
+  };
+  const meetsPlane = (ray: THREE.Ray, level: THREE.Vector3 | undefined) =>
+    drawingPlaneHit(
+      ray,
       { up: frame.up, level: level ?? ground.position },
       level === undefined
         ? { nearby: snapTargets.cornersNear, radius: LOCAL_GROUND_RADIUS }
         : undefined,
     );
-    if (hit === null) return undefined;
+
+  /** A point of the drawing plane, snapped to what is near it. */
+  const snapOnPlane = (
+    hit: THREE.Vector3,
+    at: {
+      readonly pointer: THREE.Vector2;
+      readonly size: THREE.Vector2;
+      readonly sketch: readonly THREE.Vector3[];
+      readonly square: boolean;
+      readonly targets: SnapTargets;
+    },
+  ): DrawPoint => {
+    const { pointer, size, targets } = at;
     return snapDrawPoint(
       hit,
-      { sketch, square: shift, tolerance: snapTolerance(hit) },
+      { sketch: at.sketch, square: at.square, tolerance: snapTolerance(hit) },
       {
-        corners: snapTargets.snapCornersNear,
-        facades: snapTargets.facadesNear,
+        corners: targets.snapCornersNear,
+        facades: targets.facadesNear,
         plan: frame.plan,
         place: frame.toLocal,
         guide: () =>
@@ -208,7 +235,7 @@ export function createDrawingTool(options: {
                 point,
               ),
             tolerance: snapTolerance,
-            nearbyLines: (at, reach) => [...snapTargets.facadesNear(at, reach), ...drawnEdges()],
+            nearbyLines: (near, reach) => [...targets.facadesNear(near, reach), ...drawnEdges()],
           }),
       },
     );
@@ -434,6 +461,15 @@ export function createDrawingTool(options: {
     },
     refreshCursor,
     cursorPoint: () => cursor && frame.earth(cursor),
+    cornerAt({ x, y, shift }, at, { before, own }) {
+      const rect = canvas.getBoundingClientRect();
+      const pointer = new THREE.Vector2(x - rect.left, y - rect.top);
+      const size = new THREE.Vector2(rect.width, rect.height);
+      const hit = onLevel(pointer, size, at);
+      if (hit === null) return undefined;
+      const targets = targetsPast(snapTargets, own.map(frame.plan), frame.plan);
+      return snapOnPlane(hit, { pointer, size, sketch: before, square: shift, targets }).point;
+    },
     snapTolerance,
     afterRender() {
       placeLabels();
@@ -474,6 +510,22 @@ export function createDrawingTool(options: {
       const direction = cursor.clone().sub(last);
       if (direction.lengthSq() === 0) return false;
       putCorner(last.clone().addScaledVector(direction.normalize(), distance));
+      return true;
+    },
+
+    putCornerOn({ origin, direction }) {
+      if (frame.origin === undefined || options.tool() !== "draw") return false;
+      const line = new THREE.Ray(frame.local(origin), new THREE.Vector3(...direction).normalize());
+      const hit = meetsPlane(line, drawingAnchor ?? sketch[0]);
+      if (hit === null) return false;
+      const rest = rectangleAt(hit);
+      if (onRectangleSide()) {
+        rest?.forEach((point) => {
+          putCorner(point);
+        });
+        return rest !== undefined;
+      }
+      putCorner(hit);
       return true;
     },
 

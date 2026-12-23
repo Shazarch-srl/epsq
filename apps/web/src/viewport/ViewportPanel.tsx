@@ -30,6 +30,7 @@ import {
 import { PARTS_HINT, useClassChecks } from "../class-checks.ts";
 import type { Classer } from "../class-tool.tsx";
 import { type Command, type MenuEntry, useLastRefusal, usePublishCommands } from "../commands.tsx";
+import { transform } from "../crs-transform.ts";
 import { useDraftExtension } from "../draft-building.ts";
 import { planCenter, useDrafts } from "../drafts.ts";
 import { editRefusal, useEditing } from "../editing.tsx";
@@ -40,7 +41,7 @@ import { Icon, isIconName } from "../icons.tsx";
 import { MAKERS } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
 import { rectangleToggle } from "../NewFeaturePanel.tsx";
-import { type Builder, transform } from "../new-feature.tsx";
+import type { Builder } from "../new-feature.tsx";
 import type { Opener } from "../openings.tsx";
 import { pointFor, useReferenceView } from "../reference-view.tsx";
 import type { RoofCorrector, RoofTarget } from "../roof-correction.tsx";
@@ -48,9 +49,13 @@ import type { ViewStatus } from "../StatusBar.tsx";
 import { type SelectionTool, toolsFor } from "../selection-menu.ts";
 import type { Splitter } from "../split.tsx";
 import { ErrorState } from "../states.tsx";
+import { useToolUndoKeys } from "../tool-history.ts";
 import { isPointKind } from "../tool-inputs.ts";
+import { useDrawingKeys } from "./drawing-keys.ts";
 import { FileDropStage } from "./FileDropStage.tsx";
 import { FindingsLegend } from "./findings-legend.tsx";
+import { gripsUnderWay } from "./grips.ts";
+import { attention, idleClick, type ToolKind } from "./guide-parts.ts";
 import { HeightsCard, useHeightsHere } from "./HeightsCard.tsx";
 import { useMapLayerView } from "./map-view.ts";
 import { NavigationHelp } from "./NavigationHelp.tsx";
@@ -67,14 +72,8 @@ import {
 import { useTerrainView } from "./terrain-view.ts";
 import { useModelTextures } from "./texture-view.ts";
 import { createThreeViewport } from "./three-viewport.ts";
-import {
-  attention,
-  idleClick,
-  makerLabel,
-  pointGuide,
-  type ToolKind,
-  toolUnderWay,
-} from "./tool-guide.ts";
+import { makerLabel, pointGuide, toolUnderWay } from "./tool-guide.ts";
+import { useGrips } from "./use-grips.ts";
 import type {
   GuideCoverage,
   MarkSeverity,
@@ -230,6 +229,7 @@ export function ViewportPanel(props: {
   splitter.current = props.splitter;
   const opener = useRef(props.opener);
   opener.current = props.opener;
+  const onHandle = useRef<NonNullable<ViewportCallbacks["onHandle"]>>(undefined);
   /** Says what a click the tool under way has no use for is waiting for. */
   const onIdleClick = useRef<() => void>(undefined);
   const lastRay = useRef<PointerRay | undefined>(undefined);
@@ -400,6 +400,7 @@ export function ViewportPanel(props: {
         else pointWanted.current?.onPoint(at);
       },
       onIdleClick: () => onIdleClick.current?.(),
+      onHandle: (id, change) => onHandle.current?.(id, change),
       // While an opening is placed, its rectangle follows the pointer on the wall.
       onPointerRay: (ray) => {
         lastRay.current = ray;
@@ -661,19 +662,23 @@ export function ViewportPanel(props: {
   }, [showBefore]);
   const outliningBefore = showBefore && replaced.size > 0;
 
-  // A length typed while drawing puts the next corner that far towards the pointer.
-  const [typed, setTyped] = useState("");
-  const typedRef = useRef(typed);
-  typedRef.current = typed;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new corner or step starts afresh.
-  useEffect(() => setTyped(""), [drawing, corners.length]);
-  // Guides last as long as the drawing; a guide that found no line says so until the next try.
-  const [guides, setGuides] = useState(0);
-  const [guideMissed, setGuideMissed] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new drawing starts without guides.
-  useEffect(() => setGuides(0), [drawing]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the next corner clears it.
-  useEffect(() => setGuideMissed(false), [drawing, corners.length]);
+  const { notice, say } = useNotice();
+  const sayProblem = useCallback((message: string) => say(message, true), [say]);
+  const outlining = drawing && !isPointKind(props.builder.maker.kind);
+  const keys = useDrawingKeys({
+    viewport: viewportRef,
+    drawing: outlining
+      ? {
+          count: corners.length,
+          finish: props.builder.finish,
+          removeLast: props.builder.undo,
+        }
+      : cutting
+        ? { count: cut.length, finish: undefined, removeLast: props.splitter.removePoint }
+        : undefined,
+    onProblem: sayProblem,
+  });
+  const { typed, guides, guideMissed } = keys;
 
   // The tool under way, described once for the guide over the view, the tool bar and the keys.
   const guide =
@@ -697,8 +702,13 @@ export function ViewportPanel(props: {
   useEffect(() => {
     viewportRef.current?.setTool(clicks);
   }, [clicks]);
-  const { notice, say } = useNotice();
   useToolEnded(guide, say);
+  useToolUndoKeys(guide?.history);
+  onHandle.current = useGrips({
+    viewport: viewportRef,
+    tool: gripsUnderWay(props),
+    onProblem: sayProblem,
+  });
   const refusal = useLastRefusal();
   useEffect(() => {
     if (refusal !== undefined) say(`${refusal.name}. ${refusal.reason}.`, true);
@@ -709,43 +719,6 @@ export function ViewportPanel(props: {
     say(idleClick(guide));
     if (guide.where === "inspector") showToolFields(false);
   };
-
-  // While drawing, the keys work wherever focus is, except where they type or press.
-  useEffect(() => {
-    if (!drawing) return;
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if (target instanceof HTMLSelectElement) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const pressing = target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
-      const b = builder.current;
-      // A point tool waits for a click; lengths and corners mean nothing to it.
-      if (isPointKind(b.maker.kind)) return;
-      const length = typedRef.current;
-      if (/^[0-9.,]$/.test(event.key)) {
-        event.preventDefault();
-        setTyped((t) => (t + event.key.replace(",", ".")).slice(0, 9));
-        return;
-      }
-      const action = {
-        Enter: pressing
-          ? undefined
-          : length === ""
-            ? b.finish
-            : () => {
-                const metres = Number(length);
-                if (viewportRef.current?.putCornerAlong(metres) !== true) setTyped("");
-              },
-        Backspace: length === "" ? b.undo : () => setTyped((t) => t.slice(0, -1)),
-      }[event.key];
-      if (action === undefined) return;
-      event.preventDefault();
-      action();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [drawing]);
 
   const faceWall = useWallFacing({ viewport: viewportRef, opener: props.opener, lastWallRay });
   const { selectedId, feature, dataVersion, hiddenClasses } = props;
@@ -847,7 +820,13 @@ export function ViewportPanel(props: {
     }
   }, [draftBatch]);
 
+  const shapeUnderWay = (drawing || stage === "shaping") && corners.length > 0;
   const frameSelection = () => {
+    // What is being drawn comes first: typed coordinates may lie out of view.
+    if (shapeUnderWay) {
+      viewportRef.current?.frameExtent(corners.map((corner) => corner.ecef));
+      return;
+    }
     if (selectedId !== undefined) viewportRef.current?.frame(selectedId);
     if (selectedNew !== undefined) viewportRef.current?.frameDraft(selectedNew);
     if (group.size === 0) return;
@@ -1211,11 +1190,11 @@ export function ViewportPanel(props: {
     [
       // With a wall under way, the wall is what to frame: straight on, from outside.
       faceWall ?? {
-        name: "Frame the selection",
+        name: shapeUnderWay ? "Frame the shape being drawn" : "Frame the selection",
         icon: "frame",
         key: "f",
         menu: { place: "view", label: "Frame" },
-        unavailable: nothingSelected && "Select a feature first",
+        unavailable: !shapeUnderWay && nothingSelected ? "Select a feature first" : undefined,
         run: frameSelection,
       },
       {
@@ -1288,7 +1267,7 @@ export function ViewportPanel(props: {
   const onEscape: Command = helpOpen
     ? { name: "Close the keys", key: "Escape", run: closeHelp }
     : typed !== ""
-      ? { name: "Clear the typed length", key: "Escape", run: () => setTyped("") }
+      ? { name: "Clear what is typed", key: "Escape", run: keys.clearTyped }
       : guide !== undefined
         ? guide.end
         : container !== undefined
@@ -1303,27 +1282,14 @@ export function ViewportPanel(props: {
               unavailable: nothingSelected,
               run: () => props.onSelect(undefined),
             };
-  const outlining = drawing && !isPointKind(props.builder.maker.kind);
-  const guideCommand: Command = {
-    name:
-      typed === ""
-        ? "Add a guide along the facade or edge at the pointer"
-        : `Add a guide ${typed} m from the facade or edge at the pointer`,
-    key: "p",
-    run: () => {
-      const added = viewportRef.current?.addGuide(typed === "" ? 0 : Number(typed)) === true;
-      setTyped("");
-      setGuideMissed(!added);
-      if (added) setGuides((n) => n + 1);
-    },
-  };
-  const rectangleCommand: Command[] = outlining
-    ? [rectangleToggle(props.builder), guideCommand]
-    : [];
+  const drawingCommands: Command[] = [
+    ...(outlining ? [rectangleToggle(props.builder)] : []),
+    ...(outlining || cutting ? [keys.guide] : []),
+  ];
   usePublishCommands("viewport", [
     ...tools.flat().map(({ more: _more, panel: _panel, ...tool }) => tool),
     ...otherCreationTools,
-    ...rectangleCommand,
+    ...drawingCommands,
     north,
     onEscape,
     {
@@ -1360,7 +1326,7 @@ export function ViewportPanel(props: {
         tabIndex={0}
         aria-label={
           cutting
-            ? "3D view, drawing a cut. Click outside the footprint on one side, then outside it on the other; points snap to corners and facades. Escape cancels."
+            ? "3D view, drawing a cut. Click outside the footprint on one side, then outside it on the other; points snap to corners and facades. A typed length or coordinates and P work as in drawing an outline. Backspace removes the point, Escape cancels."
             : opening
               ? props.opener.sized
                 ? "3D view, placing an opening. Click where it goes on a wall; its sides, sill and head line up with the wall's ends and base and with other openings. F looks at the wall from outside, Escape stops."
@@ -1368,7 +1334,7 @@ export function ViewportPanel(props: {
               : drawing && isPointKind(props.builder.maker.kind)
                 ? "3D view, placing. Click the ground where the new feature stands; Escape stops."
                 : drawing
-                  ? "3D view, drawing an outline. Dots and dashed lines show nearby corners and edges you can snap to at the drawing height. Click the ground to put down corners. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
+                  ? "3D view, drawing an outline. Dots and dashed lines show nearby corners and edges you can snap to at the drawing height. Click the ground to put down corners. With Shift, the first edge runs along the nearest facade and each next edge keeps a right angle. Type a length and press Enter to put the next corner that far towards the pointer, or X, a space and Y to put it at those coordinates. X draws a rectangle: two corners give a side, then a click or a typed depth the rest. P adds a guide along the facade or edge at the pointer, or, after a typed length, parallel to it that far away; corners snap to guides and where they cross. Enter finishes, Backspace removes the last corner, Escape cancels."
                   : guide !== undefined && clicks === "hold"
                     ? `3D view, ${guide.name.toLowerCase()} under way: ${guide.next}. Clicks here leave the selection as it is; drag to turn the view; Escape ends the tool.`
                     : mode === "select"

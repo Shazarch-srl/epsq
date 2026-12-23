@@ -5,7 +5,7 @@
 import { buildingPartSideHeight } from "@epsq/geometry";
 import * as THREE from "three";
 import type { PartSideHit } from "./part-side-overlay.ts";
-import { crossesOutline, type PlanPoint, planArea } from "./sketch.ts";
+import { crossesItself, crossesOutline, type PlanPoint, planArea } from "./sketch.ts";
 import type { Tool } from "./viewport.ts";
 
 /** A label at a local point; `kind` is its CSS classes after `sketch-label`. */
@@ -17,6 +17,37 @@ export interface SketchLabel {
 
 /** A length as the panels show it: metres to the centimetre. */
 export const metres = (m: number) => `${m.toFixed(2)} m`;
+
+const middle = (p: THREE.Vector3, q: THREE.Vector3) => p.clone().add(q).multiplyScalar(0.5);
+
+/** The length beside each edge of an outline, and the area inside; `crossing` marks its last edge. */
+function outlineLabels(
+  points: readonly THREE.Vector3[],
+  outline: {
+    readonly closed: boolean;
+    readonly crossing: boolean;
+    readonly plan: (point: THREE.Vector3) => PlanPoint;
+  },
+): SketchLabel[] {
+  const { closed, crossing, plan } = outline;
+  const labels = points.slice(1).map((p, i): SketchLabel => {
+    const q = points[i] ?? p;
+    const length = metres(p.distanceTo(q));
+    return crossing && i === points.length - 2
+      ? { text: `${length} · crosses the outline`, at: middle(p, q), kind: "length crossing" }
+      : { text: length, at: middle(p, q), kind: "length" };
+  });
+  const [first, last] = [points[0], points.at(-1)];
+  if (closed && first !== undefined && last !== undefined) {
+    const at = middle(first, last);
+    labels.push({ text: metres(first.distanceTo(last)), at, kind: "length" });
+  }
+  if (points.length >= 3) {
+    const at = points.reduce((m, p) => m.add(p), new THREE.Vector3()).divideScalar(points.length);
+    labels.push({ text: `${planArea(points.map(plan)).toFixed(1)} m²`, at, kind: "area" });
+  }
+  return labels;
+}
 
 /**
  * The labels of the sketch as shown now; whether the edge to the cursor would cross the
@@ -40,39 +71,14 @@ export function sketchLabels(sketch: {
   const { tool, corners, points, closed, cursor, plan } = sketch;
   const labels: SketchLabel[] = [];
   let partSide: string | undefined;
-  const middle = (p: THREE.Vector3, q: THREE.Vector3) => p.clone().add(q).multiplyScalar(0.5);
-  // The edge to the pointer, if it would cross the outline, says so before the click.
+  // The edge to the pointer, if it would cross the outline, says so before the click; so does
+  // an outline one of whose corners is being dragged, over a tool that takes no clicks.
   const crossing =
-    tool === "draw" && cursor !== undefined && crossesOutline(corners.map(plan), plan(cursor));
+    (tool === "draw" && cursor !== undefined && crossesOutline(corners.map(plan), plan(cursor))) ||
+    (tool === "hold" && closed && crossesItself(points.map(plan)));
+  if (tool === "hold") labels.push(...outlineLabels(points, { closed, crossing: false, plan }));
   if (tool === "draw") {
-    points.slice(1).forEach((p, i) => {
-      const q = points[i];
-      if (q === undefined) return;
-      if (crossing && i === points.length - 2) {
-        const text = `${metres(p.distanceTo(q))} · crosses the outline`;
-        labels.push({ text, at: middle(p, q), kind: "length crossing" });
-        return;
-      }
-      labels.push({ text: metres(p.distanceTo(q)), at: middle(p, q), kind: "length" });
-    });
-    const [first, last] = [points[0], points.at(-1)];
-    if (closed && first !== undefined && last !== undefined) {
-      labels.push({
-        text: metres(first.distanceTo(last)),
-        at: middle(first, last),
-        kind: "length",
-      });
-    }
-    if (points.length >= 3) {
-      const centre = points
-        .reduce((m, p) => m.add(p), new THREE.Vector3())
-        .divideScalar(points.length);
-      labels.push({
-        text: `${planArea(points.map(plan)).toFixed(1)} m²`,
-        at: centre,
-        kind: "area",
-      });
-    }
+    labels.push(...outlineLabels(points, { closed, crossing, plan }));
     if (cursor !== undefined && sketch.snapped !== undefined) {
       labels.push({ text: "", at: cursor, kind: `snap snap-${sketch.snapped}` });
     }

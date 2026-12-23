@@ -1,15 +1,10 @@
 import { BUILDING_CLASS, BUILDING_PARTS, type Vec3 } from "@epsq/geometry";
 import { describe, expect, it } from "vitest";
 import { MAKERS, type Maker } from "../makers.ts";
-import {
-  attention,
-  builderGuide,
-  classGuide,
-  type DrawingContext,
-  idleClick,
-  openingsGuide,
-  splitGuide,
-} from "./tool-guide.ts";
+import type { ToolHistory } from "../tool-history.ts";
+import { attention, idleClick } from "./guide-parts.ts";
+import { openingsGuide } from "./openings-guide.ts";
+import { builderGuide, classGuide, type DrawingContext, splitGuide } from "./tool-guide.ts";
 
 const none = () => undefined;
 const later = async () => undefined;
@@ -21,6 +16,15 @@ const drawing: DrawingContext = {
   guideMissed: false,
   plane: undefined,
   coverage: undefined,
+};
+
+const history: ToolHistory = {
+  canUndo: false,
+  canRedo: false,
+  undo: none,
+  redo: none,
+  settle: none,
+  abandon: none,
 };
 
 type BuilderState = Parameters<typeof builderGuide>[0];
@@ -38,6 +42,7 @@ const builder = (patch: Partial<BuilderState>): BuilderState => ({
   assemblySource: undefined,
   built: undefined,
   assembled: undefined,
+  history,
   cancel: none,
   add: async () => true,
   ...patch,
@@ -72,6 +77,19 @@ describe("builderGuide", () => {
     });
     expect(guide.next).toBe("Next edge 5 m");
     expect(guide.keys[0]).toEqual({ keys: "Enter", does: "put the corner" });
+  });
+
+  it("asks for Y once X is typed for the first corner", () => {
+    expect(builderGuide(builder({}), { ...drawing, typed: "390120.5" }).next).toBe(
+      "Corner at X 390120.5, then Y",
+    );
+  });
+
+  it("says over the view why a corner could not be moved", () => {
+    const problems = ["Corner 2 stays where it was: Edges 1 and 3 cross."];
+    const guide = builderGuide(builder({ stage: "shaping", problems }), drawing);
+    expect(guide.problems).toEqual(problems);
+    expect(attention(guide)).toBe("problem");
   });
 
   it("sends the heights to the inspector and lets Enter add a valid feature", () => {
@@ -139,6 +157,7 @@ describe("adding a part", () => {
 describe("splitGuide", () => {
   const splitter = {
     part: { status: "ok" } as const,
+    history,
     cut: [],
     drawing: true,
     pieces: undefined,
@@ -148,11 +167,19 @@ describe("splitGuide", () => {
   };
 
   it("draws the cut in the 3D view", () => {
-    expect(splitGuide(splitter)).toMatchObject({ where: "view", clicks: "draw" });
+    expect(splitGuide(splitter, drawing)).toMatchObject({ where: "view", clicks: "draw" });
+  });
+
+  it("takes a typed length or coordinates for the cut, as an outline does", () => {
+    const typed = { ...drawing, typed: "390120.5 5819240" };
+    expect(splitGuide(splitter, typed).next).toBe("Corner at X 390120.5, Y 5819240");
   });
 
   it("holds clicks once the pieces are set in the inspector", () => {
-    const guide = splitGuide({ ...splitter, drawing: false, pieces: { ok: true } as const });
+    const guide = splitGuide(
+      { ...splitter, drawing: false, pieces: { ok: true } as const },
+      drawing,
+    );
     expect(guide).toMatchObject({ where: "inspector", clicks: "hold" });
   });
 });

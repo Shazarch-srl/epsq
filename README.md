@@ -93,7 +93,8 @@ and on Windows with WSL, you can [run EPSq from its source](#develop).
   says where its source states it, in the review and later in the history, and only a person
   commits.
 - **Draw precisely.** Snap to corners, facades and vector layers, set guides at measured offsets,
-  type exact lengths. Draw buildings with flat, shed, gable and hip roofs, add parts, correct a
+  type exact lengths and coordinates. Drag heights and corners in the 3D view, each with its value
+  beside it, and undo step by step. Draw buildings with flat, shed, gable and hip roofs, add parts, correct a
   roof, split and merge, place doors and windows. Each feature keeps its identity through the edit.
 - **Use your references.** Lay terrain, orthophotos and vector data under the model and photos on
   its facades. What an edit relies on is recorded as its source.
