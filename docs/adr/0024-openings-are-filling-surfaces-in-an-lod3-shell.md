@@ -49,7 +49,8 @@ one, over LoD 3 on the host wall alone (an incomplete LoD 3) and over openings i
    from outside, its sill above the wall's lowest point (0 for a notch), its width and height.
    Openings go in vertical walls (within 2°) made of one polygon, keep 1 cm inside the wall's
    outline and from its holes and each other. Moving or resizing an opening keeps its objectid;
-   it stays in its wall, and one in another wall is a new opening.
+   it stays in its wall, and one in another wall is a new opening. A committed one keeps its
+   class too, as every feature does: a window that should be a door ends, and a door is added.
 4. **One reshape per change.** Placing, moving or removing openings is a `reshape-feature`
    (ADR-0017) of the building or part, generator `epsq openings`, whose tree names only LoD 3
    properties, so the reshape keeps LoD 2 as it is. A tree may list `emptied` properties whose

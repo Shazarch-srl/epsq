@@ -2,7 +2,7 @@
  * `explain` (docs/architecture/llm-tools.md): a feature's properties, shape and history, in
  * registry terms.
  */
-import type { PropertyValue } from "@epsq/core";
+import type { Operation, PropertyValue } from "@epsq/core";
 import {
   openingWalls,
   readOpenings,
@@ -12,6 +12,8 @@ import {
   wallOutline,
 } from "@epsq/geometry";
 import { label } from "@epsq/schema";
+import { shellInDraft } from "../draft-shell.ts";
+import { openDraft } from "../drafting.ts";
 import { shapeOf } from "../reshaping.ts";
 import { fail, ok, problemText, type Tool, type ToolDeps, text } from "../tool.ts";
 
@@ -28,12 +30,17 @@ export function explainTool(deps: ToolDeps): Tool {
       "sources and, by property, where they state its values). " +
       "With walls, also the walls that take doors and windows: each wall's objectid, the way " +
       "it faces, its size, its corners in metres from its left end at the base seen from " +
-      "outside, and its openings. For what a class is and may have, use schema. Read-only.",
+      "outside, and its openings; with changeSet too, the openings as that open draft leaves " +
+      "them. For what a class is and may have, use schema. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
         objectid: { type: "string", description: "A feature's objectid." },
         walls: { type: "boolean", description: "Also its walls, to place doors and windows." },
+        changeSet: {
+          type: "string",
+          description: "With walls: an open draft's id, to read the openings it has so far.",
+        },
       },
       required: ["objectid"],
       additionalProperties: false,
@@ -51,6 +58,10 @@ export function explainTool(deps: ToolDeps): Tool {
       const shape = current === undefined ? undefined : shapeOf(await store.surfaces(current.id));
       const shell =
         current !== undefined && args.walls === true ? await store.shell(current.id) : undefined;
+      const changeSet = text(args.changeSet);
+      const draft = changeSet === "" ? undefined : await openDraft(editing, changeSet);
+      if (draft?.ok === false) return fail(draft.error);
+      const drafted = draft?.value.changeSet.operations ?? [];
       return ok({
         objectid,
         ...(detail === undefined
@@ -60,7 +71,7 @@ export function explainTool(deps: ToolDeps): Tool {
               label: label(detail.className),
               properties: detail.properties.map(compact),
               ...(shape === undefined ? {} : { shape }),
-              ...(shell === undefined ? {} : { walls: wallsOf(shell) }),
+              ...(shell === undefined ? {} : { walls: wallsOf(shell, objectid, drafted) }),
             }),
         history: history.value.map((v) => ({
           from: v.creationDate,
@@ -84,9 +95,13 @@ export function explainTool(deps: ToolDeps): Tool {
 
 /**
  * The walls of a shell that take doors and windows, as the opening tool reads them, with the
- * openings they have; a shell whose openings EPSq cannot edit says why instead.
+ * openings they have once the draft's operations are in; a shell whose openings EPSq cannot
+ * edit says why instead.
  */
-function wallsOf(shell: Shell3) {
+function wallsOf(stored: Shell3, objectid: string, drafted: readonly Operation[]) {
+  const inDraft = shellInDraft(stored, objectid, drafted);
+  if (!inDraft.ok) return { cannotEdit: inDraft.error };
+  const shell = inDraft.value;
   const openings = readOpenings(shell);
   if (!openings.ok) return { cannotEdit: problemText(openings.problems) };
   return openingWalls(shell).map(({ objectid, frame, polygon }) => ({

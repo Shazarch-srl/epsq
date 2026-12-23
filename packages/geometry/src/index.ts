@@ -102,6 +102,12 @@ export {
   type TreePreset,
   treeAttributes,
 } from "./objects.ts";
+export {
+  leavesAsCommitted,
+  type WallOpenings,
+  withOpenings,
+  withoutOpenings,
+} from "./opening-edits.ts";
 export { noWallForOpenings } from "./opening-refusal.ts";
 export {
   carryOpenings,

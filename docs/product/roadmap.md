@@ -17,10 +17,12 @@ features and their sources. A person reviews and commits each change set.
 the selection with a reference query. The proposal supplies a value only where a source
 supports it, and each proposed value and source can be checked in review before commit.
 
-Each value a model proposes now says where its source states it, and the review shows that
-evidence under the value ([ADR-0035](../adr/0035-a-model-says-where-its-source-states-each-value.md)).
-Still to do: the exit check on a reproducible case, and the evidence in a committed version's
-history.
+Each value a model proposes says where its source states it, and the review and the
+history of the committed version show that evidence with the value
+([ADR-0035](../adr/0035-a-model-says-where-its-source-states-each-value.md)). The exit check
+runs [as a test](../../apps/server/src/agent/r10-exit.db.test.ts) on the Berlin buildings,
+making the calls a model makes. Still to do: the same check with a language model writing the
+calls itself.
 
 The tools grow toward a conversational agent that reads everything and writes only drafts
 ([ADR-0036](../adr/0036-the-agent-reads-everything-and-writes-only-drafts.md)). A model can
@@ -30,11 +32,11 @@ editor's creation, reshaping, class change and removal tools, grows one draft ov
 requests and undoes its steps, and exports what a query finds as CSV or GeoJSON. The editor's
 Assistant panel holds a conversation with it, its steps shown as they are taken, and the
 model selects in the editor what it finds, such as the buildings whose geometry has
-problems. It adds parts to a current building as the editor's part tool does, and puts doors
+problems. It adds parts to a current building as the editor's part tool does, puts doors
 and windows in a wall, in metres or from a photo attached in the Assistant, read on the wall
-through its corners matched in the photo (ADR-0037). Still to do: textures as draft
-operations, removing or moving openings, the attached photo kept as the draft's source file,
-and MCP for the person's own clients.
+through its corners matched in the photo (ADR-0037), and moves, resizes or removes those a
+wall or the draft has. Still to do: textures as draft operations, the attached photo kept as
+the draft's source file, and MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 

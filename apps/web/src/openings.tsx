@@ -8,6 +8,7 @@
 import { type NewFeature, OPENINGS, pendingReshape } from "@epsq/core";
 import {
   inView,
+  leavesAsCommitted,
   noWallForOpenings,
   OPENING_CLASS,
   type Opening,
@@ -30,6 +31,8 @@ import {
   wallUnderRay,
   wallView,
   wallViewPoints,
+  withOpenings,
+  withoutOpenings,
 } from "@epsq/geometry";
 import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -39,6 +42,7 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
 import { transform } from "./new-feature.tsx";
+import { blank, num, type OpeningDraft, repeatsOf, sizedDraft } from "./opening-draft.ts";
 import { metresText } from "./tool-inputs.ts";
 import {
   Metres,
@@ -54,22 +58,6 @@ export interface OpeningTarget {
   readonly id: number;
   readonly objectid: string;
   readonly className: string;
-}
-
-/** The opening being placed or corrected, its sizes and repeats as typed. */
-interface OpeningDraft {
-  readonly wall: string;
-  readonly objectid: string;
-  readonly isNew: boolean;
-  readonly kind: OpeningKind;
-  readonly offset: string;
-  readonly sill: string;
-  readonly width: string;
-  readonly height: string;
-  readonly across: string;
-  readonly acrossEvery: string;
-  readonly up: string;
-  readonly upEvery: string;
 }
 
 type Read =
@@ -98,6 +86,8 @@ export interface Opener {
     | { readonly ok: false; readonly message: string }
     | undefined;
   readonly draft: OpeningDraft | undefined;
+  /** The opening being corrected is committed: a feature keeps its class, so its kind too. */
+  readonly keepsKind: boolean;
   /** The change set already holds openings of the target: adding replaces that change. */
   readonly replacing: boolean;
   /** The 3D view puts the opening down while this is true. */
@@ -137,7 +127,6 @@ export interface Opener {
   add(): Promise<void>;
 }
 
-const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const NO_SKETCH: OpeningSketch = { points: [], closed: false };
 
 /** The walls as the 3D view draws them: three points of each, transformed by PostGIS. */
@@ -155,25 +144,6 @@ async function viewsOf(shell: Shell3): Promise<Map<string, WallView> | undefined
     ]),
   );
 }
-
-/** A new opening's fields: empty, or with the size last given to its kind. */
-const blank = (kind: OpeningKind, wall: string, size?: { width: string; height: string }) => ({
-  wall,
-  objectid: `epsq-${crypto.randomUUID()}`,
-  isNew: true,
-  kind,
-  offset: "",
-  sill: "",
-  width: size?.width ?? "",
-  height: size?.height ?? "",
-  across: "1",
-  acrossEvery: "",
-  up: "1",
-  upEvery: "",
-});
-
-const sizedDraft = (draft: OpeningDraft | undefined) =>
-  draft !== undefined && [draft.width, draft.height].every((t) => num(t) > 0);
 
 export function useOpener(): Opener {
   const editing = useEditing();
@@ -448,10 +418,8 @@ export function useOpener(): Opener {
       repeats.up,
       () => `epsq-${crypto.randomUUID()}`,
     );
-    const byWall = new Map(openings.byWall);
-    byWall.set(draft.wall, [...othersIn(draft.wall, draft.objectid), ...copies]);
-    return shaped(byWall);
-  }, [draft, openings, othersIn, shaped, placing]);
+    return shaped(withOpenings(openings.byWall, draft.wall, copies));
+  }, [draft, openings, shaped, placing]);
 
   const cancel = useCallback(() => {
     setTarget(undefined);
@@ -466,6 +434,9 @@ export function useOpener(): Opener {
     read,
     openings,
     draft,
+    keepsKind:
+      read?.status === "ok" &&
+      read.shell.surfaces.some((s) => s.fillings.some((f) => f.objectid === draft?.objectid)),
     replacing: pending !== undefined && pending !== "other",
     placing,
     sized: sizedDraft(draft),
@@ -501,16 +472,8 @@ export function useOpener(): Opener {
     },
     async remove(objectid) {
       if (openings?.ok !== true) return;
-      const byWall = new Map(
-        [...openings.byWall].map(([wall, list]) => [
-          wall,
-          list.filter((o) => o.objectid !== objectid),
-        ]),
-      );
-      // The last opening this change set added: taking the reshape back leaves no empty version.
-      const stored = read?.status === "ok" && read.shell.surfaces.some((s) => s.lod3.length > 0);
-      const none = [...byWall.values()].every((list) => list.length === 0);
-      if (none && !stored && pending !== undefined && target !== undefined) {
+      const byWall = withoutOpenings(openings.byWall, [objectid]);
+      if (read?.status === "ok" && target !== undefined && leavesAsCommitted(read.shell, byWall)) {
         if (await editing.revertReshape(target.objectid)) setDraftState(undefined);
         return;
       }
@@ -552,26 +515,6 @@ export function useOpener(): Opener {
       setPlacing(true);
     },
   };
-}
-
-/** The typed repeats, or what is wrong with them: whole counts, and a distance for more than one. */
-function repeatsOf(draft: OpeningDraft) {
-  const line = (count: string, every: string, which: string) => {
-    const n = num(count);
-    if (!Number.isInteger(n) || n < 1) {
-      return { ok: false as const, problem: `Enter how many go ${which}: 1 or more.` };
-    }
-    const d = n === 1 ? 0 : num(every);
-    if (!Number.isFinite(d) || (n > 1 && d === 0)) {
-      return { ok: false as const, problem: `Enter how far apart they are ${which}, in metres.` };
-    }
-    return { ok: true as const, repeat: { count: n, every: d } };
-  };
-  const across = line(draft.across, draft.acrossEvery, "across");
-  if (!across.ok) return across;
-  const up = line(draft.up, draft.upEvery, "up");
-  if (!up.ok) return up;
-  return { ok: true as const, across: across.repeat, up: up.repeat };
 }
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
@@ -714,13 +657,19 @@ function OpeningForm(props: {
         )}
       </div>
       <fieldset className="value-fields">
-        <legend>Kind</legend>
+        <legend>
+          Kind
+          {opener.keepsKind && (
+            <span className="muted"> · A committed opening keeps its kind.</span>
+          )}
+        </legend>
         {KINDS.map((kind) => (
           <label key={kind} className="checkbox">
             <input
               type="radio"
               name="opening-kind"
               checked={draft.kind === kind}
+              disabled={opener.keepsKind}
               onChange={() => set({ kind })}
             />
             {kindLabel(kind)}

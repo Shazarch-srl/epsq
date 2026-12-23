@@ -1,7 +1,7 @@
 /**
  * Doors and windows a model reads from a photo of a wall through MCP (ADR-0037), against the
  * dev 3DCityDB: `explain` gives the walls, `propose` places the openings through the wall's
- * corners matched in the photo, and the person commits. Rolled back afterwards. Run with
+ * corners matched in the photo, then moves and removes them, and the person commits. Rolled back afterwards. Run with
  * `pnpm test:db`.
  */
 
@@ -20,7 +20,7 @@ interface Wall {
   readonly objectid: string;
   readonly faces: string;
   readonly width: number;
-  readonly openings: readonly { kind: string; offset: number; sill: number }[];
+  readonly openings: readonly { objectid: string; kind: string; offset: number; sill: number }[];
 }
 
 describe.skipIf(!configured)("MCP openings from a photo", () => {
@@ -38,7 +38,7 @@ describe.skipIf(!configured)("MCP openings from a photo", () => {
     await pool?.end();
   });
 
-  it("places what a photo of a wall shows, which the person commits", async () => {
+  it("places what a photo of a wall shows, then moves and removes it, as the person commits", async () => {
     const registry = await loadRegistry(tx);
     let ids = 0;
     const editing = createEditing({
@@ -84,8 +84,10 @@ describe.skipIf(!configured)("MCP openings from a photo", () => {
       model: { provider: "test", id: "test-model-1" },
       source: { kind: "survey", title: "Photo of the south facade, 17 Dec 2026" },
     };
-    const southWall = async (objectid: string) => {
-      const read = (await call("explain", { objectid, walls: true })) as { walls: Wall[] };
+    const southWall = async (objectid: string, changeSet?: string) => {
+      const read = (await call("explain", { objectid, walls: true, changeSet })) as {
+        walls: Wall[];
+      };
       const wall = read.walls.find((w) => w.faces === "south");
       if (wall === undefined) throw new Error("no south wall");
       return wall;
@@ -152,6 +154,31 @@ describe.skipIf(!configured)("MCP openings from a photo", () => {
     expect((await southWall(objectid)).openings).toMatchObject([
       { kind: "door", offset: 2, sill: 0, width: 1, height: 2.2 },
       { kind: "window", offset: 5, sill: 1, width: 1.5, height: 1.5 },
+    ]);
+
+    // Asked again: the window goes up in the draft, where explain reads it, and the door goes.
+    const [doorId, windowId] = (await southWall(objectid)).openings.map((o) => o.objectid);
+    const moved = (await call("propose", {
+      ...writer,
+      instruction: "Raise the window by 20 cm.",
+      intent: "The south facade, corrected",
+      openings: [{ objectid, wall: wall.objectid, change: [{ objectid: windowId, sill: 1.2 }] }],
+    })) as { changeSet: { id: string } };
+    const { id } = moved.changeSet;
+    expect((await southWall(objectid)).openings[1]).toMatchObject({ sill: 1 });
+    expect((await southWall(objectid, id)).openings).toMatchObject([
+      { objectid: doorId, sill: 0 },
+      { objectid: windowId, sill: 1.2, height: 1.5 },
+    ]);
+    await call("propose", {
+      ...writer,
+      instruction: "And take the door out.",
+      changeSet: id,
+      openings: [{ objectid, wall: wall.objectid, remove: [doorId] }],
+    });
+    expect((await editing.commit("Cleo Planner", id)).ok).toBe(true);
+    expect((await southWall(objectid)).openings).toMatchObject([
+      { objectid: windowId, kind: "window", offset: 5, sill: 1.2, width: 1.5, height: 1.5 },
     ]);
   }, 60_000);
 });

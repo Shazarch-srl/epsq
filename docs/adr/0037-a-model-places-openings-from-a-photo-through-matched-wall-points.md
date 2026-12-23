@@ -28,8 +28,9 @@ the angle the photo was taken from.
 - **The agent's `openings` proposal** adds doors and windows to a wall of a current building
   or part, as the editor's opening tool does. It writes the same `reshape-feature` with the
   `epsq openings` generator, so the person can continue the draft in the editor's tool. It
-  keeps the openings the wall, or the draft, already has. Each opening is given in metres
-  on the wall, or by its four corners in a photo.
+  keeps the openings the wall, or the draft, already has, unless the proposal names them to
+  move, resize or remove; `explain` lists them, with a `changeSet` as that draft leaves them.
+  Each opening is given in metres on the wall, or by its four corners in a photo.
 - **A photo's openings are read through the wall.** The model matches at least four points
   of the wall, usually its corners, which `explain` lists in metres with `walls: true`, to
   pixels in the photo. EPSq fits the homography, maps each opening's four corners back to the

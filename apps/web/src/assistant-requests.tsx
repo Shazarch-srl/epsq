@@ -112,6 +112,11 @@ const GROUPS: readonly { readonly name: string; readonly requests: readonly Requ
         start: "fill",
       },
       PHOTO_OPENINGS,
+      {
+        icon: "window",
+        words: "Move the [ground-floor] windows of the selected building up by [0.2] m.",
+        start: "fill",
+      },
       { icon: "undo", words: "Undo the last step of the open draft.", start: "ask" },
     ],
   },
