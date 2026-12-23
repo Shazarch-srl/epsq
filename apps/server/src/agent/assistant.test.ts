@@ -335,6 +335,30 @@ describe("converse", () => {
       [image],
     ]);
   });
+
+  it("hands the tools the photos given with the request", async () => {
+    const image = { mediaType: "image/jpeg", data: "AAAA" } as const;
+    const photo = { name: "gable.jpg", width: 1200, height: 1800, image };
+    let given: unknown;
+    const propose: Tool = {
+      ...tool("propose", false),
+      call: async (_, photos) => {
+        given = photos;
+        return { ok: true, value: {} };
+      },
+    };
+    const { provider } = scripted([
+      { ok: true, calls: [{ id: "1", name: "propose", args: { photos: "forged" } }] },
+    ]);
+    await converse({
+      provider,
+      tools: [propose],
+      instruction: "Put in the openings",
+      selection: [],
+      photos: [photo],
+    });
+    expect(given).toEqual([photo]);
+  });
 });
 
 describe("withContext", () => {
@@ -358,8 +382,8 @@ describe("withContext", () => {
     expect(
       withContext("Put them in", [], undefined, [{ name: "a.jpg", width: 800, height: 600 }]),
     ).toBe(
-      "Put them in\n\nNothing is selected in the editor. Photos given with this request, in " +
-        "this order: a.jpg (800 × 600 px).",
+      "Put them in\n\nNothing is selected in the editor. Photos given with this request, by " +
+        "number: 1. a.jpg (800 × 600 px).",
     );
   });
 

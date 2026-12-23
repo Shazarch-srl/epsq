@@ -1,6 +1,7 @@
 /**
  * Before and after, side by side (roadmap R4): stored values as compactly as a change list
- * needs them, and who proposed a change when it was not the person who reviews it.
+ * needs them, where a source states them, and who proposed a change when it was not the person
+ * who reviews it.
  */
 import type { PropertyValue, Proposer } from "@epsq/core";
 import { classLabel, unitSymbol } from "@epsq/schema";
@@ -53,6 +54,11 @@ export function StoredValues(props: { readonly values: readonly PropertyValue[] 
       ))}
     </span>
   );
+}
+
+/** Where a source states a value, on its own line, to check it there (ADR-0035). */
+export function Evidence(props: { readonly children: string }) {
+  return <span className="change-evidence">Evidence: {props.children}</span>;
 }
 
 /** "Proposed by …" lines, one per proposer. */

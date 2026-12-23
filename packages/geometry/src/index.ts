@@ -102,6 +102,12 @@ export {
   type TreePreset,
   treeAttributes,
 } from "./objects.ts";
+export {
+  leavesAsCommitted,
+  type WallOpenings,
+  withOpenings,
+  withoutOpenings,
+} from "./opening-edits.ts";
 export { noWallForOpenings } from "./opening-refusal.ts";
 export {
   carryOpenings,
@@ -141,6 +147,7 @@ export {
   openingsFromPhoto,
   type PhotoOpening,
   type PlacedOpening,
+  wallPhotoMap,
 } from "./openings-from-photo.ts";
 export {
   BUILDING_BOUNDARY_PROPERTY,
@@ -207,12 +214,15 @@ export {
   rectificationOf,
   rectifiedCorners,
   rectifyPixels,
+  type StraightPhoto,
+  straightenPhoto,
   type TexturedPoint,
   type TexturedRings,
   type TextureMap,
   textureCoordinate,
   texturedMesh,
   textureMapOfImage,
+  textureMapOfPoints,
   texturePolygon,
 } from "./texture-map.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

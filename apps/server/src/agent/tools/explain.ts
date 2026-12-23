@@ -2,16 +2,21 @@
  * `explain` (docs/architecture/llm-tools.md): a feature's properties, shape and history, in
  * registry terms.
  */
-import type { PropertyValue } from "@epsq/core";
+import type { Operation, PropertyValue, StoredTexture } from "@epsq/core";
+import type { FacadeImage } from "@epsq/db";
 import {
   openingWalls,
   readOpenings,
   type Shell3,
+  textureMapOfPoints,
   toCentimetre,
   wallFacing,
   wallOutline,
 } from "@epsq/geometry";
 import { label } from "@epsq/schema";
+import { shellInDraft } from "../draft-shell.ts";
+import { themesInDraft } from "../draft-textures.ts";
+import { openDraft } from "../drafting.ts";
 import { shapeOf } from "../reshaping.ts";
 import { fail, ok, problemText, type Tool, type ToolDeps, text } from "../tool.ts";
 
@@ -24,15 +29,26 @@ export function explainTool(deps: ToolDeps): Tool {
     description:
       "A feature's current properties, its shape when it is a part or a building (footprint " +
       "corners in the database CRS, the ground elevation and the eaves and ridge heights above " +
-      "it), and its history (each version's change set intent, who committed it and from which sources). " +
+      "it), and its history (each version's change set intent, who committed it, from which " +
+      "sources and, by property, where they state its values). " +
       "With walls, also the walls that take doors and windows: each wall's objectid, the way " +
       "it faces, its size, its corners in metres from its left end at the base seen from " +
-      "outside, and its openings. For what a class is and may have, use schema. Read-only.",
+      "outside, its openings, the images laid on it (whether straight already) and the " +
+      "themes it has a texture in; with changeSet too, openings and textures as that open " +
+      "draft leaves them. For what a class is and may have, use schema. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
         objectid: { type: "string", description: "A feature's objectid." },
-        walls: { type: "boolean", description: "Also its walls, to place doors and windows." },
+        walls: {
+          type: "boolean",
+          description: "Also its walls, to place doors, windows and textures.",
+        },
+        changeSet: {
+          type: "string",
+          description:
+            "With walls: an open draft's id, to read the openings and textures it has so far.",
+        },
       },
       required: ["objectid"],
       additionalProperties: false,
@@ -50,6 +66,10 @@ export function explainTool(deps: ToolDeps): Tool {
       const shape = current === undefined ? undefined : shapeOf(await store.surfaces(current.id));
       const shell =
         current !== undefined && args.walls === true ? await store.shell(current.id) : undefined;
+      const changeSet = text(args.changeSet);
+      const draft = changeSet === "" ? undefined : await openDraft(editing, changeSet);
+      if (draft?.ok === false) return fail(draft.error);
+      const drafted = draft?.value.changeSet.operations ?? [];
       return ok({
         objectid,
         ...(detail === undefined
@@ -59,7 +79,15 @@ export function explainTool(deps: ToolDeps): Tool {
               label: label(detail.className),
               properties: detail.properties.map(compact),
               ...(shape === undefined ? {} : { shape }),
-              ...(shell === undefined ? {} : { walls: wallsOf(shell) }),
+              ...(shell === undefined
+                ? {}
+                : {
+                    walls: wallsOf(shell, objectid, {
+                      drafted,
+                      images: (await deps.facades?.facadeImages(undefined)) ?? [],
+                      textures: await store.texturesOf(objectid),
+                    }),
+                  }),
             }),
         history: history.value.map((v) => ({
           from: v.creationDate,
@@ -71,6 +99,9 @@ export function explainTool(deps: ToolDeps): Tool {
                 committedBy: v.changeSet.committedBy,
                 sources: v.changeSet.sources.map((s) => `${s.title} (${s.kind})`),
                 changed: v.changeSet.properties,
+                ...(Object.keys(v.changeSet.evidence).length === 0
+                  ? {}
+                  : { evidence: v.changeSet.evidence }),
               }),
         })),
       });
@@ -80,9 +111,22 @@ export function explainTool(deps: ToolDeps): Tool {
 
 /**
  * The walls of a shell that take doors and windows, as the opening tool reads them, with the
- * openings they have; a shell whose openings EPSq cannot edit says why instead.
+ * openings and textures they have once the draft's operations are in, and the images laid on
+ * them; a shell whose openings EPSq cannot edit says why instead.
  */
-function wallsOf(shell: Shell3) {
+function wallsOf(
+  stored: Shell3,
+  objectid: string,
+  on: {
+    readonly drafted: readonly Operation[];
+    readonly images: readonly FacadeImage[];
+    readonly textures: readonly StoredTexture[];
+  },
+) {
+  const { drafted } = on;
+  const inDraft = shellInDraft(stored, objectid, drafted);
+  if (!inDraft.ok) return { cannotEdit: inDraft.error };
+  const shell = inDraft.value;
   const openings = readOpenings(shell);
   if (!openings.ok) return { cannotEdit: problemText(openings.problems) };
   return openingWalls(shell).map(({ objectid, frame, polygon }) => ({
@@ -99,6 +143,10 @@ function wallsOf(shell: Shell3) {
       width: toCentimetre(at.width),
       height: toCentimetre(at.height),
     })),
+    images: on.images
+      .filter((i) => i.surface === objectid)
+      .map((i) => ({ id: i.id, name: i.name, straight: textureMapOfPoints(i) !== undefined })),
+    textures: themesInDraft(on.textures, objectid, drafted),
   }));
 }
 

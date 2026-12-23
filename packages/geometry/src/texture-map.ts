@@ -96,6 +96,23 @@ export function textureMapOfImage(
   );
 }
 
+/**
+ * The texture map of an image laid by matched points; undefined when they do not map it by an
+ * affine function: a photo still to be rectified.
+ */
+export function textureMapOfPoints(image: {
+  readonly width: number;
+  readonly height: number;
+  readonly points: readonly { readonly image: Vec2; readonly at: Vec3 }[];
+}): TextureMap | undefined {
+  return fitTextureMap(
+    image.points.map((p) => ({
+      at: p.at,
+      st: [p.image[0] / image.width, 1 - p.image[1] / image.height],
+    })),
+  );
+}
+
 function textureMapOn(
   frame: PlaneFrame,
   [sa, sb, sc]: Vec3,
@@ -241,6 +258,37 @@ export function rectifiedCorners(box: Rectification): { image: Vec2; plane: Vec2
     { image: [0, height], plane: [min[0], min[1]] },
     { image: [width, height], plane: [max[0], min[1]] },
   ];
+}
+
+/** The longer side (px) of a straightened photo: facade detail, light in the database and exports. */
+const STRAIGHT_SIDE = 2048;
+
+/** A photo straightened onto a surface's plane: a facade image whose corners lay it. */
+export interface StraightPhoto {
+  readonly pixels: Pixels;
+  /** Whether the photo reaches the whole image; where it does not, the pixels are transparent. */
+  readonly opaque: boolean;
+  /** The image's corners and their places on the plane. */
+  readonly corners: readonly { readonly image: Vec2; readonly plane: Vec2 }[];
+}
+
+/**
+ * The photo laid on a plane by `map` (plane metres → photo pixels), straightened over the box
+ * around `outline`, the surface on the plane; undefined when the map cannot place it there.
+ */
+export function straightenPhoto(
+  photo: Pixels,
+  map: ImageMap,
+  outline: readonly Vec2[],
+): StraightPhoto | undefined {
+  const box = rectificationOf(map, outline, STRAIGHT_SIDE);
+  if (box === undefined) return undefined;
+  const pixels = rectifyPixels(photo, map, box);
+  return {
+    pixels,
+    opaque: pixels.data.every((v, i) => i % 4 !== 3 || v === 255),
+    corners: rectifiedCorners(box),
+  };
 }
 
 /** A polygon with its texture coordinates, [s, t] per point of each ring. */

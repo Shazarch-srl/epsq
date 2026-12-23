@@ -6,6 +6,7 @@
 import type { Operation, Result } from "@epsq/core";
 import type { Editing } from "../../editing.ts";
 import type { ReadStore } from "../../reads.ts";
+import type { FacadeStore, Photo, StraightCopy, WallPhoto } from "../photos.ts";
 import type { ReshapeDeps } from "../reshaping.ts";
 
 /** What proposals read the model through, and where new objectids come from. */
@@ -14,12 +15,21 @@ export interface ProposalDeps extends ReshapeDeps {
   readonly editing: Editing;
   /** The draft's operations so far, those of earlier items of the same call last. */
   readonly drafted: readonly Pick<Operation, "name" | "params">[];
+  readonly facades?: FacadeStore;
+  /** The photos the person gave with the request, in their order. */
+  readonly photos: readonly Photo[];
 }
 
 /** A domain operation by name; its parameters are checked when the change set takes it. */
 export interface Proposal {
   readonly name: string;
   readonly params: unknown;
+  /** The photo it was read from, matched to its wall: kept there as a source of the draft. */
+  readonly photo?: WallPhoto;
+  /** The straightened photo it lays, stored once the draft holds the operation. */
+  readonly straight?: StraightCopy;
+  /** A recorded source it draws on, by id, which the draft cites too. */
+  readonly source?: string;
 }
 
 /** One kind of change: a list argument of `propose`, each item made into operations. */

@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useResource } from "./api.ts";
 import type { ClassPropertyView, DefectLines, StoredFinding } from "./api-types.ts";
 import type { Member } from "./Completeness.tsx";
+import { Evidence } from "./compare.tsx";
 import { type Editing, useEditing } from "./editing.tsx";
 import { FacadeImages } from "./FacadeImages.tsx";
 import { StandardLink } from "./face.tsx";
@@ -495,7 +496,7 @@ function PropertyDetails(props: {
         props.description !== undefined && <p className="definition-text">{props.description}</p>
       )}
       <p className="muted">
-        <OriginNote origin={props.origin} draftIn={props.draftIn} />
+        <OriginNote property={props.name} origin={props.origin} draftIn={props.draftIn} />
       </p>
       <p className="property-details-names">
         <code className="citygml-name" data-module={faceOf(props.name).colour}>
@@ -525,7 +526,11 @@ type Origin =
   | { readonly status: "ok"; readonly version: FeatureVersionRecord | undefined };
 
 /** Where a value comes from (guidelines, interaction rule 3): change set, author, sources. */
-function OriginNote(props: { readonly origin: Origin; readonly draftIn: string | undefined }) {
+function OriginNote(props: {
+  readonly property: string;
+  readonly origin: Origin;
+  readonly draftIn: string | undefined;
+}) {
   const { origin } = props;
   if (props.draftIn !== undefined) {
     return <>Edited in the open change set “{props.draftIn}”; not committed yet.</>;
@@ -550,11 +555,13 @@ function OriginNote(props: { readonly origin: Origin; readonly draftIn: string |
       </>
     );
   }
+  const evidence = changeSet.evidence[props.property];
   return (
     <>
       Set by {changeSet.committedBy} on {formatDate(changeSet.committedAt)} in “{changeSet.intent}”.{" "}
       {changeSet.sources.length > 0 &&
         `Source${changeSet.sources.length === 1 ? "" : "s"}: ${changeSet.sources.map((s) => s.title).join(", ")}.`}
+      {evidence !== undefined && <Evidence>{evidence}</Evidence>}
     </>
   );
 }

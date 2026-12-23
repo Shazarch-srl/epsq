@@ -20,6 +20,7 @@ const version = (id: number, properties?: string[]): FeatureVersionRecord => ({
           committedAt: "2026-12-03T10:00:00.000Z",
           sources: [],
           properties,
+          evidence: {},
           proposedBy: [],
           added: [],
           removed: [],

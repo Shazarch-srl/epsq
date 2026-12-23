@@ -28,8 +28,9 @@ the angle the photo was taken from.
 - **The agent's `openings` proposal** adds doors and windows to a wall of a current building
   or part, as the editor's opening tool does. It writes the same `reshape-feature` with the
   `epsq openings` generator, so the person can continue the draft in the editor's tool. It
-  keeps the openings the wall, or the draft, already has. Each opening is given in metres
-  on the wall, or by its four corners in a photo.
+  keeps the openings the wall, or the draft, already has, unless the proposal names them to
+  move, resize or remove; `explain` lists them, with a `changeSet` as that draft leaves them.
+  Each opening is given in metres on the wall, or by its four corners in a photo.
 - **A photo's openings are read through the wall.** The model matches at least four points
   of the wall, usually its corners, which `explain` lists in metres with `walls: true`, to
   pixels in the photo. EPSq fits the homography, maps each opening's four corners back to the
@@ -46,8 +47,14 @@ the angle the photo was taken from.
   button, paste or drop. The editor sends each as a JPEG no larger than 2,000 px on its
   longest side, and the model is told each photo's name and size in pixels, so its pixel
   coordinates and the server's agree. Photos go to the provider with that question only.
-  They are not kept in the conversation or the ledger. The source a person names for the
-  draft (a survey, a photo) records where the openings come from.
+  They are not kept in the conversation.
+- **A photo that openings are read from stays on its wall.** Once the draft holds the openings,
+  EPSq lays the photo on the wall as a facade image (ADR-0022) in the person's name, by the
+  points the model matched. Its source, a `survey` with the file's name and the SHA-256 of the
+  image kept, becomes a source of the draft, so no other needs naming. The review links the
+  source to the wall, where the photo lies in the 3D view beside the openings. A photo the wall
+  already has, by its checksum, is not stored again. _Alternative_: a file attached to the source
+  alone, which would keep any photo but show it away from the wall and need a second store.
 
 ## Consequences
 
@@ -57,8 +64,11 @@ the angle the photo was taken from.
   point. It cannot catch an opening corner read a few pixels off, which shifts that opening
   by as much on the wall. The person reviews the draft and can adjust each opening in the
   editor's tool.
-- The photo itself is not stored. Keeping it as a source file beside the draft would let a
-  reviewer compare the two; that is listed in the roadmap.
+- A kept photo is a reference, not part of the draft: discarding the draft or undoing its
+  steps leaves it on the wall until a person retires it, which keeps it in the ledger as every
+  facade image. The image kept is the one the model saw, at most 2,000 px, not the original.
+- A photo no wall is matched in, such as one a value was read from, is not kept. Neither is one
+  an MCP client's model saw, as the client does not send it to EPSq.
 - Photos are sent to the model's provider, like the person's words, so the deployment notes
   say so.
 - The same pointing approach fits other readings from photos, such as the storeys or the

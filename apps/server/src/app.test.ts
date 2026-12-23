@@ -84,6 +84,7 @@ const store: ReadStore = {
   getFeature: async (id) => (id === 7 ? thing : undefined),
   surfaces: async (id) => (id === 7 ? [wall] : undefined),
   shell: async () => undefined,
+  texturesOf: async () => [],
   buildingParts: async () => ({ ok: false, problem: "Choose a building." }),
   classChangeSource: async () => undefined,
   selectFeatures: async (query) => {

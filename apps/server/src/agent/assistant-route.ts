@@ -7,7 +7,8 @@ import type { Result } from "@epsq/core";
 import type { Hono } from "hono";
 import { type WriteGuard, writer } from "../http.ts";
 import type { ChatProvider } from "../model-providers.ts";
-import { converse, EXCHANGES, type Exchange, type Photo } from "./assistant.ts";
+import { converse, EXCHANGES, type Exchange } from "./assistant.ts";
+import type { Photo } from "./photos.ts";
 import { isRecord, type Tool } from "./tool.ts";
 
 /** One instruction as the editor sends it, read and checked. */

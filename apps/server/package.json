@@ -15,6 +15,7 @@
     "@epsq/validation": "workspace:*",
     "@hono/node-server": "^2",
     "hono": "^4",
+    "jpeg-js": "0.4.4",
     "pg": "8.23.1"
   },
   "devDependencies": {

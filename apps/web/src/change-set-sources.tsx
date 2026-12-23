@@ -1,11 +1,12 @@
 /**
  * The sources of the open change set (ADR-0004): those it cites, and a recorded source to
- * add or a new one to record. A change set commits only with one.
+ * add or a new one to record. A change set commits only with one. A photo kept on a wall links
+ * to it, to compare with what was drawn from it (ADR-0037).
  */
 import type { Source, SourceKind } from "@epsq/core";
 import { useState } from "react";
 import { useResource } from "./api.ts";
-import type { StoredFinding } from "./api-types.ts";
+import type { FacadeImage, StoredFinding } from "./api-types.ts";
 import { useEditing } from "./editing.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
 
@@ -19,13 +20,20 @@ export const missingSource = (finding: StoredFinding) =>
 const KINDS: readonly SourceKind[] = ["survey", "dataset", "import", "derived", "manual"];
 
 /** Evidence for the open change set: pick a recorded source or record a new one. */
-export function Sources() {
+export function Sources(props: { readonly onSelectObject: (objectid: string) => void }) {
   const editing = useEditing();
-  const sources = useResource<Source[]>("/sources", "Loading sources", editing.dataVersion);
+  const { open } = editing;
+  // A tool may record a source and cite it at once, as laying a texture does: read them again.
+  const version = `${editing.dataVersion} ${open?.changeSet.sourceIds.join(" ")}`;
+  const sources = useResource<Source[]>("/sources", "Loading sources", version);
+  const images = useResource<FacadeImage[]>(
+    "/facade-images",
+    "Loading the images on walls",
+    version,
+  );
   const [created, setCreated] = useState<Source[]>([]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ kind: "survey" as SourceKind, title: "", uri: "" });
-  const { open } = editing;
 
   if (open === undefined) return null;
   if (sources === undefined || sources.status === "loading") return <Skeleton lines={3} />;
@@ -46,11 +54,33 @@ export function Sources() {
         <ul className="source-list">
           {linked.map((s) => (
             <li key={s.id}>
-              <span className="muted">{s.kind}</span> {s.title}
-              {s.uri !== undefined && <code className="muted"> {s.uri}</code>}
+              <span className="muted">{s.kind}</span> {s.title}{" "}
+              {s.uri !== undefined && <code className="muted">{s.uri} </code>}
+              {images?.status === "ok" &&
+                images.data
+                  .filter((i) => i.source.id === s.id)
+                  .map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      className="link-button"
+                      title={`Select ${i.surface}, where the image is laid`}
+                      onClick={() => props.onSelectObject(i.surface)}
+                    >
+                      Select its wall
+                    </button>
+                  ))}
             </li>
           ))}
         </ul>
+      )}
+      {images?.status === "error" && (
+        <p className="import-problem" role="alert">
+          The images on walls cannot be listed: {images.message}{" "}
+          <button type="button" className="link-button" onClick={images.retry}>
+            Try again
+          </button>
+        </p>
       )}
       {editing.canEdit && !adding && (
         <div className="inline-form">

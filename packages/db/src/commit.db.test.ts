@@ -270,8 +270,18 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
       );
     const objectids = ["epsq-test-building"];
     const code = [{ type: "core:Code", value: "1000" }];
-    await operation(1, "set-property", { objectids, property: "bldg:function", values: code });
-    await operation(2, "set-property", { objectids, property: "bldg:usage", values: code });
+    await operation(1, "set-property", {
+      objectids,
+      property: "bldg:function",
+      values: code,
+      evidence: "p. 4",
+    });
+    await operation(2, "set-property", {
+      objectids,
+      property: "bldg:usage",
+      values: code,
+      evidence: "p. 5",
+    });
     await operation(3, "revert-property", { objectids, property: "bldg:usage" });
     await tx.query("update epsq.change_set set status = 'validated' where id = $1", [CHANGE_SET]);
     await commit();
@@ -286,6 +296,7 @@ describe.skipIf(!configured)("writeCommit on 3DCityDB", () => {
         committedAt: now.toISOString(),
         sources: [{ kind: "survey", title: "Roof survey" }],
         properties: ["bldg:function"],
+        evidence: { "bldg:function": "p. 4" },
       },
     });
     expect(history[0]?.terminationDate).toBeUndefined();

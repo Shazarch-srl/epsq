@@ -7,11 +7,8 @@ import {
   fitImageMap,
   offPlane,
   onPlane,
-  type Pixels,
   type PlaneFrame,
-  rectificationOf,
-  rectifiedCorners,
-  rectifyPixels,
+  straightenPhoto,
   type Vec3,
 } from "@epsq/geometry";
 import { useEffect, useState } from "react";
@@ -24,8 +21,6 @@ import { useReferenceView } from "./reference-view.tsx";
 import { sha256Of } from "./vector-import.ts";
 import { textureCanvas } from "./viewport/texture-view.ts";
 
-/** The longer side (px) of a rectified image: facade detail, light in the database and exports. */
-const RECTIFIED_SIDE = 2048;
 const THEME_KEY = "epsq.textureTheme";
 const DEFAULT_THEME = "Facade photos";
 
@@ -188,27 +183,25 @@ async function rectifiedCopy(args: {
     })),
   );
   const corners = args.surfaceOf(args.objectid)?.corners ?? [];
-  const box =
-    map === undefined
+  const context = canvas.getContext("2d");
+  const straight =
+    map === undefined || context === null
       ? undefined
-      : rectificationOf(
+      : straightenPhoto(
+          context.getImageData(0, 0, canvas.width, canvas.height),
           map,
           corners.map((c) => onPlane(frame, c)),
-          RECTIFIED_SIDE,
         );
-  const context = canvas.getContext("2d");
-  if (map === undefined || box === undefined || context === null) {
+  if (straight === undefined) {
     return "The photo cannot be straightened onto this wall: match its points again, further apart.";
   }
-  const photo: Pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const pixels = rectifyPixels(photo, map, box);
+  const { pixels, opaque } = straight;
   const out = document.createElement("canvas");
   [out.width, out.height] = [pixels.width, pixels.height];
   out
     .getContext("2d")
     ?.putImageData(new ImageData(new Uint8ClampedArray(pixels.data), pixels.width), 0, 0);
   // Where the photo does not reach the wall stays transparent: PNG keeps it, JPEG is lighter.
-  const opaque = pixels.data.every((v, i) => i % 4 !== 3 || v === 255);
   const type = opaque ? "image/jpeg" : "image/png";
   const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, type, 0.9));
   if (blob === null) return "The rectified image cannot be encoded by this browser.";
@@ -225,7 +218,7 @@ async function rectifiedCopy(args: {
       width: pixels.width,
       height: pixels.height,
       file: { name: file, sha256: await sha256Of(bytes) },
-      points: rectifiedCorners(box).map((c) => ({
+      points: straight.corners.map((c) => ({
         image: c.image,
         at: offPlane(frame, c.plane) as Vec3,
       })),

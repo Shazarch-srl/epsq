@@ -12,6 +12,7 @@ import {
   getFeature,
   listFeatures,
   loadRegistry,
+  readStoredTextures,
   selectFeatures,
 } from "@epsq/db";
 import { NO_PROFILE } from "@epsq/validation";
@@ -177,6 +178,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       getFeature: (id) => getFeature(tx, registry, id),
       surfaces: (id) => containedSurfaces(tx, id),
       shell: (id) => featureShell(tx, id),
+      texturesOf: async (objectid) => (await readStoredTextures(tx, [objectid])).stored,
     } as Partial<ReadStore> as ReadStore;
     let suffix = 0;
     const app = createApp({
@@ -317,6 +319,7 @@ describe.skipIf(!configured)("MCP propose", () => {
       getFeature: (id) => getFeature(tx, registry, id),
       surfaces: (id) => containedSurfaces(tx, id),
       shell: (id) => featureShell(tx, id),
+      texturesOf: async (objectid) => (await readStoredTextures(tx, [objectid])).stored,
     } as Partial<ReadStore> as ReadStore;
     const app = createApp({
       version: "test",

@@ -30,6 +30,8 @@ carry more than its values without a change to the ledger's tables.
 - Undo restores a value together with its evidence.
 - The change set's review shows the evidence under each value it supports, so the reviewer
   can look it up before committing.
+- Once committed, the feature's history shows the evidence with the value it supports, and so
+  do the attribute's details in the inspector and the agent's `explain`.
 
 ## Consequences
 
@@ -38,5 +40,5 @@ carry more than its values without a change to the ledger's tables.
   for the person to verify: evidence is a claim, as the model id is (ADR-0014).
 - A model fills one operation per place in the source, so a proposal for many features has
   many operations.
-- Evidence lives in the journal. The history of a committed version does not show it yet; the
-  PROV export does not carry it either.
+- Evidence lives in the journal, where the history reads it. The PROV export does not carry
+  it yet.

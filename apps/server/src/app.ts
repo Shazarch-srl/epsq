@@ -101,6 +101,7 @@ export function createApp(deps: {
     version: deps.version,
     store,
     ...(deps.editing === undefined ? {} : { editing: deps.editing }),
+    ...(deps.mapLayers === undefined ? {} : { facades: deps.mapLayers }),
     writable,
     person: deps.person,
     newId,

@@ -68,9 +68,12 @@ The endpoint also offers:
 |              | `objectids` names up to 1,000 features, parts too: what a check found becomes a query to select or export.           |
 |              | The answer gives the `query` as read, which the command bar selects with.                                            |
 | `explain`    | Done: a feature's properties and history.                                                                            |
+|              | Each version's change set, sources and the `evidence` of the values it set (ADR-0035).                               |
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
 |              | With `walls`, each wall: the way it faces, its corners in metres seen from outside and its openings (ADR-0037).      |
+|              | Also the images laid on each wall, whether `straight`, and the themes it has a texture in (ADR-0025).                |
+|              | With `changeSet` too, the openings and textures as that open draft leaves them.                                      |
 | `aggregate`  | Done: `find`'s query, grouped `by` class or by each value of a property or part (`con:height/con:value`).            |
 |              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
 | `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
@@ -103,7 +106,11 @@ The endpoint also offers:
 |              | `openings`: doors and windows in a wall, in metres or by their corners in a photo of it (ADR-0037).                  |
 |              | Wall points matched in the photo rectify it; five or more that disagree past 25 cm are refused.                      |
 |              | They join the openings the wall or the draft has, in the editor's openings tool's own step.                          |
-|              | Not yet: textures, which the editor makes from photos.                                                               |
+|              | `change` moves or resizes those by objectid, by the measures given; `remove` takes them out.                         |
+|              | `photo.number` says which photo of the request it is: it stays on the wall, a source of the draft.                   |
+|              | `textures`: a photo or an image on a wall laid as its texture in a theme, or a texture taken off (ADR-0025).         |
+|              | A JPEG at an angle is straightened on the server and its copy laid (`apps/server/src/images.ts`).                    |
+|              | Not yet: PNG and WebP photos and those Exif turns, which the person straightens in the editor.                       |
 | `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
@@ -159,8 +166,10 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   are not run.
 - **Photos.** Up to four photos go with a question (the Attach button, or paste or drop
   them), each sent as a JPEG of at most 2,000 px on its longest side, and the model is told
-  their names and sizes in pixels. They go to the provider with that question only and are
-  not kept; the question remembers their names (`photo-attachment.ts`, ADR-0037).
+  their numbers, names and sizes in pixels. They go to the provider with that question only,
+  and the question remembers their names (`photo-attachment.ts`). A photo that openings are
+  read from, or that is laid as a texture, stays on its wall as a facade image, a source of
+  the draft (`agent/photos.ts`, ADR-0037); the others are not kept.
 - **Stop.** While it works the tab shows the seconds elapsed and the send button becomes
   Stop; the server ends the conversation at the next step, and a step already under way
   still finishes.
@@ -176,8 +185,8 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   operations (ADR-0036).
 - Every operation from an LLM records an `agent` of kind `llm` (provider, model id) and the
   user's instruction and name in the operation parameters (`instruction`, `requestedBy`).
-- A value from an LLM comes with its evidence: where the source states it. The review shows
-  it under the value, and features the source says nothing about get no value (ADR-0035).
+- A value from an LLM comes with its evidence: where the source states it. The review and the
+  history show it with the value, and features the source says nothing about get no value (ADR-0035).
 - Geometry from an LLM is limited to parametric operations (e.g. "footprint + height + roof
   type", "a cut across this part"), whose output the kernel guarantees valid. No raw
   coordinates beyond footprints and cut lines; points in a photo are read into rectangles on a
@@ -197,6 +206,10 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
 - "Why is this wall flagged?" → `explain`.
 - "Put in the doors and windows this photo shows" (a photo attached) → `explain` with `walls`,
   then `propose` with `openings`, the wall's corners and each opening's matched in the photo.
+- "Lay this photo as the texture of the wall it shows" (a photo attached) → `explain` with
+  `walls`, then `propose` with `textures` and the wall's corners matched in the photo.
+- "Move the ground-floor windows of this building up by 20 cm" → `explain` with `walls`, then
+  `propose` with `openings` and their `change`.
 - "Split DEBE3Dd5w5qbmEbx where the roof steps up, 15 m from the street" → `explain` for its
   shape, then `propose` with `splits`.
 

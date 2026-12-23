@@ -1,6 +1,6 @@
 /**
- * Doors and windows a model adds to a wall through `propose`: in metres, or read from a photo
- * of the wall, written as the editor's opening tool writes them.
+ * Doors and windows a model adds to a wall, moves or removes through `propose`: in metres, or
+ * read from a photo of the wall, written as the editor's opening tool writes them.
  */
 import { OPENINGS } from "@epsq/core";
 import {
@@ -8,6 +8,7 @@ import {
   type NewFeature,
   openingsOfTree,
   type Polygon,
+  pendingShell,
   type Shell3,
   toFootprint,
   type Vec2,
@@ -67,14 +68,21 @@ const south = (() => {
   return wall.feature.objectid;
 })();
 
-/** Deps over B1; `prefix` keeps ids apart from those of an earlier call. */
-function depsOf(drafted: ProposalDeps["drafted"] = [], prefix = "n"): ProposalDeps {
+/**
+ * Deps over B1, with the `stored` shell; `prefix` keeps ids apart from those of an earlier call.
+ */
+function depsOf(
+  drafted: ProposalDeps["drafted"] = [],
+  prefix = "n",
+  stored: Shell3 = shell,
+): ProposalDeps {
   let ids = 0;
   return {
     drafted,
+    photos: [],
     current: async (objectid: string) =>
       objectid === "B1" ? { id: 7, className: "bldg:Building" } : undefined,
-    shell: async () => shell,
+    shell: async () => stored,
     newId: () => `${prefix}${++ids}`,
   } as Partial<ProposalDeps> as ProposalDeps;
 }
@@ -94,12 +102,22 @@ const photo = {
 
 const door = { kind: "door", offset: 1, sill: 0, width: 1, height: 2.2 };
 
-/** The kinds of the openings a proposal gives the house. */
-function openingsIn(made: Awaited<ReturnType<typeof proposedOperations>>) {
+type Made = Awaited<ReturnType<typeof proposedOperations>>;
+
+/** The operations made, as the draft the next call adds to holds them. */
+function draftOf(made: Made): ProposalDeps["drafted"] {
   if (!made.ok) throw new Error(made.error);
-  const params = made.value.at(-1)?.params as { feature: NewFeature };
-  return openingsOfTree(params.feature)?.map((o) => o.kind);
+  return made.value as ProposalDeps["drafted"];
 }
+
+/** The house as the last operation made reshapes it. */
+function reshapedIn(made: Made): NewFeature {
+  const params = draftOf(made).at(-1)?.params as { feature: NewFeature };
+  return params.feature;
+}
+
+/** The kinds of the openings a proposal gives the house. */
+const openingsIn = (made: Made) => openingsOfTree(reshapedIn(made))?.map((o) => o.kind);
 
 describe("openings", () => {
   it("adds doors and windows to a wall in metres, as the opening tool records them", async () => {
@@ -150,16 +168,58 @@ describe("openings", () => {
     });
   });
 
+  it("says which photo given with the request it read, and where it lies on the wall", async () => {
+    const image = { mediaType: "image/jpeg", data: "AAAA" } as const;
+    const given = ["side.jpg", "south.jpg"].map((name) => ({
+      name,
+      width: 1400,
+      height: 1000,
+      image,
+    }));
+    const inPhoto = [pixel([5, 1]), pixel([7, 1]), pixel([7, 3]), pixel([5, 3])];
+    const asked = (item: object, photos = given) =>
+      proposedOperations(
+        { openings: [{ objectid: "B1", wall: south, ...item }] },
+        { ...depsOf(), photos },
+      );
+    const seen = { add: [{ kind: "window", inPhoto }] };
+
+    const made = await asked({ ...seen, photo: { ...photo, number: 2 } });
+    expect(made.ok && made.value[0]?.photo).toMatchObject({
+      photo: { name: "south.jpg" },
+      wall: south,
+      points: [
+        { image: [100, 900], at: [X, Y, Z] },
+        { image: [1300, 900], at: [X + 12, Y, Z] },
+        { image: [1300, 300], at: [X + 12, Y, Z + 6] },
+        { image: [100, 300], at: [X, Y, Z + 6] },
+      ],
+    });
+    expect(made.ok && made.value[0]?.params).toMatchObject({
+      generator: { inputs: { photo: { name: "south.jpg", points: photo.points } } },
+    });
+
+    expect(await asked({ ...seen, photo })).toEqual({
+      ok: false,
+      error: "openings[0]: photo.number says which photo this is: 1 for side.jpg, 2 for south.jpg.",
+    });
+    expect(await asked({ ...seen, photo: { ...photo, number: 1 } }, [])).toEqual({
+      ok: false,
+      error: "openings[0]: No photo came with the request: leave photo.number out.",
+    });
+    // A photo nothing was read from is no source of the draft.
+    const inMetres = await asked({ add: [door], photo: { ...photo, number: 2 } });
+    expect(draftOf(inMetres)[0]).not.toHaveProperty("photo");
+  });
+
   it("keeps the openings the draft already gives the wall", async () => {
     const first = await proposedOperations(
       { openings: [{ objectid: "B1", wall: south, add: [door] }] },
       depsOf(),
     );
-    if (!first.ok) throw new Error(first.error);
-    const drafted = first.value.map((o) => ({ name: o.name, params: o.params as object }));
     const second = await proposedOperations(
       { openings: [{ objectid: "B1", wall: south, add: [{ ...door, offset: 6 }] }] },
-      depsOf(drafted as ProposalDeps["drafted"], "m"),
+      depsOf(draftOf(first), "m"),
     );
     expect(openingsIn(second)).toEqual(["door", "door"]);
   });
@@ -187,6 +247,96 @@ describe("openings", () => {
     expect(await asked({ objectid: "X9", wall: south, add: [door] })).toEqual({
       ok: false,
       error: "openings[0]: There is no current building or part X9.",
+    });
+  });
+
+  describe("the wall already has", () => {
+    const window = { kind: "window", offset: 4, sill: 1, width: 1.2, height: 1.4 };
+    /** The house once the door (epsq-n1) and the window (epsq-n2) are drafted. */
+    const drafted = () =>
+      proposedOperations(
+        { openings: [{ objectid: "B1", wall: south, add: [door, window] }] },
+        depsOf(),
+      );
+    /** The same house with both openings committed. */
+    const committed = async () => pendingShell(shell, reshapedIn(await drafted()));
+    const asked = async (item: object) =>
+      proposedOperations(
+        { openings: [{ objectid: "B1", wall: south, ...item }] },
+        depsOf([], "m", await committed()),
+      );
+
+    it("are moved or resized by the measures given, keeping objectid, kind and the rest", async () => {
+      const made = await asked({ change: [{ objectid: "epsq-n2", sill: 1.2 }] });
+      expect(draftOf(made)[0]).toMatchObject({
+        name: "reshape-feature",
+        params: {
+          generator: {
+            tool: OPENINGS.tool,
+            inputs: { wall: south, openings: [{ objectid: "epsq-n2", kind: "window", sill: 1.2 }] },
+          },
+        },
+      });
+      const standing = openingsOfTree(reshapedIn(made));
+      expect(standing?.map((o) => o.objectid)).toEqual(["epsq-n1", "epsq-n2"]);
+      const heights = standing?.[1]?.corners.map((c) => c[2] - Z) ?? [];
+      expect(Math.min(...heights)).toBeCloseTo(1.2, 6);
+      expect(Math.max(...heights)).toBeCloseTo(2.6, 6);
+    });
+
+    it("are moved to where a photo shows them", async () => {
+      const inPhoto = [pixel([6, 1]), pixel([7, 1]), pixel([7, 2]), pixel([6, 2])];
+      const made = await asked({ photo, change: [{ objectid: "epsq-n2", inPhoto }] });
+      expect(draftOf(made)[0]?.params).toMatchObject({
+        generator: {
+          inputs: {
+            openings: [{ objectid: "epsq-n2", kind: "window", offset: 6, sill: 1, width: 1 }],
+          },
+        },
+      });
+    });
+
+    it("are removed, and the last committed one ends the LoD 3 shell", async () => {
+      expect(openingsIn(await asked({ remove: ["epsq-n2"] }))).toEqual(["door"]);
+      const none = await asked({ remove: ["epsq-n1", "epsq-n2"] });
+      expect(draftOf(none)[0]).toMatchObject({
+        name: "reshape-feature",
+        params: { feature: { emptied: ["core:lod3Solid"] } },
+      });
+    });
+
+    it("are changed in the draft that adds them, whose reshape goes with the last one", async () => {
+      const open = draftOf(await drafted());
+      const both = ["epsq-n1", "epsq-n2"];
+      const taken = await proposedOperations(
+        { openings: [{ objectid: "B1", wall: south, remove: both }] },
+        depsOf(open, "m"),
+      );
+      expect(taken).toEqual({
+        ok: true,
+        value: [{ name: "revert-reshape", params: { objectid: "B1" } }],
+      });
+    });
+
+    it("are named by the wall that has them, once, with something to change", async () => {
+      const refusal = async (item: object) => {
+        const made = await asked(item);
+        return made.ok ? undefined : made.error;
+      };
+      expect(await refusal({ remove: ["epsq-n9"] })).toMatch(
+        /^openings\[0\]: Wall .* has no opening epsq-n9; explain with walls: true lists/,
+      );
+      expect(await refusal({ change: [{ objectid: "epsq-n2" }] })).toBe(
+        "openings[0]: change[0]: give the offset, sill, width or height that changes, or inPhoto.",
+      );
+      expect(
+        await refusal({ change: [{ objectid: "epsq-n2", sill: 2 }], remove: ["epsq-n2"] }),
+      ).toBe("openings[0]: change and remove name opening epsq-n2 more than once.");
+      expect(await refusal({})).toBe(
+        "openings[0]: Give at least one door or window to add, change or remove.",
+      );
+      // Moved over the door: the kernel refuses it, as it does in the editor.
+      expect(await refusal({ change: [{ objectid: "epsq-n2", offset: 1.5 }] })).toMatch(/overlap/);
     });
   });
 });
