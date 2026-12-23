@@ -55,7 +55,7 @@ export async function readGeometryTree(
        join citydb.feature f on f.id = t.id
        left join citydb.geometry_data g on g.feature_id = t.id
         and st_geometrytype(g.geometry) in ('ST_PolyhedralSurface', 'ST_MultiPolygon', 'ST_Polygon')
-      order by t.id, g.id`,
+      order by t.id, t.parent, t.property, g.id`,
     [objectid],
   );
   const nodes = new Map<
@@ -68,6 +68,8 @@ export async function readGeometryTree(
       node = { objectid: row.objectid, parent: row.parent, property: row.property, geometries: [] };
       nodes.set(row.id, node);
     }
+    // A feature two others name (a room, by its building and its storey) is in the tree once.
+    if (row.parent !== node.parent || row.property !== node.property) continue;
     if (row.polygons !== null) node.geometries.push(geometryOf(row, node.geometries.length));
   }
   const build = (id: string): GeometryTree => {

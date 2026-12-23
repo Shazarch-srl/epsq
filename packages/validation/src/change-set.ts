@@ -4,12 +4,14 @@ import {
   collectBuildingParts,
   collectCreations,
   collectEdits,
+  collectGenerated,
   collectMerges,
   collectRemovals,
   collectReshapes,
   collectSplits,
   collectTextures,
   featureObjectids,
+  featureReferences,
   type NewFeature,
   type StoredTexture,
 } from "@epsq/core";
@@ -30,6 +32,7 @@ import {
 } from "./geometry/tree.ts";
 import { NO_PROFILE, type Profile } from "./profile.ts";
 import { changeSetSource } from "./provenance/change-set-source.ts";
+import { importLeftOut } from "./provenance/import-left-out.ts";
 import type { Finding } from "./rule.ts";
 import { codelistValue } from "./semantic/codelist-value.ts";
 import { propertyValue } from "./semantic/property-value.ts";
@@ -122,6 +125,12 @@ export function validateChangeSet(
     ...collectCreations(changeSet.operations).values(),
     ...splits.flatMap((s) => s.pieces),
   ];
+  findings.push(
+    ...importLeftOut.check(
+      [...collectGenerated(changeSet.operations).values()],
+      importLeftOut.defaults,
+    ),
+  );
   const extensions = [...collectBuildingParts(changeSet.operations).values()];
   const created = new Map(
     [...creations, ...extensions.flatMap(buildingPartCreations)].flatMap(classesIn),
@@ -161,6 +170,10 @@ export function validateChangeSet(
     });
     findings.push(...textureDropped.check({ trees, stored, laid }, textureDropped.defaults));
   }
+  const gone = (id: string) => removals.has(id) || (!created.has(id) && !classOf.has(id));
+  for (const { from, property, objectid } of creations.flatMap(featureReferences)) {
+    if (gone(objectid)) findings.push(refersToGone(from.objectid, property, objectid));
+  }
   const edits = collectEdits(changeSet.operations);
   for (const [objectid, properties] of edits) {
     const className = created.get(objectid) ?? classOf.get(objectid);
@@ -171,10 +184,8 @@ export function validateChangeSet(
     for (const [property, values] of properties) {
       const subject = { registry, objectid, className, property, values };
       findings.push(...propertyValue.check(subject, {}));
-      const gone = values
-        .flatMap((v) => referencesIn(registry, v))
-        .filter((id) => removals.has(id) || (!created.has(id) && !classOf.has(id)));
-      for (const id of new Set(gone)) findings.push(refersToGone(objectid, property, id));
+      const missing = values.flatMap((v) => referencesIn(registry, v)).filter(gone);
+      for (const id of new Set(missing)) findings.push(refersToGone(objectid, property, id));
       const defaultCodeList = profile.codeLists[property];
       findings.push(
         ...codelistValue.check(subject, defaultCodeList === undefined ? {} : { defaultCodeList }),

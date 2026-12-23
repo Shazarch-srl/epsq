@@ -28,6 +28,7 @@ Use the [ADR template](0000-template.md) to record a new decision.
 | [0003](0003-version-by-termination.md)                     | Version features by termination; never update in place or hard-delete        | Accepted |
 | [0004](0004-provenance-ledger.md)                          | Keep a provenance ledger of change sets, operations, sources and findings    | Accepted |
 | [0010](0010-commit-copies-the-feature-tree.md)             | A commit writes a full new version of each edited feature tree               | Accepted |
+| [0038](0038-import-citygml-files-as-drafts.md)             | Import a CityGML file as a draft that says what it leaves out                | Proposed |
 | [0012](0012-create-features-as-citydb-tool-writes-them.md) | Create features as a feature tree, stored the way citydb-tool stores imports | Proposed |
 | [0013](0013-completeness-profiles-are-project-files.md)    | Keep the completeness profile in a project file the server checks at start   | Proposed |
 

@@ -1,8 +1,61 @@
-# Importing Blender meshes and GeoJSON footprints
+# Importing CityGML, Blender meshes and GeoJSON footprints
 
-Both formats create a sourced draft change set. Review the proposed features and the
+Each format creates a sourced draft change set. Review the proposed features and the
 validation findings in the editor before committing. The same formats are available through
 the [MCP tool](llm-tools.md#connecting-a-client).
+
+## CityGML 3.0
+
+EPSq reads CityGML 3.0 in its GML encoding (`.gml`, `.xml`) and creates its features in a draft
+([ADR-0038](../adr/0038-import-citygml-files-as-drafts.md)). Use it for buildings and other
+features that join a model and need a review. Load a whole city, or CityGML 1.0 and 2.0, with
+[citydb-tool](deployment.md#importing-data).
+
+### What the inspection shows
+
+- **Features.** The file's top-level features, each with its class and how many it contains. An
+  import takes up to 500, from a file of up to 200 MB. After committing them, open the file again
+  for the rest.
+- **CRS.** A file in the database CRS is ready to import. A file in another one is refused:
+  EPSq does not reproject 3D models. If it names no CRS that EPSq recognizes, as German
+  `urn:adv:crs:…` names, confirm that its coordinates are in the database CRS. For compound
+  names EPSq compares the plan and the heights.
+- **Identifiers.** A feature cannot be imported when the model already has it, or one it contains,
+  or when the file gives one identifier to two features. Neither can a version the file says has
+  ended. Existing features are never changed.
+- **Content not imported as in the file.** Listed with the reason, and again in the review.
+
+### What is kept
+
+- Every class the database registers, at any depth (an ADE's included), with its `gml:id`. A feature
+  without one gets a new identifier.
+- Attributes of every registered type, with code spaces, units and parts, and generic attributes
+  that have a name and one value.
+- Relationships: contained features, and links (`xlink:href`) to other features of the file or
+  to those imported from it before.
+- `MultiSurface` and `Solid` geometries of polygons, at every LoD, with coordinates and polygon
+  identifiers as written. Surfaces shared by link are resolved. The members of a composite surface are
+  kept without the grouping. A surface used from behind (`OrientableSurface`) becomes one of
+  its own, turned over.
+
+### What is not
+
+Addresses, appearances, points, curves, triangulated surfaces, implicit geometries, sets of
+generic attributes, metadata of the whole file, and classes or properties the database has not
+registered. The database dates each version itself, so the file's creation dates stay in the file.
+
+### What is written
+
+`POST /imports/citygml/inspect` (form field `file`) answers what the inspection shows.
+`POST /imports/citygml` (`file`, JSON `mapping` with `{include, crs}`, and `intent`) writes the
+draft: `include` lists objectids, and `crs` is the database's, given to confirm it. MCP
+`map_import` does the same in one call with the file's text in `citygml`.
+
+- A source of kind `dataset` titled with the file name and the model's own name, with the CRS and
+  the file's SHA-256.
+- One `create-feature` per top-level feature. Its generator, `epsq citygml import`, records the
+  file's checksum, the CRS it names, whether a person confirmed it, and what was left out.
+- One `set-property` for each value a property takes, on all the features that have it.
 
 ## Blender import package
 

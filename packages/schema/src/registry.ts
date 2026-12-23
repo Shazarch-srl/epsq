@@ -77,6 +77,8 @@ export interface Registry {
   readonly types: ReadonlyMap<string, TypeDef>;
   /** By URL. */
   readonly codelists: ReadonlyMap<string, Codelist>;
+  /** Alias of each registered namespace, by its URI: `bldg` for 3DCityDB's building module. */
+  readonly namespaces: ReadonlyMap<string, string>;
 }
 
 export type RegistryBuild =
@@ -88,6 +90,7 @@ export function createRegistry(input: {
   readonly classes: Iterable<ClassDef>;
   readonly types?: Iterable<TypeDef>;
   readonly codelists?: Iterable<Codelist>;
+  readonly namespaces?: ReadonlyMap<string, string>;
 }): RegistryBuild {
   const problems: string[] = [];
   const classes = index("class", input.classes, (c) => c.superclass, problems);
@@ -99,7 +102,10 @@ export function createRegistry(input: {
   }
   return problems.length > 0
     ? { ok: false, problems }
-    : { ok: true, registry: { classes, types, codelists } };
+    : {
+        ok: true,
+        registry: { classes, types, codelists, namespaces: input.namespaces ?? new Map() },
+      };
 }
 
 /** True when `typeName` is `ancestor` or inherits from it. */
@@ -134,6 +140,47 @@ export function effectiveProperties(
 ): readonly PropertyDef[] | undefined {
   const chain = lineage(registry.classes, className, (c) => c.superclass);
   return chain === undefined ? undefined : mergeProperties(chain);
+}
+
+/** Where 3DCityDB keeps generic attributes: properties named by the data, not by a class. */
+const GENERIC = "gen:";
+/** The data types a generic attribute's value can have (OGC 20-010, Generics). */
+const GENERIC_TYPES: ReadonlySet<string> = new Set([
+  "core:String",
+  "core:Integer",
+  "core:Double",
+  "core:Timestamp",
+  "core:URI",
+  "core:Measure",
+  "core:Code",
+]);
+
+/** Whether a qualified property name is a generic attribute's. */
+export const isGeneric = (property: string): boolean =>
+  property.startsWith(GENERIC) && property.length > GENERIC.length;
+
+/**
+ * The definition of a property values of type `type` are written to on a feature of
+ * `className`: one its class has, or a generic attribute, which any feature may have under any
+ * name (OGC 20-010, Generics) and whose type is that of its value. Undefined when it is neither.
+ */
+export function propertyDef(
+  registry: Registry,
+  className: string,
+  property: string,
+  type?: string,
+): PropertyDef | undefined {
+  const declared = effectiveProperties(registry, className)?.find(
+    (p) => `${p.namespace}:${p.name}` === property,
+  );
+  if (declared !== undefined || !isGeneric(property) || !registry.classes.has(className)) {
+    return declared;
+  }
+  return {
+    namespace: GENERIC.slice(0, -1),
+    name: property.slice(GENERIC.length),
+    type: type !== undefined && GENERIC_TYPES.has(type) ? type : "core:String",
+  };
 }
 
 /**

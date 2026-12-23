@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { epsgOf, sridIn } from "./crs-name.ts";
+import { epsgCodesOf, epsgOf, sridIn } from "./crs-name.ts";
 
 describe("epsgOf", () => {
   it("reads EPSG codes as files and map services name them", () => {
@@ -14,6 +14,20 @@ describe("epsgOf", () => {
     expect(epsgOf("urn:ogc:def:crs:EPSG:6.9:25833")).toBe(25833);
     expect(epsgOf("urn:ogc:def:crs:EPSG:6.18:3:3857")).toBe(3857);
     expect(epsgOf("http://www.opengis.net/def/crs/EPSG/9.9.1/25833")).toBe(25833);
+  });
+});
+
+describe("epsgCodesOf", () => {
+  it("reads the plan's and the heights' code of a compound name", () => {
+    expect(epsgCodesOf("urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::5783")).toEqual([25832, 5783]);
+    expect(epsgCodesOf("urn:ogc:def:crs,crs:EPSG:6.12:25832,crs:EPSG:6.12:5783")).toEqual([
+      25832, 5783,
+    ]);
+  });
+
+  it("reads one code of a simple name, and none of a name without EPSG codes", () => {
+    expect(epsgCodesOf("EPSG:5555")).toEqual([5555]);
+    expect(epsgCodesOf("urn:adv:crs:ETRS89_UTM32*DE_DHHN92_NH")).toEqual([]);
   });
 });
 

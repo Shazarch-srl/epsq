@@ -33,7 +33,7 @@ export {
   PART_SURFACE_PROPERTY,
   partProblem,
 } from "./building-parts.ts";
-export { epsgOf } from "./crs-name.ts";
+export { epsgCodesOf, epsgOf } from "./crs-name.ts";
 export { type CrsView, crsView, crsViewPoints, fromCrsView, toCrsView } from "./crs-view.ts";
 export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
 export {

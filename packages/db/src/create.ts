@@ -4,8 +4,9 @@
  * GEOMETRY_DATA row with `geometry_properties`. Class and property names come from the tree
  * and are checked against the registry. Runs inside the commit's transaction.
  */
-import type { NewFeature, NewGeometry, NewPolygon } from "@epsq/core";
+import { featureReferences, type NewFeature, type NewGeometry, type NewPolygon } from "@epsq/core";
 import { effectiveProperties, isSubclass, type PropertyDef, type Registry } from "@epsq/schema";
+import { currentAmong } from "./features.ts";
 import { type Ids, idsByName } from "./ids.ts";
 import type { Queryable } from "./queryable.ts";
 
@@ -60,7 +61,48 @@ export async function insertCreations(
   const ids = await idsByName(tx);
   const created: CreatedFeature[] = [];
   for (const root of creations) await insertFeature(tx, registry, ids, root, provenance, created);
-  return { ok: true, created };
+  const missing = await insertReferences(tx, registry, ids, creations, created);
+  return missing === undefined ? { ok: true, created } : { ok: false, error: missing };
+}
+
+/**
+ * Link the created features to those they name, once all are there: a file may name a feature
+ * before giving it. Written as citydb-tool imports an xlink, with the property's own relation.
+ */
+async function insertReferences(
+  tx: Queryable,
+  registry: Registry,
+  ids: Ids,
+  creations: readonly NewFeature[],
+  created: readonly CreatedFeature[],
+): Promise<CreationError | undefined> {
+  const references = creations.flatMap(featureReferences);
+  if (references.length === 0) return undefined;
+  const own = new Map(created.map((c) => [c.objectid, c]));
+  const { rows } = await tx.query<CreatedFeature>(
+    `select f.objectid, f.id::text as id, n.alias || ':' || c.classname as "className"
+       from citydb.feature f
+       join citydb.objectclass c on c.id = f.objectclass_id
+       join citydb.namespace n on n.id = c.namespace_id
+      where f.objectid = any($1) and f.termination_date is null`,
+    [[...new Set(references.map((r) => r.objectid))].filter((id) => !own.has(id))],
+  );
+  const current = new Map(rows.map((r) => [r.objectid, r]));
+  for (const { from, property, objectid } of references) {
+    const target = own.get(objectid) ?? current.get(objectid);
+    const invalid = (message: string): CreationError => ({
+      code: "invalid-creation",
+      objectid: from.objectid,
+      message,
+    });
+    if (target === undefined) return invalid(`${objectid} is not a current feature.`);
+    const def = find(effectiveProperties(registry, from.className) ?? [], property) as PropertyDef;
+    if (!isSubclass(registry, target.className, def.target as string)) {
+      return invalid(`${property} of ${from.className} cannot name a ${target.className}.`);
+    }
+    await insertRelation(tx, ids, own.get(from.objectid)?.id as string, def, target.id);
+  }
+  return undefined;
 }
 
 /** The error when some of these features' objectids belong to current features. */
@@ -68,13 +110,11 @@ export async function takenObjectids(
   tx: Queryable,
   features: readonly NewFeature[],
 ): Promise<CreationError | undefined> {
-  const { rows } = await tx.query<{ objectid: string }>(
-    "select distinct objectid from citydb.feature where objectid = any($1) and termination_date is null",
-    [features.map((f) => f.objectid)],
+  const taken = await currentAmong(
+    tx,
+    features.map((f) => f.objectid),
   );
-  return rows.length === 0
-    ? undefined
-    : { code: "objectid-taken", objectids: rows.map((t) => t.objectid) };
+  return taken.length === 0 ? undefined : { code: "objectid-taken", objectids: taken };
 }
 
 /** Why a tree does not fit the registry, or undefined. */
@@ -105,6 +145,12 @@ export function checkTree(registry: Registry, feature: NewFeature): CreationErro
     }
     const problem = checkTree(registry, c.feature);
     if (problem !== undefined) return problem;
+  }
+  for (const r of feature.references ?? []) {
+    const target = find(declared, r.property)?.target;
+    if (target === undefined || !registry.classes.has(target)) {
+      return invalid(`${feature.className} has no feature property ${r.property}.`);
+    }
   }
   const unknown = (feature.emptied ?? []).find((e) => find(declared, e) === undefined);
   if (unknown !== undefined) return invalid(`${feature.className} has no property ${unknown}.`);
@@ -160,11 +206,20 @@ export async function insertChild(
 ): Promise<void> {
   const def = find(effectiveProperties(registry, parentClass) ?? [], child.property) as PropertyDef;
   const childId = await insertFeature(tx, registry, ids, child.feature, provenance, created);
-  await insertProperty(tx, ids, parentId, def, {
-    val_feature_id: childId,
+  await insertRelation(tx, ids, parentId, def, childId);
+}
+
+const insertRelation = (
+  tx: Queryable,
+  ids: Ids,
+  featureId: string,
+  def: PropertyDef,
+  targetId: string,
+) =>
+  insertProperty(tx, ids, featureId, def, {
+    val_feature_id: targetId,
     val_relation_type: def.relationType === "contains" ? 1 : 0,
   });
-}
 
 /** Insert a checked tree's own geometries on the FEATURE row `featureId`. */
 export async function insertGeometries(

@@ -1,5 +1,5 @@
 import type { PropertyInput } from "@epsq/core";
-import { effectiveProperties, label, type Registry, toPropertyRows } from "@epsq/schema";
+import { label, propertyDef, type Registry, toPropertyRows } from "@epsq/schema";
 import type { Finding, Rule } from "../rule.ts";
 
 /** One edited property of one feature, as a change set would leave it. */
@@ -32,10 +32,9 @@ export const propertyValue: Rule<PropertyEditSubject, Record<string, never>> = {
       message,
       details: { property: subject.property, ...details },
     });
-    const def = effectiveProperties(subject.registry, subject.className)?.find(
-      (p) => `${p.namespace}:${p.name}` === subject.property,
-    );
-    if (def === undefined) {
+    const { registry, className, property } = subject;
+    const defFor = (type?: string) => propertyDef(registry, className, property, type);
+    if (defFor() === undefined) {
       return [
         finding(
           `A ${label(subject.className).toLowerCase()} has no property “${label(subject.property)}”. Choose one of its properties.`,
@@ -43,14 +42,16 @@ export const propertyValue: Rule<PropertyEditSubject, Record<string, never>> = {
         ),
       ];
     }
-    return subject.values.flatMap((value, index) =>
-      toPropertyRows(subject.registry, def, value).problems.map((problem) =>
+    return subject.values.flatMap((value, index) => {
+      const def = defFor(value.type);
+      const problems = def === undefined ? [] : toPropertyRows(registry, def, value).problems;
+      return problems.map((problem) =>
         finding(`${label(problem.path.split("/").at(-1) ?? problem.path)}: ${problem.message}`, {
           problem: problem.code,
           path: problem.path,
           valueIndex: index,
         }),
-      ),
-    );
+      );
+    });
   },
 };

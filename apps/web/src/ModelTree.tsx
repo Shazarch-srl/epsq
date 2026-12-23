@@ -197,8 +197,8 @@ export function ModelTree(props: {
   if (counts.data.length === 0) {
     return (
       <p className="empty">
-        The database has no features yet. Import a CityGML file with citydb-tool (see
-        docs/architecture/deployment.md).
+        The model has no features yet. Draw one, or drop a CityGML 3.0 file on the 3D view. Larger
+        models and earlier versions of CityGML are loaded with citydb-tool.
       </p>
     );
   }

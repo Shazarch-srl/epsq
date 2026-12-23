@@ -41,6 +41,12 @@ export interface NewFeature {
     readonly feature: NewFeature;
   }[];
   /**
+   * In a creation: other features this one names through a feature property without holding
+   * them, as a storey lists the rooms its building contains. Each is created in the same change
+   * set or current.
+   */
+  readonly references?: readonly { readonly property: string; readonly objectid: string }[];
+  /**
    * In a reshape (ADR-0017): properties whose values all end, though the tree gives none, e.g.
    * a wall's last opening removed, or the LoD 3 shell of a feature left without openings
    * (ADR-0024).

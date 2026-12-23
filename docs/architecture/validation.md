@@ -87,6 +87,14 @@ uses) and passes them to validation. No finding for a geometry the change set le
 which is copied with its texture, for one that ends with its surface, or for a texture the
 change set lays or takes off itself.
 
+### What an import leaves out
+
+A feature imported from CityGML records what of the file it does not hold (`leftOut` in its
+generator's inputs, ADR-0038). `provenance.import-left-out` reports it as a waivable warning,
+once per kind of content and reason, with how many there are and on which features. Taking the
+feature out of the change set takes its warnings along. An imported link to a feature that is
+neither created nor current is an error, as for an edited one.
+
 ### Checking what is stored
 
 `GET /geometry-check?objectid=` runs the geometry rules on a current feature and the features

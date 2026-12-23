@@ -11,6 +11,16 @@ export function epsgOf(name: string): number | undefined {
   return match === null ? undefined : Number(match[1]);
 }
 
+/**
+ * The EPSG codes in a CRS name: one, or the plan's and the heights' when a URN puts two together
+ * (`urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::5783`, OGC 07-092r3 §7.5.4). Empty for others.
+ */
+export function epsgCodesOf(name: string): readonly number[] {
+  const parts = name.split(",crs:");
+  const codes = (parts.length > 1 ? parts.slice(1) : parts).map(epsgOf);
+  return codes.every((code) => code !== undefined) ? codes : [];
+}
+
 /** The EPSG code in a CRS name, or in the WKT of a .prj file; undefined when it says none. */
 export function sridIn(text: string): number | undefined {
   const named = epsgOf(text);

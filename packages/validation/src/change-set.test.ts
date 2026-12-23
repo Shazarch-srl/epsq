@@ -326,6 +326,37 @@ describe("validateChangeSet", () => {
     expect(validateChangeSet(registry, cs, classes)).toEqual([]);
   });
 
+  it("passes a creation naming a created or current feature, and reports one that is neither", () => {
+    const naming = (objectid: string) =>
+      changeSet([
+        {
+          name: "create-feature",
+          params: {
+            feature: {
+              ...building(),
+              references: [{ property: "core:generalizesTo", objectid }],
+            },
+          },
+        },
+        { name: "create-feature", params: { feature: building("new2") } },
+      ]);
+    expect(rules(naming("new2"))).toEqual([]);
+    expect(rules(naming("b1"))).toEqual([]);
+    expect(rules(naming("gone")).map(([, objectid]) => objectid)).toEqual(["new1"]);
+  });
+
+  it("accepts a generic attribute, whatever its name", () => {
+    const generic = (type: string, value: unknown) =>
+      changeSet([
+        {
+          name: "set-property",
+          params: { objectids: ["b1"], property: "gen:Survey: area", values: [{ type, value }] },
+        },
+      ]);
+    expect(rules(generic("core:Double", 12.5))).toEqual([]);
+    expect(rules(generic("core:Double", "large"))).toHaveLength(1);
+  });
+
   it("passes a texture laid on a current surface, and reports one no longer current", () => {
     const texture = (objectid: string) => ({
       name: "texture-surface",

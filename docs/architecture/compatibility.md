@@ -65,6 +65,32 @@ Found in the data or in citydb-tool, not in EPSq:
   geometry differs from the source below a millimetre. The history (CityGML) reads back the
   same.
 
+## What importing in the editor needs
+
+EPSq [imports CityGML 3.0 files](imports.md#citygml-30) as drafts. This is what the same files
+showed about it, and what the earlier versions and ADEs would take.
+
+| File                                        | Result                                                                                                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OGC building units and storeys (3.0)        | 41 features, all content kept, links between storeys and units included                                                                               |
+| OGC building with attributes (3.0)          | 12 features; height, external reference and generic attributes kept, address and creation date reported                                               |
+| OGC FZK-Haus (3.0)                          | 120 features in under 2 s; 25 broken links, address and 2 appearances reported. 3,407 defects of its geometry block the commit until each is accepted |
+| OGC Opéra de Lyon (3.0)                     | Refused in an EPSG:25832 model, as it is in EPSG:3946. In its own CRS: 5 features, 8 polygons with open outlines and the address reported             |
+| Berlin LoD 2 tile (1.0), PLATEAU mesh (2.0) | Refused with the version                                                                                                                              |
+
+[A test](../../apps/server/src/citygml.db.test.ts) commits the four OGC files and compares every
+identifier, coordinate and attribute with the file, when they are downloaded.
+
+- **CityGML 1.0 and 2.0** have the features and geometry EPSq keeps, under other names: the boundary
+  surfaces moved to the Construction module, `measuredHeight` became a `con:height`, `gen:stringAttribute`
+  a `gen:StringAttribute`, and LoD 4 is gone. Berlin's tile would need little
+  more than that mapping: its terrain intersection curves would be reported as left out. citydb-tool already does it for loading.
+- **PLATEAU** also needs appearances (over 60,000 elements in one mesh), footprints given as roof
+  edges, and a metric CRS.
+- **ADEs.** A class the database registers is imported like any other. PLATEAU's `uro` elements
+  (7,983 in the mesh) are properties added through ADE hooks, which the registry does not read
+  yet: they would be reported as left out.
+
 ## Edits on existing features
 
 | Case            | Attribute | Surface class                        | Roof                  | Class change                  |

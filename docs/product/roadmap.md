@@ -82,20 +82,6 @@ Version 0.1 is released for macOS on Apple silicon. Still to do:
 
 ## Priorities after R12
 
-### R14 — Import CityGML files in the editor
-
-Start with CityGML 3.0 in its GML encoding (`.gml` and `.xml`). Inspect the file before
-creating a draft and show the features to import, the CRS, identifier conflicts and any
-content the importer cannot preserve. Preserve the supported classes, properties,
-relationships and geometry, and record the file as a source. The draft goes through the
-normal validation, review and human commit. Use the [existing loading workflow](../architecture/compatibility.md#how-a-model-is-checked)
-as a reference and assess CityGML 1.0, 2.0 and ADE coverage against real datasets.
-
-**Exit check.** Import a supported [OGC CityGML 3.0 example](../../cases/ogc-examples/README.md).
-Review and commit its draft, then compare the accepted features and their provenance with
-the input. Verify that a CRS mismatch, a conflicting identifier and unsupported content
-are reported in review and cannot silently change existing data or drop content.
-
 ### R15 — Extend LoD 3 editing and review
 
 Start the analysis during R11 with the [existing LoD 3 compatibility cases](../architecture/compatibility.md)
@@ -126,12 +112,17 @@ blocked, before the person starts drawing.
 | R8        | Place, move and remove doors and windows in a closed LoD 3 shell.                                                            | [Place openings](../tutorial/berlin-mitte.md#6-put-the-door-and-the-window-in-the-gable-end) and [ADR-0024](../adr/0024-openings-are-filling-surfaces-in-an-lod3-shell.md)                                              |
 | R9        | Align a survey photo to a facade and commit it as a sourced CityGML texture.                                                 | [Apply the photo](../tutorial/berlin-mitte.md#7-lay-the-surveys-photo-on-the-gable-end) and [ADR-0025](../adr/0025-facade-photos-become-rectified-textures.md)                                                          |
 | R13       | Drag heights and corners in the 3D view, type lengths and coordinates, and undo step by step inside every drawing tool.      | [Exit check](../../apps/web/src/viewport/direct-editing.test.ts) and [tools in the UX guidelines](../ux/guidelines.md#a-professional-tool-kept-minimal)                                                                 |
+| R14       | Import CityGML 3.0 files as sourced drafts, with CRS, identifiers and content left out shown before and in the review.       | [Exit check](../../apps/server/src/citygml.db.test.ts), [imports](../architecture/imports.md#citygml-30) and [what real files showed](../architecture/compatibility.md#what-importing-in-the-editor-needs)              |
 
 The earlier M0–M4 milestones established the registry, the change ledger, LoD 1 and LoD 2
 authoring, the Blender and MCP workflows, and editing beyond buildings.
 
 ## Work without a release assignment
 
+- **Accept findings together.** Accept the findings of one rule on one feature with one reason, so
+  that a delivered model with thousands of small defects can be reviewed.
+- **More CityGML on import.** Addresses and appearances first, then points and curves, and CityGML
+  2.0 and 1.0 through a mapping to 3.0. Updating existing features from a file needs a decision.
 - **Completeness profile in EPSq Desktop.** Choose a project's profile in its settings. Only the
   development server and the Berlin Mitte example have one today.
 - **MCP from EPSq Desktop.** Let the person's own MCP clients reach the open project. The server

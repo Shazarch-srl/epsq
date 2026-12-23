@@ -190,6 +190,9 @@ and no `join` in its owner's row (`val_uri` here); the registry now says so
 
 ## Import and bulk loads
 
+CityGML 3.0 files [imported in the editor](imports.md#citygml-30) become a change set with the
+file as its source, and the review lists what of the file is not kept.
+
 Data loaded with citydb-tool outside EPSq has no EPSq ledger entries. Subsequent edits made
 through EPSq add their own change sets and sources.
 

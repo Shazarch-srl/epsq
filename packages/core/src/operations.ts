@@ -2,7 +2,7 @@
  * Domain operations: the only way the model changes (ADR-0004). Each is recorded in the
  * change set's journal by name and JSON parameters, so they are parsed back from JSON here.
  */
-import type { NamedPropertyInput, PropertyInput } from "@epsq/schema";
+import { isGeneric, type NamedPropertyInput, type PropertyInput } from "@epsq/schema";
 import type { Operation } from "./change-set.ts";
 import { type ChangeClassParams, classChangeProblem, collectClassChanges } from "./class-change.ts";
 import {
@@ -187,7 +187,7 @@ export function parseOperation(
     return invalid(`objectids must list 1 to ${MAX_OBJECTIDS} feature object ids.`);
   }
   if (new Set(objectids).size !== objectids.length) return invalid("objectids repeat a feature.");
-  if (typeof property !== "string" || !QUALIFIED.test(property)) {
+  if (typeof property !== "string" || !(QUALIFIED.test(property) || isGeneric(property))) {
     return invalid("property must be a qualified name such as bldg:function.");
   }
   if (name === "revert-property") return ok({ name, params: { objectids, property } });
@@ -302,12 +302,19 @@ export function collectPropertyEdits(
 export function collectCreations(
   operations: readonly Pick<Operation, "name" | "params">[],
 ): Map<string, NewFeature> {
-  const creations = new Map<string, NewFeature>();
+  return new Map([...collectGenerated(operations)].map(([id, made]) => [id, made.feature]));
+}
+
+/** As `collectCreations`, each feature with how it was made. */
+export function collectGenerated(
+  operations: readonly Pick<Operation, "name" | "params">[],
+): Map<string, CreateFeatureParams> {
+  const creations = new Map<string, CreateFeatureParams>();
   for (const operation of operations) {
     const parsed = parseOperation(operation.name, operation.params);
     if (!parsed.ok) throw new Error(`Journal holds an invalid operation: ${operation.name}`);
     const { name, params } = parsed.value;
-    if (name === "create-feature") creations.set(params.feature.objectid, params.feature);
+    if (name === "create-feature") creations.set(params.feature.objectid, params);
     if (name === "revert-creation") creations.delete(params.objectid);
   }
   return creations;

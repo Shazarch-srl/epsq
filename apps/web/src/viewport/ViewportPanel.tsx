@@ -1133,7 +1133,7 @@ export function ViewportPanel(props: {
     [
       ...(slot === undefined ? [] : [{ ...slot, more: creationTools }]),
       {
-        name: "Import a file: Blender, GeoJSON, terrain, map data…",
+        name: "Import a file: CityGML, Blender, GeoJSON, terrain, map data…",
         icon: "import",
         key: "i",
         unavailable: editing.readOnly === undefined ? busy : `Read-only: ${editing.readOnly}`,

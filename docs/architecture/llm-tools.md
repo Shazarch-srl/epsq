@@ -19,7 +19,7 @@ is a module under `agent/tools/` and declares its access: `read` tools may read 
 | `drafts`     | The change sets still open, or one draft's steps, sources and findings                             | Read   |
 | `propose`    | Domain operations in a new or open **draft** change set, validated; the draft's findings           | Draft  |
 | `undo`       | An open draft taken back to how it was before a step, by appending compensating operations         | Draft  |
-| `map_import` | A Blender import package or GeoJSON building footprints mapped into a draft change set             | Draft  |
+| `map_import` | A CityGML 3.0 file, Blender import package or GeoJSON footprints turned into a draft change set    | Draft  |
 
 The guide a model reads first, as MCP server instructions and in the Assistant's system
 prompt, is one text (`apps/server/src/agent/guide.ts`).
@@ -114,6 +114,7 @@ The endpoint also offers:
 | `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
+|              | [CityGML 3.0](imports.md#citygml-30) takes `citygml`, the file's text; `crs` only when the person confirms it.       |
 
 ## Assistant
 
