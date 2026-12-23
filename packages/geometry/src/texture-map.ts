@@ -260,6 +260,37 @@ export function rectifiedCorners(box: Rectification): { image: Vec2; plane: Vec2
   ];
 }
 
+/** The longer side (px) of a straightened photo: facade detail, light in the database and exports. */
+const STRAIGHT_SIDE = 2048;
+
+/** A photo straightened onto a surface's plane: a facade image whose corners lay it. */
+export interface StraightPhoto {
+  readonly pixels: Pixels;
+  /** Whether the photo reaches the whole image; where it does not, the pixels are transparent. */
+  readonly opaque: boolean;
+  /** The image's corners and their places on the plane. */
+  readonly corners: readonly { readonly image: Vec2; readonly plane: Vec2 }[];
+}
+
+/**
+ * The photo laid on a plane by `map` (plane metres → photo pixels), straightened over the box
+ * around `outline`, the surface on the plane; undefined when the map cannot place it there.
+ */
+export function straightenPhoto(
+  photo: Pixels,
+  map: ImageMap,
+  outline: readonly Vec2[],
+): StraightPhoto | undefined {
+  const box = rectificationOf(map, outline, STRAIGHT_SIDE);
+  if (box === undefined) return undefined;
+  const pixels = rectifyPixels(photo, map, box);
+  return {
+    pixels,
+    opaque: pixels.data.every((v, i) => i % 4 !== 3 || v === 255),
+    corners: rectifiedCorners(box),
+  };
+}
+
 /** A polygon with its texture coordinates, [s, t] per point of each ring. */
 export interface TexturedRings {
   readonly rings: readonly (readonly Vec3[])[];

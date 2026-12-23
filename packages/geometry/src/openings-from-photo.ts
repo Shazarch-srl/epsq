@@ -8,6 +8,7 @@ import type { Vec2 } from "./footprint.ts";
 import {
   applyImageMap,
   fitImageMap,
+  type ImageMap,
   invertImageMap,
   type MatchedPoint,
   residuals,
@@ -40,6 +41,28 @@ export function openingsFromPhoto(input: {
   | { readonly ok: true; readonly openings: PlacedOpening[] }
   | { readonly ok: false; readonly problem: string } {
   const { points, openings } = input;
+  const placing = wallPhotoMap(points);
+  if (!placing.ok) return placing;
+  const placed: PlacedOpening[] = [];
+  for (const [i, opening] of openings.entries()) {
+    const onWall = opening.corners.map((c) => applyImageMap(placing.back, c));
+    if (opening.corners.length !== 4 || !onWall.every((p) => p !== undefined)) {
+      return refuse(`Opening ${i + 1}: give its four corners in the photo.`);
+    }
+    placed.push({ kind: opening.kind, ...rectangle(onWall) });
+  }
+  return { ok: true, openings: placed };
+}
+
+/**
+ * The map from the wall's plane to the photo's pixels its matched points give, and the one
+ * `back`; or why they cannot place it, such as points that disagree, which five or more can show.
+ */
+export function wallPhotoMap(
+  points: readonly MatchedPoint[],
+):
+  | { readonly ok: true; readonly map: ImageMap; readonly back: ImageMap }
+  | { readonly ok: false; readonly problem: string } {
   if (points.length < 4) {
     return refuse("Match at least four points of the wall in the photo, such as its corners.");
   }
@@ -57,15 +80,7 @@ export function openingsFromPhoto(input: {
         `${worst + 1}): check that each is the wall point it says.`,
     );
   }
-  const placed: PlacedOpening[] = [];
-  for (const [i, opening] of openings.entries()) {
-    const onWall = opening.corners.map((c) => applyImageMap(back, c));
-    if (opening.corners.length !== 4 || !onWall.every((p) => p !== undefined)) {
-      return refuse(`Opening ${i + 1}: give its four corners in the photo.`);
-    }
-    placed.push({ kind: opening.kind, ...rectangle(onWall) });
-  }
-  return { ok: true, openings: placed };
+  return { ok: true, map, back };
 }
 
 /** The rectangle four corners on the wall come closest to, to the centimetre. */

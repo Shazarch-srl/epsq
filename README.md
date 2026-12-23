@@ -88,9 +88,10 @@ and on Windows with WSL, you can [run EPSq from its source](#develop).
   plain words: "Which features lack what the profile requires?", "Select the buildings whose
   geometry has problems", "Give the selected building a gable roof, eaves at 9 m". Attach a photo
   of a facade and it puts in the doors and windows it shows, measured through the wall's corners
-  whatever the angle of the photo, which stays on the wall as the draft's source. Requests to
-  start from show what it can do. Each value it proposes says where its source states it, in the review and later in the history, and only a
-  person commits.
+  whatever the angle of the photo, which stays on the wall as the draft's source, or lays the
+  photo there as a texture. Requests to start from show what it can do. Each value it proposes
+  says where its source states it, in the review and later in the history, and only a person
+  commits.
 - **Draw precisely.** Snap to corners, facades and vector layers, set guides at measured offsets,
   type exact lengths. Draw buildings with flat, shed, gable and hip roofs, add parts, correct a
   roof, split and merge, place doors and windows. Each feature keeps its identity through the edit.

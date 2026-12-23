@@ -2026,6 +2026,8 @@ code {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  /* An answer may quote an identifier longer than the panel is wide. */
+  overflow-wrap: anywhere;
 }
 
 /* The latest answer scrolls into view above the question box, which stays at the bottom. */

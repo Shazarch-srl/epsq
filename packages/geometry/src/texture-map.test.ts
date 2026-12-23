@@ -8,6 +8,7 @@ import {
   rectificationOf,
   rectifiedCorners,
   rectifyPixels,
+  straightenPhoto,
   textureCoordinate,
   texturedMesh,
   textureMapOfImage,
@@ -127,6 +128,45 @@ describe("textureMapOfPoints", () => {
       { image: [1000, 700], at: corner(10, 0) },
     ] as const;
     expect(textureMapOfPoints({ ...size, points })).toBeUndefined();
+  });
+});
+
+describe("straightenPhoto", () => {
+  const photo = { width: 4, height: 2, data: new Uint8ClampedArray(4 * 2 * 4).fill(255) };
+  // One pixel per metre, the photo's top left at (0, 2) of the plane.
+  const map = fitImageMap([
+    { plane: [0, 2], image: [0, 0] },
+    { plane: [4, 0], image: [4, 2] },
+  ]);
+  if (map === undefined) throw new Error("the photo does not fit");
+  const outline = (width: number): Vec2[] => [
+    [0, 0],
+    [width, 0],
+    [width, 2],
+    [0, 2],
+  ];
+
+  it("covers the surface, its corners saying where the image lies", () => {
+    const straight = straightenPhoto(photo, map, outline(4));
+    expect(straight).toMatchObject({ opaque: true, pixels: { width: 4, height: 2 } });
+    expect(straight?.corners[0]).toEqual({ image: [0, 0], plane: [0, 2] });
+    expect(straight?.corners[3]).toEqual({ image: [4, 2], plane: [4, 0] });
+  });
+
+  it("is transparent where the photo does not reach the surface", () => {
+    const straight = straightenPhoto(photo, map, outline(8));
+    expect(straight?.opaque).toBe(false);
+    expect(straight?.pixels.data.at(-1)).toBe(0);
+  });
+
+  it("finds no place on a surface without area", () => {
+    expect(
+      straightenPhoto(photo, map, [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ]),
+    ).toBeUndefined();
   });
 });
 

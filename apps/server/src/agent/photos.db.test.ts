@@ -22,6 +22,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { createEditing } from "../editing.ts";
+import { encodeImage } from "../images.ts";
 import type { MapLayerStore } from "../map-layers.ts";
 import type { ChatProvider } from "../model-providers.ts";
 import type { ReadStore } from "../reads.ts";
@@ -33,7 +34,13 @@ const ID = "epsq-test-photo-kept";
 const SOUTH = `${ID}-wall-1`;
 const THEME = "Facade photos";
 const [X, Y, BASE] = [393500, 5819900, 35];
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+/** The photo's bytes: 1400 × 1000 px, grey. */
+const JPEG = Buffer.from(
+  encodeImage(
+    { width: 1400, height: 1000, data: new Uint8ClampedArray(1400 * 1000 * 4).fill(200) },
+    true,
+  ).bytes,
+);
 
 describe.skipIf(!configured)("a photo given with a request", () => {
   let pool: pg.Pool;
@@ -91,6 +98,7 @@ describe.skipIf(!configured)("a photo given with a request", () => {
       } as Partial<ReadStore> as ReadStore,
       mapLayers: {
         facadeImages: (surface) => listFacadeImages(tx, surface === undefined ? {} : { surface }),
+        facadeImage: (id) => facadeImageBytes(tx, id),
         addFacadeImage: (image) => addFacadeImage(tx, image),
       } as Partial<MapLayerStore> as MapLayerStore,
       editing,
@@ -172,7 +180,7 @@ describe.skipIf(!configured)("a photo given with a request", () => {
     const first = await ask("propose", { intent, openings: openings(2) }, [photo]);
     expect(first).toMatchObject({
       changeSet: { status: "validated" },
-      photosKept: [{ name: "south.jpg", wall: SOUTH }],
+      imagesKept: [{ name: "south.jpg", wall: SOUTH }],
     });
     const changeSet: string = first.changeSet.id;
 
@@ -203,7 +211,7 @@ describe.skipIf(!configured)("a photo given with a request", () => {
       images: [{ id: kept.id, name: "south", straight: true }],
       textures: [],
     });
-    const texture = { wall: SOUTH, theme: THEME };
+    const texture = { objectid: ID, wall: SOUTH, theme: THEME };
     const laid = await ask("propose", {
       intent: "The south texture",
       textures: [{ ...texture, image: kept.id }],
@@ -220,6 +228,55 @@ describe.skipIf(!configured)("a photo given with a request", () => {
     });
     must(await editing.commit(PERSON, off.changeSet.id));
     expect((await south()).textures).toEqual([]);
+
+    // Taken at an angle, another photo is straightened: the copy is laid, derived from it.
+    const angled = [
+      [100, 900],
+      [1300, 800],
+      [1300, 300],
+      [100, 200],
+    ];
+    const street = {
+      ...photo,
+      name: "street.jpg",
+      data: Buffer.from(
+        encodeImage(
+          { width: 1400, height: 1000, data: new Uint8ClampedArray(1400 * 1000 * 4).fill(90) },
+          true,
+        ).bytes,
+      ).toString("base64"),
+    };
+    const straightened = await ask(
+      "propose",
+      {
+        intent: "The south texture from the street",
+        textures: [
+          {
+            ...texture,
+            photo: { number: 1, points: corners.map((wall, i) => ({ wall, image: angled[i] })) },
+          },
+        ],
+      },
+      [street],
+    );
+    expect(straightened.imagesKept).toEqual([{ name: "street, rectified", wall: SOUTH }]);
+    // Stored in one transaction, they share their time: found by name, not by order.
+    const images = await listFacadeImages(tx, { surface: SOUTH });
+    const from = images.find((i) => i.name === "street");
+    const copy = images.find((i) => i.name === "street, rectified");
+    expect(from).toMatchObject({ name: "street", source: { kind: "survey" } });
+    expect(copy).toMatchObject({
+      name: "street, rectified",
+      source: { kind: "derived", uri: `epsq:facade_image:${from?.id}` },
+    });
+    must(await editing.commit(PERSON, straightened.changeSet.id));
+    const after = await south();
+    expect(after.textures).toEqual([THEME]);
+    expect(
+      Object.fromEntries(
+        after.images.map((i: { name: string; straight: boolean }) => [i.name, i.straight]),
+      ),
+    ).toEqual({ south: true, street: false, "street, rectified": true });
   }, 60_000);
 });
 

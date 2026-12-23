@@ -80,5 +80,10 @@ plane, and R8 gives a wall an LoD 3 geometry beside its LoD 2 one.
 - Textures made elsewhere and imported are read and drawn, and kept through edits by the same
   affine rule where their coordinates are affine in the plane; others are dropped from a
   changed ring with a finding, until a case needs more.
+- The editor straightens in the browser; for the agent (ADR-0036) the server does it with the
+  same function (`straightenPhoto` in `@epsq/geometry`), reading and writing JPEG with
+  `jpeg-js`: plain JavaScript, so the installers carry no native module. _Alternative_:
+  `sharp`, faster and reading every format, but a native binary per platform to ship and sign.
+  A JPEG at the size the Assistant sends holds the server for a second or two.
 - Materials (`app:X3DMaterial`) and georeferenced textures (`app:GeoreferencedTexture`, as on
   terrain) are out of scope.

@@ -19,7 +19,8 @@ export const GUIDE =
   "walls: true, find the wall the photo shows by its shape and the way it faces, match at " +
   "least four of its corners, five or more if the photo shows them, to their pixels in the " +
   "photo, and give each opening's four corners in the photo: EPSq rectifies the photo, and " +
-  "keeps one given with the request on that wall, as a source of the draft; say so. " +
+  "keeps one given with the request on that wall, as a source of the draft; say so. A photo " +
+  "becomes a wall's texture the same way, through the wall's corners matched in it. " +
   "Openings a wall has are moved, resized or removed by objectid, as explain lists them. Set " +
   "a value only where your source states it, and say where. You cannot commit: a person " +
   "reviews and commits each draft in the EPSq editor.";

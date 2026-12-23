@@ -6,7 +6,7 @@
 import { type Operation, SOURCE_KINDS, type SourceKind } from "@epsq/core";
 import type { Editing, ModelActor } from "../../editing.ts";
 import { openDraft, WRITER_PROPERTIES, writerOf } from "../drafting.ts";
-import { keepPhoto, type Photo, type WallPhoto } from "../photos.ts";
+import { keepPhoto, keepStraight, type Photo } from "../photos.ts";
 import { catalogueSchema, proposedOperations } from "../proposals/catalogue.ts";
 import type { Proposal, ProposalDeps } from "../proposals/kind.ts";
 import { fail, isRecord, ok, summary, type Tool, type ToolDeps, text } from "../tool.ts";
@@ -73,9 +73,8 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       if (!collected.ok) return fail(collected.error);
       const operations = collected.value;
       if (operations.length === 0) return fail("Give at least one change.");
-      const laid = operations.flatMap((o) => o.photo ?? []);
       const cited = operations.flatMap((o) => o.source ?? []);
-      if (args.source !== undefined || laid.length + cited.length === 0) {
+      if (args.source !== undefined || !operations.some(bringsSource)) {
         const source = await proposedSource(args.source, actor.person, editing);
         if (!source.ok) return fail(source.error);
         cited.push(source.id);
@@ -94,7 +93,7 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       );
       if (!appended.ok) return fail(`Change set ${id}: ${appended.error}`);
       // Kept once the draft holds what was read from them, so a refusal leaves none behind.
-      const kept = await keepPhotos(laid, actor.person, deps);
+      const kept = await keepImages(operations, actor.person, deps);
       for (const source of new Set([...cited, ...kept.map((k) => k.source)])) {
         const linked = await editing.addSource(actor, id, source);
         if (!linked.ok) return fail(`Change set ${id}: ${linked.error}`);
@@ -108,24 +107,38 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
         created: createdBy(operations),
         ...(kept.length === 0
           ? {}
-          : { photosKept: kept.map(({ name, wall }) => ({ name, wall })) }),
+          : { imagesKept: kept.map(({ name, wall }) => ({ name, wall })) }),
       });
     },
   };
 }
 
-/** Keep the photos on their walls, in the person's name; answers each with its source. */
-async function keepPhotos(laid: readonly WallPhoto[], person: string, deps: ToolDeps) {
+/** Whether an operation comes with its source: an image on a wall, or a photo to keep there. */
+const bringsSource = (o: Proposal) =>
+  o.photo !== undefined || o.straight !== undefined || o.source !== undefined;
+
+/**
+ * Keep on their walls, in the person's name, the photos the operations were read from and the
+ * straight copies they lay; answers each with its source.
+ */
+async function keepImages(operations: readonly Proposal[], person: string, deps: ToolDeps) {
   const { facades, store } = deps;
-  if (laid.length === 0) return [];
-  if (facades === undefined) throw new Error("a server with drafts keeps facade images");
   const kept: { readonly name: string; readonly wall: string; readonly source: string }[] = [];
-  for (const photo of laid) {
-    const image = await keepPhoto(photo, person, {
-      facades,
-      toEcef: (points) => store.transform(points, "to-ecef"),
-    });
-    kept.push({ name: photo.photo.name, wall: photo.wall, source: image.source.id });
+  if (!operations.some((o) => o.photo ?? o.straight)) return kept;
+  if (facades === undefined) throw new Error("a server with drafts keeps facade images");
+  const keeping = {
+    facades,
+    toEcef: (points: Parameters<typeof store.transform>[0]) => store.transform(points, "to-ecef"),
+  };
+  for (const { photo, straight } of operations) {
+    if (photo !== undefined) {
+      const { source } = await keepPhoto(photo, person, keeping);
+      kept.push({ name: photo.photo.name, wall: photo.wall, source: source.id });
+    }
+    if (straight !== undefined) {
+      const { name, source } = await keepStraight(straight, person, keeping);
+      kept.push({ name, wall: straight.wall, source: source.id });
+    }
   }
   return kept;
 }

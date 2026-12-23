@@ -371,6 +371,8 @@ export interface FacadeImage {
 }
 
 export interface NewFacadeImage {
+  /** Its id, a UUID, when an operation names it already. */
+  readonly id?: string;
   readonly name: string;
   readonly surface: string;
   readonly mediaType: string;
@@ -388,8 +390,9 @@ export async function addFacadeImage(db: Queryable, image: NewFacadeImage): Prom
   const source = await insertSource(db, image.source);
   const { rows } = await db.query<{ id: string }>(
     `insert into epsq.facade_image (name, source_id, surface_objectid, media_type, image, width,
-       height, points, added_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
+       height, points, added_by, id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::uuid, gen_random_uuid()))
+     returning id::text`,
     [
       image.name,
       source.id,
@@ -400,6 +403,7 @@ export async function addFacadeImage(db: Queryable, image: NewFacadeImage): Prom
       image.height,
       JSON.stringify(await storedPoints(db, image.points)),
       person.id,
+      image.id ?? null,
     ],
   );
   const [added] = await listFacadeImages(db, { id: rows[0]?.id ?? "" });

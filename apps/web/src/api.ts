@@ -15,7 +15,7 @@ export type Resource<T> =
 export function useResource<T>(
   path: string | null,
   activity: string,
-  version = 0,
+  version: number | string = 0,
 ): Resource<T> | undefined {
   const begin = useBeginActivity();
   const [state, setState] = useState<Resource<T>>();

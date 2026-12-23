@@ -6,7 +6,7 @@
 import type { Operation, Result } from "@epsq/core";
 import type { Editing } from "../../editing.ts";
 import type { ReadStore } from "../../reads.ts";
-import type { FacadeStore, Photo, WallPhoto } from "../photos.ts";
+import type { FacadeStore, Photo, StraightCopy, WallPhoto } from "../photos.ts";
 import type { ReshapeDeps } from "../reshaping.ts";
 
 /** What proposals read the model through, and where new objectids come from. */
@@ -26,6 +26,8 @@ export interface Proposal {
   readonly params: unknown;
   /** The photo it was read from, matched to its wall: kept there as a source of the draft. */
   readonly photo?: WallPhoto;
+  /** The straightened photo it lays, stored once the draft holds the operation. */
+  readonly straight?: StraightCopy;
   /** A recorded source it draws on, by id, which the draft cites too. */
   readonly source?: string;
 }

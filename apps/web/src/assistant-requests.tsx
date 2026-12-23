@@ -119,8 +119,8 @@ const GROUPS: readonly { readonly name: string; readonly requests: readonly Requ
       },
       {
         icon: "facade-image",
-        words: "Lay the straight image on the selected wall as its [Facade photos] texture.",
-        start: "fill",
+        words: "Lay this photo as the texture of the wall it shows in the selected building.",
+        start: "photo",
       },
       { icon: "undo", words: "Undo the last step of the open draft.", start: "ask" },
     ],

@@ -22,16 +22,18 @@ const KINDS: readonly SourceKind[] = ["survey", "dataset", "import", "derived", 
 /** Evidence for the open change set: pick a recorded source or record a new one. */
 export function Sources(props: { readonly onSelectObject: (objectid: string) => void }) {
   const editing = useEditing();
-  const sources = useResource<Source[]>("/sources", "Loading sources", editing.dataVersion);
+  const { open } = editing;
+  // A tool may record a source and cite it at once, as laying a texture does: read them again.
+  const version = `${editing.dataVersion} ${open?.changeSet.sourceIds.join(" ")}`;
+  const sources = useResource<Source[]>("/sources", "Loading sources", version);
   const images = useResource<FacadeImage[]>(
     "/facade-images",
     "Loading the images on walls",
-    editing.dataVersion,
+    version,
   );
   const [created, setCreated] = useState<Source[]>([]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ kind: "survey" as SourceKind, title: "", uri: "" });
-  const { open } = editing;
 
   if (open === undefined) return null;
   if (sources === undefined || sources.status === "loading") return <Skeleton lines={3} />;

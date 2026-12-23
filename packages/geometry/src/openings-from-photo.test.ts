@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Vec2 } from "./footprint.ts";
 import type { MatchedPoint } from "./image-map.ts";
-import { openingsFromPhoto, type PhotoOpening } from "./openings-from-photo.ts";
+import { openingsFromPhoto, type PhotoOpening, wallPhotoMap } from "./openings-from-photo.ts";
 
 /**
  * The Berlin case's gable end (cases/berlin-mitte/survey-2026): its corners on the wall, in
@@ -94,6 +94,16 @@ describe("openingsFromPhoto", () => {
     expect(openingsFromPhoto({ points: gable, openings: [door, three] })).toEqual({
       ok: false,
       problem: "Opening 2: give its four corners in the photo.",
+    });
+  });
+});
+
+describe("wallPhotoMap", () => {
+  it("refuses points in a line, which place no photo", () => {
+    const line = [0, 1, 2, 3].map((x) => ({ plane: [x, 0] as Vec2, image: [100 * x, 0] as Vec2 }));
+    expect(wallPhotoMap(line)).toMatchObject({
+      ok: false,
+      problem: expect.stringMatching(/in a line/),
     });
   });
 });

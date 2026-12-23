@@ -33,7 +33,7 @@ export function explainTool(deps: ToolDeps): Tool {
       "sources and, by property, where they state its values). " +
       "With walls, also the walls that take doors and windows: each wall's objectid, the way " +
       "it faces, its size, its corners in metres from its left end at the base seen from " +
-      "outside, its openings, the images laid on it (straight ones can become textures) and the " +
+      "outside, its openings, the images laid on it (whether straight already) and the " +
       "themes it has a texture in; with changeSet too, openings and textures as that open " +
       "draft leaves them. For what a class is and may have, use schema. Read-only.",
     inputSchema: {

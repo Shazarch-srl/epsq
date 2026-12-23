@@ -233,14 +233,7 @@ export function routeMapLayers(app: Hono, store: MapLayerStore, guard: WriteGuar
       ...(photo === undefined
         ? {}
         : {
-            source: {
-              ...facade.source,
-              kind: "derived",
-              uri: `epsq:facade_image:${photo.id}`,
-              ...(photo.source.capturedAt === undefined
-                ? {}
-                : { capturedAt: photo.source.capturedAt }),
-            },
+            source: { ...facade.source, ...derivedFrom(photo) },
           }),
       mediaType: file.type,
       image: new Uint8Array(await file.arrayBuffer()),
@@ -271,6 +264,13 @@ export function routeMapLayers(app: Hono, store: MapLayerStore, guard: WriteGuar
       : noImage(c);
   });
 }
+
+/** What the source of a photo's straightened copy says of the photo (ADR-0025). */
+export const derivedFrom = (photo: FacadeImage) => ({
+  kind: "derived" as const,
+  uri: `epsq:facade_image:${photo.id}`,
+  ...(photo.source.capturedAt === undefined ? {} : { capturedAt: photo.source.capturedAt }),
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Whether `id` can name a layer or image: anything else is answered 404 at once. */

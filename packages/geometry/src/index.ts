@@ -147,6 +147,7 @@ export {
   openingsFromPhoto,
   type PhotoOpening,
   type PlacedOpening,
+  wallPhotoMap,
 } from "./openings-from-photo.ts";
 export {
   BUILDING_BOUNDARY_PROPERTY,
@@ -213,6 +214,8 @@ export {
   rectificationOf,
   rectifiedCorners,
   rectifyPixels,
+  type StraightPhoto,
+  straightenPhoto,
   type TexturedPoint,
   type TexturedRings,
   type TextureMap,

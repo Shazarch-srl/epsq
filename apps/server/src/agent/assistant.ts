@@ -59,7 +59,7 @@ const SYSTEM =
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
   "adds buildings, areas, trees or objects, adds parts to a building, puts doors and " +
   "windows in a wall, also from a photo of it the person attaches, moves, resizes or removes " +
-  "those it has, lays a straight image a wall has as its texture or takes one off, " +
+  "those it has, lays a photo on a wall as its texture or takes one off, " +
   "corrects a roof, splits or merges parts, changes a construction's class, " +
   "removes features or groups them, and undo its steps; select features in the editor. You select with the select tool: asked to select, show or " +
   "highlight features, call it, with the query that finds them or the objectids a check or " +
