@@ -64,7 +64,8 @@ describe.skipIf(!configured)("M1 exit: 500 buildings in one change set", () => {
         profile: NO_PROFILE,
         transact: savepointTransact(tx),
         newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
-        now: () => new Date(Date.UTC(2026, 11, 3, 12, ids)),
+        // Later than any commit in the dev database, so no building changed since it opened.
+        now: () => new Date(Date.UTC(2100, 0, 1, 12, ids)),
       }),
       person: "Max Mapper",
     });

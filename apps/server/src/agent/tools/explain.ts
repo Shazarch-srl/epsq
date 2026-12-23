@@ -24,7 +24,8 @@ export function explainTool(deps: ToolDeps): Tool {
     description:
       "A feature's current properties, its shape when it is a part or a building (footprint " +
       "corners in the database CRS, the ground elevation and the eaves and ridge heights above " +
-      "it), and its history (each version's change set intent, who committed it and from which sources). " +
+      "it), and its history (each version's change set intent, who committed it, from which " +
+      "sources and, by property, where they state its values). " +
       "With walls, also the walls that take doors and windows: each wall's objectid, the way " +
       "it faces, its size, its corners in metres from its left end at the base seen from " +
       "outside, and its openings. For what a class is and may have, use schema. Read-only.",
@@ -71,6 +72,9 @@ export function explainTool(deps: ToolDeps): Tool {
                 committedBy: v.changeSet.committedBy,
                 sources: v.changeSet.sources.map((s) => `${s.title} (${s.kind})`),
                 changed: v.changeSet.properties,
+                ...(Object.keys(v.changeSet.evidence).length === 0
+                  ? {}
+                  : { evidence: v.changeSet.evidence }),
               }),
         })),
       });

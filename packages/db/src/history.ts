@@ -5,7 +5,7 @@
 import {
   type ContainedFeature,
   changedProperties,
-  collectEdits,
+  collectPropertyEdits,
   type FeatureVersionRecord,
   type ProposedOperation,
   proposersOf,
@@ -117,17 +117,26 @@ export async function featureHistory(
             sources: (r.sources ?? []).map(({ captured_at, ...s }) =>
               captured_at === null ? s : { ...s, capturedAt: new Date(captured_at).toISOString() },
             ),
-            properties: [
-              ...(collectEdits(r.operations ?? [])
-                .get(objectid)
-                ?.keys() ?? []),
-            ],
+            ...editsOf(r.operations ?? [], objectid),
             proposedBy: proposersOf(r.operations ?? [], r.committed_by),
             added: (r.added ?? []).map(toContained),
             removed: (r.removed ?? []).map(toContained),
           },
         }),
   }));
+}
+
+/** The properties the operations end up setting on the feature, and the evidence of each. */
+function editsOf(operations: readonly OperationRow[], objectid: string) {
+  const edits = [...(collectPropertyEdits(operations).get(objectid) ?? [])];
+  return {
+    properties: edits.map(([property]) => property),
+    evidence: Object.fromEntries(
+      edits.flatMap(([property, { evidence }]) =>
+        evidence === undefined ? [] : [[property, evidence]],
+      ),
+    ),
+  };
 }
 
 interface ContainedRow {

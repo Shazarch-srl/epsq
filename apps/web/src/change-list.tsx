@@ -25,7 +25,7 @@ import { containedFeatures } from "@epsq/geometry";
 import { classLabel, label } from "@epsq/schema";
 import type { ReactNode } from "react";
 import { useResource } from "./api.ts";
-import { Proposers, StoredValues } from "./compare.tsx";
+import { Evidence, Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { CityGmlName } from "./help.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -160,9 +160,7 @@ export function ChangeList(props: {
                           )}
                           {values(property, edit.values)}
                         </span>
-                        {edit.evidence !== undefined && (
-                          <span className="change-evidence">Evidence: {edit.evidence}</span>
-                        )}
+                        {edit.evidence !== undefined && <Evidence>{edit.evidence}</Evidence>}
                         {was?.now !== undefined && (
                           <span className="change-since">
                             Now <StoredValues values={was.now} />, from a later commit: yours

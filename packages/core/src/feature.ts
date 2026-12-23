@@ -122,6 +122,8 @@ export interface FeatureVersionRecord {
     }[];
     /** Properties the change set ended up setting on this feature. */
     readonly properties: readonly string[];
+    /** Where a source states the values it set, by property, when the proposal said (ADR-0035). */
+    readonly evidence: Readonly<Record<string, string>>;
     /** Who proposed its operations on this feature, when not only the committer. */
     readonly proposedBy: readonly Proposer[];
     /** Features it created inside this version: a door, a new roof surface. */

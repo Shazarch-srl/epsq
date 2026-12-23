@@ -1,7 +1,7 @@
 import type { ContainedFeature, FeatureVersionRecord } from "@epsq/core";
 import { classLabel, label } from "@epsq/schema";
 import { useResource } from "./api.ts";
-import { Proposers, StoredValues } from "./compare.tsx";
+import { Evidence, Proposers, StoredValues } from "./compare.tsx";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ErrorState, Skeleton } from "./states.tsx";
@@ -70,12 +70,22 @@ export function Versions(props: {
                 {v.endedBy.intent}
               </p>
             )}
-            {(v.changes?.length ?? 0) + contained(v).length > 0 && (
+            {(v.changes?.length ?? 0) + contained(v).length + unlisted(v).length > 0 && (
               <ul className="version-changes">
-                {v.changes?.map((c) => (
-                  <li key={c.property}>
-                    {label(c.property)}: <StoredValues values={c.before} /> →{" "}
-                    <StoredValues values={c.after} />
+                {v.changes?.map((c) => {
+                  const evidence = v.changeSet?.evidence[c.property];
+                  return (
+                    <li key={c.property}>
+                      {label(c.property)}: <StoredValues values={c.before} /> →{" "}
+                      <StoredValues values={c.after} />
+                      {evidence !== undefined && <Evidence>{evidence}</Evidence>}
+                    </li>
+                  );
+                })}
+                {unlisted(v).map(([property, evidence]) => (
+                  <li key={property}>
+                    {label(property)} set
+                    <Evidence>{evidence}</Evidence>
                   </li>
                 ))}
                 {contained(v).map(([what, features]) => (
@@ -101,6 +111,12 @@ export function Versions(props: {
     </>
   );
 }
+
+/** Evidence of values the version's changes do not list, as for a feature's first version. */
+const unlisted = (v: FeatureVersionRecord) =>
+  Object.entries(v.changeSet?.evidence ?? {}).filter(
+    ([property]) => !v.changes?.some((c) => c.property === property),
+  );
 
 /** What the version's change set added and removed inside it, when anything. */
 const contained = (v: FeatureVersionRecord) =>
