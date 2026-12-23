@@ -13,6 +13,7 @@ import { WALL_OPENINGS } from "./openings.ts";
 import { PARTS } from "./parts.ts";
 import { PROPERTY_EDITS } from "./properties.ts";
 import { MERGES, ROOFS, SPLITS, SURFACE_CLASS_CHANGES } from "./reshapes.ts";
+import { TEXTURES } from "./textures.ts";
 
 /** The kinds, each a list argument of `propose`. */
 export const CATALOGUE: readonly ProposalKind[] = [
@@ -29,6 +30,7 @@ export const CATALOGUE: readonly ProposalKind[] = [
   SURFACE_CLASS_CHANGES,
   PARTS,
   WALL_OPENINGS,
+  TEXTURES,
   CLASS_CHANGES,
   REMOVALS,
 ];

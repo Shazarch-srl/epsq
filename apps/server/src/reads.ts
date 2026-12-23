@@ -15,6 +15,7 @@ import {
   MAX_OBJECTIDS,
   parseFeatureQuery,
   type Result,
+  type StoredTexture,
 } from "@epsq/core";
 import type {
   AttributeInUse,
@@ -112,6 +113,8 @@ export interface ReadStore {
   /** The square of half-side `radius` around an Earth-centred point, in the database CRS. */
   bboxAround(ecef: Vec3, radius: number): Promise<BBox>;
   /** Points between the database CRS and EPSG:4978. */
+  /** The textures on a feature and on everything in the same top-level feature (ADR-0025). */
+  texturesOf(objectid: string): Promise<StoredTexture[]>;
   transform(points: readonly Vec3[], direction: "to-ecef" | "to-database"): Promise<Vec3[]>;
   /** Plan points from EPSG:`srid` into the database CRS; undefined for an unknown CRS. */
   reproject(points: readonly Vec2[], srid: number): Promise<Vec2[] | undefined>;

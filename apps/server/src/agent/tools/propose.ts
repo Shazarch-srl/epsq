@@ -6,6 +6,7 @@
 import { type Operation, SOURCE_KINDS, type SourceKind } from "@epsq/core";
 import type { Editing, ModelActor } from "../../editing.ts";
 import { openDraft, WRITER_PROPERTIES, writerOf } from "../drafting.ts";
+import { keepPhoto, type Photo, type WallPhoto } from "../photos.ts";
 import { catalogueSchema, proposedOperations } from "../proposals/catalogue.ts";
 import type { Proposal, ProposalDeps } from "../proposals/kind.ts";
 import { fail, isRecord, ok, summary, type Tool, type ToolDeps, text } from "../tool.ts";
@@ -19,8 +20,8 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       "Write changes into a draft change set for the person you work for, as the editor's " +
       "own tools make them: property edits, new buildings, areas, trees and objects, groups " +
       "and their members, current parts or buildings reshaped (roof, split, merge, surface " +
-      "classes), a construction's class changed, features removed. Give each kind as a list; " +
-      "read footprints and heights with explain first. Without changeSet it opens a new " +
+      "classes), doors, windows and textures on walls, a construction's class changed, " +
+      "features removed. Give each kind as a list; read footprints and heights with explain first. Without changeSet it opens a new " +
       "draft with intent; with changeSet it adds to that open draft, so one draft can grow " +
       "over several requests. The draft is validated and its findings returned, with the " +
       "steps this call added (draft can undo them). It is never committed: the person reviews " +
@@ -28,7 +29,7 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       "request word for word, and the source of the information.",
     inputSchema: {
       type: "object",
-      required: ["model", "instruction", "source"],
+      required: ["model", "instruction"],
       properties: {
         ...WRITER_PROPERTIES,
         changeSet: { type: "string", description: "An open draft to add to, by id." },
@@ -37,7 +38,9 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
           description: "What a new draft is for, in one sentence; not for changeSet.",
         },
         source: {
-          description: "Where the information comes from: an existing source id, or a new one.",
+          description:
+            "Where the information comes from: an existing source id, or a new one. Leave it out " +
+            "only when a photo given with the request, or an image laid as a texture, is the source.",
           oneOf: [
             { type: "object", required: ["id"], properties: { id: { type: "string" } } },
             {
@@ -55,7 +58,7 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       },
     },
     access: "draft",
-    async call(args) {
+    async call(args, photos = []) {
       const writer = writerOf(args, deps.person);
       if (!writer.ok) return fail(writer.error);
       const actor = writer.value;
@@ -63,12 +66,20 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
       if (!target.ok) return fail(target.error);
 
       const drafted = "id" in target ? target.operations : [];
-      const collected = await proposedOperations(args, proposalDeps(deps, editing, drafted));
+      const collected = await proposedOperations(
+        args,
+        proposalDeps(deps, { editing, drafted, photos }),
+      );
       if (!collected.ok) return fail(collected.error);
       const operations = collected.value;
       if (operations.length === 0) return fail("Give at least one change.");
-      const source = await proposedSource(args.source, actor.person, editing);
-      if (!source.ok) return fail(source.error);
+      const laid = operations.flatMap((o) => o.photo ?? []);
+      const cited = operations.flatMap((o) => o.source ?? []);
+      if (args.source !== undefined || laid.length + cited.length === 0) {
+        const source = await proposedSource(args.source, actor.person, editing);
+        if (!source.ok) return fail(source.error);
+        cited.push(source.id);
+      }
 
       const opened =
         "id" in target
@@ -76,10 +87,18 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
           : await newDraft(actor, target.intent, editing);
       if (!opened.ok) return fail(opened.error);
       const { id } = opened;
-      const linked = await editing.addSource(actor, id, source.id);
-      if (!linked.ok) return fail(`Change set ${id}: ${linked.error}`);
-      const appended = await editing.appendAll(actor, id, operations);
+      const appended = await editing.appendAll(
+        actor,
+        id,
+        operations.map(({ name, params }) => ({ name, params })),
+      );
       if (!appended.ok) return fail(`Change set ${id}: ${appended.error}`);
+      // Kept once the draft holds what was read from them, so a refusal leaves none behind.
+      const kept = await keepPhotos(laid, actor.person, deps);
+      for (const source of new Set([...cited, ...kept.map((k) => k.source)])) {
+        const linked = await editing.addSource(actor, id, source);
+        if (!linked.ok) return fail(`Change set ${id}: ${linked.error}`);
+      }
       const validated = await editing.validate(actor, id);
       if (!validated.ok) return fail(validated.error);
       const added = validated.value.changeSet.operations.slice(-operations.length);
@@ -87,9 +106,28 @@ export function proposeTool(deps: ToolDeps, editing: Editing): Tool {
         ...summary(validated.value, actor.person),
         steps: { from: added[0]?.seq, to: added.at(-1)?.seq },
         created: createdBy(operations),
+        ...(kept.length === 0
+          ? {}
+          : { photosKept: kept.map(({ name, wall }) => ({ name, wall })) }),
       });
     },
   };
+}
+
+/** Keep the photos on their walls, in the person's name; answers each with its source. */
+async function keepPhotos(laid: readonly WallPhoto[], person: string, deps: ToolDeps) {
+  const { facades, store } = deps;
+  if (laid.length === 0) return [];
+  if (facades === undefined) throw new Error("a server with drafts keeps facade images");
+  const kept: { readonly name: string; readonly wall: string; readonly source: string }[] = [];
+  for (const photo of laid) {
+    const image = await keepPhoto(photo, person, {
+      facades,
+      toEcef: (points) => store.transform(points, "to-ecef"),
+    });
+    kept.push({ name: photo.photo.name, wall: photo.wall, source: image.source.id });
+  }
+  return kept;
 }
 
 /** The draft a call adds to, by id, or the intent of the one it opens. */
@@ -123,19 +161,23 @@ async function newDraft(actor: ModelActor, intent: string, editing: Editing) {
 }
 
 /**
- * What proposals read the model through: the store, each feature's current version, and the
- * operations already in the draft they add to.
+ * What proposals read the model through: the store, each feature's current version, the
+ * operations already in the draft they add to and the photos given with the request.
  */
 function proposalDeps(
   deps: ToolDeps,
-  editing: Editing,
-  drafted: readonly Operation[],
+  call: {
+    readonly editing: Editing;
+    readonly drafted: readonly Operation[];
+    readonly photos: readonly Photo[];
+  },
 ): ProposalDeps {
-  const { store } = deps;
+  const { store, facades } = deps;
+  const { editing } = call;
   return {
     store,
-    editing,
-    drafted,
+    ...call,
+    ...(facades === undefined ? {} : { facades }),
     current: async (objectid) => {
       const history = await editing.history(objectid);
       const id = history.ok

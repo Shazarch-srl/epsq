@@ -174,6 +174,7 @@ used.
 
 Instructions, photos attached to them, the tool results and the model's answers go to that
 provider: choose one the project's data may be sent to. Photos need a model that reads images.
+A photo that doors and windows are read from is also stored in the project's database, on its wall.
 
 ## Context tiles (optional)
 

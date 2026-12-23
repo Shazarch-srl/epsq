@@ -71,7 +71,7 @@ export function ChangeSetPanel(props: {
         explain="Where the changes come from: a survey, a dataset, an import. Every change set cites at least one."
         reveal={requested("sources")}
       >
-        <Sources />
+        <Sources onSelectObject={props.onSelectObject} />
       </Section>
       <Section
         id="change-set-review"

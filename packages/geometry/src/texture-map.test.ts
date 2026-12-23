@@ -11,6 +11,7 @@ import {
   textureCoordinate,
   texturedMesh,
   textureMapOfImage,
+  textureMapOfPoints,
   texturePolygon,
 } from "./texture-map.ts";
 
@@ -99,6 +100,33 @@ describe("textureMapOfImage", () => {
     ]);
     if (photo === undefined) throw new Error("the photo does not fit");
     expect(textureMapOfImage(frame, photo, { width: 1000, height: 800 })).toBeUndefined();
+  });
+});
+
+describe("textureMapOfPoints", () => {
+  const size = { width: 1000, height: 800 };
+
+  it("maps an image whose points lay it straight", () => {
+    const map = textureMapOfPoints({
+      ...size,
+      points: [
+        { image: [0, 0], at: corner(0, 8) },
+        { image: [1000, 0], at: corner(10, 8) },
+        { image: [0, 800], at: corner(0, 0) },
+        { image: [1000, 800], at: corner(10, 0) },
+      ],
+    });
+    close(map === undefined ? undefined : textureCoordinate(map, corner(5, 4)), [0.5, 0.5]);
+  });
+
+  it("finds none for a photo taken at an angle", () => {
+    const points = [
+      { image: [0, 0], at: corner(0, 8) },
+      { image: [1000, 100], at: corner(10, 8) },
+      { image: [0, 800], at: corner(0, 0) },
+      { image: [1000, 700], at: corner(10, 0) },
+    ] as const;
+    expect(textureMapOfPoints({ ...size, points })).toBeUndefined();
   });
 });
 

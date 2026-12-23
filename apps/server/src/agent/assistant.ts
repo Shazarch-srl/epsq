@@ -5,8 +5,9 @@
  * records them itself instead of trusting the model to state them.
  */
 import type { FeatureQuery } from "@epsq/core";
-import type { ChatProvider, Image, Message, ToolResult } from "../model-providers.ts";
+import type { ChatProvider, Message, ToolResult } from "../model-providers.ts";
 import { GUIDE } from "./guide.ts";
+import type { Photo } from "./photos.ts";
 import { isRecord, type Tool } from "./tool.ts";
 import type { ToolFile } from "./tools/export.ts";
 
@@ -58,7 +59,8 @@ const SYSTEM =
   "class; check completeness and geometry; prepare a draft that sets or clears attributes, " +
   "adds buildings, areas, trees or objects, adds parts to a building, puts doors and " +
   "windows in a wall, also from a photo of it the person attaches, moves, resizes or removes " +
-  "those it has, corrects a roof, splits or merges parts, changes a construction's class, " +
+  "those it has, lays a straight image a wall has as its texture or takes one off, " +
+  "corrects a roof, splits or merges parts, changes a construction's class, " +
   "removes features or groups them, and undo its steps; select features in the editor. You select with the select tool: asked to select, show or " +
   "highlight features, call it, with the query that finds them or the objectids a check or " +
   "a search named, then say what you selected. Never ask the person to select features by " +
@@ -70,14 +72,6 @@ const MAX_ROUNDS = 25;
 export const ANSWER_CHARACTERS = 40_000;
 /** Most earlier exchanges a question goes with. */
 export const EXCHANGES = 20;
-
-/** A photo the person gives with a question: its file name, size in pixels and image. */
-export interface Photo {
-  readonly name: string;
-  readonly width: number;
-  readonly height: number;
-  readonly image: Image;
-}
 
 /** An earlier question and its reply, which the next question may refer to. */
 export interface Exchange {
@@ -160,7 +154,7 @@ export async function converse(input: {
       const outcome =
         tool === undefined
           ? { ok: false as const, error: `There is no tool ${call.name}.` }
-          : await tool.call(args);
+          : await tool.call(args, photos);
       // Only a writing tool's change set is one the person reviews; drafts reads them.
       const opened =
         outcome.ok && tool?.access === "draft"
@@ -222,8 +216,8 @@ export function withContext(
   const given =
     photos.length === 0
       ? ""
-      : ` Photos given with this request, in this order: ${photos
-          .map((p) => `${p.name} (${p.width} × ${p.height} px)`)
+      : ` Photos given with this request, by number: ${photos
+          .map((p, i) => `${i + 1}. ${p.name} (${p.width} × ${p.height} px)`)
           .join(", ")}.`;
   return `${instruction}\n\n${selected}${open}${given}`;
 }

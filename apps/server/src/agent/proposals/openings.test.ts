@@ -79,6 +79,7 @@ function depsOf(
   let ids = 0;
   return {
     drafted,
+    photos: [],
     current: async (objectid: string) =>
       objectid === "B1" ? { id: 7, className: "bldg:Building" } : undefined,
     shell: async () => stored,
@@ -165,6 +166,50 @@ describe("openings", () => {
         },
       },
     });
+  });
+
+  it("says which photo given with the request it read, and where it lies on the wall", async () => {
+    const image = { mediaType: "image/jpeg", data: "AAAA" } as const;
+    const given = ["side.jpg", "south.jpg"].map((name) => ({
+      name,
+      width: 1400,
+      height: 1000,
+      image,
+    }));
+    const inPhoto = [pixel([5, 1]), pixel([7, 1]), pixel([7, 3]), pixel([5, 3])];
+    const asked = (item: object, photos = given) =>
+      proposedOperations(
+        { openings: [{ objectid: "B1", wall: south, ...item }] },
+        { ...depsOf(), photos },
+      );
+    const seen = { add: [{ kind: "window", inPhoto }] };
+
+    const made = await asked({ ...seen, photo: { ...photo, number: 2 } });
+    expect(made.ok && made.value[0]?.photo).toMatchObject({
+      photo: { name: "south.jpg" },
+      wall: south,
+      points: [
+        { image: [100, 900], at: [X, Y, Z] },
+        { image: [1300, 900], at: [X + 12, Y, Z] },
+        { image: [1300, 300], at: [X + 12, Y, Z + 6] },
+        { image: [100, 300], at: [X, Y, Z + 6] },
+      ],
+    });
+    expect(made.ok && made.value[0]?.params).toMatchObject({
+      generator: { inputs: { photo: { name: "south.jpg", points: photo.points } } },
+    });
+
+    expect(await asked({ ...seen, photo })).toEqual({
+      ok: false,
+      error: "openings[0]: photo.number says which photo this is: 1 for side.jpg, 2 for south.jpg.",
+    });
+    expect(await asked({ ...seen, photo: { ...photo, number: 1 } }, [])).toEqual({
+      ok: false,
+      error: "openings[0]: No photo came with the request: leave photo.number out.",
+    });
+    // A photo nothing was read from is no source of the draft.
+    const inMetres = await asked({ add: [door], photo: { ...photo, number: 2 } });
+    expect(draftOf(inMetres)[0]).not.toHaveProperty("photo");
   });
 
   it("keeps the openings the draft already gives the wall", async () => {

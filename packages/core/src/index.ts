@@ -138,6 +138,7 @@ export {
   type RevertTextureParams,
   type StoredTexture,
   type TextureSurfaceParams,
+  textureProblem,
 } from "./texture.ts";
 export { compensation, lastCreation, lastReshape, undoSteps } from "./undo.ts";
 export {

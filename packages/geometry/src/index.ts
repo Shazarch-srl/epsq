@@ -219,6 +219,7 @@ export {
   textureCoordinate,
   texturedMesh,
   textureMapOfImage,
+  textureMapOfPoints,
   texturePolygon,
 } from "./texture-map.ts";
 export { type Triangulation, triangulate } from "./triangulate.ts";

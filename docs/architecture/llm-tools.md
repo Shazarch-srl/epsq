@@ -72,7 +72,8 @@ The endpoint also offers:
 |              | What a feature contains is listed by objectid and class (a roof, a wall).                                            |
 |              | A part's or building's `shape`: footprint corners and heights, as the tools read.                                    |
 |              | With `walls`, each wall: the way it faces, its corners in metres seen from outside and its openings (ADR-0037).      |
-|              | With `changeSet` too, the openings as that open draft leaves them.                                                   |
+|              | Also the images laid on each wall, whether `straight`, and the themes it has a texture in (ADR-0025).                |
+|              | With `changeSet` too, the openings and textures as that open draft leaves them.                                      |
 | `aggregate`  | Done: `find`'s query, grouped `by` class or by each value of a property or part (`con:height/con:value`).            |
 |              | With `of`, a numeric property: how many have it, sum, mean, least and greatest per group; 100 largest groups.        |
 | `check`      | Done: without objectids, missing required properties and codes outside their list, per class and property.           |
@@ -106,7 +107,9 @@ The endpoint also offers:
 |              | Wall points matched in the photo rectify it; five or more that disagree past 25 cm are refused.                      |
 |              | They join the openings the wall or the draft has, in the editor's openings tool's own step.                          |
 |              | `change` moves or resizes those by objectid, by the measures given; `remove` takes them out.                         |
-|              | Not yet: textures, which the editor makes from photos.                                                               |
+|              | `photo.number` says which photo of the request it is: it stays on the wall, a source of the draft.                   |
+|              | `textures`: a straight image on a wall laid as its texture in a theme, or a texture taken off (ADR-0025).            |
+|              | Not yet: straightening a photo into a texture, which reads its pixels and which the editor does.                     |
 | `undo`       | Done: the steps from `from` on compensated, last first, as the editor's Undo appends them (`undoSteps` in core).     |
 | `map_import` | [Blender import packages](imports.md#blender-import-package) are passed as base64 in `package`.                      |
 |              | [GeoJSON footprints](imports.md#geojson-building-footprints) take `geojson` and `height` and become LoD 1 buildings. |
@@ -162,8 +165,10 @@ the Chat Completions API of compatible servers. It gets the same tools as MCP cl
   are not run.
 - **Photos.** Up to four photos go with a question (the Attach button, or paste or drop
   them), each sent as a JPEG of at most 2,000 px on its longest side, and the model is told
-  their names and sizes in pixels. They go to the provider with that question only and are
-  not kept; the question remembers their names (`photo-attachment.ts`, ADR-0037).
+  their numbers, names and sizes in pixels. They go to the provider with that question only,
+  and the question remembers their names (`photo-attachment.ts`). A photo that openings are
+  read from stays on its wall as a facade image, a source of the draft (`agent/photos.ts`,
+  ADR-0037); the others are not kept.
 - **Stop.** While it works the tab shows the seconds elapsed and the send button becomes
   Stop; the server ends the conversation at the next step, and a step already under way
   still finishes.

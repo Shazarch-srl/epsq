@@ -35,6 +35,7 @@ import {
   readGeometryTree,
   readMeshes,
   readOnlyQuery,
+  readStoredTextures,
   readTerrainGrid,
   readTexturedPolygons,
   readTextureImage,
@@ -196,6 +197,7 @@ const store: ReadStore = {
     return { ...checked, findings };
   },
   extent: (objectids) => readFeatureExtent(pool, objectids),
+  texturesOf: async (objectid) => (await readStoredTextures(pool, [objectid])).stored,
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
   reproject: (points, srid) => reprojectPlan(pool, points, srid),

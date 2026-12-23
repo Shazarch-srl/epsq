@@ -5,7 +5,13 @@
  * `pnpm test:db`.
  */
 
-import { containedSurfaces, featureShell, getFeature, loadRegistry } from "@epsq/db";
+import {
+  containedSurfaces,
+  featureShell,
+  getFeature,
+  loadRegistry,
+  readStoredTextures,
+} from "@epsq/db";
 import { NO_PROFILE } from "@epsq/validation";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,6 +64,7 @@ describe.skipIf(!configured)("MCP openings from a photo", () => {
         getFeature: (id) => getFeature(tx, registry, id),
         surfaces: (id) => containedSurfaces(tx, id),
         shell: (id) => featureShell(tx, id),
+        texturesOf: async (objectid) => (await readStoredTextures(tx, [objectid])).stored,
       } as Partial<ReadStore> as ReadStore,
       editing,
       person: "Cleo Planner",

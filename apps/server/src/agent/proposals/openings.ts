@@ -11,16 +11,20 @@ import {
   OPENING_CLASS,
   type Opening,
   type OpeningKind,
+  offPlane,
   openingsFromPhoto,
+  openingWalls,
   type PhotoOpening,
   type PlacedOpening,
   readOpenings,
+  type Shell3,
   shapeOpenings,
   withOpenings,
   withoutOpenings,
 } from "@epsq/geometry";
 import { shellInDraft } from "../draft-shell.ts";
-import { isRecord, list, problemText, text } from "../tool.ts";
+import type { Photo, WallPhoto } from "../photos.ts";
+import { isRecord, list, problemText, text, wholeNumber } from "../tool.ts";
 import { POINT_SCHEMA, type ProposalKind, points } from "./kind.ts";
 
 const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
@@ -65,6 +69,13 @@ export const WALL_OPENINGS: ProposalKind = {
           type: "object",
           required: ["points"],
           properties: {
+            number: {
+              type: "integer",
+              minimum: 1,
+              description:
+                "Which photo given with the request, by its number: EPSq keeps it on the wall, " +
+                "as a source of the draft. Leave it out when the request came with none.",
+            },
             points: {
               type: "array",
               minItems: 4,
@@ -131,6 +142,10 @@ export const WALL_OPENINGS: ProposalKind = {
     if (!asked.ok) return asked;
     const placed = placedOpenings(asked.value.placed, item.photo);
     if (!placed.ok) return placed;
+    // The photo counts only when an opening was read from it.
+    const read = asked.value.placed.some((a) => a.given.inPhoto !== undefined);
+    const photo = read ? photoOf(item.photo, deps.photos) : ok(undefined);
+    if (!photo.ok) return photo;
     const set = placed.value.map((o, i) => ({
       objectid: asked.value.placed[i]?.standing?.objectid ?? `epsq-${deps.newId()}`,
       ...o,
@@ -152,12 +167,22 @@ export const WALL_OPENINGS: ProposalKind = {
       wall,
       ...(set.length === 0 ? {} : { openings: set }),
       ...(removed.length === 0 ? {} : { removed }),
-      ...(isRecord(item.photo) ? { photo: item.photo } : {}),
+      ...(read && isRecord(item.photo)
+        ? {
+            photo: {
+              ...(photo.value === undefined ? {} : { name: photo.value.name }),
+              points: item.photo.points,
+            },
+          }
+        : {}),
     };
     return ok([
       {
         name: "reshape-feature",
         params: { feature: shaped.feature, generator: { ...OPENINGS, inputs } },
+        ...(photo.value === undefined
+          ? {}
+          : { photo: onWall(photo.value, item.photo, shell, wall) }),
       },
     ]);
   },
@@ -241,13 +266,54 @@ function placedOpenings(
 
 /** The openings seen in the photo, on the wall, through its matched points. */
 function fromPhoto(photo: unknown, openings: readonly PhotoOpening[]) {
+  const matched = matchedPoints(photo);
+  if (!matched.ok) return matched;
+  const read = openingsFromPhoto({ points: matched.value, openings });
+  return read.ok ? ok(read.openings) : err(`photo: ${read.problem}`);
+}
+
+/** The wall points matched in the photo, as the call gives them. */
+function matchedPoints(photo: unknown): Result<MatchedPoint[], string> {
   const matched = list(isRecord(photo) ? photo.points : undefined).map((p) => {
     const pair = isRecord(p) ? points([p.wall, p.image]) : undefined;
     return pair === undefined ? undefined : ({ plane: pair[0], image: pair[1] } as MatchedPoint);
   });
-  if (!matched.every((m): m is MatchedPoint => m !== undefined)) {
-    return err("photo.points each match a wall corner [x, y] to an image point [column, row].");
+  return matched.every((m) => m !== undefined)
+    ? ok(matched)
+    : err("photo.points each match a wall corner [x, y] to an image point [column, row].");
+}
+
+/**
+ * Which of the photos given with the request the call read, to keep it; undefined when it read
+ * none, or none came with the request, as through MCP.
+ */
+function photoOf(photo: unknown, given: readonly Photo[]): Result<Photo | undefined, string> {
+  if (!isRecord(photo)) return ok(undefined);
+  if (given.length === 0) {
+    return photo.number === undefined
+      ? ok(undefined)
+      : err("No photo came with the request: leave photo.number out.");
   }
-  const read = openingsFromPhoto({ points: matched, openings });
-  return read.ok ? ok(read.openings) : err(`photo: ${read.problem}`);
+  const number = wholeNumber(photo.number, 1, given.length);
+  return number === undefined
+    ? err(
+        `photo.number says which photo this is: ${given.map((p, i) => `${i + 1} for ${p.name}`).join(", ")}.`,
+      )
+    : ok(given[number - 1]);
+}
+
+/** The photo on its wall, by the points the call matched. */
+function onWall(photo: Photo, matched: unknown, shell: Shell3, wall: string): WallPhoto {
+  const frame = openingWalls(shell).find((w) => w.objectid === wall)?.frame;
+  const points = matchedPoints(matched);
+  // The openings were just shaped on this wall through these points.
+  if (frame === undefined || !points.ok) throw new Error(`${wall} takes no photo`);
+  return {
+    photo,
+    wall,
+    points: points.value.map(({ image, plane }) => ({
+      image: [image[0], image[1]],
+      at: offPlane(frame, plane),
+    })),
+  };
 }

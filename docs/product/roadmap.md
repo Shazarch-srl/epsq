@@ -35,8 +35,10 @@ model selects in the editor what it finds, such as the buildings whose geometry 
 problems. It adds parts to a current building as the editor's part tool does, puts doors
 and windows in a wall, in metres or from a photo attached in the Assistant, read on the wall
 through its corners matched in the photo (ADR-0037), and moves, resizes or removes those a
-wall or the draft has. Still to do: textures as draft operations, the attached photo kept as
-the draft's source file, and MCP for the person's own clients.
+wall or the draft has. The photo stays on the wall as a source of the draft, for the reviewer
+to compare. A straight image on a wall is laid as its texture, or a texture taken off. Still to
+do: straightening an attached photo into a texture, keeping a photo that a value was read from,
+and MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 

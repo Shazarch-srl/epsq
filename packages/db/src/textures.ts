@@ -13,6 +13,7 @@ import {
   overlapsImage,
   type TexturedPoint,
   type TextureMap,
+  textureMapOfPoints,
   texturePolygon,
   type Vec2,
   type Vec3,
@@ -290,12 +291,7 @@ export async function layTextures(
     if (texture.image === undefined) continue;
     const image = await facadeImage(tx, texture.image);
     if (image === undefined) return fail("The facade image is retired or was never stored.");
-    const map = fitTextureMap(
-      image.points.map((p) => ({
-        at: p.at,
-        st: [p.image[0] / image.width, 1 - p.image[1] / image.height] as Vec2,
-      })),
-    );
+    const map = textureMapOfPoints(image);
     if (map === undefined) {
       return fail(
         "The facade image is a photo laid by matched points: rectify it to the surface first.",

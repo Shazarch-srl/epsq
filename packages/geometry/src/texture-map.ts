@@ -96,6 +96,23 @@ export function textureMapOfImage(
   );
 }
 
+/**
+ * The texture map of an image laid by matched points; undefined when they do not map it by an
+ * affine function: a photo still to be rectified.
+ */
+export function textureMapOfPoints(image: {
+  readonly width: number;
+  readonly height: number;
+  readonly points: readonly { readonly image: Vec2; readonly at: Vec3 }[];
+}): TextureMap | undefined {
+  return fitTextureMap(
+    image.points.map((p) => ({
+      at: p.at,
+      st: [p.image[0] / image.width, 1 - p.image[1] / image.height],
+    })),
+  );
+}
+
 function textureMapOn(
   frame: PlaneFrame,
   [sa, sb, sc]: Vec3,

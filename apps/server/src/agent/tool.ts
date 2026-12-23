@@ -5,12 +5,15 @@
 import type { Registry } from "@epsq/schema";
 import type { ChangeSetView, Editing } from "../editing.ts";
 import type { ReadStore } from "../reads.ts";
+import type { FacadeStore, Photo } from "./photos.ts";
 
 /** What the tools read and write through, and who calls them. */
 export interface ToolDeps {
   readonly version: string;
   readonly store: ReadStore;
   readonly editing?: Editing;
+  /** Photos laid on walls (ADR-0022), where the ledger keeps them. */
+  readonly facades?: FacadeStore;
   /** Whether `editing` may write; on a read-only database only the read tools are offered. */
   readonly writable?: boolean;
   /** The person the models work for; without one, only the read tools are offered. */
@@ -37,7 +40,8 @@ export interface Tool {
   readonly description: string;
   readonly inputSchema: object;
   readonly access: ToolAccess;
-  call(args: Record<string, unknown>): Promise<ToolOutcome>;
+  /** `photos` are those the person gave with the request, in their order; MCP carries none. */
+  call(args: Record<string, unknown>, photos?: readonly Photo[]): Promise<ToolOutcome>;
 }
 
 /** A tool's answer, and the readers of the loosely typed arguments a model sends. */
