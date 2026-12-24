@@ -5,7 +5,7 @@
  */
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { localServerSuits, readServerFacts } from "@epsq/db";
+import { failureMessage, localServerSuits, readServerFacts } from "@epsq/db";
 import pg from "pg";
 import type {
   InstallKind,
@@ -96,6 +96,23 @@ export function connectFailure(error: unknown): ConnectFailure {
   return "other";
 }
 
+/**
+ * Why the kept local server did not sign EPSq in, and what to do when it is only stopped; `psql`
+ * is its installation's, which tells how it starts. Whole sentences.
+ */
+export function signInProblem(
+  error: unknown,
+  server: { readonly port: number; readonly psql: string },
+): string {
+  if (connectFailure(error) !== "refused") {
+    return `The local server did not let EPSq in: ${failureMessage(error)}.`;
+  }
+  const start = server.psql.includes("/Postgres.app/")
+    ? "Open Postgres.app and click Start"
+    : "Start its service";
+  return `PostgreSQL is not running on port ${server.port} of this computer. ${start}, then try again.`;
+}
+
 /** What to say of a server that takes the connection and then does not answer. */
 const noAnswer = (platform: Platform) =>
   platform === "darwin"
@@ -162,7 +179,7 @@ export async function probeLocalServer(options: {
         continue;
       }
       if (failure === "no-role") continue;
-      const reason = failure === "no-answer" ? noAnswer(platform) : messageOf(error);
+      const reason = failure === "no-answer" ? noAnswer(platform) : failureMessage(error);
       return { report: { state: "unsuitable", reason } };
     }
     try {
@@ -201,8 +218,3 @@ export async function probeLocalServer(options: {
     },
   };
 }
-
-const messageOf = (error: unknown) => {
-  const first = error instanceof AggregateError ? error.errors[0] : error;
-  return first instanceof Error ? first.message : String(first);
-};

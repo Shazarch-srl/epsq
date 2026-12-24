@@ -19,6 +19,7 @@ import { ExploreExample } from "./ExploreExample.tsx";
 import { LocalServerSetup } from "./LocalServerSetup.tsx";
 import { NewLocalProject } from "./NewLocalProject.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
+import { RemoveProject } from "./RemoveProject.tsx";
 import { RestoreBackup } from "./RestoreBackup.tsx";
 
 type Loaded =
@@ -211,6 +212,9 @@ function StartAction(props: {
   );
 }
 
+/** What a row of the list opens under it. */
+type Panel = "settings" | "remove";
+
 /** Saved projects, the most recently opened first, each opened with one click. */
 function Recent(props: {
   readonly bridge: DesktopBridge;
@@ -218,9 +222,14 @@ function Recent(props: {
   readonly onChanged: () => void;
 }) {
   const [opening, setOpening] = useState<string>();
-  const [settings, setSettings] = useState<string>();
+  // One panel at a time, under the row it is about.
+  const [panel, setPanel] = useState<{ readonly id: string; readonly shows: Panel }>();
   const [problem, setProblem] = useState<{ readonly id: string; readonly error: string }>();
   const { projects, listProblem, open } = props.state;
+
+  const panelOf = (id: string) => (panel?.id === id ? panel.shows : undefined);
+  const toggle = (id: string, shows: Panel) =>
+    setPanel(panelOf(id) === shows ? undefined : { id, shows });
 
   const openProject = async (id: string) => {
     setOpening(id);
@@ -290,19 +299,47 @@ function Recent(props: {
               type="button"
               className="icon-button"
               aria-label={`Settings of ${p.name}`}
-              aria-expanded={settings === p.id}
+              aria-expanded={panelOf(p.id) === "settings"}
               title="Settings"
-              onClick={() => setSettings(settings === p.id ? undefined : p.id)}
+              onClick={() => toggle(p.id, "settings")}
             >
               <Icon name="settings" />
             </button>
-            {settings === p.id && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Remove ${p.name}`}
+              aria-expanded={panelOf(p.id) === "remove"}
+              title={
+                open?.id === p.id
+                  ? "It is open now: open another project first, or restart EPSq"
+                  : p.kind === "local"
+                    ? "Delete…"
+                    : "Remove from the list…"
+              }
+              disabled={open?.id === p.id || opening !== undefined}
+              onClick={() => toggle(p.id, "remove")}
+            >
+              <Icon name="remove" />
+            </button>
+            {panelOf(p.id) === "remove" && (
+              <RemoveProject
+                bridge={props.bridge}
+                project={p}
+                onRemoved={() => {
+                  setPanel(undefined);
+                  props.onChanged();
+                }}
+                onClose={() => setPanel(undefined)}
+              />
+            )}
+            {panelOf(p.id) === "settings" && (
               <ProjectSettings
                 bridge={props.bridge}
                 project={p}
                 isOpen={open?.id === p.id}
                 onChanged={props.onChanged}
-                onClose={() => setSettings(undefined)}
+                onClose={() => setPanel(undefined)}
               />
             )}
           </li>

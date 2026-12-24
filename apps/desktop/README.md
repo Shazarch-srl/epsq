@@ -21,10 +21,14 @@ every project: the language model Ask EPSq uses. It is kept in `language-model.j
 user's data folder, its key in `secrets.json`.
 
 Each saved project has its settings beside it in the list: its name and the name approvals
-record, a saved connection's details and password (checked again when they change), and
-Forget for a connection. A local project is backed up there to one file, `pg_dump`'s custom
+record, and a saved connection's details and password (checked again when they change). A local project is backed up there to one file, `pg_dump`'s custom
 format with the model and its history; Restore a backup… makes such a file a new local
 project, with a new database and worker role, on this computer or another.
+
+Remove, beside the settings, takes a project out of the list after a confirmation. For a local
+project it deletes the database and its worker role too, for good: without the password EPSq
+keeps, nothing could open them again. A connection's database is not touched. The open project
+cannot be removed.
 
 Local projects live in a PostgreSQL with PostGIS on this computer, the local server. The
 first New local project opens its guided setup: EPSq looks for `psql` where Postgres.app,
@@ -32,7 +36,8 @@ the EDB installer, Homebrew and Linux packages put it, signs in as the account t
 made, checks PostgreSQL 15+, PostGIS 3.3+ and the right to add extensions, and says what to
 do for this system when something is missing. It checks again when the window comes back to
 the front. The kept server is `local-server.json` in the user's data folder, its password in
-`secrets.json`.
+`secrets.json`. Whatever needs it later (making, opening, backing up or deleting a local
+project) first checks that it answers and, when it is stopped, says how to start it.
 
 3DCityDB's setup scripts come from `packages/db/citydb`. To try the setup without
 installing PostgreSQL, the advanced section takes another port, such as the development
@@ -48,7 +53,7 @@ stack's 54320.
   `apps/web/src/desktop-types.ts`), only to `epsq://start`; `src/bridge-input.ts` checks
   what the page sends; `src/preload.cjs` exposes it.
 - `src/project-actions.ts` is what the start screen does to saved projects: keeping a new
-  one, settings, forgetting a connection, backup and restore (`restoreProject` in
+  one, settings, removing one, backup and restore (`restoreProject` in
   `@epsq/db`).
 - `src/example.ts` makes the Berlin Mitte example ([ADR-0033](../../docs/adr/0033-ship-the-berlin-case-as-rows-for-a-local-project.md)):
   a local project filled with the rows the build ships, with its code lists downloaded.

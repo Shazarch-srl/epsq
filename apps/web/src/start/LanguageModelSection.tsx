@@ -149,7 +149,7 @@ function LanguageModelForm(props: {
 
   return (
     <form
-      className="start-form start-project-settings fields"
+      className="start-form start-project-panel fields"
       aria-label="Language model"
       onSubmit={(event) => {
         event.preventDefault();

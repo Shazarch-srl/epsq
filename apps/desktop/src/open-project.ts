@@ -7,8 +7,9 @@ import { randomBytes } from "node:crypto";
 import type { Outcome } from "../../web/src/desktop-types.ts";
 import type { OpenServer } from "./app-origin.ts";
 import { exampleEnv } from "./example.ts";
+import type { LocalInstance } from "./local-instance.ts";
 import type { ProjectStore } from "./project-store.ts";
-import { type InstanceAddress, markOpened, projectEnv, type SavedProject } from "./projects.ts";
+import { markOpened, projectEnv, type SavedProject } from "./projects.ts";
 import { type RunningServer, startServer } from "./server-process.ts";
 
 /** The open project, its server and the secret its requests carry. */
@@ -23,8 +24,8 @@ export function projectOpener(deps: {
   /** The server's entry point. */
   readonly entry: string;
   readonly store: ProjectStore;
-  /** Where the local server listens, once it is set up. */
-  readonly instance: () => Promise<InstanceAddress | undefined>;
+  /** The local server, once it is set up. */
+  readonly instance: () => Promise<Pick<LocalInstance, "address" | "answers"> | undefined>;
   /** The folder of the example this build ships, if it does (ADR-0033). */
   readonly example?: string;
   /** The person's settings every server gets, as variables: the language model. */
@@ -52,8 +53,15 @@ export function projectOpener(deps: {
       if (!password.ok) {
         return { ok: false, error: `${project.name} cannot open: ${password.error}.` };
       }
-      const env = projectEnv(project, password.value, await deps.instance());
+      const instance = await deps.instance();
+      const env = projectEnv(project, password.value, instance?.address);
       if (!env.ok) return { ok: false, error: `${project.name} cannot open: ${env.error}.` };
+      if (project.kind === "local" && instance !== undefined) {
+        const answers = await instance.answers();
+        if (!answers.ok) {
+          return { ok: false, error: `${project.name} cannot open: ${answers.error}` };
+        }
+      }
       // A new secret for each server: one never answers what was meant for another.
       const token = randomBytes(32).toString("base64url");
       let server: RunningServer;

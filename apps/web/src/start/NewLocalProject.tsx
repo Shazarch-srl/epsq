@@ -2,6 +2,7 @@
  * New local project (roadmap R12): a name, the model's projected CRS, found by EPSG code or
  * name, and the name approvals record. The shell prepares the database and opens it.
  */
+import { err, type Result } from "@epsq/core";
 import { useEffect, useId, useState } from "react";
 import type { CrsChoice, DesktopBridge } from "../desktop-types.ts";
 
@@ -18,7 +19,7 @@ export function NewLocalProject(props: {
   const id = useId();
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<readonly CrsChoice[]>();
+  const [found, setFound] = useState<Result<readonly CrsChoice[], string>>();
   const [crs, setCrs] = useState<CrsChoice>();
   const [person, setPerson] = useState(props.accountName);
   const [busy, setBusy] = useState(false);
@@ -33,11 +34,11 @@ export function NewLocalProject(props: {
     let current = true;
     const timer = setTimeout(() => {
       props.bridge.searchCrs(query).then(
-        (choices) => {
-          if (current) setFound(choices);
+        (answer) => {
+          if (current) setFound(answer);
         },
-        () => {
-          if (current) setFound([]);
+        (error: unknown) => {
+          if (current) setFound(err(String(error)));
         },
       );
     }, 250);
@@ -108,12 +109,17 @@ export function NewLocalProject(props: {
               A projected CRS: EPSq measures shapes in metres. It cannot change once the project is
               made.
             </span>
-            {found !== undefined && found.length === 0 && (
+            {found?.ok === false && (
+              <span className="import-problem" role="alert">
+                {found.error}
+              </span>
+            )}
+            {found?.ok && found.value.length === 0 && (
               <span className="support">No projected CRS matches “{query.trim()}”.</span>
             )}
-            {found !== undefined && found.length > 0 && (
+            {found?.ok && found.value.length > 0 && (
               <ul className="start-choices" aria-label="Matching CRSs">
-                {found.slice(0, SHOWN).map((c) => (
+                {found.value.slice(0, SHOWN).map((c) => (
                   <li key={c.srid}>
                     <button
                       type="button"
@@ -122,7 +128,7 @@ export function NewLocalProject(props: {
                     >{`EPSG:${c.srid} · ${c.name}`}</button>
                   </li>
                 ))}
-                {found.length > SHOWN && (
+                {found.value.length > SHOWN && (
                   <li className="support">More match: type more of the code or name.</li>
                 )}
               </ul>

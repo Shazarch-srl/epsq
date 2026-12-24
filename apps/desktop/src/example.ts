@@ -16,7 +16,7 @@ import { type ActionDeps, prepareAndOpen, readyInstance } from "./project-action
 import { localProject, type SavedProject } from "./projects.ts";
 
 /** What making the example works with. */
-export interface ExampleDeps extends Pick<ActionDeps, "store" | "opener" | "scripts"> {
+export interface ExampleDeps extends Pick<ActionDeps, "store" | "opener" | "localState"> {
   /** The example's folder (scripts/bundle.ts); absent where this build ships none. */
   readonly example?: string;
   /** Downloads a code list; rejects when it cannot be reached. */

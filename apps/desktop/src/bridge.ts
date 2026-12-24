@@ -4,6 +4,8 @@
  * here: the page is not trusted with the shell's powers.
  */
 import { randomUUID } from "node:crypto";
+import { ok, type Result } from "@epsq/core";
+import { failureMessage } from "@epsq/db";
 import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import type {
   ConnectionReport,
@@ -25,17 +27,16 @@ import {
 } from "./language-model.ts";
 import { localInstance } from "./local-instance.ts";
 import { probeLocalServer } from "./local-setup.ts";
-import { localState } from "./local-state.ts";
 import type { ProjectOpener } from "./open-project.ts";
 import {
   type ActionDeps,
   backupProject,
   checkConnection,
   chooseBackup,
-  forgetConnection,
   keepAndOpen,
   prepareAndOpen,
   readyInstance,
+  removeProject,
   restoreBackup,
   saveSettings,
 } from "./project-actions.ts";
@@ -50,6 +51,8 @@ export interface BridgeDeps extends ActionDeps, ExampleDeps, LanguageModelDeps {
   /** The computer account's login, the role Postgres.app makes for it. */
   readonly login: string;
   readonly platform: Platform;
+  /** The folder of the 3DCityDB setup scripts this build ships. */
+  readonly scripts: string;
   /** Where the setup looks for programs (`ProgramFiles` on Windows). */
   readonly env: NodeJS.ProcessEnv;
 }
@@ -65,11 +68,11 @@ export function serveBridge(deps: BridgeDeps): void {
     });
 
   handle("start", () => startState(deps));
-  handle("search-crs", async (text): Promise<readonly CrsChoice[]> => {
-    const local = await localState(deps);
+  handle("search-crs", async (text): Promise<Result<readonly CrsChoice[], string>> => {
+    const local = await deps.localState();
     return local.state === "ready" && typeof text === "string"
       ? local.instance.searchCrs(text)
-      : [];
+      : ok([]);
   });
   handle("check-local-server", async (input): Promise<LocalServerReport> => {
     const server = localServerInputOf(input);
@@ -89,7 +92,7 @@ export function serveBridge(deps: BridgeDeps): void {
   handle("choose-backup", () => chooseBackup(deps));
   handle("restore-backup", (input) => restoreBackup(deps, input));
   handle("save-settings", (input) => saveSettings(deps, input));
-  handle("forget-connection", (id) => forgetConnection(deps, id));
+  handle("remove-project", (id) => removeProject(deps, id));
   handle("settings", () => settingsState(deps));
   handle("save-language-model", (input) => saveLanguageModel(deps, input));
   handle("forget-language-model", () => forgetLanguageModel(deps));
@@ -126,7 +129,7 @@ async function startState(deps: BridgeDeps): Promise<StartState> {
 }
 
 async function localSummary(deps: BridgeDeps): Promise<StartState["local"]> {
-  const local = await localState(deps);
+  const local = await deps.localState();
   return local.state === "unavailable" ? local : { state: local.state };
 }
 
@@ -152,8 +155,7 @@ async function keepLocalServer(deps: BridgeDeps, input: unknown): Promise<Outcom
   try {
     await localInstance({ config, password, scripts: deps.scripts }).prepareCatalog();
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: `Could not prepare the CRS catalog: ${reason}` };
+    return { ok: false, error: `Could not prepare the CRS catalog: ${failureMessage(error)}` };
   }
   const kept = await deps.store.saveLocalServer(config, password);
   return kept.ok ? { ok: true } : { ok: false, error: `${kept.error}.` };

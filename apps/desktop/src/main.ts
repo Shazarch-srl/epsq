@@ -64,13 +64,15 @@ let settingsWindow: BrowserWindow | undefined;
 const scripts = CITYDB_SCRIPTS;
 const platform =
   process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux";
-const store = projectStore(app.getPath("userData"));
+// Open Recent lists what is saved: projects made, opened, renamed or removed.
+const store = projectStore(app.getPath("userData"), () => void setMenu());
+const readLocal = () => localState({ store, scripts });
 const opener = projectOpener({
   entry: serverEntry,
   store,
   instance: async () => {
-    const local = await localState({ store, scripts });
-    return local.state === "ready" ? local.instance.address : undefined;
+    const local = await readLocal();
+    return local.state === "ready" ? local.instance : undefined;
   },
   ...example,
   settings: async () => {
@@ -147,8 +149,6 @@ function openWindow() {
     webPreferences: { sandbox: true, contextIsolation: true, preload },
   });
   guardLinks(window.webContents);
-  // The start screen may have made, renamed or forgotten projects: Open Recent lists them anew.
-  window.webContents.on("did-finish-load", () => void setMenu());
   // The editor's title, after the name of the project it shows: one is open at a time.
   window.on("page-title-updated", (event, title) => {
     const open = opener.current()?.project;
@@ -290,6 +290,7 @@ app.whenReady().then(() => {
     now: () => new Date(),
     store,
     opener,
+    localState: readLocal,
     scripts,
     checkEntry,
     checkModel: modelCheck(checkModelEntry),

@@ -5,6 +5,7 @@
  * `node apps/server/scripts/check-connection.ts [profile.json]`
  */
 import { readFile } from "node:fs/promises";
+import { failureMessage } from "@epsq/db";
 import pg from "pg";
 import { type ConnectionReport, openDatabase, reportOf } from "../src/connection.ts";
 
@@ -14,15 +15,8 @@ const profile: unknown =
 
 // A check answers within seconds, whether or not the host answers.
 const client = new pg.Client({ connectionTimeoutMillis: 10_000 });
-/** A connection refused, a host not found, a login refused: the message says which. */
-const messageOf = (error: unknown): string =>
-  // Node tries each address of a host and, when all fail, reports them together, unworded.
-  error instanceof AggregateError && error.errors.length > 0
-    ? messageOf(error.errors[0])
-    : error instanceof Error
-      ? error.message
-      : String(error);
-const refused = await client.connect().then(() => undefined, messageOf);
+// A connection refused, a host not found, a login refused: the message says which.
+const refused = await client.connect().then(() => undefined, failureMessage);
 let report: ConnectionReport;
 if (refused !== undefined) {
   report = { state: "unavailable", reason: refused };

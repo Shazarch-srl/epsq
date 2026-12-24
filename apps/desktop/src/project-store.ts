@@ -18,8 +18,11 @@ const LOCAL_SERVER = "local-server";
 /** The secret the language model's key is kept under. */
 const LANGUAGE_MODEL = "language-model";
 
-/** Reads and writes the saved projects and their passwords in `folder`. */
-export function projectStore(folder: string) {
+/**
+ * Reads and writes the saved projects and their passwords in `folder`; `listed` is told each
+ * time the list of projects is saved.
+ */
+export function projectStore(folder: string, listed: () => void) {
   const projectsFile = join(folder, "projects.json");
   const secretsFile = join(folder, "secrets.json");
   const serverFile = join(folder, "local-server.json");
@@ -83,6 +86,7 @@ export function projectStore(folder: string) {
     },
     async saveProjects(projects: readonly SavedProject[]): Promise<void> {
       await write(projectsFile, projects);
+      listed();
     },
     /** The project's password, or why it cannot be read back. */
     password: (id: string) => unseal(id, "password"),

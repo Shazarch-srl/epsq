@@ -3,6 +3,7 @@
  * `window.epsqDesktop`. The shell implements it (`apps/desktop/src/bridge.ts`); no secret
  * crosses it back to the page.
  */
+import type { Result } from "@epsq/core";
 
 /** A project or saved connection, as the start screen lists it. */
 export interface ProjectSummary {
@@ -167,7 +168,8 @@ export type Outcome =
 /** The shell's side of its own pages: the start screen and Settings. */
 export interface DesktopBridge {
   start(): Promise<StartState>;
-  searchCrs(text: string): Promise<readonly CrsChoice[]>;
+  /** The projected CRSs that match `text`, or why the local server cannot look them up. */
+  searchCrs(text: string): Promise<Result<readonly CrsChoice[], string>>;
   /** Looks for the local server and checks it, changing nothing. */
   checkLocalServer(input: LocalServerInput): Promise<LocalServerReport>;
   /** Checks the local server again and keeps it for local projects. */
@@ -188,8 +190,11 @@ export interface DesktopBridge {
   open(id: string): Promise<Outcome>;
   /** Saves a project's settings; changed connection details are checked first. */
   saveSettings(input: SettingsInput): Promise<Outcome>;
-  /** Removes a saved connection and its password, leaving its database as it is. */
-  forgetConnection(id: string): Promise<Outcome>;
+  /**
+   * Removes a saved project and its password from the list. A local project's database is
+   * deleted with it, for good; a connection's is left as it is.
+   */
+  removeProject(id: string): Promise<Outcome>;
   settings(): Promise<SettingsState>;
   /**
    * Asks the model for a word, saves it and gives it to the open project. An empty `key` keeps
