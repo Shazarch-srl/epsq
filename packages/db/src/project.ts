@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { err, ok, type Result } from "@epsq/core";
+import { failureMessage } from "./failure-message.ts";
 import { grantEditing } from "./grants.ts";
 import { applyMigrations, type Migration } from "./migrations.ts";
 import { type Queryable, sqlIdentifier } from "./queryable.ts";
@@ -73,7 +74,8 @@ export type ProjectStep = readonly [step: string, run: () => Promise<unknown>];
 
 /**
  * Runs `steps` in order. On the first failure, drops the project's database and role, so the
- * same names can be used again, and says which step failed.
+ * same names can be used again, and says which step failed; also when they cannot be dropped,
+ * as when the server has stopped.
  */
 export async function runSteps(
   tools: Pick<ProjectTools, "connect" | "maintenanceDatabase">,
@@ -84,8 +86,14 @@ export async function runSteps(
     try {
       await run();
     } catch (error) {
-      await inDatabase(tools, tools.maintenanceDatabase, dropProject(project));
-      return err({ step, message: error instanceof Error ? error.message : String(error) });
+      const message = failureMessage(error);
+      try {
+        await deleteProject(tools, { database: project.database, role: project.worker.role });
+      } catch (left) {
+        const leftover = `its database ${project.database} may be left on the server`;
+        return err({ step, message: `${message} (${leftover}: ${failureMessage(left)})` });
+      }
+      return err({ step, message });
     }
   }
   return ok(undefined);
@@ -127,11 +135,18 @@ export const createWorker = (project: ProjectNames) => async (db: Queryable) => 
   await grantEditing(db, role);
 };
 
-/** Drops the project's database and worker role, if made; what is not there is not an error. */
-export const dropProject = (project: ProjectNames) => async (db: Queryable) => {
-  await db.query(`drop database if exists ${sqlIdentifier(project.database)} with (force)`);
-  await db.query(`drop role if exists ${sqlIdentifier(project.worker.role)}`);
-};
+/**
+ * Drops the project's database, with its model and history, and its worker role, for good; what
+ * is not there is not an error.
+ */
+export const deleteProject = (
+  tools: Pick<ProjectTools, "connect" | "maintenanceDatabase">,
+  project: { readonly database: string; readonly role: string },
+): Promise<void> =>
+  inDatabase(tools, tools.maintenanceDatabase, async (db) => {
+    await db.query(`drop database if exists ${sqlIdentifier(project.database)} with (force)`);
+    await db.query(`drop role if exists ${sqlIdentifier(project.role)}`);
+  });
 
 /**
  * The 3DCityDB setup scripts EPSq ships: its release's `postgresql/sql-scripts`, unchanged

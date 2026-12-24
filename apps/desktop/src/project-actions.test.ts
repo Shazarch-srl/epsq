@@ -1,12 +1,14 @@
 import { err, ok } from "@epsq/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Outcome } from "../../web/src/desktop-types.ts";
+import type { LocalInstance } from "./local-instance.ts";
 import {
   type ActionDeps,
   backupName,
   backupProject,
   chooseBackup,
-  forgetConnection,
+  readyInstance,
+  removeProject,
   saveSettings,
 } from "./project-actions.ts";
 import { localProject, type SavedProject, savedConnection } from "./projects.ts";
@@ -34,7 +36,19 @@ function actions(options: {
   readonly projects: readonly SavedProject[];
   readonly open?: SavedProject;
   readonly chosen?: string;
+  /** Why the local server does not answer; absent while it runs. */
+  readonly stopped?: string;
+  /** Why it will not delete a database; absent while it does. */
+  readonly undeletable?: string;
 }) {
+  const deleted: string[] = [];
+  const instance: Partial<LocalInstance> = {
+    answers: async () => (options.stopped === undefined ? ok(undefined) : err(options.stopped)),
+    delete: async (project) => {
+      if (options.undeletable !== undefined) throw new Error(options.undeletable);
+      deleted.push(project.database);
+    },
+  };
   const saved = { projects: [...options.projects] };
   const passwords = new Map(options.projects.map((p) => [p.id, `secret of ${p.id}`]));
   const deps: ActionDeps = {
@@ -55,8 +69,6 @@ function actions(options: {
         passwords.delete(id);
       },
       canKeepPasswords: async () => ok(undefined),
-      localServer: async () =>
-        ok({ config: { port: 5432, user: "postgres", psql: "/usr/bin/psql" }, password: "" }),
     },
     opener: {
       open: async (): Promise<Outcome> => ({ ok: true }),
@@ -69,7 +81,7 @@ function actions(options: {
               token: "",
             },
     },
-    scripts: "/nowhere",
+    localState: async () => ({ state: "ready", instance: instance as LocalInstance }),
     checkEntry: "/nowhere",
     files: {
       saveBackup: async () => options.chosen,
@@ -77,7 +89,7 @@ function actions(options: {
     },
     now: () => new Date("2026-12-11T10:00:00Z"),
   };
-  return { deps, saved, passwords };
+  return { deps, saved, passwords, deleted };
 }
 
 describe("backupName", () => {
@@ -162,28 +174,58 @@ describe("saveSettings", () => {
   });
 });
 
-describe("forgetConnection", () => {
-  it("removes the connection and its password", async () => {
-    const { deps, saved, passwords } = actions({ projects: [local, remote] });
-    expect(await forgetConnection(deps, remote.id)).toEqual({ ok: true });
+const STOPPED = "PostgreSQL is not running on port 5432 of this computer.";
+
+describe("readyInstance", () => {
+  it("says the local server is stopped before anything is made on it", async () => {
+    const { deps } = actions({ projects: [], stopped: STOPPED });
+    expect(await readyInstance(deps)).toEqual({
+      ok: false,
+      error: `The project was not made: ${STOPPED}`,
+    });
+  });
+});
+
+describe("removeProject", () => {
+  it("removes a connection and its password, and deletes no database", async () => {
+    const { deps, saved, passwords, deleted } = actions({ projects: [local, remote] });
+    expect(await removeProject(deps, remote.id)).toEqual({ ok: true });
     expect(saved.projects).toEqual([local]);
     expect(passwords.has(remote.id)).toBe(false);
+    expect(deleted).toEqual([]);
   });
 
-  it("keeps the connection open in the editor", async () => {
-    const { deps, saved } = actions({ projects: [remote], open: remote });
-    expect(await forgetConnection(deps, remote.id)).toEqual({
-      ok: false,
-      error: "This connection is open: open another project first.",
-    });
+  it("deletes a local project's database with its place in the list and its password", async () => {
+    const { deps, saved, passwords, deleted } = actions({ projects: [local, remote] });
+    expect(await removeProject(deps, local.id)).toEqual({ ok: true });
+    expect(deleted).toEqual([local.database]);
     expect(saved.projects).toEqual([remote]);
+    expect(passwords.has(local.id)).toBe(false);
   });
 
-  it("does not forget a local project, whose database lives on this computer", async () => {
-    const { deps } = actions({ projects: [local] });
-    expect(await forgetConnection(deps, local.id)).toEqual({
+  it("keeps a local project in the list while the local server is stopped", async () => {
+    const { deps, saved, passwords } = actions({ projects: [local], stopped: STOPPED });
+    expect(await removeProject(deps, local.id)).toEqual({ ok: false, error: STOPPED });
+    expect(saved.projects).toEqual([local]);
+    expect(passwords.has(local.id)).toBe(true);
+  });
+
+  it("keeps a local project whose database could not be deleted, and says why", async () => {
+    const { deps, saved } = actions({ projects: [local], undeletable: "permission denied" });
+    expect(await removeProject(deps, local.id)).toEqual({
       ok: false,
-      error: "Only saved connections can be forgotten.",
+      error: "Mitte survey was not deleted: permission denied",
     });
+    expect(saved.projects).toEqual([local]);
+  });
+
+  it("keeps the project open in the editor", async () => {
+    const { deps, saved, deleted } = actions({ projects: [local], open: local });
+    expect(await removeProject(deps, local.id)).toEqual({
+      ok: false,
+      error: "Mitte survey is open: open another project first.",
+    });
+    expect(saved.projects).toEqual([local]);
+    expect(deleted).toEqual([]);
   });
 });

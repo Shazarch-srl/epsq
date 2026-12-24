@@ -1,14 +1,14 @@
 /**
  * A saved project's settings (roadmap R12): its name and the name approvals record; for a
- * connection, where it reaches its database, a new password, and forgetting it; for a local
- * project, its backup.
+ * connection, where it reaches its database and a new password; for a local project, its
+ * backup.
  */
 import { useId, useState } from "react";
 import type { DesktopBridge, ProjectSummary, SettingsInput } from "../desktop-types.ts";
 
-type Busy = "saving" | "backing-up" | "forgetting";
+type Busy = "saving" | "backing-up";
 
-/** The settings of `project`; `onChanged` after anything is saved or forgotten. */
+/** The settings of `project`; `onChanged` after anything is saved. */
 export function ProjectSettings(props: {
   readonly bridge: DesktopBridge;
   readonly project: ProjectSummary;
@@ -28,7 +28,6 @@ export function ProjectSettings(props: {
   // Each outcome shows beside the part of the settings it answers.
   const [problem, setProblem] = useState<Said>();
   const [notice, setNotice] = useState<Said>();
-  const [confirmForget, setConfirmForget] = useState(false);
 
   const run = async (what: Busy, action: () => Promise<string | undefined>) => {
     setBusy(what);
@@ -71,14 +70,6 @@ export function ProjectSettings(props: {
       return undefined;
     });
 
-  const forget = () =>
-    run("forgetting", async () => {
-      const outcome = await bridge.forgetConnection(project.id);
-      if (!outcome.ok) return outcome.error;
-      props.onChanged();
-      return undefined;
-    });
-
   const field = (key: "host" | "database" | "user", label: string) =>
     connection !== undefined && (
       <div className="field">
@@ -95,7 +86,7 @@ export function ProjectSettings(props: {
 
   return (
     <form
-      className="start-form start-project-settings fields"
+      className="start-form start-project-panel fields"
       aria-label={`Settings of ${project.name}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -179,7 +170,7 @@ export function ProjectSettings(props: {
           Close
         </button>
       </div>
-      {project.kind === "local" ? (
+      {project.kind === "local" && (
         <div className="field">
           <span className="field-label">Backup</span>
           <span className="field-row">
@@ -197,47 +188,6 @@ export function ProjectSettings(props: {
             here or on another computer.
           </span>
           <Outcome about="backing-up" problem={problem} notice={notice} />
-        </div>
-      ) : (
-        <div className="field">
-          <span className="field-label">Forget this connection</span>
-          {confirmForget ? (
-            <span className="field-row">
-              <button
-                type="button"
-                className="button"
-                disabled={busy !== undefined}
-                onClick={() => void forget()}
-              >
-                {busy === "forgetting" ? "Forgetting…" : "Forget it"}
-              </button>
-              <button
-                type="button"
-                className="button"
-                disabled={busy !== undefined}
-                onClick={() => setConfirmForget(false)}
-              >
-                Keep it
-              </button>
-            </span>
-          ) : (
-            <span className="field-row">
-              <button
-                type="button"
-                className="button"
-                disabled={busy !== undefined || props.isOpen}
-                onClick={() => setConfirmForget(true)}
-              >
-                Forget…
-              </button>
-            </span>
-          )}
-          <span className="support">
-            {props.isOpen
-              ? "It is open now: open another project first."
-              : "EPSq removes it and its password from this computer. The database is not touched."}
-          </span>
-          <Outcome about="forgetting" problem={problem} notice={notice} />
         </div>
       )}
     </form>

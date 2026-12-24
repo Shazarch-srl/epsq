@@ -15,7 +15,7 @@ if (location.protocol === "epsq:" && location.host === "start") {
     saveConnection: (input) => ipcRenderer.invoke("save-connection", input),
     open: (id) => ipcRenderer.invoke("open", id),
     saveSettings: (input) => ipcRenderer.invoke("save-settings", input),
-    forgetConnection: (id) => ipcRenderer.invoke("forget-connection", id),
+    removeProject: (id) => ipcRenderer.invoke("remove-project", id),
     settings: () => ipcRenderer.invoke("settings"),
     saveLanguageModel: (input) => ipcRenderer.invoke("save-language-model", input),
     forgetLanguageModel: () => ipcRenderer.invoke("forget-language-model"),

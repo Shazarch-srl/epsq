@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
+import { err } from "@epsq/core";
 import {
   addFacadeImage,
   addMapLayer,
@@ -17,6 +18,7 @@ import {
   crsParts,
   currentAmong,
   facadeImageBytes,
+  failureMessage,
   featureShell,
   featureTable,
   findFeatures,
@@ -105,7 +107,8 @@ const opened = await openDatabase(pool, {
   ...(profilePath === undefined
     ? {}
     : { profile: JSON.parse(await readFile(profilePath, "utf8")) }),
-});
+  // A database that cannot be reached: the shell shows the last line said here.
+}).catch((error: unknown) => err(failureMessage(error)));
 if (!opened.ok) {
   console.error(`cannot open the database: ${opened.error}`);
   process.exit(1);

@@ -25,11 +25,9 @@ const plain = localProject("0f8e2c1a-7b6d-4c3e-9a10-5e4f3d2c1b0a", {
 
 describe("createExample", () => {
   const deps = {
-    store: {
-      localServer: async () => ({ ok: true as const, value: undefined }),
-    } as unknown as Parameters<typeof createExample>[0]["store"],
+    store: {} as Parameters<typeof createExample>[0]["store"],
+    localState: async () => ({ state: "setup" as const }),
     opener: { open: async () => ({ ok: true as const }), current: () => undefined },
-    scripts: "/nowhere",
     download: async () => {
       throw new Error("nothing is downloaded before the local server is ready");
     },

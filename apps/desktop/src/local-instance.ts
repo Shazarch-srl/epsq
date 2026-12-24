@@ -11,6 +11,7 @@ import {
   CRS_CATALOG,
   type CrsChoice,
   type DumpPrograms,
+  deleteProject,
   inDatabase,
   type PreparationFailure,
   prepareCrsCatalog,
@@ -25,6 +26,7 @@ import {
   searchProjectedCrs,
 } from "@epsq/db";
 import pg from "pg";
+import { signInProblem } from "./local-setup.ts";
 import type { InstanceAddress, LocalProject } from "./projects.ts";
 
 /** The local server's settings, as the setup keeps them; its password is a secret. */
@@ -70,6 +72,8 @@ export interface StartingModel {
 /** The local server, as the shell uses it. */
 export interface LocalInstance {
   readonly address: InstanceAddress;
+  /** Whether the server lets EPSq in now, or why not and what to do: it may be stopped. */
+  answers(): Promise<Result<void, string>>;
   /**
    * Prepares the project's database and worker role, empty or holding `model`, or says which
    * step failed.
@@ -79,12 +83,14 @@ export interface LocalInstance {
     password: string,
     model?: StartingModel,
   ): Promise<Result<void, PreparationFailure>>;
-  /** The projected CRSs a new project can be made in that match `text`. */
-  searchCrs(text: string): Promise<CrsChoice[]>;
+  /** The projected CRSs a new project can be made in that match `text`; or as `answers`. */
+  searchCrs(text: string): Promise<Result<CrsChoice[], string>>;
   /** Makes the database the CRS search reads, if it is not there. */
   prepareCatalog(): Promise<void>;
   /** Writes the project's database to `file`; rejects with what `pg_dump` stopped on. */
   backup(project: LocalProject, file: string): Promise<void>;
+  /** Deletes the project's database and worker role, for good. */
+  delete(project: LocalProject): Promise<void>;
   /**
    * Restores `file` as the project's database and worker role (with `password`): the model's
    * CRS, or which step failed.
@@ -121,6 +127,8 @@ export function localInstance(options: {
     await client.connect();
     return client;
   };
+  const signIn = (database: string) =>
+    connect(database).then(ok, (error: unknown) => err(signInProblem(error, config)));
   const env = {
     PGHOST: HOST,
     PGPORT: String(config.port),
@@ -139,6 +147,12 @@ export function localInstance(options: {
   });
   return {
     address: { host: HOST, port: config.port },
+    answers: async () => {
+      const db = await signIn(MAINTENANCE);
+      if (!db.ok) return db;
+      await db.value.end();
+      return ok(undefined);
+    },
     prepare: async (project, password, model) =>
       prepareProject(
         {
@@ -165,11 +179,12 @@ export function localInstance(options: {
             ],
       ),
     searchCrs: async (text) => {
-      const db = await connect(CRS_CATALOG);
+      const db = await signIn(CRS_CATALOG);
+      if (!db.ok) return db;
       try {
-        return await searchProjectedCrs(db, text);
+        return ok(await searchProjectedCrs(db.value, text));
       } finally {
-        await db.end();
+        await db.value.end();
       }
     },
     prepareCatalog: async () => {
@@ -180,6 +195,7 @@ export function localInstance(options: {
         await db.end();
       }
     },
+    delete: (project) => deleteProject({ connect, maintenanceDatabase: MAINTENANCE }, project),
     backup: (project, file) => runBackup(programs, project.database, file),
     restore: async (project, password, file) =>
       restoreProject(

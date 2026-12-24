@@ -1,11 +1,11 @@
 /**
  * What the start screen does to saved projects besides opening them (roadmap R12): keeping a new
- * one, its settings, forgetting a connection, and the backup and restore of local projects.
+ * one, its settings, removing one, and the backup and restore of local projects.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { err, ok, type Result } from "@epsq/core";
-import type { PreparationFailure } from "@epsq/db";
+import { failureMessage, type PreparationFailure } from "@epsq/db";
 import type {
   BackupChoice,
   BackupOutcome,
@@ -21,7 +21,7 @@ import {
   record,
 } from "./bridge-input.ts";
 import type { LocalInstance, StartingModel } from "./local-instance.ts";
-import { localState } from "./local-state.ts";
+import type { LocalState } from "./local-state.ts";
 import type { ProjectOpener } from "./open-project.ts";
 import type { ProjectStore } from "./project-store.ts";
 import {
@@ -52,11 +52,10 @@ export interface ActionDeps {
     | "savePassword"
     | "forgetPassword"
     | "canKeepPasswords"
-    | "localServer"
   >;
   readonly opener: Pick<ProjectOpener, "open" | "current">;
-  /** The folder of the 3DCityDB setup scripts this build ships. */
-  readonly scripts: string;
+  /** The local server, as the guided setup kept it. */
+  readonly localState: () => Promise<LocalState>;
   /** The connection check's script. */
   readonly checkEntry: string;
   readonly files: BackupFiles;
@@ -86,17 +85,19 @@ export async function keepAndOpen(
 }
 
 /**
- * The local server, ready for a new project whose password can be kept, or why it is not. Asked
- * first: a database whose password cannot be kept could never be opened again.
+ * The local server, running and ready for a new project whose password can be kept, or why it
+ * is not. Asked first: a database whose password cannot be kept could never be opened again.
  */
 export async function readyInstance(
-  deps: Pick<ActionDeps, "store" | "scripts">,
+  deps: Pick<ActionDeps, "store" | "localState">,
 ): Promise<Result<LocalInstance, string>> {
-  const local = await localState(deps);
+  const local = await deps.localState();
   if (local.state === "unavailable") return err(`${local.reason}.`);
   if (local.state === "setup") return err("Set up the local server first.");
   const keychain = await deps.store.canKeepPasswords();
-  return keychain.ok ? ok(local.instance) : err(`The project was not made: ${keychain.error}.`);
+  if (!keychain.ok) return err(`The project was not made: ${keychain.error}.`);
+  const answers = await local.instance.answers();
+  return answers.ok ? ok(local.instance) : err(`The project was not made: ${answers.error}`);
 }
 
 /** Prepares a new local project, empty or holding `model`, saves it and opens it. */
@@ -132,6 +133,16 @@ async function savedProject(
     : ok({ list: saved.value, project });
 }
 
+/** The local server that holds the saved local projects, running, or why it cannot be used. */
+async function projectsInstance(
+  deps: Pick<ActionDeps, "localState">,
+): Promise<Result<LocalInstance, string>> {
+  const local = await deps.localState();
+  if (local.state !== "ready") return err("The local server is not set up on this computer.");
+  const answers = await local.instance.answers();
+  return answers.ok ? ok(local.instance) : answers;
+}
+
 /** Writes a local project to a backup file the person chooses. */
 export async function backupProject(deps: ActionDeps, id: unknown): Promise<BackupOutcome> {
   const found = await savedProject(deps, id);
@@ -140,17 +151,15 @@ export async function backupProject(deps: ActionDeps, id: unknown): Promise<Back
   if (project.kind !== "local") {
     return { state: "failed", error: "Only local projects are backed up by EPSq." };
   }
-  const local = await localState(deps);
-  if (local.state !== "ready") {
-    return { state: "failed", error: "The local server is not set up on this computer." };
-  }
+  const instance = await projectsInstance(deps);
+  if (!instance.ok) return { state: "failed", error: instance.error };
   const file = await deps.files.saveBackup(backupName(project, deps.now()));
   if (file === undefined) return { state: "cancelled" };
   try {
-    await local.instance.backup(project, file);
+    await instance.value.backup(project, file);
     return { state: "saved", file };
   } catch (error) {
-    return { state: "failed", error: `The backup was not written: ${message(error)}` };
+    return { state: "failed", error: `The backup was not written: ${failureMessage(error)}` };
   }
 }
 
@@ -237,20 +246,30 @@ async function connectionSettings(
   return ok({ ...savedConnection(project.id, connection), ...lastOpened });
 }
 
-/** Removes a saved connection and its password; the database itself is not touched. */
-export async function forgetConnection(deps: ActionDeps, id: unknown): Promise<Outcome> {
+/**
+ * Removes a saved project and its password from the list. A local project's database goes with
+ * it, model and history, for good: nothing could open it again. A connection's is not touched.
+ */
+export async function removeProject(deps: ActionDeps, id: unknown): Promise<Outcome> {
   const found = await savedProject(deps, id);
   if (!found.ok) return found;
-  const { list, project } = found.value;
-  if (project.kind !== "connection") {
-    return { ok: false, error: "Only saved connections can be forgotten." };
-  }
+  const { project } = found.value;
   if (deps.opener.current()?.project.id === project.id) {
-    return { ok: false, error: "This connection is open: open another project first." };
+    return { ok: false, error: `${project.name} is open: open another project first.` };
   }
-  await deps.store.saveProjects(list.filter((p) => p.id !== project.id));
+  if (project.kind === "local") {
+    const instance = await projectsInstance(deps);
+    if (!instance.ok) return instance;
+    try {
+      await instance.value.delete(project);
+    } catch (error) {
+      return { ok: false, error: `${project.name} was not deleted: ${failureMessage(error)}` };
+    }
+  }
+  // Read again: the list may have changed while the database was being deleted.
+  const saved = await deps.store.projects();
+  if (!saved.ok) return saved;
+  await deps.store.saveProjects(saved.value.filter((p) => p.id !== project.id));
   await deps.store.forgetPassword(project.id);
   return { ok: true };
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));

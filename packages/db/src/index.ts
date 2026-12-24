@@ -44,6 +44,7 @@ export {
   searchProjectedCrs,
 } from "./crs.ts";
 export { type DatabaseFacts, openableCityDb, readDatabaseFacts } from "./database-facts.ts";
+export { failureMessage } from "./failure-message.ts";
 export { type FeatureRow, featureTable } from "./feature-table.ts";
 export {
   type ContainedRow,
@@ -128,6 +129,7 @@ export { groundIn, reprojectPlan } from "./placement.ts";
 export {
   CITYDB_SCRIPTS,
   type CityDbSetup,
+  deleteProject,
   inDatabase,
   type NewProject,
   type OwnerSession,

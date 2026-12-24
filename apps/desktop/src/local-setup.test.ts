@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseLocalServerConfig } from "./local-instance.ts";
-import { connectFailure, loginsFor, programFolders } from "./local-setup.ts";
+import { connectFailure, loginsFor, programFolders, signInProblem } from "./local-setup.ts";
 
 describe("programFolders", () => {
   it("looks for Postgres.app first on macOS, then the EDB installer and Homebrew", () => {
@@ -67,6 +67,29 @@ describe("connectFailure", () => {
 
   it("leaves any other failure for its own message", () => {
     expect(connectFailure(new Error("too many clients already"))).toBe("other");
+  });
+});
+
+describe("signInProblem", () => {
+  const refused = new AggregateError([
+    Object.assign(new Error("connect ECONNREFUSED ::1:5432"), { code: "ECONNREFUSED" }),
+  ]);
+
+  it("says a stopped server is not running, and how its installation starts it", () => {
+    const postgresApp = "/Applications/Postgres.app/Contents/Versions/latest/bin/psql";
+    expect(signInProblem(refused, { port: 5432, psql: postgresApp })).toBe(
+      "PostgreSQL is not running on port 5432 of this computer. Open Postgres.app and click Start, then try again.",
+    );
+    expect(signInProblem(refused, { port: 5433, psql: "/usr/bin/psql" })).toBe(
+      "PostgreSQL is not running on port 5433 of this computer. Start its service, then try again.",
+    );
+  });
+
+  it("keeps the server's own words when it answers and refuses", () => {
+    const error = new Error("too many clients already");
+    expect(signInProblem(error, { port: 5432, psql: "/usr/bin/psql" })).toBe(
+      "The local server did not let EPSq in: too many clients already.",
+    );
   });
 });
 
