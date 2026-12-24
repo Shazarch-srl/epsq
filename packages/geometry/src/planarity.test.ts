@@ -77,7 +77,20 @@ describe("planarityDeviation", () => {
       [E + 4, N + 2, 20.5],
       [E + 4, N + 4, 20],
     ];
-    expect(planarityDeviation({ exterior: square, interiors: [hole] })).toBeCloseTo(0.5, 6);
+    expect(planarityDeviation({ exterior: square, interiors: [hole] })).toBeGreaterThan(0.3);
+  });
+
+  it("is not misled by a strip whose own normal is noise", () => {
+    // Berlin's LoD 2 tile: a wall 3 mm wide and 26 m high, 2.7 m long at its top.
+    const strip: Vec3[] = [
+      [E, N, 0],
+      [E - 2.367, N - 1.226, 0.003],
+      [E - 2.367, N - 1.226, -25.742],
+      [E - 2.37, N - 1.227, -25.742],
+      [E - 2.37, N - 1.227, 0.054],
+      [E, N, 0.054],
+    ];
+    expect(planarityDeviation({ exterior: strip })).toBeLessThan(0.001);
   });
 
   it("is undefined for a ring without area", () => {

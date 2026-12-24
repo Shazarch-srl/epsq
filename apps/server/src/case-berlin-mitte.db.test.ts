@@ -207,15 +207,13 @@ describe.skipIf(!configured)("the Berlin Mitte case", () => {
     });
     expect(byFunction.features.map((f) => f.objectid)).toContain(COURT);
 
-    // Its shape as the tile has it: five folded surfaces and a gap in one part's solid, none
+    // Its shape as the tile has it: a gap in one part's solid, none
     // on the part the survey corrects (roadmap R5, the tutorial's step 1).
     const checked = async (objectid: string) =>
       (await (await app.request(`/geometry-check?objectid=${objectid}`)).json()) as GeometryCheck;
     const shape = await checked(COURT);
     expect(shape.polygons).toBe(110);
-    expect(shape.findings.map((f) => f.details.val3dityCode).sort()).toEqual([
-      204, 204, 204, 204, 204, 302,
-    ]);
+    expect(shape.findings.map((f) => f.details.val3dityCode)).toEqual([302]);
     const gap = shape.findings.find((f) => f.details.val3dityCode === 302);
     expect([gap?.objectid, gap?.at.length]).toEqual([GAPPED, 3]);
     expect((await checked(PART)).findings).toEqual([]);

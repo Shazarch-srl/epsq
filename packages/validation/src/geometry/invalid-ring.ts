@@ -1,16 +1,25 @@
-import { newellNormal, openRing, selfIntersection, type Vec2, type Vec3 } from "@epsq/geometry";
+import {
+  distance,
+  magnitude,
+  newellNormal,
+  openRing,
+  selfIntersection,
+  type Vec2,
+  type Vec3,
+} from "@epsq/geometry";
 import type { Finding, Rule } from "../rule.ts";
 import type { PolygonSubject } from "./non-planar-polygon.ts";
 
 /**
  * Each ring of a polygon has at least 3 distinct corners (val3dity 101 TOO_FEW_POINTS), no two
  * consecutive corners closer than the snap tolerance (102 CONSECUTIVE_POINTS_SAME), and does
- * not cross or touch itself once projected on its plane (104 RING_SELF_INTERSECTION).
+ * not cross or touch itself once projected on its plane, nor lie on one line
+ * (104 RING_SELF_INTERSECTION).
  * Codes: https://val3dity.readthedocs.io/develop/errors/
  */
 export const invalidRing: Rule<PolygonSubject, { readonly snapToleranceMeters: number }> = {
   id: "geometry.invalid-ring",
-  version: 1,
+  version: 2,
   category: "geometry",
   severity: "error",
   title: "Surface outline is broken",
@@ -37,8 +46,7 @@ export const invalidRing: Rule<PolygonSubject, { readonly snapToleranceMeters: n
             },
           });
         const where = ringIndex === 0 ? `Surface ${name}` : `Hole ${ringIndex} of surface ${name}`;
-        const near = (a: Vec3, b: Vec3) =>
-          Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < snapToleranceMeters;
+        const near = (a: Vec3, b: Vec3) => distance(a, b) < snapToleranceMeters;
         const distinct = ring.filter((p, i) => !ring.slice(0, i).some((q) => near(p, q)));
         if (distinct.length < 3) {
           report(
@@ -57,7 +65,13 @@ export const invalidRing: Rule<PolygonSubject, { readonly snapToleranceMeters: n
           );
           return;
         }
-        const crossing = selfIntersection(projected(ring));
+        if (ring.length === 3 && inLine(ring as [Vec3, Vec3, Vec3])) {
+          report(104, `${where} has its 3 corners on one line, so it has no area. Remove it.`);
+          return;
+        }
+        // Corners at the same place are one point, where the outline touches itself.
+        const merged = ring.map((p) => ring.find((q) => near(p, q)) as Vec3); // At least p itself.
+        const crossing = selfIntersection(projected(merged));
         if (crossing !== undefined) {
           report(
             104,
@@ -70,6 +84,16 @@ export const invalidRing: Rule<PolygonSubject, { readonly snapToleranceMeters: n
     return findings;
   },
 };
+
+/**
+ * Whether a triangle's corners are within a micrometre of one line. No two of its edges are
+ * apart, so none can be found to touch, as they are in a longer ring on a line.
+ */
+function inLine(triangle: readonly [Vec3, Vec3, Vec3]): boolean {
+  const [a, b, c] = triangle;
+  const longest = Math.max(distance(a, b), distance(b, c), distance(c, a));
+  return magnitude(newellNormal(triangle)) <= 1e-6 * longest;
+}
 
 /** Axis pairs kept when dropping x, y or z. */
 const KEPT = [

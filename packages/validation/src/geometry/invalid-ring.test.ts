@@ -51,6 +51,48 @@ describe("geometry.invalid-ring", () => {
     expect(check(bowtie)).toMatchObject([[104, 0, expect.stringContaining("crosses")]]);
   });
 
+  it("reports a triangle whose corners are on one line (104)", () => {
+    const line: Vec3[] = [
+      [X, 0, 0],
+      [X + 4, 0, 1],
+      [X + 8, 0, 2],
+      [X, 0, 0],
+    ];
+    expect(check(line)).toMatchObject([[104, 0, expect.stringContaining("on one line")]]);
+  });
+
+  it("accepts a sound outline of any size, such as a handle 2 cm across", () => {
+    const handle = Array.from({ length: 36 }, (_, i): Vec3 => {
+      const angle = (i * Math.PI) / 18;
+      return [X + 0.01 * Math.cos(angle), 0, 0.01 * Math.sin(angle)];
+    });
+    expect(check([...handle, handle[0] as Vec3])).toEqual([]);
+  });
+
+  it("reports an outline that comes back within 1 mm of a corner (104)", () => {
+    const pinched: Vec3[] = [
+      [X, 0, 0],
+      [X + 4, 0, 2],
+      [X, 0, 0.0004],
+      [X - 4, 0, 2],
+      [X, 0, 0],
+    ];
+    expect(check(pinched)).toMatchObject([[104, 0, expect.stringContaining("touches")]]);
+  });
+
+  it("accepts edges almost in line that do not meet", () => {
+    const reveal: Vec3[] = [
+      [X, 0, 0],
+      [X, 0.02, 0],
+      [X, 0.0199995, 2.2],
+      [X, 0.0199995, 2.3],
+      [X, 0.02, 3.5],
+      [X, 0, 3.5],
+      [X, 0, 0],
+    ];
+    expect(check(reveal)).toEqual([]);
+  });
+
   it("checks holes too, naming them", () => {
     const hole: Vec3[] = [
       [X + 1, 0, 1],

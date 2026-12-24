@@ -12,7 +12,7 @@ export interface PolygonSubject {
  */
 export const nonPlanarPolygon: Rule<PolygonSubject, { readonly toleranceMeters: number }> = {
   id: "geometry.non-planar-polygon",
-  version: 1,
+  version: 2,
   category: "geometry",
   severity: "error",
   title: "Polygon is not planar",

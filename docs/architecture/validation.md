@@ -19,8 +19,9 @@ keep full validation at commit.
 
 Geometry rules align with **val3dity** error codes
 (<https://val3dity.readthedocs.io/develop/errors/>) and store them in `details.val3dityCode`,
-so results can be compared with external tools. The [roadmap](../product/roadmap.md#r11--external-validation-and-an-ade)
-tracks the comparison with val3dity.
+so results can be compared with external tools. [EPSq beside val3dity](../../cases/val3dity/README.md)
+records both on the same models and explains where they differ. Run it again when a geometry rule
+changes.
 
 ## Geometry rules
 
@@ -31,12 +32,12 @@ checked once, on the surface.
 | Rule                          | val3dity codes               | Default tolerance             |
 | ----------------------------- | ---------------------------- | ----------------------------- |
 | `geometry.invalid-ring`       | 101, 102, 104                | corners within 1 mm are one   |
-| `geometry.non-planar-polygon` | 203                          | 1 cm from the polygon's plane |
-| `geometry.folded-polygon`     | 204                          | 20° between triangle normals  |
+| `geometry.non-planar-polygon` | 203                          | 1 cm from its best plane      |
+| `geometry.folded-polygon`     | 204                          | 20° from the polygon's normal |
 | `geometry.invalid-shell`      | 301, 302, 303, 305, 307, 405 | corners within 1 mm are one   |
 
 Planarity and folds are checked only on polygons whose rings are sound. Not checked yet:
-shell self-intersection (306), interior rings (201, 205–208) and overlapping building parts
+shell self-intersection (306), interior rings (201, 202, 205–208) and overlapping building parts
 (601).
 
 ### Openings

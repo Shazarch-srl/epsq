@@ -1,3 +1,5 @@
+import { add, cross, dot, magnitude, scale, sub, unit } from "./vector.ts";
+
 export type Vec3 = readonly [number, number, number];
 
 /** A planar polygon: one exterior ring and optional holes, coordinates in metres. */
@@ -41,27 +43,37 @@ export function facingOf(ring: readonly Vec3[]): Facing | undefined {
 }
 
 /**
- * Largest distance (m) of any vertex, holes included, from the plane through the exterior
- * centroid with the exterior's Newell normal. `undefined` if the exterior has no area.
+ * Largest distance (m) of any vertex, holes included, from the plane that fits them all best
+ * (least squares, as val3dity measures it). `undefined` if the exterior has no area.
  */
 export function planarityDeviation(polygon: Polygon): number | undefined {
-  const exterior = openRing(polygon.exterior);
-  const [nx, ny, nz] = newellNormal(exterior);
-  const length = Math.hypot(nx, ny, nz);
-  if (length === 0) return undefined;
+  const start = newellNormal(polygon.exterior);
+  if (magnitude(start) === 0) return undefined;
+  const points = [polygon.exterior, ...(polygon.interiors ?? [])].flatMap(openRing);
+  const centre = centroid(points);
+  const arms = points.map((p) => sub(p, centre));
+  const normal = leastSpread(arms, unit(start));
+  return Math.max(...arms.map((arm) => Math.abs(dot(arm, normal))));
+}
 
-  const [cx, cy, cz] = centroid(exterior);
-  const unit: Vec3 = [nx / length, ny / length, nz / length];
-  const rings = [exterior, ...(polygon.interiors ?? [])];
-
-  let max = 0;
-  for (const ring of rings) {
-    for (const [x, y, z] of ring) {
-      const distance = Math.abs((x - cx) * unit[0] + (y - cy) * unit[1] + (z - cz) * unit[2]);
-      if (distance > max) max = distance;
-    }
+/**
+ * The direction `arms` spread least along, sought from `start` by inverse iteration on their
+ * matrix of moments. A ring's own normal is not enough: on a strip a few millimetres wide it
+ * turns with the rounding of a corner, and puts far ends centimetres off the plane.
+ */
+function leastSpread(arms: readonly Vec3[], start: Vec3): Vec3 {
+  const moment = (i: 0 | 1 | 2): Vec3 =>
+    arms.reduce((sum, arm) => add(sum, scale(arm, arm[i])), [0, 0, 0] as Vec3);
+  const [x, y, z] = [moment(0), moment(1), moment(2)];
+  // The matrix's adjugate: its inverse but for a factor, and defined for a perfect plane too.
+  const inverse = [cross(y, z), cross(z, x), cross(x, y)] as const;
+  let normal = start;
+  for (let i = 0; i < 16; i++) {
+    const next: Vec3 = [dot(inverse[0], normal), dot(inverse[1], normal), dot(inverse[2], normal)];
+    if (magnitude(next) === 0) return normal;
+    normal = unit(next);
   }
-  return max;
+  return normal;
 }
 
 /** The ring without its closing point, if the closing point repeats the first. */

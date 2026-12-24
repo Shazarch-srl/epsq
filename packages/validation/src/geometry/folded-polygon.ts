@@ -13,7 +13,7 @@ const MIN_TRIANGLE_AREA = 1e-6;
  */
 export const foldedPolygon: Rule<PolygonSubject, { readonly toleranceDegrees: number }> = {
   id: "geometry.folded-polygon",
-  version: 1,
+  version: 2,
   category: "geometry",
   severity: "error",
   title: "Surface is folded",

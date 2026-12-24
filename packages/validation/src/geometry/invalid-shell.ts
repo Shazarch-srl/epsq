@@ -17,7 +17,7 @@ export interface ShellSubject {
  */
 export const invalidShell: Rule<ShellSubject, { readonly snapToleranceMeters: number }> = {
   id: "geometry.invalid-shell",
-  version: 1,
+  version: 2,
   category: "geometry",
   severity: "error",
   title: "Solid does not enclose a volume",

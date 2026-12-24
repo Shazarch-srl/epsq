@@ -308,7 +308,7 @@ function segmentsTouch(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const o2 = orient(a, b, d);
   const o3 = orient(c, d, a);
   const o4 = orient(c, d, b);
-  if (o1 !== o2 && o3 !== o4) return true;
+  if (o1 * o2 < 0 && o3 * o4 < 0) return true;
   return (
     (o1 === 0 && within(a, b, c)) ||
     (o2 === 0 && within(a, b, d)) ||
@@ -317,10 +317,10 @@ function segmentsTouch(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   );
 }
 
-/** Sign of the turn a → b → c, with a tolerance of 1 mm² so near-collinear counts as 0. */
+/** Sign of the turn a → b → c: 0 when c is within a micrometre of the line through a and b. */
 function orient(a: Vec2, b: Vec2, c: Vec2): -1 | 0 | 1 {
   const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  return Math.abs(cross) < 1e-6 ? 0 : cross > 0 ? 1 : -1;
+  return Math.abs(cross) <= 1e-6 * distance(a, b) ? 0 : cross > 0 ? 1 : -1;
 }
 
 /** Whether collinear point p lies on segment a–b. */

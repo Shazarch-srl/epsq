@@ -45,7 +45,7 @@ These workflows use an official city model of Berlin Mitte. Select any screensho
   <tr>
     <td valign="top"><a href="docs/images/04-read-terrain.webp"><img width="260" src="docs/images/04-read-terrain.webp" alt="A height comparison over the Berlin city model and its terrain reference" /></a><br /><strong>Compare heights</strong></td>
     <td valign="top"><a href="docs/images/05-draw-from-survey.webp"><img width="260" src="docs/images/05-draw-from-survey.webp" alt="A dashed guide draped on the Berlin DGM1 near the court, with a marked snap and the drawing-plane elevation" /></a><br /><strong>Draw to scale</strong></td>
-    <td valign="top"><a href="docs/images/06-check-geometry.webp"><img width="260" src="docs/images/06-check-geometry.webp" alt="A folded surface outlined in red in the 3D view beside the geometry findings" /></a><br /><strong>Find a defect</strong></td>
+    <td valign="top"><a href="docs/images/06-check-geometry.webp"><img width="260" src="docs/images/06-check-geometry.webp" alt="The open edges of a solid outlined in red in the 3D view beside the geometry finding" /></a><br /><strong>Find a defect</strong></td>
   </tr>
   <tr>
     <th colspan="3" align="left">Ask in words</th>

@@ -59,5 +59,5 @@ relevant document and section when implementing CityGML semantics.
   [codelist module](https://docs.3dcitydb.org/1.2/3dcitydb/codelist-module/)
 - [AdV CityGML profile for German LoD 2 data (LoD2-DE)](https://sg.geodatenzentrum.de/web_public/gdz/dokumentation/deu/lod2-de.pdf)
 - [CityJSON 2.0](https://www.cityjson.org/)
-- [val3dity](https://val3dity.readthedocs.io/)
+- [val3dity](https://val3dity.readthedocs.io/), and [how EPSq's checks compare with it](../cases/val3dity/README.md)
 - [W3C PROV-O](https://www.w3.org/TR/prov-o/)

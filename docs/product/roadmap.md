@@ -41,11 +41,12 @@ texture off. Still to do: MCP for the person's own clients.
 
 ### R11 — External validation and an ADE
 
-Compare EPSq's geometry findings with val3dity on the same Berlin tile. Explain differences
-by error code, starting with the fold tolerance. Separately, exercise an Application Domain
-Extension (ADE) with a dataset and 3DCityDB tooling that supports it. The
-[registry tests](../../apps/server/src/ade.db.test.ts) already exercise a registered test ADE.
-The [registry reference](../architecture/schema-registry.md#known-limitations) describes the
+EPSq's geometry findings are [compared with val3dity](../../cases/val3dity/README.md) on the
+Berlin tile and the OGC examples, with the differences explained by error code and the rules
+corrected where they were wrong. Still to do: exercise an Application Domain Extension (ADE)
+with a dataset and 3DCityDB tooling that supports it. The [registry
+tests](../../apps/server/src/ade.db.test.ts) already exercise a registered test ADE. The
+[registry reference](../architecture/schema-registry.md#known-limitations) describes the
 limits of that coverage.
 
 **Exit checks.** Record the results of both validators on the same input and explain their
@@ -119,6 +120,8 @@ authoring, the Blender and MCP workflows, and editing beyond buildings.
 
 ## Work without a release assignment
 
+- **Holes and crossing faces.** Check the placement and winding of a polygon's holes (val3dity 201,
+  202, 205–208) and faces of a solid that cross each other (306).
 - **Accept findings together.** Accept the findings of one rule on one feature with one reason, so
   that a delivered model with thousands of small defects can be reviewed.
 - **More CityGML on import.** Addresses and appearances first, then points and curves, and CityGML

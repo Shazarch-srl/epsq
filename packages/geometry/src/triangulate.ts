@@ -1,6 +1,5 @@
-import earcut from "earcut";
+import earcut, { refine } from "earcut";
 import { newellNormal, openRing, type Polygon, type Vec3 } from "./planarity.ts";
-import { cross, dot, sub } from "./vector.ts";
 
 /** Triangles of a planar polygon, wound counter-clockwise around the polygon's normal. */
 export interface Triangulation {
@@ -14,7 +13,9 @@ export interface Triangulation {
 
 /**
  * Triangulate a planar polygon with holes: project on the axis plane most aligned with its
- * normal, then ear-clip in 2D. Coordinates are taken relative to the first vertex for precision.
+ * normal, ear-clip in 2D, then flip edges towards the constrained Delaunay triangulation, which
+ * has no sliver the polygon does not force. Coordinates are taken relative to the first vertex
+ * for precision.
  */
 export function triangulate(polygon: Polygon): Triangulation {
   const rings = [polygon.exterior, ...(polygon.interiors ?? [])].map(openRing);
@@ -40,15 +41,12 @@ export function triangulate(polygon: Polygon): Triangulation {
     holes.push(offset);
   }
   const indices = earcut(flat, holes, 2);
+  refine(indices, flat, 2);
 
-  // earcut's winding follows the 2D projection; flip all triangles if it opposes the normal.
-  const [a, b, c] = indices.slice(0, 3).map((i) => vertices[i] as Vec3); // indices < vertices.length
-  if (
-    a !== undefined &&
-    b !== undefined &&
-    c !== undefined &&
-    dot(cross(sub(b, a), sub(c, a)), normal) < 0
-  ) {
+  // earcut winds every triangle alike in the projection, whatever the ring does; seen from
+  // behind the normal that is the wrong way round. No triangle is asked: one may be a sliver
+  // whose own direction is noise.
+  if (normal[drop as 0 | 1 | 2] < 0) {
     for (let i = 0; i < indices.length; i += 3) {
       [indices[i + 1], indices[i + 2]] = [indices[i + 2] as number, indices[i + 1] as number];
     }

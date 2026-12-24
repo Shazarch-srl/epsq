@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMeshBatch, decodeMeshBatch, encodeMeshBatch } from "./mesh-batch.ts";
 import type { Vec3 } from "./planarity.ts";
 import { triangulate } from "./triangulate.ts";
+import { cross, dot, sub, unit } from "./vector.ts";
 
 const square = (z = 0): Vec3[] => [
   [0, 0, z],
@@ -57,6 +58,32 @@ describe("triangulate", () => {
     const { indices, normal } = triangulate({ exterior: wall });
     expect(indices).toHaveLength(6);
     expect(normal?.[1]).toBeCloseTo(-1);
+  });
+
+  // A roof of Berlin's LoD 2 tile, with corners almost in line.
+  const roof: Vec3[] = [
+    [0, 0, 0],
+    [45.717, 9.426, 0.703],
+    [43.461, 10.637, 2.07],
+    [-15.014, -0.345, 2.07],
+    [-23.317, -4.807, -0.359],
+    [-2.372, -0.489, -0.037],
+  ];
+  /** How far each triangle turns from the polygon's normal, in degrees. */
+  const turns = ({ vertices, indices, normal }: ReturnType<typeof triangulate>) =>
+    Array.from({ length: indices.length / 3 }, (_, t) => {
+      const [a, b, c] = [0, 1, 2].map((k) => vertices[indices[3 * t + k] as number]) as [
+        Vec3,
+        Vec3,
+        Vec3,
+      ];
+      const n = unit(cross(sub(b, a), sub(c, a)));
+      return (Math.acos(Math.min(1, dot(n, normal as Vec3))) * 180) / Math.PI;
+    });
+
+  it("faces every triangle its polygon's way, whatever a sliver among them does", () => {
+    expect(Math.max(...turns(triangulate({ exterior: roof })))).toBeLessThan(1);
+    expect(Math.max(...turns(triangulate({ exterior: [...roof].reverse() })))).toBeLessThan(1);
   });
 
   it("returns no triangles for degenerate polygons", () => {

@@ -26,8 +26,9 @@ editor in light mode. Capture the following views at a square viewport, about 10
    Model panel and frame the selection in the oblique view. Start a new building and use
    `5.7` then P near a courtyard facade. Hover over the draped guide to show the snap
    and the drawing-plane elevation.
-6. **Locate a geometry defect.** Run **Check the geometry** on `DEBE01YYK000019h`.
-   Use **Show in the view** on a folded surface and show its finding in the Inspector.
+6. **Locate a geometry defect.** Run **Check the geometry** on the part `DEBE3DgoWdz1uUeQ`,
+   a solid without one of its sides. Use **Show in the view** and show its finding in the
+   Inspector.
 7. **Ask the Assistant.** With a language model set up, open the Assistant and choose the
    **Geometry problems** request. Once it has answered, fold the Model panel, frame the
    selection and unfold the answer's steps. Its words vary with the model; the counts do not.

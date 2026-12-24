@@ -1172,6 +1172,9 @@ Lockfile SHA-256: `0dac832e481994636a66a31eedec53c878be63d31e557ffd0a503ef5d7398
   own projects. Base images additionally contain operating-system libraries and other
   components with their own terms. EPSq publishes no image and redistributes none: each person
   obtains them from their publisher. Redistributing one needs its own review.
+- val3dity 2.7.0 (<https://github.com/tudelft3d/val3dity>, GPL-3.0) is an external program. The
+  recipe in `cases/val3dity` downloads its source and builds a local image to compare results
+  with; EPSq neither links it nor distributes the image.
 - Blender is an external application. EPSq's add-on is separately GPL-3.0-or-later; its
   source directory contains the licence text. Blender is not included in EPSq's distributions.
 

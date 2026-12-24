@@ -24,7 +24,7 @@ describe("geometry.non-planar-polygon", () => {
     const [finding] = check(warped(0.2));
     expect(finding).toMatchObject({
       ruleId: "geometry.non-planar-polygon",
-      ruleVersion: 1,
+      ruleVersion: 2,
       severity: "error",
       objectid: "BLDG_1",
       details: { val3dityCode: 203, polygonId: "roof-1" },

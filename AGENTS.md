@@ -28,7 +28,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `apps/desktop`         | Electron shell: runs the server and shows the editor (ADR-0030)        | runs apps/server and apps/web      |
 | `integrations/blender` | Blender add-on (Python) that exports import packages                   | —                                  |
 | `profiles/`            | Completeness profiles: project data the server reads (ADR-0013)        | —                                  |
-| `cases/`               | Real models: the tutorial (Berlin Mitte) and compatibility checks      | apps/server scripts                |
+| `cases/`               | Real models: the tutorial, compatibility checks, val3dity comparison   | apps/server scripts                |
 | `scripts/`             | Repository checks run by `pnpm check` (module size)                    | —                                  |
 | `spikes/`              | Throwaway experiments backing an ADR; nothing imports them             | any package                        |
 | `docs/`                | Product, UX, architecture, ADRs, glossary                              | —                                  |

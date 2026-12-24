@@ -88,15 +88,15 @@ If the example was made without internet, the editor shows Berlin's codes withou
    Two buildings again: both court buildings.
 
 4. Before changing anything, see what is already wrong with its shape. In the inspector,
-   under **Structure and shape**, choose **Check the geometry**. It reads "6 defects already
-   in the data, in its 110 polygons": five roof and wall surfaces folded, and a solid with
-   gaps, the shell of the part **DEBE3DhP1MBX8AsD**. Beside the gap, choose **Show in the
-   view**: the 3D view turns to the three edges that belong to one face only, outlined
-   through the walls in front of them. **Select DEBE3DhP1MBX8AsD** opens that part.
+   under **Structure and shape**, choose **Check the geometry**. It reads "1 defect already
+   in the data, in its 110 polygons": a solid with gaps, the shell of the part
+   **DEBE3DhP1MBX8AsD**. Beside it, choose **Show in the view**: the 3D view turns to the
+   three edges that belong to one face only, outlined through the walls in front of them.
+   **Select DEBE3DhP1MBX8AsD** opens that part.
 
-   These defects came with the tile; the survey does not ask you to fix them, and they never
-   block your change sets. The part you will correct, **DEBE3DHRvSUoxIfN**, has none: check
-   it in step 2 if you like. Had you reshaped a part that has them, EPSq's tools would have
+   This defect came with the tile; the survey does not ask you to fix it, and it never
+   blocks your change sets. The part you will correct, **DEBE3DHRvSUoxIfN**, has none: check
+   it in step 2 if you like. Had you reshaped a part that has one, EPSq's tools would have
    rebuilt its shape and the defect would be gone; a shape brought in from elsewhere that
    keeps a defective polygon gets a note, "Already in the data before this change", that
    does not block the commit, while a defect the change makes does.
