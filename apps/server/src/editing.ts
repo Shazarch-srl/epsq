@@ -45,11 +45,17 @@ import {
   removalTree,
   type StoredFinding,
   setChangeSetStatus,
-  waiveFinding,
+  waiveFindings,
   withChanges,
 } from "@epsq/db";
 import type { Registry } from "@epsq/schema";
-import { isBlocking, isWaivable, type Profile, profilePartProperties } from "@epsq/validation";
+import {
+  isBlocking,
+  isWaivable,
+  kindOf,
+  type Profile,
+  profilePartProperties,
+} from "@epsq/validation";
 import { commitDraft } from "./commit-change-set.ts";
 import type { Outcome, Transact } from "./transaction.ts";
 import { type ValidationDeps, validateDraft } from "./validate-change-set.ts";
@@ -58,6 +64,8 @@ export interface ChangeSetView {
   readonly changeSet: ChangeSet;
   readonly findings: readonly (StoredFinding & {
     readonly waivable: boolean;
+    /** The same for findings of the same problem, which can be accepted together (`kindOf`). */
+    readonly kind: string;
     /** Whether it prevents the commit, under the project's profile. */
     readonly blocking: boolean;
   })[];
@@ -109,7 +117,13 @@ export interface Editing {
     >
   >;
   reject(person: string, id: string): Promise<Outcome<ChangeSetView>>;
-  waive(person: string, findingId: string, reason: string): Promise<Outcome<{ id: string }>>;
+  /** Accept open findings with one reason, all of them or none, and validate again. */
+  waive(
+    person: string,
+    id: string,
+    findingIds: readonly string[],
+    reason: string,
+  ): Promise<Outcome<ChangeSetView>>;
   history(objectid: string): Promise<Outcome<FeatureVersionRecord[]>>;
   /** The ledger as PROV-JSON: one committed change set, or every one that changed a feature. */
   prov(
@@ -155,6 +169,13 @@ export function createEditing(deps: {
       if (!done.ok) return done;
       return ok({ ...(await view(tx, id, profile)), ...done.value });
     });
+
+  /** Validate an open change set again. */
+  const recheck = async (tx: Queryable, changeSet: ChangeSet) => {
+    await reopen(tx, changeSet);
+    await validateDraft(tx, validation, changeSet);
+    return ok({});
+  };
 
   /** One step appending `operations`, so a large import loads the change set once. */
   const appendAll = (
@@ -223,12 +244,7 @@ export function createEditing(deps: {
     validate: (actor, id) =>
       step(id, async (tx, changeSet) => {
         await agentOf(tx, actor);
-        if (changeSet.status === "committed" || changeSet.status === "rejected") {
-          return frozen(changeSet);
-        }
-        await reopen(tx, changeSet);
-        await validateDraft(tx, validation, changeSet);
-        return ok({});
+        return isOpen(changeSet) ? recheck(tx, changeSet) : frozen(changeSet);
       }),
 
     commit: (person, id) =>
@@ -243,25 +259,30 @@ export function createEditing(deps: {
         return ok({});
       }),
 
-    waive: (person, findingId, reason) =>
-      transact(async (tx) => {
-        const waiver: Agent = await findOrCreatePerson(tx, person);
-        if (reason.trim() === "") return invalid("Say why this finding is accepted.");
-        if (!UUID.test(findingId)) return notFound("finding");
-        const found = await tx.query<{ rule_id: string }>(
-          "select rule_id from epsq.finding where id = $1",
-          [findingId],
+    waive: (person, id, findingIds, reason) =>
+      step(id, async (tx, changeSet) => {
+        const waiver = await findOrCreatePerson(tx, person);
+        if (!isOpen(changeSet)) return frozen(changeSet);
+        if (reason.trim() === "") return invalid("Say why this is accepted.");
+        const asked = new Set(findingIds);
+        if (asked.size === 0) return invalid("Name the findings to accept.");
+        const found = (await listFindings(tx, id)).filter(
+          (f) => f.status === "open" && asked.has(f.id),
         );
-        const ruleId = found.rows[0]?.rule_id;
-        if (ruleId === undefined) return notFound("finding");
-        if (!isWaivable({ ruleId })) {
-          return { ok: false, status: 409, error: "This finding cannot be accepted: fix it." };
+        if (found.length < asked.size) {
+          return conflict(
+            "These findings changed in the meantime. Close the change set and open it again to see them.",
+          );
         }
-        const waived = await waiveFinding(tx, findingId, reason.trim(), waiver.id, now());
-        if (!waived) {
-          return { ok: false, status: 409, error: "This finding is no longer open." };
+        if (!found.every(isWaivable)) {
+          return conflict("This finding cannot be accepted: fix it.");
         }
-        return ok({ id: findingId });
+        await waiveFindings(tx, id, [...asked], {
+          reason: reason.trim(),
+          personId: waiver.id,
+          now: now(),
+        });
+        return recheck(tx, changeSet);
       }),
 
     history: (objectid) =>
@@ -311,8 +332,8 @@ async function appendOperations(
           : parsed.error.message,
       );
     }
-    const conflict = classChangeConflict(changeSet.operations, parsed.value);
-    if (conflict !== undefined) return invalid(conflict);
+    const clash = classChangeConflict(changeSet.operations, parsed.value);
+    if (clash !== undefined) return invalid(clash);
     if (parsed.value.name === "remove-feature") {
       const tree = await removalTree(tx, parsed.value.params);
       if (!tree.ok) return invalid(tree.error);
@@ -396,6 +417,7 @@ async function view(tx: Queryable, id: string, profile: Profile): Promise<Change
     findings: findings.map((f) => ({
       ...f,
       waivable: isWaivable(f),
+      kind: kindOf(f),
       blocking: isBlocking(f, profile),
     })),
   };
@@ -406,7 +428,6 @@ const invalid = (error: string): Outcome<never> => ({ ok: false, status: 400, er
 /** What a 404 names, and how a person gets back to something that exists. */
 const missing = {
   changeSet: "No change set has this id: it was discarded. Open one from the change sets list.",
-  finding: "No finding has this id: validate the change set again to see its current findings.",
   feature: "No feature has this identifier in the model: check it, or search by name.",
 } as const;
 const notFound = (what: keyof typeof missing): Outcome<never> => ({
@@ -414,9 +435,8 @@ const notFound = (what: keyof typeof missing): Outcome<never> => ({
   status: 404,
   error: missing[what],
 });
-const frozen = (changeSet: ChangeSet): Outcome<never> => ({
-  ok: false,
-  status: 409,
-  error: `This change set is ${changeSet.status} and can no longer change.`,
-});
+const conflict = (error: string): Outcome<never> => ({ ok: false, status: 409, error });
+const isOpen = ({ status }: ChangeSet) => status === "draft" || status === "validated";
+const frozen = (changeSet: ChangeSet) =>
+  conflict(`This change set is ${changeSet.status} and can no longer change.`);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

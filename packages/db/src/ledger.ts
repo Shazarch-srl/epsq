@@ -286,7 +286,7 @@ export async function replaceFindings(
   );
 }
 
-/** Open and waived findings of a change set, most severe first. */
+/** Open and waived findings of a change set, most severe first, in the same order at every run. */
 export async function listFindings(db: Queryable, changeSetId: string): Promise<StoredFinding[]> {
   const { rows } = await db.query<{
     id: string;
@@ -304,7 +304,8 @@ export async function listFindings(db: Queryable, changeSetId: string): Promise<
             waiver_reason, detected_at
        from epsq.finding
       where change_set_id = $1 and status <> 'resolved'
-      order by case severity when 'error' then 0 when 'warning' then 1 else 2 end, objectid, rule_id`,
+      order by case severity when 'error' then 0 when 'warning' then 1 else 2 end, objectid, rule_id,
+               message`,
     [changeSetId],
   );
   return rows.map((r) => ({
@@ -321,20 +322,18 @@ export async function listFindings(db: Queryable, changeSetId: string): Promise<
   }));
 }
 
-/** Accept an open finding with a reason. False when it is not open. */
-export async function waiveFinding(
+/** Accept open findings of a change set with one reason, recorded with each. */
+export async function waiveFindings(
   db: Queryable,
-  findingId: string,
-  reason: string,
-  personId: string,
-  now: Date,
-): Promise<boolean> {
-  const { rows } = await db.query<{ id: string }>(
-    `update epsq.finding set status = 'waived', waiver_reason = $2, waived_by = $3, closed_at = $4
-      where id = $1 and status = 'open' returning id::text`,
-    [findingId, reason, personId, now.toISOString()],
+  changeSetId: string,
+  findingIds: readonly string[],
+  waiver: { readonly reason: string; readonly personId: string; readonly now: Date },
+): Promise<void> {
+  await db.query(
+    `update epsq.finding set status = 'waived', waiver_reason = $3, waived_by = $4, closed_at = $5
+      where change_set_id = $1 and id = any($2::uuid[]) and status = 'open'`,
+    [changeSetId, findingIds, waiver.reason, waiver.personId, waiver.now.toISOString()],
   );
-  return rows.length === 1;
 }
 
 function toSource(row: SourceRow | undefined): Source {

@@ -120,7 +120,8 @@ export interface Editing {
   redo(): Promise<void>;
   commit(): Promise<readonly FeatureVersion[] | undefined>;
   reject(): Promise<boolean>;
-  waive(findingId: string, reason: string): Promise<boolean>;
+  /** Accept findings with one reason: all of them, or none when one may not be. */
+  waive(findingIds: readonly string[], reason: string): Promise<boolean>;
 }
 
 const EditingContext = createContext<Editing | undefined>(undefined);
@@ -183,7 +184,6 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [dataVersion, setDataVersion] = useState(0);
-  const [reloads, setReloads] = useState(0);
   // Steps of this session in the open change set, for ⌘Z and ⇧⌘Z.
   const [done, setDone] = useState<readonly Step[]>([]);
   const [undone, setUndone] = useState<readonly Step[]>([]);
@@ -195,7 +195,6 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
     setProblem(undefined);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` fetches the change set again.
   useEffect(() => {
     if (openId === undefined) {
       setOpen(undefined);
@@ -216,7 +215,7 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       current = false;
       end();
     };
-  }, [begin, openId, openChangeSet, reloads]);
+  }, [begin, openId, openChangeSet]);
 
   /** Run one write; on success its answer becomes the open change set. */
   const act = useCallback(
@@ -382,12 +381,10 @@ export function EditingProvider(props: { readonly children: ReactNode }) {
       },
       reject: () =>
         act("Rejecting the change set", `/change-sets/${id}/reject`).then((r) => r !== undefined),
-      async waive(findingId, reason) {
-        const waived = await act("Saving the waiver", `/findings/${findingId}/waive`, { reason });
-        if (waived === undefined) return false;
-        setReloads((n) => n + 1); // the answer is the finding, not the change set
-        return true;
-      },
+      waive: (findings, reason) =>
+        act("Accepting findings", `/change-sets/${id}/waive`, { findings, reason }).then(
+          (r) => r !== undefined,
+        ),
     };
   }, [
     me,

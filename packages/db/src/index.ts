@@ -77,7 +77,7 @@ export {
   replaceFindings,
   type StoredFinding,
   setChangeSetStatus,
-  waiveFinding,
+  waiveFindings,
 } from "./ledger.ts";
 export {
   CRS_CATALOG,

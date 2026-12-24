@@ -47,9 +47,10 @@ the whole file is of no use with real files, which nearly all hold some.
 
 - Delivered buildings join the model with a source and a review, and none of their content is
   dropped without a word.
-- Defects of the file arrive with it and block the commit until someone corrects or accepts each.
-  The OGC's FZK-Haus brings 3,407, nearly all triangles under a millimetre: until findings of one
-  kind can be accepted together, such a file is not practical to commit.
+- Defects of the file arrive with it and block the commit until someone corrects or accepts them.
+  The OGC's FZK-Haus brings 3,407, nearly all triangles under a millimetre, of five kinds: findings
+  of one kind are accepted together, with one reason
+  ([Validation](../architecture/validation.md#finding-lifecycle)).
 - CityGML 1.0 and 2.0 are refused with their version. They need their own mapping to the 3.0
   model ([what real files need](../architecture/compatibility.md#what-importing-in-the-editor-needs)).
 - Addresses and appearances are the first content to add to the reader.

@@ -13,7 +13,7 @@ import {
   loadChangeSet,
   replaceFindings,
   setChangeSetStatus,
-  waiveFinding,
+  waiveFindings,
 } from "./ledger.ts";
 import { migrated } from "./test-support.ts";
 
@@ -133,15 +133,31 @@ describe("findings", () => {
     ]);
   });
 
-  it("lets a person waive an open finding once, and keeps it across runs", async () => {
+  it("lists findings of one rule on one feature in the same order at every run", async () => {
+    await draft();
+    const found = ["Surface 2", "Surface 1", "Surface 3"].map((message) => ({
+      ...finding("semantic.a", "error"),
+      message,
+    }));
+    for (const run of [found, found.toReversed()]) {
+      await replaceFindings(db, CS, run, now);
+      const listed = (await listFindings(db, CS)).map((f) => f.message);
+      expect(listed).toEqual(["Surface 1", "Surface 2", "Surface 3"]);
+    }
+  });
+
+  it("lets a person waive open findings together, once, and keeps them across runs", async () => {
     const cs = await draft();
-    await replaceFindings(db, CS, [finding("semantic.b", "warning")], now);
-    const [open] = await listFindings(db, CS);
-    if (open === undefined) throw new Error("fixture");
-    expect(await waiveFinding(db, open.id, "Known exception", cs.authorId, later)).toBe(true);
-    expect(await waiveFinding(db, open.id, "Again", cs.authorId, later)).toBe(false);
+    const found = [finding("semantic.a", "error"), finding("semantic.b", "warning")];
+    await replaceFindings(db, CS, [...found, finding("semantic.c", "warning")], now);
+    const ids = (await listFindings(db, CS)).slice(0, 2).map((f) => f.id);
+    const waive = (reason: string) =>
+      waiveFindings(db, CS, ids, { reason, personId: cs.authorId, now: later });
+    await waive("Known exception");
+    await waive("Again");
     await replaceFindings(db, CS, [], later);
     expect(await listFindings(db, CS)).toMatchObject([
+      { ruleId: "semantic.a", status: "waived", waiverReason: "Known exception" },
       { ruleId: "semantic.b", status: "waived", waiverReason: "Known exception" },
     ]);
   });

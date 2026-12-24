@@ -119,8 +119,6 @@ authoring, the Blender and MCP workflows, and editing beyond buildings.
 
 ## Work without a release assignment
 
-- **Accept findings together.** Accept the findings of one rule on one feature with one reason, so
-  that a delivered model with thousands of small defects can be reviewed.
 - **More CityGML on import.** Addresses and appearances first, then points and curves, and CityGML
   2.0 and 1.0 through a mapping to 3.0. Updating existing features from a file needs a decision.
 - **Completeness profile in EPSq Desktop.** Choose a project's profile in its settings. Only the

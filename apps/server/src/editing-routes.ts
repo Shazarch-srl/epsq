@@ -98,8 +98,11 @@ export function routeEditing(app: Hono, editing: Editing, guard: WriteGuard) {
     write((person, _, c) => editing.reject(person, idOf(c))),
   );
   app.post(
-    "/findings/:id/waive",
-    write((person, body, c) => editing.waive(person, idOf(c), text(body.reason))),
+    "/change-sets/:id/waive",
+    write((person, body, c) => {
+      const findings = Array.isArray(body.findings) ? body.findings.map(text) : [];
+      return editing.waive(person, idOf(c), findings, text(body.reason));
+    }),
   );
 
   // W3C PROV-JSON of committed change sets (docs/architecture/data-reliability.md).

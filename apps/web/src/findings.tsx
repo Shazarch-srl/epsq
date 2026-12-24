@@ -9,8 +9,10 @@ export const SEVERITY: Record<StoredFinding["severity"], string> = {
 };
 
 /** What a finding means for the commit: the profile may make a warning block it too. */
-export const findingLabel = (finding: StoredFinding) =>
-  finding.blocking ? SEVERITY.error : SEVERITY[finding.severity];
+export function findingLabel(finding: StoredFinding): string {
+  if (finding.status === "waived") return "Accepted";
+  return finding.blocking ? SEVERITY.error : SEVERITY[finding.severity];
+}
 
 const RANK: Record<StoredFinding["severity"], number> = { error: 0, warning: 1, info: 2 };
 
@@ -32,6 +34,17 @@ export function worst(findings: readonly StoredFinding[]): StoredFinding["severi
     (w, f) => (w === undefined || RANK[f.severity] < RANK[w] ? f.severity : w),
     undefined,
   );
+}
+
+/**
+ * Findings of the same problem together, in the order their first comes; accepted ones apart
+ * from open ones, and by their reason.
+ */
+export function sameProblem(
+  findings: readonly StoredFinding[],
+): [StoredFinding, ...StoredFinding[]][] {
+  const groups = Map.groupBy(findings, (f) => JSON.stringify([f.status, f.waiverReason, f.kind]));
+  return [...groups.values()] as [StoredFinding, ...StoredFinding[]][]; // groupBy makes none empty
 }
 
 /** The property a finding is about, when a rule names one. */

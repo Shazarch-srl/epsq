@@ -37,7 +37,7 @@ const TOPICS = [
   {
     id: "finding",
     term: "Finding",
-    text: "Something the checks noticed. Errors block a commit; warnings and notes do not. Some findings can be waived, with a reason.",
+    text: "Something the checks noticed. Errors block a commit; warnings and notes do not. Some can be accepted with a reason, one by one or together when they are the same problem.",
   },
   {
     id: "version",

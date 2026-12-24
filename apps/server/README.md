@@ -67,16 +67,16 @@ and the contact choice. The server verifies the prepared geometry at append and 
 
 Editing (a person must be named, ADR-0034; otherwise 401):
 
-| Route                              | Does                                                   |
-| ---------------------------------- | ------------------------------------------------------ |
-| `POST /sources`                    | registers a source (`kind`, `title`, optional details) |
-| `POST /change-sets`                | opens a draft with an `intent`                         |
-| `POST /change-sets/:id/sources`    | adds a source (`sourceId`)                             |
-| `POST /change-sets/:id/operations` | appends an operation (`name`, `params`)                |
-| `POST /change-sets/:id/validate`   | runs every rule; validated when nothing blocks         |
-| `POST /change-sets/:id/commit`     | writes new versions and created features (ADR-0010/12) |
-| `POST /change-sets/:id/reject`     | abandons the change set; it stays in the ledger        |
-| `POST /findings/:id/waive`         | accepts an open finding with a `reason`                |
+| Route                              | Does                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------- |
+| `POST /sources`                    | registers a source (`kind`, `title`, optional details)               |
+| `POST /change-sets`                | opens a draft with an `intent`                                       |
+| `POST /change-sets/:id/sources`    | adds a source (`sourceId`)                                           |
+| `POST /change-sets/:id/operations` | appends an operation (`name`, `params`)                              |
+| `POST /change-sets/:id/validate`   | runs every rule; validated when nothing blocks                       |
+| `POST /change-sets/:id/commit`     | writes new versions and created features (ADR-0010/12)               |
+| `POST /change-sets/:id/reject`     | abandons the change set; it stays in the ledger                      |
+| `POST /change-sets/:id/waive`      | accepts open `findings` (ids) with one `reason`, and validates again |
 
 Who is the person: the one the server is started for, named by `EPSQ_PERSON` (the desktop, only
 with `EPSQ_ACCESS_TOKEN`) or `EPSQ_DEV_PERSON` (development only).

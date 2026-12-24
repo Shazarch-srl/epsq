@@ -179,3 +179,18 @@ code outside its list, and the inspector marks such a code "not in its code list
 `open` → `resolved` (fixed by a later change) or `waived` (accepted, with reason and person).
 Waivers are visible in the feature's history and in reports. Blocking findings prevent commit;
 non-blocking ones travel with the change set.
+
+A delivered model can hold thousands of small defects, so findings of the same problem are
+judged together. Each finding a change set answers with has a `kind` (`kindOf` in
+`@epsq/validation`): its rule and version, its severity, whether it was already in the data,
+and the details that say what is wrong (a val3dity code, a missing property, a code outside its
+list) rather than where or by how much. The findings of a rule that is not listed there are each
+their own kind, so a new rule groups nothing until someone decides that it may. The change set
+panel shows one entry per kind, which unfolds into its findings, and the agent's tools answer
+with one entry per kind, its count and the first features it is on.
+
+`POST /change-sets/:id/waive` accepts the findings a person names, all of them or none, with one
+`reason`, recorded with each finding; then it validates the change set again. It takes finding
+ids, not a kind: a person accepts what they were shown. If one of them is no longer open, because
+the change set was validated again in the meantime, nothing is accepted. Findings that guard an
+invariant (`isWaivable`) are always refused.

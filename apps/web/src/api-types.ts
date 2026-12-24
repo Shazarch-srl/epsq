@@ -20,6 +20,8 @@ export interface StoredFinding {
   readonly waiverReason?: string;
   /** False when the finding guards an invariant and must be fixed, not accepted. */
   readonly waivable: boolean;
+  /** The same for findings of the same problem, which can be accepted together. */
+  readonly kind: string;
   /** Whether it prevents the commit, under the project's profile. */
   readonly blocking: boolean;
 }

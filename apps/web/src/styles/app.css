@@ -1469,9 +1469,22 @@ code {
   color: var(--color-info);
 }
 
-.finding-waived,
-.finding-resolved {
+/* The findings a group stands for, under it across the whole width. */
+.finding > .inspector-more {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.finding > .inspector-more .finding-list {
+  margin-top: var(--space-2);
+}
+
+.finding-waived {
   opacity: 0.7;
+}
+
+.finding-waived .finding-waived {
+  opacity: 1;
 }
 
 .sources {

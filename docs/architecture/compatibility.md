@@ -70,13 +70,13 @@ Found in the data or in citydb-tool, not in EPSq:
 EPSq [imports CityGML 3.0 files](imports.md#citygml-30) as drafts. This is what the same files
 showed about it, and what the earlier versions and ADEs would take.
 
-| File                                        | Result                                                                                                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OGC building units and storeys (3.0)        | 41 features, all content kept, links between storeys and units included                                                                               |
-| OGC building with attributes (3.0)          | 12 features; height, external reference and generic attributes kept, address and creation date reported                                               |
-| OGC FZK-Haus (3.0)                          | 120 features in under 2 s; 25 broken links, address and 2 appearances reported. 3,407 defects of its geometry block the commit until each is accepted |
-| OGC Opéra de Lyon (3.0)                     | Refused in an EPSG:25832 model, as it is in EPSG:3946. In its own CRS: 5 features, 8 polygons with open outlines and the address reported             |
-| Berlin LoD 2 tile (1.0), PLATEAU mesh (2.0) | Refused with the version                                                                                                                              |
+| File                                        | Result                                                                                                                                                                                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OGC building units and storeys (3.0)        | 41 features, all content kept, links between storeys and units included                                                                                                                  |
+| OGC building with attributes (3.0)          | 12 features; height, external reference and generic attributes kept, address and creation date reported                                                                                  |
+| OGC FZK-Haus (3.0)                          | 120 features in under 2 s; 25 broken links, address and 2 appearances reported. 3,407 defects of its geometry, of five kinds, block the commit until each kind is accepted with a reason |
+| OGC Opéra de Lyon (3.0)                     | Refused in an EPSG:25832 model, as it is in EPSG:3946. In its own CRS: 5 features, 8 polygons with open outlines and the address reported                                                |
+| Berlin LoD 2 tile (1.0), PLATEAU mesh (2.0) | Refused with the version                                                                                                                                                                 |
 
 [A test](../../apps/server/src/citygml.db.test.ts) commits the four OGC files and compares every
 identifier, coordinate and attribute with the file, when they are downloaded.

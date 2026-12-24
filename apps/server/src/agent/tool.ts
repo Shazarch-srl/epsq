@@ -71,18 +71,43 @@ export function resolveClass(registry: Registry, name: unknown): string | undefi
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** Most features one group of findings names; the rest are counted. */
+const FLAGGED = 20;
+
+/**
+ * Findings as a model reads them: one entry for all those of the same problem, worded as the
+ * first, so that an import with thousands of defects still fits in an answer.
+ */
+function findingsByKind(findings: ChangeSetView["findings"]) {
+  const groups = Map.groupBy(findings, (f) => JSON.stringify([f.status, f.waiverReason, f.kind]));
+  return [...groups.values()].flatMap((alike) => {
+    const [first] = alike;
+    if (first === undefined) return [];
+    const objectids = [...new Set(alike.flatMap((f) => f.objectid ?? []))];
+    return {
+      rule: first.ruleId,
+      severity: first.severity,
+      message: first.message,
+      ...(first.objectid === undefined ? {} : { objectid: first.objectid }),
+      blocking: first.blocking && first.status === "open",
+      ...(first.status === "waived" ? { accepted: first.waiverReason } : {}),
+      ...(alike.length === 1
+        ? {}
+        : {
+            count: alike.length,
+            features: objectids.length,
+            objectids: objectids.slice(0, FLAGGED),
+          }),
+    };
+  });
+}
+
 /** A draft's state as tools report it, and who reviews it: the person, when known. */
 export function summary(view: ChangeSetView, person: string | undefined) {
   const { changeSet, findings } = view;
   return {
     changeSet: { id: changeSet.id, status: changeSet.status, intent: changeSet.intent },
-    findings: findings.map((f) => ({
-      rule: f.ruleId,
-      severity: f.severity,
-      message: f.message,
-      ...(f.objectid === undefined ? {} : { objectid: f.objectid }),
-      blocking: f.blocking,
-    })),
+    findings: findingsByKind(findings),
     next: `${person ?? "A person"} reviews and commits change set ${changeSet.id} in the EPSq editor.`,
   };
 }

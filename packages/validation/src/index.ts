@@ -40,6 +40,7 @@ export {
   type LocatedFinding,
   markAlreadyThere,
 } from "./geometry/tree.ts";
+export { kindOf } from "./kind.ts";
 export {
   NO_PROFILE,
   type Profile,

@@ -489,7 +489,7 @@ describe("editing routes", () => {
       "/change-sets/x/validate",
       "/change-sets/x/commit",
       "/change-sets/x/reject",
-      "/findings/x/waive",
+      "/change-sets/x/waive",
     ]) {
       expect((await post(anonymous, path, {})).status).toBe(401);
     }

@@ -64,6 +64,9 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
       readonly id: string;
       readonly ruleId: string;
       readonly severity: string;
+      readonly status: string;
+      readonly kind: string;
+      readonly waivable: boolean;
       readonly blocking: boolean;
       readonly details: Readonly<Record<string, unknown>>;
     }[];
@@ -372,36 +375,82 @@ describe.skipIf(!configured)("editing a feature end to end", () => {
     });
   });
 
+  const waive = (id: string, findings: readonly (string | undefined)[], reason: string) =>
+    call("POST", `/change-sets/${id}/waive`, { findings, reason });
+
   it("lets a person waive a finding, which then no longer blocks", async () => {
     const id = await draft("4242");
     const first = await call("POST", `/change-sets/${id}/validate`);
     const findingId = first.body.findings[0]?.id;
-    expect((await call("POST", `/findings/${findingId}/waive`, { reason: "" })).status).toBe(400);
-    expect(
-      (await call("POST", `/findings/${findingId}/waive`, { reason: "Code list is outdated" }))
-        .status,
-    ).toBe(200);
+    expect((await waive(id, [findingId], " ")).status).toBe(400);
+    expect((await waive(id, [], "Code list is outdated")).status).toBe(400);
 
-    const again = await call("POST", `/change-sets/${id}/validate`);
-    expect(again.body.changeSet.status).toBe("validated");
-    expect(again.body.findings).toMatchObject([
+    const waived = await waive(id, [findingId], "Code list is outdated");
+    expect(waived.status).toBe(200);
+    expect(waived.body.changeSet.status).toBe("validated");
+    expect(waived.body.findings).toMatchObject([
       { status: "waived", waiverReason: "Code list is outdated" },
     ]);
+    expect((await call("POST", `/change-sets/${id}/validate`)).body.findings).toMatchObject([
+      { status: "waived" },
+    ]);
     expect((await call("POST", `/change-sets/${id}/commit`)).status).toBe(200);
+    expect(await waive(id, [findingId], "Too late")).toMatchObject({
+      status: 409,
+      body: { error: "This change set is committed and can no longer change." },
+    });
   });
 
-  it("will not let a person waive the missing-source finding", async () => {
+  it("waives findings of one kind together, and none when one of them is not open", async () => {
+    const id = await draft("4242");
+    const twice = setFunction("4242");
+    const [value] = twice.params.values;
+    const params = { ...twice.params, values: [value, value] };
+    await call("POST", `/change-sets/${id}/operations`, { ...twice, params });
+    const { findings } = (await call("POST", `/change-sets/${id}/validate`)).body;
+    expect(findings).toHaveLength(2);
+    expect(new Set(findings.map((f) => f.kind)).size).toBe(1);
+
+    const [one, other] = findings.map((f) => f.id);
+    const unknown = "00000000-0000-0000-0000-00000000dead";
+    expect(await waive(id, [one, unknown], "Known")).toMatchObject({
+      status: 409,
+      body: {
+        error:
+          "These findings changed in the meantime. Close the change set and open it again to see them.",
+      },
+    });
+    expect((await call("GET", `/change-sets/${id}`)).body.findings).toMatchObject([
+      { status: "open" },
+      { status: "open" },
+    ]);
+    const waived = await waive(id, [one, other], "Known");
+    expect(waived.body.findings.map((f) => f.status)).toEqual(["waived", "waived"]);
+    expect(waived.body.changeSet.status).toBe("validated");
+  });
+
+  it("will not let a person waive the missing-source finding, nor others along with it", async () => {
     const created = await call("POST", "/change-sets", { intent: "No evidence" });
     const id = created.body.changeSet.id;
-    await call("POST", `/change-sets/${id}/operations`, setFunction("1000"));
-    const validated = await call("POST", `/change-sets/${id}/validate`);
-    expect(validated.body.findings).toMatchObject([
-      { ruleId: "provenance.change-set-source", waivable: false },
-    ]);
-    const findingId = validated.body.findings[0]?.id;
-    expect(
-      await call("POST", `/findings/${findingId}/waive`, { reason: "Trust me" }),
-    ).toMatchObject({ status: 409, body: { error: "This finding cannot be accepted: fix it." } });
+    await call("POST", `/change-sets/${id}/operations`, setFunction("4242"));
+    const { findings } = (await call("POST", `/change-sets/${id}/validate`)).body;
+    expect(findings.map((f) => [f.ruleId, f.waivable])).toEqual(
+      expect.arrayContaining([
+        ["provenance.change-set-source", false],
+        ["semantic.codelist-value", true],
+      ]),
+    );
+    const refused = await waive(
+      id,
+      findings.map((f) => f.id),
+      "Trust me",
+    );
+    expect(refused).toMatchObject({
+      status: 409,
+      body: { error: "This finding cannot be accepted: fix it." },
+    });
+    const { body } = await call("GET", `/change-sets/${id}`);
+    expect(body.findings.map((f) => f.status)).toEqual(["open", "open"]);
   });
 
   it("reopens a validated change set when an operation is appended", async () => {

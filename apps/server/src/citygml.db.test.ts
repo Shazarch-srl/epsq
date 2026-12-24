@@ -37,7 +37,7 @@ interface Inspection {
 }
 interface Drafted {
   readonly changeSet: { id: string; status: string; operations: { name: string }[] };
-  readonly findings: readonly { ruleId: string; severity: string; message: string }[];
+  readonly findings: readonly { id: string; ruleId: string; severity: string; message: string }[];
   readonly created: readonly string[];
 }
 
@@ -335,14 +335,11 @@ describe.skipIf(!configured)("a CityGML file becomes a sourced draft", () => {
       // Two of them hold defects of their own (corners that coincide, folded surfaces), which the
       // review reports as errors: accepted here, as a person can.
       expect(drafted.findings.map((f) => f.ruleId.split(".")[0])).not.toContain("semantic");
-      await tx.query(
-        `update epsq.finding set status = 'waived', waiver_reason = 'As in the file', closed_at = now(),
-              waived_by = (select id from epsq.agent where name = $2 limit 1)
-        where change_set_id = $1`,
-        [drafted.changeSet.id, PERSON],
-      );
-      const validated = await editing.validate(PERSON, drafted.changeSet.id);
-      if (!validated.ok) throw new Error(validated.error);
+      const found = drafted.findings.map((f) => f.id);
+      if (found.length > 0) {
+        const accepted = await editing.waive(PERSON, drafted.changeSet.id, found, "As in the file");
+        if (!accepted.ok) throw new Error(accepted.error);
+      }
       const rows = await commit(drafted);
       for (const feature of read.file.features) await expectAsInFile(named(feature), rows);
     },

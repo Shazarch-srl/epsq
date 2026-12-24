@@ -90,6 +90,7 @@ The endpoint also offers:
 | `propose`    | Done: a catalogue of kinds, one module each (`apps/server/src/agent/proposals/`), as list arguments.                 |
 |              | Without `changeSet` it opens a draft with `intent`; with it, it adds to that open draft.                             |
 |              | The answer gives the `steps` it added and the objectids it `created`.                                                |
+|              | Findings of one kind are one entry, with their `count` and the first 20 `objectids`; only a person accepts them.     |
 |              | `set-property` / `revert-property` operations and buildings from the kernel.                                         |
 |              | `areas` (land use, plant cover, water, square, road), `trees` with their sizes as attributes, and `objects`.         |
 |              | `classChanges`: a construction given another construction class (ADR-0028); `removals`.                              |
