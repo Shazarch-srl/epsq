@@ -2,7 +2,12 @@ import { buildBuilding, toFootprint } from "@epsq/geometry";
 import { type CityDbMetadata, fromCityDbMetadata } from "@epsq/schema";
 import { describe, expect, it } from "vitest";
 import fixture from "../../schema/fixtures/citydb-metadata.json" with { type: "json" };
-import { constructionParts, type NewFeature, type NewPolygon } from "./creation.ts";
+import {
+  constructionParts,
+  featureReferences,
+  type NewFeature,
+  type NewPolygon,
+} from "./creation.ts";
 import { collectCreations, collectEdits, parseOperation } from "./operations.ts";
 
 const square = (objectid: string, z = 0): NewPolygon => ({
@@ -119,6 +124,30 @@ describe("create-feature", () => {
       ],
     };
     expect(parseOperation("create-feature", { feature }).ok).toBe(false);
+  });
+});
+
+describe("features a creation names without containing them", () => {
+  const storey = { objectid: "s1", className: "bldg:Storey", geometries: [], children: [] };
+  const naming = (references: unknown) => ({
+    ...building,
+    children: [{ property: "bldg:buildingSubdivision", feature: { ...storey, references } }],
+  });
+  const room = { property: "bldg:buildingRoom", objectid: "r1" };
+
+  it("are recorded and found anywhere in the tree", () => {
+    const parsed = parseOperation("create-feature", { feature: naming([room]) });
+    expect(parsed.ok).toBe(true);
+    const found = featureReferences(naming([room]) as NewFeature);
+    expect(found.map((r) => [r.from.objectid, r.property, r.objectid])).toEqual([
+      ["s1", "bldg:buildingRoom", "r1"],
+    ]);
+  });
+
+  it("are refused without a qualified property and an objectid", () => {
+    for (const references of ["r1", [{ ...room, property: "room" }], [{ ...room, objectid: "" }]]) {
+      expect(parseOperation("create-feature", { feature: naming(references) }).ok).toBe(false);
+    }
   });
 });
 

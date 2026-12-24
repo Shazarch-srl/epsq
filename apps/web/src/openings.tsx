@@ -38,10 +38,10 @@ import { classLabel } from "@epsq/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePendingActivity } from "./activity.tsx";
 import { get } from "./api.ts";
+import { transform } from "./crs-transform.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { Icon } from "./icons.tsx";
-import { transform } from "./new-feature.tsx";
 import { blank, num, type OpeningDraft, repeatsOf, sizedDraft } from "./opening-draft.ts";
 import { metresText } from "./tool-inputs.ts";
 import {

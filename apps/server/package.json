@@ -8,6 +8,7 @@
     "dev": "node --watch src/main.ts"
   },
   "dependencies": {
+    "@epsq/citygml": "workspace:*",
     "@epsq/core": "workspace:*",
     "@epsq/db": "workspace:*",
     "@epsq/geometry": "workspace:*",

@@ -5,12 +5,12 @@
  * property of the file or one value) and the ground; the feature's `name` property, if any,
  * becomes the building's name. Nothing else is read from the properties.
  */
-import { createHash } from "node:crypto";
 import { FOOTPRINT_IMPORT } from "@epsq/core";
 import { buildBuilding, type Footprint, toFootprint, type Vec2 } from "@epsq/geometry";
 import { editableAs, effectiveProperties, type Registry } from "@epsq/schema";
 import type { Actor, ChangeSetView, Editing } from "./editing.ts";
 import type { ReadStore } from "./reads.ts";
+import { checksumOf, draftFromFile } from "./sourced-draft.ts";
 import type { Outcome } from "./transaction.ts";
 
 /** One change set is reviewed by a person: keep it to what one can review. */
@@ -124,8 +124,7 @@ export function readFootprints(
       ],
     };
   }
-  const checksum = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-  return { ok: true, value: { srid, footprints, skipped, checksum } };
+  return { ok: true, value: { srid, footprints, skipped, checksum: checksumOf(bytes) } };
 }
 
 /** The EPSG code of a GeoJSON `crs` member (the 2008 format, still common), WGS 84 without one. */
@@ -375,30 +374,19 @@ export async function draftFootprints(
   if (creations.length === 0)
     return { ok: false, status: 400, error: "Choose at least one footprint." };
 
-  const source = await editing.createSource(input.person, {
-    title: input.fileName,
-    kind: "dataset",
-    crs: `EPSG:${file.srid}`,
-    checksum: file.checksum,
+  return draftFromFile(editing, {
+    actor: input.actor,
+    person: input.person,
+    source: {
+      title: input.fileName,
+      kind: "dataset",
+      crs: `EPSG:${file.srid}`,
+      checksum: file.checksum,
+    },
+    intent: input.intent.trim() || `Import footprints from ${input.fileName}`,
+    operations: [...creations.map((params) => ({ name: "create-feature", params })), ...names],
+    created: creations.map((c) => c.feature.objectid),
   });
-  if (!source.ok) return source;
-  const intent = input.intent.trim() || `Import footprints from ${input.fileName}`;
-  const opened = await editing.create(input.actor, intent);
-  if (!opened.ok) return opened;
-  const id = opened.value.changeSet.id;
-  const linked = await editing.addSource(input.actor, id, source.value.id);
-  if (!linked.ok) return linked;
-  const appended = await editing.appendAll(input.actor, id, [
-    ...creations.map((params) => ({ name: "create-feature", params })),
-    ...names,
-  ]);
-  if (!appended.ok) return appended;
-  const validated = await editing.validate(input.actor, id);
-  if (!validated.ok) return validated;
-  return {
-    ok: true,
-    value: { ...validated.value, created: creations.map((c) => c.feature.objectid) },
-  };
 }
 
 /** CityGML's name of every object (OGC 20-010, AbstractObject `name`), as 3DCityDB stores it. */

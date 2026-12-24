@@ -16,9 +16,10 @@ import {
   type TextureSurfaceParams,
 } from "@epsq/core";
 import {
-  effectiveProperties,
   type InputProblem,
+  type PropertyDef,
   type PropertyRowInput,
+  propertyDef,
   type Registry,
   toPropertyRows,
 } from "@epsq/schema";
@@ -534,17 +535,16 @@ async function applyEdits(
   for (const target of targets) {
     const featureId = newIdOf.get(target.id);
     if (featureId === undefined) throw new Error(`Feature ${target.id} was not copied`);
-    const declared = effectiveProperties(registry, target.class_name) ?? [];
     for (const [property, values] of edits.get(target.objectid) ?? []) {
-      const def = declared.find((p) => `${p.namespace}:${p.name}` === property);
-      if (def === undefined) {
+      const defFor = (type?: string) => propertyDef(registry, target.class_name, property, type);
+      if (defFor() === undefined) {
         const message = `${target.class_name} has no property ${property}.`;
         const problems = [{ code: "not-editable" as const, path: property, message }];
         return fail({ code: "invalid-edit", objectid: target.objectid, property, problems });
       }
       const problems: InputProblem[] = [];
       for (const value of values) {
-        const built = toPropertyRows(registry, def, value);
+        const built = toPropertyRows(registry, defFor(value.type) as PropertyDef, value);
         problems.push(...built.problems);
         trees.push({ featureId, objectid: target.objectid, property, row: built.rows });
       }
@@ -556,7 +556,7 @@ async function applyEdits(
   }
 
   for (const [property, featureIds] of removals) {
-    const [alias, name] = property.split(":");
+    const [alias, ...name] = property.split(":"); // A generic attribute's may hold another.
     await tx.query(
       `with recursive doomed (id) as (
          select p.id from citydb.property p join citydb.namespace n on n.id = p.namespace_id
@@ -565,7 +565,7 @@ async function applyEdits(
          union all
          select p.id from citydb.property p join doomed d on p.parent_id = d.id)
        delete from citydb.property where id in (select id from doomed)`,
-      [featureIds, alias, name],
+      [featureIds, alias, name.join(":")],
     );
   }
 

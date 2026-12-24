@@ -1,7 +1,8 @@
 /**
- * The `map_import` MCP tool: an import package or GeoJSON footprints mapped to CityGML and
- * written as a draft change set (docs/architecture/imports.md).
+ * The `map_import` MCP tool: an import package, GeoJSON footprints or a CityGML file, written
+ * as a draft change set (docs/architecture/imports.md).
  */
+import { draftCityGml, inspectionOf, openCityGml, parseCityGmlChoice } from "../../citygml.ts";
 import type { Editing, ModelActor } from "../../editing.ts";
 import {
   draftFootprints,
@@ -28,7 +29,7 @@ import {
   text,
 } from "../tool.ts";
 
-/** `map_import`: an import package or GeoJSON footprints mapped to CityGML, as a draft. */
+/** `map_import`: an import package, GeoJSON footprints or a CityGML file, as a draft. */
 export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
   const { store } = deps;
   /** GeoJSON footprints become LoD 1 buildings in a draft (docs/architecture/imports.md). */
@@ -39,7 +40,7 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
   ): Promise<ToolOutcome> => {
     const json = typeof args.geojson === "string" ? args.geojson : JSON.stringify(args.geojson);
     const opened = await openFootprints(store, new TextEncoder().encode(json ?? ""));
-    if (!opened.ok) return fail([opened.error, ...(opened.details ?? [])].join(" "));
+    if (!opened.ok) return refusal(opened);
     const { placed, skipped } = opened.value;
     const ground =
       typeof args.ground === "number" || placed.every((p) => p.source.ground !== undefined)
@@ -62,13 +63,38 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
       intent: text(args.intent),
       newId: deps.newId,
     });
-    if (!drafted.ok) {
-      const details = Array.isArray(drafted.details) ? drafted.details.map(String) : [];
-      return fail([drafted.error, ...details].join(" "));
-    }
+    if (!drafted.ok) return refusal(drafted);
     return ok({
       skipped,
       ...(mapping.ground === undefined ? {} : { ground: mapping.ground }),
+      ...summary(drafted.value, person),
+      created: drafted.value.created,
+    });
+  };
+  /** The features of a CityGML 3.0 file become a draft, with what it leaves out (ADR-0038). */
+  const importCityGml = async (
+    args: Record<string, unknown>,
+    person: string,
+    actor: ModelActor,
+  ): Promise<ToolOutcome> => {
+    const bytes = new TextEncoder().encode(text(args.citygml));
+    const opened = await openCityGml(store, bytes, deps.newId);
+    if (!opened.ok) return refusal(opened);
+    const choice = parseCityGmlChoice({ include: args.include, crs: args.crs });
+    if (typeof choice === "string") return fail(choice);
+    const fileName = text(args.source) || "CityGML file";
+    const drafted = await draftCityGml(editing, store, {
+      actor,
+      person,
+      opened: opened.value,
+      fileName,
+      choice: { ...choice, intent: text(args.intent) },
+    });
+    if (!drafted.ok) return refusal(drafted);
+    const { features, leftOut } = inspectionOf(store, fileName, opened.value);
+    return ok({
+      refused: features.filter((f) => f.problem !== undefined),
+      leftOut,
       ...summary(drafted.value, person),
       created: drafted.value.created,
     });
@@ -87,7 +113,12 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
       "numeric property of the features) or {value} in metres; ground is the terrain height " +
       "(without it: the lowest corner where every corner has a height, else the ground of the " +
       "features within 100 m); include lists features by position (default: all that can be " +
-      "imported); source names the file. Answers what was skipped and why. Never commits.",
+      "imported); source names the file. Or give citygml: the text of a CityGML 3.0 file, whose " +
+      "features are created with their classes, attributes, relationships and geometry; include " +
+      "lists top-level features by objectid (default: all that can be imported). A file in " +
+      "another CRS than the database is refused; for one whose CRS is not recognized, give crs, " +
+      "the database's as EPSG:code, only when the person says the coordinates are in it. " +
+      "Answers what was skipped or left out and why. Never commits.",
     inputSchema: {
       type: "object",
       required: ["model", "instruction"],
@@ -108,13 +139,15 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
           type: ["object", "string"],
           description: "Building footprints: a FeatureCollection or Feature, or its text.",
         },
-        source: { type: "string", description: "Where the footprints come from: the file name." },
+        citygml: { type: "string", description: "The text of a CityGML 3.0 file (GML)." },
+        crs: { type: "string", description: "For citygml: the CRS the person confirms." },
+        source: { type: "string", description: "Where the data comes from: the file name." },
         height: {
           type: "object",
           properties: { property: { type: "string" }, value: { type: "number" } },
         },
         ground: { type: "number" },
-        include: { type: "array", items: { type: "integer" } },
+        include: { type: "array", items: { type: ["integer", "string"] } },
         mapping: {
           type: "array",
           items: {
@@ -147,7 +180,8 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
         instruction,
       };
       if (args.geojson !== undefined) return importFootprints(args, person, actor);
-      if (args.package === undefined) return fail("Give package or geojson.");
+      if (args.citygml !== undefined) return importCityGml(args, person, actor);
+      if (args.package === undefined) return fail("Give package, geojson or citygml.");
       const read = readImportPackage(
         new Uint8Array(Buffer.from(text(args.package), "base64")),
         store.srid,
@@ -181,4 +215,10 @@ export function mapImportTool(deps: ToolDeps, editing: Editing): Tool {
       });
     },
   };
+}
+
+/** A refusal with its details as one text for the model. */
+function refusal(refused: { readonly error: string; readonly details?: unknown }): ToolOutcome {
+  const details = Array.isArray(refused.details) ? refused.details.map(String) : [];
+  return fail([refused.error, ...details].join(" "));
 }

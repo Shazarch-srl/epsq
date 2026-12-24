@@ -36,6 +36,8 @@ export {
 export { compareChangeSet } from "./compare.ts";
 export {
   type CrsChoice,
+  type CrsParts,
+  crsParts,
   type DatabaseCrs,
   databaseCrs,
   measureRefusal,
@@ -48,6 +50,7 @@ export {
   CURRENT,
   classesOf,
   countByClass,
+  currentAmong,
   getFeature,
   listFeatures,
   partsAround,

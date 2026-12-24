@@ -42,7 +42,7 @@ export function FileDropStage(props: {
           <div className="file-drop-message">
             <Icon name="import" size={32} />
             <strong>Drop files to import</strong>
-            <span>Terrain, map data, footprints or Blender package</span>
+            <span>CityGML, Blender package, footprints, terrain or map data</span>
           </div>
         </div>
       )}

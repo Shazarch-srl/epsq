@@ -127,7 +127,7 @@ export function fromCityDbMetadata(metadata: CityDbMetadata): RegistryBuild {
   const codelists = codelistsByUrl(metadata, problems);
 
   if (problems.length > 0) return { ok: false, problems };
-  return createRegistry({ classes, types, codelists });
+  return createRegistry({ classes, types, codelists, namespaces: aliasByUri });
 }
 
 /**

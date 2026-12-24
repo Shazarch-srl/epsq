@@ -53,6 +53,11 @@ gave `core:AbstractObject.codeSpace` the parent `objectId`; 5.2.0 corrected it t
   face; `classLabel`, `standardUrl` and `moduleUrl` (links into OGC 20-010). Other labels are
   still derived from names (`bldg:roofType` → "Roof type") and registry descriptions are the
   definitions shown in the inspector.
+- `registry.namespaces` gives the alias of each registered namespace URI, by which CityGML files
+  name classes and properties (`@epsq/citygml`).
+- `propertyDef(registry, className, property, type)` finds a property's definition. A generic
+  attribute (`gen:` and the name the data gives it) is declared by no class: its definition takes
+  the type of its value.
 - `propertyViews` says which class declares each property (`declaredBy`), own or inherited.
 
 ## How the standard can change, and what we do

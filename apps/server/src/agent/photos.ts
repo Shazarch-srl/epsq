@@ -3,11 +3,11 @@
  * the wall it shows once the model has matched it there, as a facade image (ADR-0022) whose
  * source the draft cites, so the reviewer can compare the two.
  */
-import { createHash } from "node:crypto";
 import type { FacadeImage, FacadePoint } from "@epsq/db";
 import type { EncodedImage } from "../images.ts";
 import { derivedFrom, type MapLayerStore } from "../map-layers.ts";
 import type { Image } from "../model-providers.ts";
+import { checksumOf } from "../sourced-draft.ts";
 
 /** A photo the person gives with a question: its file name, size in pixels and image. */
 export interface Photo {
@@ -113,9 +113,6 @@ async function earthCentred(points: readonly FacadePoint[], deps: KeepDeps) {
     return { image: p.image, at: placed };
   });
 }
-
-const checksumOf = (bytes: Uint8Array) =>
-  `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
 /** A file's name without its extension. */
 const baseName = (file: string) => file.replace(/\.[^.]+$/, "") || file;

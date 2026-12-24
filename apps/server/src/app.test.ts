@@ -127,6 +127,8 @@ const store: ReadStore = {
   reproject: async (points, srid) =>
     srid === 4326 ? points.map(([x, y]) => [x * 1000, y * 1000]) : undefined,
   groundIn: async () => 34.5,
+  crsParts: async (srid) => ({ plan: srid }),
+  currentAmong: async () => [],
 };
 const app = createApp({ version: "test", store });
 

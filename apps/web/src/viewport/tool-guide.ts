@@ -4,10 +4,8 @@
  * that help, its problems, what a click in the view does, and how it ends. Every tool is
  * described the same way, so every tool guides the same way.
  */
-import { OPENING_CLASS, type OpeningKind } from "@epsq/geometry";
-import { classLabel, faceOf } from "@epsq/schema";
+import { faceOf } from "@epsq/schema";
 import type { Classer } from "../class-tool.tsx";
-import type { Command } from "../commands.tsx";
 import type { Grouper } from "../group.tsx";
 import type { Maker } from "../makers.ts";
 import type { Merger } from "../merge.tsx";
@@ -16,80 +14,32 @@ import type { Opener } from "../openings.tsx";
 import type { PointRequest } from "../reference-view.tsx";
 import type { RoofCorrector } from "../roof-correction.tsx";
 import type { Splitter } from "../split.tsx";
+import type { ToolHistory } from "../tool-history.ts";
 import { isPointKind } from "../tool-inputs.ts";
+import {
+  DRAG,
+  ENTER_ADDS,
+  ESC,
+  end,
+  fieldsStep,
+  type KeyHint,
+  type Outcome,
+  quiet,
+  type Reading,
+  reading,
+  type ToolGuide,
+  type ToolKind,
+  withHandles,
+} from "./guide-parts.ts";
+import { openingsGuide } from "./openings-guide.ts";
 import type { GuideCoverage } from "./viewport.ts";
-
-/** Which tool is under way, as the tool bar names its button. */
-export type ToolKind =
-  | "make"
-  | "part"
-  | "roof"
-  | "surface-class"
-  | "split"
-  | "merge"
-  | "openings"
-  | "group"
-  | "point";
-
-/** A key, or keys, and what it does now: "Enter · finish". */
-export interface KeyHint {
-  readonly keys: string;
-  readonly does: string;
-}
-
-/**
- * Where the next step happens: in the 3D view, in the inspector's fields, or nowhere while
- * the tool reads what it needs.
- */
-export type Where = "view" | "inspector" | "waiting";
-
-export interface ToolGuide {
-  readonly kind: ToolKind;
-  readonly name: string;
-  readonly step: string | undefined;
-  readonly where: Where;
-  /** What to do next, in one sentence without a final stop. */
-  readonly next: string;
-  readonly keys: readonly KeyHint[];
-  /** Facts that help the step, such as the drawing plane's elevation. */
-  readonly notes: readonly string[];
-  /** Problems of the step in the 3D view; those of a field stay beside the field. */
-  readonly problems: readonly string[];
-  /** How many problems the inspector's fields show. */
-  readonly fieldProblems: number;
-  /** What a click in the 3D view does; "hold" keeps the selection as it is. */
-  readonly clicks: "draw" | "point" | "hold";
-  /** Steps a button in the view can take, with no field to fill: "Add a window". */
-  readonly actions: readonly Command[];
-  /** Ends the tool: Esc, and the guide's close button. */
-  readonly end: Command;
-  /** Adds what the tool made to the change set: Enter. Undefined until it can. */
-  readonly add: (() => void) | undefined;
-}
-
-/** What the tool bar marks on the tool under way: a problem, or a step in the inspector. */
-export function attention(guide: ToolGuide): "problem" | "inspector" | undefined {
-  if (guide.problems.length > 0 || guide.fieldProblems > 0) return "problem";
-  return guide.where === "inspector" ? "inspector" : undefined;
-}
-
-/** What a click the tool has no use for says: the next step, and the way out. */
-export function idleClick(guide: ToolGuide): string {
-  const where = guide.where === "inspector" ? "In the inspector: " : "";
-  const out = guide.end.name.charAt(0).toLowerCase() + guide.end.name.slice(1);
-  return `${where}${guide.next}${guide.where === "waiting" ? "…" : ""}. Esc to ${out}.`;
-}
 
 /** What a tool makes, in lower case: "tree or plant". */
 export const makerLabel = (maker: Maker) => faceOf(maker.className).label.toLowerCase();
 
-const ESC = (does: string): KeyHint => ({ keys: "Esc", does });
-const ENTER_ADDS: KeyHint = { keys: "Enter", does: "add to the change set" };
-const end = (name: string, run: () => void): Command => ({ name, key: "Escape", run });
-
 /** What the 3D view knows of the drawing under way, beside the builder's state. */
 export interface DrawingContext {
-  /** A length typed for the next edge, or a rectangle's depth; "" when none. */
+  /** A length or coordinates typed for the next corner, or a rectangle's depth; "" when none. */
   readonly typed: string;
   readonly guides: number;
   /** The last guide asked for found no edge near the pointer. */
@@ -97,15 +47,6 @@ export interface DrawingContext {
   readonly plane: number | "fixed" | "unavailable" | undefined;
   readonly coverage: GuideCoverage | undefined;
 }
-
-/** What a tool's inputs give: something it can add, the problems that stop it, or nothing yet. */
-type Outcome =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly problems: readonly string[] }
-  | undefined;
-
-/** A read a tool waits for before its first step. */
-type Reading = { readonly status: "loading" | "ok" | "error" } | undefined;
 
 /** What the guide reads of the builder: its step and what it has drawn and made so far. */
 type BuilderState = Pick<
@@ -121,6 +62,7 @@ type BuilderState = Pick<
   | "placed"
   | "assembly"
   | "assemblySource"
+  | "history"
   | "cancel"
   | "add"
 > & {
@@ -147,6 +89,7 @@ export function builderGuide(builder: BuilderState, drawing: DrawingContext): To
     fieldProblems: 0,
     clicks: "hold",
     actions: [],
+    history: builder.history,
     end: end(
       builder.replacing
         ? "Cancel the reshape"
@@ -170,7 +113,8 @@ export function builderGuide(builder: BuilderState, drawing: DrawingContext): To
       step: "Step 2 of 2",
       where: "inspector",
       next: `Set the ${fields}`,
-      keys: [...(ready ? [ENTER_ADDS] : []), ESC("cancel")],
+      keys: [DRAG, ...(ready ? [ENTER_ADDS] : []), ESC("cancel")],
+      problems: builder.problems,
       fieldProblems,
       add: ready ? () => void builder.add() : undefined,
     };
@@ -218,6 +162,22 @@ export function assemblyNote(source: BuilderState["assemblySource"]): string | u
     : "Its LoD 2 envelope becomes the first part";
 }
 
+const NO_GUIDE = "No facade or drawn edge near the pointer to guide by.";
+
+/** What is typed for the next corner of an outline or a cut, and what Enter does with it. */
+function typedStep(typed: string, count: number): [string, KeyHint[]] {
+  const [x, y] = typed.split(" ");
+  const put: KeyHint = { keys: "Enter", does: "put the corner" };
+  if (y !== undefined) return [`Corner at X ${x}, Y ${y || "…"}`, [put, ESC("clear")]];
+  const coordinates: KeyHint = { keys: "Space", does: "then Y, for coordinates" };
+  return count === 0
+    ? [`Corner at X ${x}, then Y`, [coordinates, ESC("clear")]]
+    : [
+        `Next edge ${typed} m`,
+        [put, { keys: "P", does: "a guide that far away" }, coordinates, ESC("clear")],
+      ];
+}
+
 /** The outline or the point, drawn in the 3D view. */
 function drawingStep(
   builder: BuilderState,
@@ -225,9 +185,7 @@ function drawingStep(
 ): Pick<ToolGuide, "step" | "where" | "next" | "keys" | "notes" | "problems"> {
   const { corners, rectangle } = builder;
   const count = corners.length;
-  const problems = drawing.guideMissed
-    ? [...builder.problems, "No facade or drawn edge near the pointer to guide by."]
-    : builder.problems;
+  const problems = drawing.guideMissed ? [...builder.problems, NO_GUIDE] : builder.problems;
   if (isPointKind(builder.maker.kind)) {
     return {
       step: builder.placed > 0 ? `${builder.placed} placed` : "Step 1 of 2",
@@ -254,14 +212,7 @@ function drawingStep(
     typed !== ""
       ? depth
         ? [`Depth ${typed} m`, [{ keys: "Enter", does: "put the rectangle" }, ESC("clear")]]
-        : [
-            `Next edge ${typed} m`,
-            [
-              { keys: "Enter", does: "put the corner" },
-              { keys: "P", does: "a guide that far away" },
-              ESC("clear"),
-            ],
-          ]
+        : typedStep(typed, count)
       : depth
         ? [
             "Click or type the depth on the pointer’s side",
@@ -277,7 +228,12 @@ function drawingStep(
               ? ["Click a part’s base edge to start a shared side", [ESC("cancel")]]
               : [
                   "Click the first corner",
-                  [{ keys: "X", does: "rectangle" }, { keys: "P", does: "guide" }, ESC("cancel")],
+                  [
+                    { keys: "X", does: "rectangle" },
+                    { keys: "P", does: "guide" },
+                    { keys: "0–9", does: "coordinates" },
+                    ESC("cancel"),
+                  ],
                 ]
             : count === 1
               ? [
@@ -323,52 +279,14 @@ function planeNote(drawing: DrawingContext): string[] {
   return [plane + guides];
 }
 
-/** A tool reading the selection before it can start: the read under way, or what stops it. */
-function reading(
-  part: Reading,
-  what: string,
-): Pick<ToolGuide, "where" | "next" | "fieldProblems"> | undefined {
-  if (part === undefined || part.status === "loading") {
-    return { where: "waiting", next: `Reading ${what}`, fieldProblems: 0 };
-  }
-  if (part.status === "error") {
-    return {
-      where: "inspector",
-      next: `${capital(what)} cannot be read as needed`,
-      fieldProblems: 1,
-    };
-  }
-  return undefined;
-}
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** The fields step of a tool that reshapes: problems stay by the fields, Enter adds when ready. */
-function fieldsStep(
-  next: string,
-  built:
-    | { readonly ok: true }
-    | { readonly ok: false; readonly problems: readonly string[] }
-    | undefined,
-  add: () => Promise<void>,
-): Pick<ToolGuide, "where" | "next" | "keys" | "fieldProblems" | "add"> {
-  const ready = built?.ok === true;
-  return {
-    where: "inspector",
-    next,
-    keys: [...(ready ? [ENTER_ADDS] : []), ESC("cancel")],
-    fieldProblems: built?.ok === false ? built.problems.length : 0,
-    add: ready ? () => void add() : undefined,
-  };
-}
-
-const quiet = { notes: [], problems: [], fieldProblems: 0, actions: [], add: undefined } as const;
-
 /** A tool that reads the selection, then takes its fields in the inspector, previewing the result. */
 function fieldsGuide(
   tool: {
     readonly read: Reading;
     readonly built: Outcome;
+    readonly history?: ToolHistory;
+    /** Its heights have handles in the view. */
+    readonly handles?: boolean;
     readonly cancel: () => void;
     readonly add: () => Promise<void>;
   },
@@ -379,22 +297,24 @@ function fieldsGuide(
     kind: words.kind,
     name: words.name,
     clicks: "hold",
+    history: tool.history,
     end: end(`Cancel the ${words.name.toLowerCase()}`, tool.cancel),
   } as const;
   const read = reading(tool.read, "its surfaces");
   if (read !== undefined) return { ...base, ...read, step: "Reading", keys: [ESC("cancel")] };
-  return { ...base, step: words.step, ...fieldsStep(words.next, tool.built, tool.add) };
+  const step = fieldsStep(words.next, tool.built, tool.add);
+  return { ...base, step: words.step, ...(tool.handles ? withHandles(step) : step) };
 }
 
 /** The roof correction (C): the roof's fields, with the new shape previewed. */
 const roofGuide = (
-  corrector: Pick<RoofCorrector, "cancel" | "add"> & {
+  corrector: Pick<RoofCorrector, "history" | "cancel" | "add"> & {
     readonly part: Reading;
     readonly built: Outcome;
   },
 ) =>
   fieldsGuide(
-    { ...corrector, read: corrector.part },
+    { ...corrector, read: corrector.part, handles: true },
     {
       kind: "roof",
       name: "Roof correction",
@@ -419,16 +339,18 @@ export const classGuide = (
 
 /** The split (S): a cut drawn across the footprint, then the two pieces' fields. */
 export function splitGuide(
-  splitter: Pick<Splitter, "cut" | "drawing" | "cancel" | "add"> & {
+  splitter: Pick<Splitter, "cut" | "drawing" | "history" | "cancel" | "add"> & {
     readonly part: Reading;
     readonly pieces: Outcome;
     readonly built: Outcome;
   },
+  drawing: DrawingContext,
 ): ToolGuide {
   const base = {
     ...quiet,
     kind: "split",
     name: "Split",
+    history: splitter.history,
     end: end("Cancel the split", splitter.cancel),
   } as const;
   const read = reading(splitter.part, "its surfaces");
@@ -436,15 +358,34 @@ export function splitGuide(
     return { ...base, ...read, step: "Reading", keys: [ESC("cancel")], clicks: "hold" };
   }
   if (splitter.drawing) {
+    const count = splitter.cut.length;
+    const [next, keys] =
+      drawing.typed !== ""
+        ? typedStep(drawing.typed, count)
+        : count === 0
+          ? [
+              "Click outside the footprint on one side",
+              [
+                { keys: "P", does: "guide" },
+                { keys: "0–9", does: "coordinates" },
+              ],
+            ]
+          : [
+              "Click outside the footprint on the other side",
+              [
+                { keys: "Shift", does: "along the facade" },
+                { keys: "0–9", does: "length" },
+                { keys: "⌫", does: "remove the point" },
+              ],
+            ];
     return {
       ...base,
-      step: `Step 1 of 2 · the cut, ${splitter.cut.length} of 2 points`,
+      step: `Step 1 of 2 · the cut, ${count} of 2 points`,
       where: "view",
-      next:
-        splitter.cut.length === 0
-          ? "Click outside the footprint on one side"
-          : "Click outside the footprint on the other side",
-      keys: [ESC("cancel")],
+      next,
+      keys: drawing.typed === "" ? [...keys, ESC("cancel")] : keys,
+      notes: planeNote(drawing),
+      problems: drawing.guideMissed ? [NO_GUIDE] : [],
       clicks: "draw",
     };
   }
@@ -463,22 +404,28 @@ export function splitGuide(
     ...base,
     step: "Step 2 of 2 · the pieces",
     clicks: "hold",
-    ...fieldsStep(
-      "Choose the piece that keeps the object ID, and the roofs",
-      splitter.built,
-      splitter.add,
+    ...withHandles(
+      fieldsStep(
+        "Choose the piece that keeps the object ID, and the roofs",
+        splitter.built,
+        splitter.add,
+      ),
     ),
   };
 }
 
 /** The merge (M): the merged shape's fields. */
 export function mergeGuide(
-  merger: Pick<Merger, "cancel" | "add"> & { readonly parts: Reading; readonly built: Outcome },
+  merger: Pick<Merger, "history" | "cancel" | "add"> & {
+    readonly parts: Reading;
+    readonly built: Outcome;
+  },
 ): ToolGuide {
   const base = {
     ...quiet,
     kind: "merge",
     name: "Merge",
+    history: merger.history,
     clicks: "hold",
     end: end("Cancel the merge", merger.cancel),
   } as const;
@@ -504,91 +451,6 @@ export function groupGuide(grouper: Pick<Grouper, "cancel">): ToolGuide {
     fieldProblems: 0,
     clicks: "hold",
     end: end("Cancel the group", grouper.cancel),
-  };
-}
-
-const KINDS = Object.keys(OPENING_CLASS) as OpeningKind[];
-const kindLabel = (kind: OpeningKind) => classLabel(OPENING_CLASS[kind]).toLowerCase();
-
-/** Windows and doors (O): placed with clicks on the walls, sized in the inspector. */
-export function openingsGuide(
-  opener: Pick<
-    Opener,
-    "target" | "placing" | "sized" | "corners" | "place" | "discard" | "cancel" | "add"
-  > & {
-    readonly read: Reading;
-    readonly openings: { readonly ok: boolean } | undefined;
-    readonly draft: { readonly kind: OpeningKind } | undefined;
-    readonly built: Outcome;
-  },
-): ToolGuide {
-  const what =
-    opener.target === undefined ? "feature" : classLabel(opener.target.className).toLowerCase();
-  const base = {
-    ...quiet,
-    kind: "openings",
-    name: "Windows and doors",
-    end: end("Close windows and doors", opener.cancel),
-    clicks: "hold",
-  } as const;
-  const read = reading(opener.read, "its walls");
-  if (read !== undefined) return { ...base, ...read, step: "Reading", keys: [ESC("close")] };
-  if (opener.openings?.ok === false) {
-    return {
-      ...base,
-      step: undefined,
-      where: "inspector",
-      next: "Its openings cannot be changed here",
-      keys: [ESC("close")],
-      fieldProblems: 1,
-    };
-  }
-  const draft = opener.draft;
-  if (draft === undefined) {
-    return {
-      ...base,
-      step: `In the walls of the ${what}`,
-      where: "view",
-      next: "Add a window or a door",
-      keys: [ESC("close")],
-      fieldProblems: 0,
-      actions: KINDS.map((kind) => ({
-        name: `Add a ${kindLabel(kind)}`,
-        run: () => opener.place(kind),
-      })),
-    };
-  }
-  const leave = end(`Leave the ${kindLabel(draft.kind)}`, opener.discard);
-  const look: KeyHint = { keys: "F", does: "face the wall" };
-  if (opener.placing) {
-    const label = kindLabel(draft.kind);
-    return {
-      ...base,
-      step: opener.sized
-        ? `Placing a ${label}`
-        : `Placing a ${label} · corner ${opener.corners + 1} of 2`,
-      where: "view",
-      next: opener.sized
-        ? `Click where the ${label} goes on a wall`
-        : opener.corners === 0
-          ? `Click one corner of the ${label} on a wall`
-          : "Click the opposite corner",
-      keys: [look, ESC("leave it")],
-      fieldProblems: 0,
-      clicks: "point",
-      end: leave,
-    };
-  }
-  const ready = opener.built?.ok === true;
-  return {
-    ...base,
-    step: `${capital(kindLabel(draft.kind))} placed`,
-    where: "inspector",
-    next: ready ? "Check its size and position, then add it" : "Correct its size and position",
-    keys: [...(ready ? [ENTER_ADDS] : []), look, ESC("leave it")],
-    fieldProblems: opener.built?.ok === false ? opener.built.problems.length : 0,
-    end: leave,
-    add: ready ? () => void opener.add() : undefined,
   };
 }
 
@@ -628,7 +490,7 @@ export function toolUnderWay(tools: Tools, drawing: DrawingContext): ToolGuide |
   if (builder.stage !== "idle") return builderGuide(builder, drawing);
   if (corrector.target !== undefined) return roofGuide(corrector);
   if (classer.target !== undefined) return classGuide(classer);
-  if (splitter.target !== undefined) return splitGuide(splitter);
+  if (splitter.target !== undefined) return splitGuide(splitter, drawing);
   if (merger.targets.length > 0) return mergeGuide(merger);
   if (opener.target !== undefined) return openingsGuide(opener);
   if (grouper.members.length > 0) return groupGuide(grouper);

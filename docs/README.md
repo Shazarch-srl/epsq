@@ -34,8 +34,8 @@
   journal, commits, feature history and what the export checks compare.
 - [Schema registry](architecture/schema-registry.md) and [validation](architecture/validation.md)
   cover classes, properties, code lists, rules and project profiles.
-- [Imports](architecture/imports.md) describes the Blender package and GeoJSON footprint
-  formats. The [Blender add-on guide](../integrations/blender/README.md) covers installation
+- [Imports](architecture/imports.md) describes the CityGML, Blender package and GeoJSON
+  footprint formats. The [Blender add-on guide](../integrations/blender/README.md) covers installation
   and export.
 - [HTTP API](../apps/server/README.md) and [MCP tools](architecture/llm-tools.md) describe
   the interfaces for other clients.

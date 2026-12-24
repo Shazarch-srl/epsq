@@ -4,7 +4,7 @@
  * property names when committing.
  */
 import { CONSTRUCTION_CLASS, mainPartId, type NewFeature } from "@epsq/geometry";
-import { isSubclass, partRelation, type Registry } from "@epsq/schema";
+import { isSubclass, label, partRelation, type Registry } from "@epsq/schema";
 
 export type { NewFeature, NewGeometry, NewPolygon } from "@epsq/geometry";
 
@@ -23,6 +23,27 @@ export interface CreateFeatureParams {
  * tool's (footprint, heights, roof, LoD) plus where they came from, so the tool can reshape them.
  */
 export const FOOTPRINT_IMPORT = { tool: "epsq footprint import", version: "1" } as const;
+
+/**
+ * The generator of features imported from a CityGML file (ADR-0038). Its inputs name the file
+ * and what of it the feature does not hold (`LeftOut`), which the review reports.
+ */
+export const CITYGML_IMPORT = { tool: "epsq citygml import", version: "1" } as const;
+
+/** Content of an imported file that EPSq did not keep, counted where it is the same. */
+export interface LeftOut {
+  /** What it is, as the file names it: `bldg:address`, `gml:CompositeSurface`. */
+  readonly what: string;
+  /** Why it is not kept, a clause for the person: "EPSq does not write addresses yet". */
+  readonly why: string;
+  readonly count: number;
+  /** The feature the first one is on; unset for content of the file itself. */
+  readonly objectid?: string;
+}
+
+/** Plain words for left-out content; a name outside the registry's namespaces stays as it is. */
+export const leftOutName = ({ what }: Pick<LeftOut, "what">) =>
+  /^[a-z]+:/i.test(what) ? label(what) : what;
 
 export interface RevertCreationParams {
   readonly objectid: string;
@@ -106,12 +127,23 @@ export const SURFACE_CLASS_CHANGE = { tool: "epsq surface classes", version: "1"
 const QUALIFIED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 const MAX_FEATURES = 2_000;
 const MAX_POLYGONS = 20_000;
-const MAX_DEPTH = 3;
+/** Deep enough for an imported building: part, storey, unit, room, wall, door. */
+const MAX_DEPTH = 8;
 const MAX_PIECES = 10;
 
 /** Every feature objectid in a tree, the root first. */
 export function featureObjectids(feature: NewFeature): string[] {
   return [feature.objectid, ...feature.children.flatMap((c) => featureObjectids(c.feature))];
+}
+
+/** Every reference in a tree: who names whom, through which property. */
+export function featureReferences(
+  feature: NewFeature,
+): { readonly from: NewFeature; readonly property: string; readonly objectid: string }[] {
+  return [
+    ...(feature.references ?? []).map((r) => ({ from: feature, ...r })),
+    ...feature.children.flatMap((c) => featureReferences(c.feature)),
+  ];
 }
 
 /** Why `params` is not a well-formed `create-feature`, or undefined when it is. */
@@ -222,6 +254,22 @@ function featureProblem(
     if (typeof g.lod !== "string" || !/^[0-4]$/.test(g.lod)) return "lod must be 0 to 4.";
     const problem = geometryProblem(g.geometry, counts);
     if (problem !== undefined) return problem;
+  }
+  const { references } = value;
+  if (
+    references !== undefined &&
+    !(
+      Array.isArray(references) &&
+      references.every(
+        (r) =>
+          isRecord(r) &&
+          typeof r.property === "string" &&
+          QUALIFIED.test(r.property) &&
+          isId(r.objectid),
+      )
+    )
+  ) {
+    return "references must name a qualified property and an objectid each.";
   }
   const { emptied } = value;
   if (

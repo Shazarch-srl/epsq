@@ -16,12 +16,20 @@ import {
 } from "@epsq/geometry";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { usePendingActivity, useTrackActivity } from "./activity.tsx";
+import { transform } from "./crs-transform.ts";
 import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
-import { transform } from "./new-feature.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { type ToolHistory, useToolSteps } from "./tool-history.ts";
+import {
+  changeOf,
+  metresText,
+  type RoofShape,
+  roofInputs,
+  roofOf,
+  UNTURNED,
+} from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -64,8 +72,13 @@ export interface Splitter {
     | undefined;
   /** The two pieces to draw in place of the target, while the tool is open. */
   readonly previews: readonly NewFeature[];
+  readonly history: ToolHistory;
   start(target: RoofTarget, options?: ReadOptions): void;
   addPoint(ecef: Vec3): void;
+  /** Take back the cut's last point. */
+  removePoint(): void;
+  /** Take a point of the cut, 0 or 1, to an Earth-centred place. */
+  movePoint(index: number, ecef: Vec3): void;
   redraw(): void;
   setContinuing(side: Side): void;
   setRoof(side: Side, patch: Partial<RoofShape>): void;
@@ -90,6 +103,15 @@ export function useSplitter(): Splitter {
     right: { roof: "flat", eaves: "", ridge: "", ...UNTURNED },
   });
   const [newObjectid, setNewObjectid] = useState("");
+  const history = useToolSteps(
+    () => ({ cut: cutRef.current, continuing, roofs }),
+    (step) => {
+      setCut(step.cut);
+      setContinuing(step.continuing);
+      setRoofs(step.roofs);
+    },
+  );
+  const { clear, record } = history;
   usePendingActivity(
     "Loading the building for the split",
     target !== undefined && part?.status === "loading",
@@ -97,6 +119,7 @@ export function useSplitter(): Splitter {
 
   const start = useCallback(
     (next: RoofTarget, options: ReadOptions = {}) => {
+      clear();
       setTarget(next);
       setCut([]);
       setNewObjectid(`epsq-${crypto.randomUUID()}`);
@@ -118,7 +141,7 @@ export function useSplitter(): Splitter {
         setRoofs({ left: now, right: now });
       });
     },
-    [readSurfaces],
+    [readSurfaces, clear],
   );
 
   const pieces = useMemo((): Splitter["pieces"] => {
@@ -161,10 +184,11 @@ export function useSplitter(): Splitter {
   );
 
   const cancel = useCallback(() => {
+    clear();
     setTarget(undefined);
     setPart(undefined);
     setCut([]);
-  }, []);
+  }, [clear]);
 
   const addPoint = useCallback(
     (ecef: Vec3) => {
@@ -172,6 +196,7 @@ export function useSplitter(): Splitter {
         const at = crs?.[0];
         const list = cutRef.current;
         if (at === undefined || list.length >= 2) return;
+        record();
         const next = [...list, { ecef, crs: at }];
         setCut(next);
         const [a, b] = next;
@@ -187,7 +212,18 @@ export function useSplitter(): Splitter {
         }
       });
     },
-    [part, track],
+    [part, track, record],
+  );
+  const movePoint = useCallback(
+    (index: number, ecef: Vec3) => {
+      void track("Placing a cut point", () => transform([ecef], "database")).then((crs) => {
+        const at = crs?.[0];
+        if (at === undefined || cutRef.current[index] === undefined) return;
+        record();
+        setCut(cutRef.current.map((point, i) => (i === index ? { ecef, crs: at } : point)));
+      });
+    },
+    [track, record],
   );
 
   return {
@@ -200,12 +236,27 @@ export function useSplitter(): Splitter {
     roofs,
     built,
     previews,
+    history,
     start,
     addPoint,
-    redraw: () => setCut([]),
-    setContinuing,
-    setRoof: (side, patch) =>
-      setRoofs((current) => ({ ...current, [side]: { ...current[side], ...patch } })),
+    removePoint() {
+      if (cut.length === 0) return;
+      record();
+      setCut(cut.slice(0, -1));
+    },
+    movePoint,
+    redraw() {
+      record();
+      setCut([]);
+    },
+    setContinuing(side) {
+      record("continuing");
+      setContinuing(side);
+    },
+    setRoof(side, patch) {
+      record(`${side} ${changeOf(patch)}`);
+      setRoofs((current) => ({ ...current, [side]: { ...current[side], ...patch } }));
+    },
     cancel,
     async add() {
       const [a, b] = cut;

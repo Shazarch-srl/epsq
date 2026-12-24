@@ -12,6 +12,7 @@ import {
   collectSplits,
   collectTextures,
   featureObjectids,
+  featureReferences,
   markValidated,
 } from "@epsq/core";
 import {
@@ -81,10 +82,15 @@ export async function validateDraft(
   const textured = collectTextures(draft.operations).map((t) => t.objectid);
   const objectids = [...new Set([...edits.keys(), ...reshaped, ...textured])];
   const partsOf = await partsAround(tx, objectids, partVia);
-  // Features the edits refer to (a group's members) must be current too.
-  const referenced = [...edits.values()].flatMap((properties) =>
-    [...properties.values()].flat().flatMap((v) => referencesIn(registry, v)),
-  );
+  // Features the edits (a group's members) and the creations refer to must be current too.
+  const referenced = [
+    ...[...edits.values()].flatMap((properties) =>
+      [...properties.values()].flat().flatMap((v) => referencesIn(registry, v)),
+    ),
+    ...[...collectCreations(draft.operations).values()]
+      .flatMap(featureReferences)
+      .map((r) => r.objectid),
+  ];
   const removals = [...collectRemovals(draft.operations).keys()];
   const around = [
     ...new Set([

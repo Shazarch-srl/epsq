@@ -79,5 +79,5 @@ only `@epsq/db` and the apps perform I/O.
 - [Schema registry and standard evolution](schema-registry.md)
 - [Validation and completeness](validation.md)
 - [LLM tools](llm-tools.md)
-- [Blender and GeoJSON imports](imports.md)
+- [CityGML, Blender and GeoJSON imports](imports.md)
 - [Architecture decisions](../adr/README.md)

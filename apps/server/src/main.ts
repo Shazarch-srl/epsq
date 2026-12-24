@@ -14,6 +14,8 @@ import {
   countByClass,
   countMissing,
   countOutsideLists,
+  crsParts,
+  currentAmong,
   facadeImageBytes,
   featureShell,
   featureTable,
@@ -201,6 +203,8 @@ const store: ReadStore = {
   bboxAround: (ecef, radius) => bboxAround(pool, ecef, radius),
   transform: (points, direction) => transformPoints(pool, points, direction),
   reproject: (points, srid) => reprojectPlan(pool, points, srid),
+  crsParts: (srid) => crsParts(pool, srid),
+  currentAmong: (objectids) => currentAmong(pool, objectids),
   groundIn: (box) => groundIn(pool, box),
 };
 const tilesDir = process.env.EPSQ_TILES_DIR || undefined;

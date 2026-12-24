@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type ClassDef, createRegistry, effectiveProperties, isSubclass } from "./registry.ts";
+import {
+  type ClassDef,
+  createRegistry,
+  effectiveProperties,
+  isSubclass,
+  propertyDef,
+} from "./registry.ts";
 
 // Illustrative fixture shaped like 3DCityDB v5 OBJECTCLASS metadata (not a full extract).
 const fixture: ClassDef[] = [
@@ -61,6 +67,30 @@ describe("effectiveProperties", () => {
 
   it("returns undefined for an unknown class", () => {
     expect(effectiveProperties(registry(), "bldg:Nope")).toBeUndefined();
+  });
+});
+
+describe("propertyDef", () => {
+  it("finds a property the class declares or inherits", () => {
+    expect(propertyDef(registry(), "bldg:Building", "bldg:roofType")?.type).toBe("core:Code");
+  });
+
+  it("gives a generic attribute the type of its value, and text when that is none it can have", () => {
+    const typeOf = (type?: string) =>
+      propertyDef(registry(), "bldg:Building", "gen:Survey: area", type);
+    expect(typeOf("core:Measure")).toEqual({
+      namespace: "gen",
+      name: "Survey: area",
+      type: "core:Measure",
+    });
+    expect(typeOf("con:Height")?.type).toBe("core:String");
+    expect(typeOf()?.type).toBe("core:String");
+  });
+
+  it("returns undefined for a property no class declares, and for an unknown class", () => {
+    expect(propertyDef(registry(), "bldg:Building", "bldg:nope")).toBeUndefined();
+    expect(propertyDef(registry(), "bldg:Building", "gen:")).toBeUndefined();
+    expect(propertyDef(registry(), "bldg:Nope", "gen:area")).toBeUndefined();
   });
 });
 

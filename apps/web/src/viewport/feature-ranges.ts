@@ -3,7 +3,8 @@
  * each one's vertices are, which top-level feature holds it, and which level a click selects
  * (docs/ux/guidelines.md, "Selection across levels").
  */
-import type { MeshBatch } from "@epsq/geometry";
+import type { MeshBatch, Vec3 } from "@epsq/geometry";
+import type { ShownSurface } from "./viewport.ts";
 
 /** The vertices of one feature in a mesh batch, its contained features' included. */
 export interface FeatureRange {
@@ -156,4 +157,22 @@ export function nextBehind(
   const distinct = [...new Set(along)];
   const at = current === undefined ? -1 : distinct.indexOf(current);
   return at < 0 ? (distinct[1] ?? distinct[0]) : (distinct[at + 1] ?? distinct[0]);
+}
+
+/** The corners of a feature's own triangles, Earth-centred, and the mean of their normals. */
+export function shownSurface(
+  { positions, normals, origin }: MeshBatch,
+  range: FeatureRange,
+): ShownSurface {
+  const facing: [number, number, number] = [0, 0, 0];
+  const corners = Array.from({ length: range.count }, (_, k): Vec3 => {
+    const i = 3 * (range.start + k);
+    for (const c of [0, 1, 2] as const) facing[c] += normals[i + c] ?? 0;
+    return [
+      (positions[i] ?? 0) + origin[0],
+      (positions[i + 1] ?? 0) + origin[1],
+      (positions[i + 2] ?? 0) + origin[2],
+    ];
+  });
+  return { corners, facing };
 }

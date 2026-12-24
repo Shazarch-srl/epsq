@@ -33,7 +33,8 @@ export {
   PART_SURFACE_PROPERTY,
   partProblem,
 } from "./building-parts.ts";
-export { epsgOf } from "./crs-name.ts";
+export { epsgCodesOf, epsgOf } from "./crs-name.ts";
+export { type CrsView, crsView, crsViewPoints, fromCrsView, toCrsView } from "./crs-view.ts";
 export type { GeometryTree, NewFeature, NewGeometry, NewPolygon } from "./feature-tree.ts";
 export {
   type Footprint,
@@ -175,6 +176,7 @@ export {
   type RoofCorrection,
   readPart,
 } from "./roof-correction.ts";
+export { placeAtHeight, shapeRings } from "./shape-lines.ts";
 export { analyseShell, type Segment, type ShellAnalysis } from "./shell.ts";
 export {
   CLOSURE_CLASS,

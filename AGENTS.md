@@ -20,6 +20,7 @@ and the ADRs in `docs/adr/` that touch your area.
 | `packages/schema`      | Registry of CityGML classes/types built from 3DCityDB metadata         | —                                  |
 | `packages/geometry`    | Constrained geometry kernel (planar polygons, solids, roofs, openings) | —                                  |
 | `packages/core`        | Domain: features, operations, change sets, provenance                  | schema, geometry                   |
+| `packages/citygml`     | Reader of CityGML 3.0 files into feature trees and values (ADR-0038)   | schema, geometry, core             |
 | `packages/validation`  | Rules (geometry, semantic, completeness, provenance) and profiles      | schema, geometry, core             |
 | `packages/db`          | 3DCityDB v5 access, its setup scripts + `epsq` ledger migrations       | schema, geometry, core             |
 | `apps/server`          | The engine: HTTP API and MCP server (LLM tools)                        | all packages                       |

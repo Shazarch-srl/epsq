@@ -4,13 +4,18 @@
  * and get a draft change set sourced from the package. Nothing is written before the person
  * says so.
  */
-import { collectCreations, type NewFeature } from "@epsq/core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { usePendingActivity } from "./activity.tsx";
-import { sendForm } from "./api.ts";
-import type { ChangeSetView, DefectLines, TerrainLayer } from "./api-types.ts";
-import { useEditing } from "./editing.tsx";
+import type { NewFeature } from "@epsq/core";
+import { type ReactNode, useRef, useState } from "react";
+import type { DefectLines, TerrainLayer } from "./api-types.ts";
+import { plural } from "./commit-summary.ts";
+import {
+  type DraftSender,
+  FileImportPanel,
+  type FileImportProps,
+  ImportForm,
+} from "./file-import.tsx";
 import { Term } from "./help.tsx";
+import { CITYGML_ACCEPT, CITYGML_FILE, CityGmlPanel } from "./ImportCityGml.tsx";
 import { FootprintPanel } from "./ImportFootprints.tsx";
 import { VectorLayerPanel } from "./MapLayers.tsx";
 import { TERRAIN_ACCEPT, TERRAIN_FILE, TerrainPanel } from "./Terrain.tsx";
@@ -55,8 +60,8 @@ interface Choice {
 
 /**
  * "Import…": `pick` opens the file picker, `input` is its hidden field, and `panel` is the
- * mapping panel once files are picked (shown inline, guidelines rule 5): a package from
- * Blender (.zip), building footprints (GeoJSON), a terrain model (ADR-0021) or a map layer's
+ * mapping panel once files are picked (shown inline, guidelines rule 5): a CityGML file (.gml,
+ * .xml), a package from Blender (.zip), building footprints (GeoJSON), a terrain model (ADR-0021) or a map layer's
  * vector data (ADR-0022: a Shapefile with its companions, a GeoPackage, or GeoJSON when asked).
  * `open` takes files dropped on the 3D view the same way.
  */
@@ -91,7 +96,7 @@ export function useImportPicker(
         ref={input}
         type="file"
         multiple
-        accept={`.zip,application/zip,.geojson,.json,application/geo+json,${TERRAIN_ACCEPT},${VECTOR_ACCEPT}`}
+        accept={`${CITYGML_ACCEPT},.zip,application/zip,.geojson,.json,application/geo+json,${TERRAIN_ACCEPT},${VECTOR_ACCEPT}`}
         hidden
         onChange={(e) => {
           open([...(e.target.files ?? [])]);
@@ -110,7 +115,9 @@ export function useImportPicker(
           {...(asLayer ? { onAsFootprints: () => setAsLayer(false) } : {})}
         />
       ) : /\.zip$/i.test(file.name) ? (
-        <ImportPanel key={key} file={file} onClose={close} onShow={onShow} />
+        <PackagePanel key={key} file={file} onClose={close} onShow={onShow} />
+      ) : CITYGML_FILE.test(file.name) ? (
+        <CityGmlPanel key={key} file={file} onClose={close} onShow={onShow} />
       ) : TERRAIN_FILE.test(file.name) ? (
         <TerrainPanel
           key={key}
@@ -131,54 +138,33 @@ export function useImportPicker(
   };
 }
 
-function ImportPanel(props: {
-  readonly file: File;
-  readonly onClose: () => void;
-  readonly onShow: (feature: NewFeature) => void;
-}) {
-  const editing = useEditing();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [inspection, setInspection] = useState<Inspection>();
-  const [problem, setProblem] = useState<{ message: string; details: readonly string[] }>();
-  const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(new Map());
-  const [intent, setIntent] = useState("");
-  const [busy, setBusy] = useState(false);
-  const { file } = props;
-  usePendingActivity(
-    "Inspecting the import package",
-    inspection === undefined && problem === undefined,
+function PackagePanel(props: FileImportProps) {
+  return (
+    <FileImportPanel<Inspection>
+      {...props}
+      title="Import from Blender"
+      path="/imports"
+      field="package"
+      inspecting="Inspecting the import package"
+      importing="Importing the package"
+    >
+      {(inspection, draft) => <PackageForm inspection={inspection} draft={draft} />}
+    </FileImportPanel>
   );
-  usePendingActivity("Importing the package", busy);
+}
 
-  useEffect(() => heading.current?.focus(), []);
-
-  useEffect(() => {
-    let current = true;
-    const body = new FormData();
-    body.set("package", file);
-    void sendForm<Inspection>("/imports/inspect", body).then((answer) => {
-      if (!current) return;
-      if (!answer.ok) {
-        setProblem(answer);
-        return;
-      }
-      setInspection(answer.data);
-      setIntent(`Import ${answer.data.source.title}`);
-      setChoices(
-        new Map(
-          answer.data.objects.flatMap((o) =>
-            "objectid" in o.proposal
-              ? [[o.node, { include: true, objectid: o.proposal.objectid, lod: o.proposal.lod }]]
-              : [],
-          ),
+function PackageForm(props: { readonly inspection: Inspection; readonly draft: DraftSender }) {
+  const { inspection } = props;
+  const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(
+    () =>
+      new Map(
+        inspection.objects.flatMap((o) =>
+          "objectid" in o.proposal
+            ? [[o.node, { include: true, objectid: o.proposal.objectid, lod: o.proposal.lod }]]
+            : [],
         ),
-      );
-    });
-    return () => {
-      current = false;
-    };
-  }, [file]);
-
+      ),
+  );
   const choose = (node: number, change: Partial<Choice>) =>
     setChoices((all) => {
       const next = new Map(all);
@@ -188,177 +174,98 @@ function ImportPanel(props: {
     });
   const chosen = [...choices.entries()].filter(([, c]) => c.include);
 
-  async function importChosen() {
-    setBusy(true);
-    setProblem(undefined);
-    const body = new FormData();
-    body.set("package", file);
-    body.set("intent", intent);
-    body.set(
-      "mapping",
-      JSON.stringify(
-        chosen.map(([node, c]) => ({ node, objectid: c.objectid.trim(), lod: c.lod })),
-      ),
-    );
-    const answer = await sendForm<ChangeSetView & { created: string[] }>("/imports", body);
-    setBusy(false);
-    if (!answer.ok) {
-      setProblem(answer);
-      return;
-    }
-    editing.openChangeSet(answer.data.changeSet.id);
-    const first = [...collectCreations(answer.data.changeSet.operations).values()][0];
-    if (first !== undefined) props.onShow(first);
-    props.onClose();
-  }
-
   return (
-    <section
-      className="import-panel"
-      aria-labelledby="import-title"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.preventDefault();
-        props.onClose();
-      }}
+    <ImportForm
+      draft={props.draft}
+      intent={`Import ${inspection.source.title}`}
+      action={`Import ${plural(chosen.length, "object")}`}
+      ready={chosen.length > 0}
+      mapping={() => chosen.map(([node, c]) => ({ node, objectid: c.objectid.trim(), lod: c.lod }))}
     >
-      <header className="import-header">
-        <h3 id="import-title" ref={heading} tabIndex={-1}>
-          Import from Blender
-        </h3>
-        <button type="button" className="button" onClick={props.onClose}>
-          Cancel
-        </button>
-      </header>
-      <p className="muted">{file.name}</p>
+      <h4 className="section-title">Source</h4>
+      <p>
+        {inspection.source.title}
+        <span className="muted">
+          {" "}
+          · {inspection.source.kind}
+          {inspection.source.capturedAt !== undefined &&
+            ` · captured ${inspection.source.capturedAt}`}
+          {inspection.source.accuracyMeters !== undefined &&
+            ` · ±${inspection.source.accuracyMeters} m`}
+          {inspection.source.blenderFile !== undefined &&
+            ` · from ${inspection.source.blenderFile.name}`}
+        </span>
+      </p>
 
-      {problem !== undefined && (
-        <div className="import-problem" role="alert">
-          <p>{problem.message}</p>
-          {problem.details.length > 0 && (
-            <ul>
-              {problem.details.map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {inspection === undefined && problem === undefined && (
-        <p className="muted">Reading the package…</p>
-      )}
-
-      {inspection !== undefined && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void importChosen();
-          }}
-        >
-          <h4 className="section-title">Source</h4>
-          <p>
-            {inspection.source.title}
-            <span className="muted">
-              {" "}
-              · {inspection.source.kind}
-              {inspection.source.capturedAt !== undefined &&
-                ` · captured ${inspection.source.capturedAt}`}
-              {inspection.source.accuracyMeters !== undefined &&
-                ` · ±${inspection.source.accuracyMeters} m`}
-              {inspection.source.blenderFile !== undefined &&
-                ` · from ${inspection.source.blenderFile.name}`}
-            </span>
-          </p>
-
-          <h4 className="section-title">What each object becomes</h4>
-          <ul className="import-objects">
-            {inspection.objects.map((o) => {
-              const choice = choices.get(o.node);
-              const p = o.proposal;
-              return (
-                <li key={o.node}>
-                  {"problem" in p || choice === undefined ? (
-                    <p>
-                      <strong>{o.name}</strong>{" "}
-                      <span className="muted">
-                        cannot be imported: {"problem" in p ? p.problem : ""}
-                      </span>
-                    </p>
-                  ) : (
-                    <>
-                      <label className="import-include">
-                        <input
-                          type="checkbox"
-                          checked={choice.include}
-                          onChange={(e) => choose(o.node, { include: e.target.checked })}
-                        />
-                        <strong>{o.name}</strong> → a building
-                      </label>
-                      <p className="support">
-                        {o.triangles.toLocaleString()} triangles · {describe(p.surfaces)} ·{" "}
-                        {p.closed ? "Closed mesh with solid" : "Open mesh, surfaces only"}
-                        {p.note !== undefined && ` · ${p.note}`}
-                      </p>
-                      {choice.include && (
-                        <details className="inspector-more">
-                          <summary>
-                            {choice.objectid} · LoD {choice.lod}
-                          </summary>
-                          <div className="import-fields">
-                            <label>
-                              <span className="muted">Identifier</span>
-                              <input
-                                className="input"
-                                value={choice.objectid}
-                                required
-                                onChange={(e) => choose(o.node, { objectid: e.target.value })}
-                              />
-                            </label>
-                            <label>
-                              <span className="muted">
-                                <Term topic="lod">Level of detail</Term>
-                              </span>
-                              <select
-                                className="input"
-                                value={choice.lod}
-                                onChange={(e) =>
-                                  choose(o.node, { lod: e.target.value === "3" ? 3 : 2 })
-                                }
-                              >
-                                <option value={2}>LoD 2</option>
-                                <option value={3}>LoD 3</option>
-                              </select>
-                            </label>
-                          </div>
-                        </details>
-                      )}
-                    </>
+      <h4 className="section-title">What each object becomes</h4>
+      <ul className="import-objects">
+        {inspection.objects.map((o) => {
+          const choice = choices.get(o.node);
+          const p = o.proposal;
+          return (
+            <li key={o.node}>
+              {"problem" in p || choice === undefined ? (
+                <p>
+                  <strong>{o.name}</strong>{" "}
+                  <span className="muted">
+                    cannot be imported: {"problem" in p ? p.problem : ""}
+                  </span>
+                </p>
+              ) : (
+                <>
+                  <label className="import-include">
+                    <input
+                      type="checkbox"
+                      checked={choice.include}
+                      onChange={(e) => choose(o.node, { include: e.target.checked })}
+                    />
+                    <strong>{o.name}</strong> → a building
+                  </label>
+                  <p className="support">
+                    {o.triangles.toLocaleString()} triangles · {describe(p.surfaces)} ·{" "}
+                    {p.closed ? "Closed mesh with solid" : "Open mesh, surfaces only"}
+                    {p.note !== undefined && ` · ${p.note}`}
+                  </p>
+                  {choice.include && (
+                    <details className="inspector-more">
+                      <summary>
+                        {choice.objectid} · LoD {choice.lod}
+                      </summary>
+                      <div className="import-fields">
+                        <label>
+                          <span className="muted">Identifier</span>
+                          <input
+                            className="input"
+                            value={choice.objectid}
+                            required
+                            onChange={(e) => choose(o.node, { objectid: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          <span className="muted">
+                            <Term topic="lod">Level of detail</Term>
+                          </span>
+                          <select
+                            className="input"
+                            value={choice.lod}
+                            onChange={(e) =>
+                              choose(o.node, { lod: e.target.value === "3" ? 3 : 2 })
+                            }
+                          >
+                            <option value={2}>LoD 2</option>
+                            <option value={3}>LoD 3</option>
+                          </select>
+                        </label>
+                      </div>
+                    </details>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-
-          <label className="import-intent">
-            <span className="muted">What is this import for?</span>
-            <input
-              className="input"
-              value={intent}
-              onChange={(e) => setIntent(e.target.value)}
-              required
-            />
-          </label>
-          <p className="support">
-            Creates a <Term topic="change-set">change set</Term> with this package as its source.
-          </p>
-          <div className="import-actions">
-            <button type="submit" className="button primary" disabled={busy || chosen.length === 0}>
-              {chosen.length === 1 ? "Import 1 object" : `Import ${chosen.length} objects`}
-            </button>
-          </div>
-        </form>
-      )}
-    </section>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </ImportForm>
   );
 }
 

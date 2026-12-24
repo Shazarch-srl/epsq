@@ -229,7 +229,8 @@ Then draw the annex:
    goes 12 m along the guide. The bar under the 3D view shows each length as you type it.
 5. Press X for a rectangle, point north into the courtyard, type `6` and press Enter. The
    rectangle closes the outline: "Footprint 72.0 m² · 4 corners · rectangular".
-6. In the inspector choose **Flat** and set **Height** to `4.2`. Keep the **Ground height**
+6. In the inspector choose **Flat** and set **Height** to `4.2`; dragging the round handle on the
+   roof changes the same height. Keep the **Ground height**
    EPSq reads from the terrain: the note under it names the DGM1, gives the lowest point along
    the outline (the highest beside it) and says the file becomes a source of the change set.
    Choose **Add to change set**.

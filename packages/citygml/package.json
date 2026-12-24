@@ -1,0 +1,16 @@
+{
+  "name": "@epsq/citygml",
+  "license": "Apache-2.0",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@epsq/core": "workspace:*",
+    "@epsq/geometry": "workspace:*",
+    "@epsq/schema": "workspace:*",
+    "sax": "1.6.1"
+  }
+}

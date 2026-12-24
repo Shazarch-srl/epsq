@@ -40,7 +40,9 @@ its features. Every test is rolled back.
 
 ## Importing data
 
-Load CityGML into the dev database with citydb-tool on the stack's network:
+A CityGML 3.0 file of up to 500 features can be [imported in the editor](imports.md#citygml-30),
+as a draft with its source. Load larger models and earlier versions of CityGML into the dev
+database with citydb-tool on the stack's network:
 
 ```bash
 docker run --rm --network epsq-dev_default -v /path/to/data:/data:ro \

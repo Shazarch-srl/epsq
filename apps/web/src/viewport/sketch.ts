@@ -53,6 +53,12 @@ export function crossesOutline(corners: readonly PlanPoint[], next: PlanPoint): 
   return false;
 }
 
+/** Whether two edges of a closed outline cross. */
+export function crossesItself(outline: readonly PlanPoint[]): boolean {
+  const edges = outline.map((p, i) => [p, outline[(i + 1) % outline.length] ?? p] as const);
+  return edges.some(([a, b], i) => edges.slice(i + 1).some(([c, d]) => segmentsCross(a, b, c, d)));
+}
+
 /** Proper crossing of two segments (touching at an end does not count). */
 function segmentsCross(a: PlanPoint, b: PlanPoint, c: PlanPoint, d: PlanPoint): boolean {
   const side = (p: PlanPoint, q: PlanPoint, r: PlanPoint) =>

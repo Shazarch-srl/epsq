@@ -1,10 +1,9 @@
+import type { Vec3 } from "@epsq/geometry";
 import { useEffect, useState } from "react";
 import { useBeginActivity } from "../activity.tsx";
-import { transform } from "../new-feature.tsx";
+import { transform } from "../crs-transform.ts";
 import type { ContactSide } from "../part-contact.ts";
 import type { PartSideTarget } from "./viewport.ts";
-
-const SIDES_PER_TRANSFORM = 10_000; // /transform takes up to 20,000 endpoints.
 
 type Placement =
   | { readonly status: "loading" }
@@ -51,22 +50,18 @@ export function usePartSideView(sides: readonly ContactSide[] | undefined) {
 }
 
 async function placeSides(sides: readonly ContactSide[], signal: AbortSignal) {
-  const targets: PartSideTarget[] = [];
-  for (let i = 0; i < sides.length; i += SIDES_PER_TRANSFORM) {
-    if (signal.aborted) return undefined;
-    const batch = sides.slice(i, i + SIDES_PER_TRANSFORM);
-    const vertices = await transform(
-      batch.flatMap(({ ends }) => ends),
-      "ecef",
-      signal,
-    );
-    if (vertices === undefined || vertices.length !== batch.length * 2) return undefined;
-    for (const [j, side] of batch.entries()) {
-      const a = vertices[j * 2];
-      const b = vertices[j * 2 + 1];
-      if (a === undefined || b === undefined) return undefined;
-      targets.push({ side, ends: [a, b] });
-    }
-  }
-  return targets;
+  const vertices = await transform(
+    sides.flatMap(({ ends }) => ends),
+    "ecef",
+    signal,
+  );
+  return vertices === undefined
+    ? undefined
+    : sides.map(
+        (side, i): PartSideTarget => ({
+          side,
+          // Two back for each side: transform answers for every point sent.
+          ends: [vertices[i * 2] as Vec3, vertices[i * 2 + 1] as Vec3],
+        }),
+      );
 }

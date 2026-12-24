@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import { draftCityGml, inspectionOf, openCityGml, parseCityGmlChoice } from "./citygml.ts";
 import type { Editing } from "./editing.ts";
 import {
   draftFootprints,
@@ -10,7 +11,10 @@ import { answer, type WriteGuard, writer } from "./http.ts";
 import { draftImport, parseMapping, proposeMapping, readImportPackage } from "./imports.ts";
 import type { ReadStore } from "./reads.ts";
 
-/** Import packages: inspect one, or turn it into a draft change set (ADR-0008). */
+/**
+ * Files imported into the model: a package from Blender (ADR-0008), GeoJSON footprints and
+ * CityGML (ADR-0038). Each is inspected, then turned into a draft change set.
+ */
 export function routeImports(
   app: Hono,
   deps: {
@@ -52,10 +56,8 @@ export function routeImports(
     if (person === undefined) return refused;
     const { form, pkg, error } = await upload(c);
     if (pkg === undefined) return error;
-    let mapping: unknown;
-    try {
-      mapping = JSON.parse(String(form?.get("mapping") ?? ""));
-    } catch {
+    const mapping = jsonField(form, "mapping");
+    if (mapping === undefined) {
       return c.json({ error: "Send the mapping as JSON in the form field `mapping`." }, 400);
     }
     const parsed = parseMapping(mapping);
@@ -112,10 +114,8 @@ export function routeImports(
     if (person === undefined) return refused;
     const read = await footprintsOf(c);
     if (read.error !== undefined) return read.error;
-    let mapping: unknown;
-    try {
-      mapping = JSON.parse(String(read.form?.get("mapping") ?? ""));
-    } catch {
+    const mapping = jsonField(read.form, "mapping");
+    if (mapping === undefined) {
       return c.json({ error: "Send the mapping as JSON in the form field `mapping`." }, 400);
     }
     const parsed = parseFootprintMapping(mapping);
@@ -133,4 +133,50 @@ export function routeImports(
     });
     return answer(c, drafted);
   });
+
+  /** The uploaded CityGML file of a form, read and checked against the database, or an answer. */
+  const cityGmlOf = async (c: Context) => {
+    const form = await c.req.formData().catch(() => undefined);
+    const upload = form?.get("file");
+    if (!(upload instanceof File)) {
+      return { error: c.json({ error: "Send the CityGML file as the form field `file`." }, 400) };
+    }
+    const opened = await openCityGml(store, new Uint8Array(await upload.arrayBuffer()), newId);
+    if (!opened.ok) {
+      return { error: c.json({ error: opened.error, details: opened.details }, 422) };
+    }
+    return { form, name: upload.name, opened: opened.value };
+  };
+
+  app.post("/imports/citygml/inspect", async (c) => {
+    const read = await cityGmlOf(c);
+    if (read.error !== undefined) return read.error;
+    return c.json(inspectionOf(store, read.name, read.opened));
+  });
+
+  app.post("/imports/citygml", async (c) => {
+    const { person, refused } = writer(c, guard);
+    if (person === undefined) return refused;
+    const read = await cityGmlOf(c);
+    if (read.error !== undefined) return read.error;
+    const choice = parseCityGmlChoice(jsonField(read.form, "mapping"));
+    if (typeof choice === "string") return c.json({ error: choice }, 400);
+    const drafted = await draftCityGml(editing, store, {
+      actor: person,
+      person,
+      opened: read.opened,
+      fileName: read.name,
+      choice: { ...choice, intent: String(read.form?.get("intent") ?? "") },
+    });
+    return answer(c, drafted);
+  });
+}
+
+/** A form field holding JSON; undefined when it is missing or not JSON. */
+function jsonField(form: FormData | undefined, name: string): unknown {
+  try {
+    return JSON.parse(String(form?.get(name) ?? ""));
+  } catch {
+    return undefined;
+  }
 }

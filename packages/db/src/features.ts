@@ -293,6 +293,15 @@ export async function classIds(db: Queryable, classes: readonly string[]): Promi
   return rows.map((r) => r.id);
 }
 
+/** Which of `objectids` a current feature has. */
+export async function currentAmong(db: Queryable, objectids: readonly string[]): Promise<string[]> {
+  const { rows } = await db.query<{ objectid: string }>(
+    "select distinct objectid from citydb.feature where objectid = any($1) and termination_date is null",
+    [objectids],
+  );
+  return rows.map((r) => r.objectid);
+}
+
 /** Class of the current version of each objectid; objectids without one are left out. */
 export async function classesOf(
   db: Queryable,

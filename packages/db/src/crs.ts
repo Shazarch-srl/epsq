@@ -34,6 +34,25 @@ export function measureRefusal(crs: DatabaseCrs): string | undefined {
     : undefined;
 }
 
+/** The EPSG codes of a CRS's plan coordinates and, for a compound one, of its heights. */
+export interface CrsParts {
+  readonly plan: number;
+  readonly height?: number;
+}
+
+/** The parts of EPSG:`srid`: two when PostGIS knows it as a compound CRS, else the code itself. */
+export async function crsParts(db: Queryable, srid: number): Promise<CrsParts> {
+  const { rows } = await db.query<{ srtext: string }>(
+    "select srtext from spatial_ref_sys where srid = $1 and srtext like 'COMPD_CS%'",
+    [srid],
+  );
+  // COMPD_CS["…",PROJCS[…,AUTHORITY["EPSG","25832"]],VERT_CS[…,AUTHORITY["EPSG","5783"]],…]
+  const parts = /AUTHORITY\["EPSG","(\d+)"\]\],VERT_CS\[.*AUTHORITY\["EPSG","(\d+)"\]\],/.exec(
+    rows[0]?.srtext ?? "",
+  );
+  return parts === null ? { plan: srid } : { plan: Number(parts[1]), height: Number(parts[2]) };
+}
+
 /** A CRS a new model can be made in. */
 export interface CrsChoice {
   /** The EPSG code. */

@@ -12,7 +12,15 @@ import { useEditing } from "./editing.tsx";
 import { Term } from "./help.tsx";
 import { ROOFS } from "./NewFeaturePanel.tsx";
 import type { RoofTarget } from "./roof-correction.tsx";
-import { metresText, type RoofShape, roofInputs, roofOf, UNTURNED } from "./tool-inputs.ts";
+import { type ToolHistory, useToolSteps } from "./tool-history.ts";
+import {
+  changeOf,
+  metresText,
+  type RoofShape,
+  roofInputs,
+  roofOf,
+  UNTURNED,
+} from "./tool-inputs.ts";
 import {
   JoinCorners,
   LowerLodNote,
@@ -41,6 +49,7 @@ export interface Merger {
     | undefined;
   /** The merged feature to draw in place of the targets, while the tool is open. */
   readonly previews: readonly NewFeature[];
+  readonly history: ToolHistory;
   start(targets: readonly RoofTarget[], options?: ReadOptions): void;
   setContinuing(objectid: string): void;
   setShape(patch: Partial<RoofShape>): void;
@@ -67,9 +76,18 @@ export function useMerger(): Merger {
     ridge: "",
     ...UNTURNED,
   });
+  const history = useToolSteps(
+    () => ({ continuing, shape }),
+    (step) => {
+      setContinuing(step.continuing);
+      setShapeState(step.shape);
+    },
+  );
+  const { clear } = history;
 
   const start = useCallback(
     (next: readonly RoofTarget[], options: ReadOptions = {}) => {
+      clear();
       setTargets(next);
       setParts({ status: "loading" });
       void Promise.all(next.map((target) => readSurfaces(target, options))).then((reads) => {
@@ -102,7 +120,7 @@ export function useMerger(): Merger {
         }
       });
     },
-    [readSurfaces],
+    [readSurfaces, clear],
   );
 
   const built = useMemo((): Merger["built"] => {
@@ -126,10 +144,11 @@ export function useMerger(): Merger {
   const previews = useMemo(() => (built?.ok === true ? [built.feature] : NO_PREVIEWS), [built]);
 
   const cancel = useCallback(() => {
+    clear();
     setTargets(NO_TARGETS);
     setParts(undefined);
     setContinuing(undefined);
-  }, []);
+  }, [clear]);
 
   return {
     targets,
@@ -138,9 +157,16 @@ export function useMerger(): Merger {
     shape,
     built,
     previews,
+    history,
     start,
-    setContinuing,
-    setShape: (patch) => setShapeState((current) => ({ ...current, ...patch })),
+    setContinuing(objectid) {
+      history.record("continuing");
+      setContinuing(objectid);
+    },
+    setShape(patch) {
+      history.record(changeOf(patch));
+      setShapeState((current) => ({ ...current, ...patch }));
+    },
     cancel,
     async add() {
       if (built?.ok !== true || continuing === undefined) return;

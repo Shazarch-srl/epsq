@@ -142,7 +142,8 @@ every addition passes the checklist at the end of this file.
 - **Two pointer modes, one meaning for Shift.** In Navigate (H) a drag turns the view; in
   Select (V) it draws a selection box; holding Alt switches while held. In both a click
   selects, Shift+click and Shift+box add to the selection or take out, ⌘A selects every
-  feature shown. ⌘Z and ⇧⌘Z undo and redo the last steps of the change set.
+  feature shown. ⌘Z and ⇧⌘Z undo and redo the last steps of the tool under way, then those of
+  the change set.
 - **Attributes read as a schema.** The inspector opens on a header card (the class's face,
   the name, what contains it, actions, status chips), then sections that fold and remember it:
   About (plain summary, the OGC definition, module, links to the standard), Findings,
@@ -177,8 +178,9 @@ every addition passes the checklist at the end of this file.
   tool: a corner, a point, a wall. A click the step has no use for changes nothing, not the
   selection either; the guide says what the tool waits for and that Esc ends it. Dragging
   still turns and moves the view. To select something else, end the tool first. Precision never needs
-  pixel hunting: Shift for right angles, a typed length for the next edge, a rectangle
-  from a side (X), guides at a typed distance (P), a top view (T).
+  pixel hunting: Shift for right angles, a typed length for the next edge, typed coordinates
+  (X, a space, Y) for the next corner, a rectangle from a side (X), guides at a typed distance
+  (P), a top view (T). An outline and a cut take the same keys.
   When drawing on the ground, show nearby snap targets as small round dots and thin dashed
   edges projected onto the drawing plane. Smooth their edges and space the dashes in screen
   pixels so they read clearly in perspective. Overlapping edges in the same direction share
@@ -190,6 +192,14 @@ every addition passes the checklist at the end of this file.
   elevation in a compact caption above the tool guide. The first snap fixes the drawing plane
   and a second snap on that side sets the shared segment. Ask which part only where edges at
   different heights overlap in the view.
+- **What can be set can be held.** Once a shape is made, its heights and its corners have
+  handles in the 3D view: round ones move up and down, square ones on the level, each with
+  its value beside it. A handle changes the same value as its field in the inspector, to the
+  centimetre and within what keeps the shape valid; a corner that would make the outline cross
+  stays where it was, and the guide says why. The shape's edges follow the drag. Shift takes
+  the height of what the pointer is on, or squares a corner; Esc gives up the drag alone. A
+  click, or Enter, opens the field; the arrow keys move a focused handle by 10 cm. Handles
+  come from the tool's grips (`grips.ts`): a new tool describes what can be held and draws none.
 - **Simple first, depth nested.** The default path of every tool needs no expanding.
   Advanced options (levels of detail, tolerances, mapping overrides, identifiers) sit in
   collapsible sections or secondary panels, never in the first view of a task.
@@ -233,7 +243,8 @@ keep every tool understandable at first sight.
    a feature: selected in the view or the list like any other, its attributes edited the same
    way, and reshaped with the tool that made it until commit.
 2. **Reversible until commit.** Every operation can be undone inside a draft change set, by
-   ⌘Z or from its line in the change set's list. The [operation journal](../architecture/data-reliability.md#operation-journal-and-undo)
+   ⌘Z or from its line in the change set's list. Inside a tool, ⌘Z first takes back the
+   tool's own steps: a corner, a height dragged, a roof chosen. The [operation journal](../architecture/data-reliability.md#operation-journal-and-undo)
    records the undo.
    Committing is the only irreversible act and is always explicit.
 3. **Provenance one click away.** Every value in the inspector can reveal its source,

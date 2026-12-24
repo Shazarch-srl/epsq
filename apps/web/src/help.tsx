@@ -60,6 +60,11 @@ const TOPICS = [
     text: "A virtual surface that closes a building part where it meets its neighbour and no wall stands, so the part's shell is closed. Correcting a roof keeps the closures, as it keeps the walls; splitting a part puts one on each piece where they meet.",
   },
   {
+    id: "drawing",
+    term: "Drawing precisely",
+    text: "Corners snap to what is near them. Type a length and press Enter to put the next corner that far towards the pointer, or type X, a space and Y for its coordinates in the database CRS. Shift keeps a right angle, X draws a rectangle and P adds a guide along a facade, at the length typed. F shows the shape being drawn. Once the shape is made, drag its handles: round ones change heights, square ones move corners. Shift takes the height of what the pointer is on, or squares the corner, and Escape gives up the drag. Click a handle, or press Enter on it, to type its value in the inspector; the arrow keys move it by 10 cm. ⌘Z takes back the tool's last step, ⇧⌘Z does it again.",
+  },
+  {
     id: "roof-shapes",
     term: "Roof shapes",
     text: "Flat has one level surface. Shed has one slope. Gable has two slopes meeting at a ridge. Hip has four slopes and forms a pyramid over a square footprint.",
@@ -103,6 +108,11 @@ const TOPICS = [
     id: "terrain",
     term: "Terrain layer",
     text: "A terrain model (DTM) added from a GeoTIFF, ASCII Grid or XYZ file and shown under the city model in the 3D view. It is a reference, like a survey sheet: it is not part of the model, and adding or retiring it changes no feature. Drop the file on the 3D view, or use Import…. Added files stay in the project's Terrain list. EPSq records the file and its checksum as the source. When the vertical datum is unknown, heights from the layer are marked accordingly. This browser remembers which layers you show and which you see through. A new building, tree or object takes its ground height from it, its lowest point along the outline, and the file becomes a source of the change set; validation warns when a building stands more than 0.5 m above it or 2 m below. Close up the view draws it in full detail; the button by a layer's eye makes the terrain and any map imagery on it see-through. Switching it off restores each image's opacity.",
+  },
+  {
+    id: "import",
+    term: "Importing a file",
+    text: "Drop a file on the 3D view, or choose Import a file. A CityGML 3.0 file (.gml, .xml), GeoJSON building footprints or a package from the Blender add-on become new features in a change set, with the file as its source, for you to review and commit. For CityGML, EPSq first lists the features, those the model already has, which it never changes, and the content it does not keep, such as addresses and appearances; the review lists that again. The file must be in the model's CRS. If it names its CRS in a way EPSq does not recognize, you confirm it.",
   },
   {
     id: "map-layer",
@@ -161,7 +171,7 @@ const PLACES = [
   {
     id: "changes",
     term: "Change set",
-    text: "The Changes tab holds the open change set, named at its top, in sections that fold: what it changes, one change a row with its Undo at the end; ⌘Z and ⇧⌘Z undo and redo the last steps. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
+    text: "The Changes tab holds the open change set, named at its top, in sections that fold: what it changes, one change a row with its Undo at the end; ⌘Z and ⇧⌘Z undo and redo the last steps, those of the tool under way first. Every change is checked as it is made: findings say what to fix, with the fix at hand. Sources are what the edits rely on; one is needed. Review and commit ends it: committing writes new versions and cannot be undone.",
   },
   {
     id: "commands",

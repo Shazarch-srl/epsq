@@ -21,6 +21,7 @@ import type {
   AttributeInUse,
   CodeListCount,
   ContainedSurface,
+  CrsParts,
   FeatureExtent,
   FeatureGroups,
   FeatureRow,
@@ -118,6 +119,10 @@ export interface ReadStore {
   transform(points: readonly Vec3[], direction: "to-ecef" | "to-database"): Promise<Vec3[]>;
   /** Plan points from EPSG:`srid` into the database CRS; undefined for an unknown CRS. */
   reproject(points: readonly Vec2[], srid: number): Promise<Vec2[] | undefined>;
+  /** The plan and height codes of an EPSG code, as PostGIS puts a compound CRS together. */
+  crsParts(srid: number): Promise<CrsParts>;
+  /** Which of these objectids a current feature has. */
+  currentAmong(objectids: readonly string[]): Promise<string[]>;
   /** The likely ground height in a plan box of the database CRS, from the features there. */
   groundIn(box: BBox): Promise<number | undefined>;
 }

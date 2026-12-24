@@ -40,6 +40,9 @@ export function roofDirection(shape: Pick<Shape, "roof" | "ridgeAcross" | "slope
   };
 }
 
+/** What a change of a tool's fields changes, for its undo: the same fields are one step. */
+export const changeOf = (patch: Partial<Shape>) => Object.keys(patch).join(" ");
+
 /** The inputs a reshaping tool records for a roof: its type, heights and direction. */
 export const roofInputs = (shape: RoofShape) => ({
   roof: shape.roof,

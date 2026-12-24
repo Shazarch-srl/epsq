@@ -3,7 +3,6 @@
  * one, propose how its objects map to CityGML, and turn a mapping into a draft change set
  * whose source is the package. Only buildings are mapped so far.
  */
-import { createHash } from "node:crypto";
 import { SOURCE_KINDS, type SourceKind } from "@epsq/core";
 import {
   type MeshSurfaceKind,
@@ -15,6 +14,7 @@ import {
   zUp,
 } from "@epsq/geometry";
 import type { Actor, ChangeSetView, Editing } from "./editing.ts";
+import { checksumOf, draftFromFile } from "./sourced-draft.ts";
 import type { Outcome } from "./transaction.ts";
 import { readZip } from "./zip.ts";
 
@@ -136,7 +136,7 @@ export function readImportPackage(
           triangles: o.triangles.map((t) => [place(t[0]), place(t[1]), place(t[2])] as Triangle),
         };
       }),
-      checksum: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+      checksum: checksumOf(bytes),
     },
   };
 }
@@ -230,38 +230,22 @@ export async function draftImport(
     });
   }
   if (features.length === 0) return invalid("Map at least one object.");
-  const intent = input.intent.trim() || `Import ${pkg.source.title}`;
 
   const { blenderFile: _, ...source } = pkg.source;
-  const created = await editing.createSource(person, {
-    ...source,
-    crs: pkg.crs,
-    checksum: pkg.checksum,
-  });
-  if (!created.ok) return created;
-  const opened = await editing.create(actor, intent);
-  if (!opened.ok) return opened;
-  const id = opened.value.changeSet.id;
-  const linked = await editing.addSource(actor, id, created.value.id);
-  if (!linked.ok) return linked;
-  const appended = await editing.appendAll(
+  return draftFromFile(editing, {
     actor,
-    id,
-    features.map((f) => ({
+    person,
+    source: { ...source, crs: pkg.crs, checksum: pkg.checksum },
+    intent: input.intent.trim() || `Import ${pkg.source.title}`,
+    operations: features.map((f) => ({
       name: "create-feature",
       params: {
         feature: f.feature,
         generator: { tool: "epsq import", version: "1", inputs: f.inputs },
       },
     })),
-  );
-  if (!appended.ok) return appended;
-  const validated = await editing.validate(actor, id);
-  if (!validated.ok) return validated;
-  return {
-    ok: true,
-    value: { ...validated.value, created: features.map((f) => f.feature.objectid) },
-  };
+    created: features.map((f) => f.feature.objectid),
+  });
 }
 
 /** A mapping from a request body, or why it is not one. */

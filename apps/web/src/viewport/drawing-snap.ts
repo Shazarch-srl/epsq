@@ -15,6 +15,36 @@ export type DrawPoint = {
   readonly parts?: readonly PartSideHit[];
 };
 
+/** What drawing snaps to, around local or plan points. */
+export interface SnapTargets {
+  /** Corners of the shown buildings and drafts: a drawn corner stands at their foot. */
+  cornersNear(point: Vector3, radius: number): Vector3[];
+  /** Those corners and vector layers' vertices: all of them snap. */
+  snapCornersNear(point: Vector3, radius: number): Vector3[];
+  /** Facades of the shown buildings and drafts, and vector layers' edges. */
+  facadesNear(at: PlanPoint, radius: number): PlanSegment[];
+}
+
+/** Corners of one shape closer than this (m) in plan are the same corner. */
+const SAME_CORNER = 0.02;
+
+/** What to snap to, but for an outline's own corners and edges: moved a little, it would stick. */
+export function targetsPast(
+  targets: SnapTargets,
+  own: readonly PlanPoint[],
+  plan: (point: Vector3) => PlanPoint,
+): SnapTargets {
+  const isOwn = ([x, y]: PlanPoint) =>
+    own.some((p) => Math.hypot(p[0] - x, p[1] - y) < SAME_CORNER);
+  return {
+    cornersNear: targets.cornersNear,
+    snapCornersNear: (point, radius) =>
+      targets.snapCornersNear(point, radius).filter((corner) => !isOwn(plan(corner))),
+    facadesNear: (at, radius) =>
+      targets.facadesNear(at, radius).filter(([a, b]) => !(isOwn(a) && isOwn(b))),
+  };
+}
+
 /** Intersect the drawing plane, estimating a local level only before it has been fixed. */
 export function drawingPlaneHit(
   ray: Ray,

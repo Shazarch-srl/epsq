@@ -46,6 +46,17 @@ describe("sketchLabels", () => {
     expect(shown.labels.some((label) => label.kind === "length crossing")).toBe(false);
   });
 
+  it("measures an outline while one of its corners is dragged, and says when it crosses itself", () => {
+    const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)];
+    const held = sketchLabels({ ...drawing, tool: "hold", points: square, closed: true });
+    expect(held.crossing).toBe(false);
+    expect(held.labels.map((label) => label.text)).toContain("16.0 m²");
+    const crossed = [at(0, 0), at(4, 0), at(-2, 2), at(0, 4)];
+    expect(sketchLabels({ ...drawing, tool: "hold", points: crossed, closed: true }).crossing).toBe(
+      true,
+    );
+  });
+
   it("marks what the cursor snapped to", () => {
     const cursor = at(2, 2);
     const { labels } = sketchLabels({ ...drawing, points: [cursor], cursor, snapped: "corner" });
